@@ -23,7 +23,7 @@ export default async function ServersPage({
   if (!session?.user?.id) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-6 px-6 text-center">
-        <BrandMark size={64} rounded="rounded-2xl" className="shadow-[0_0_40px_-8px_var(--color-brand)]" />
+        <BrandMark size={64} rounded="rounded-2xl" />
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--color-brand-bright)]">
             {BRAND.community}
