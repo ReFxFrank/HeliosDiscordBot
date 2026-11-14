@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
 import { Wand2 } from 'lucide-react';
 import {
   autoMatchDepartment,
@@ -12,7 +12,7 @@ import {
   type JobRolesConfig,
 } from '@refx/shared';
 import type { ChannelOption, RoleOption } from '../lib/discord-guild';
-import { resyncJobRoles, saveJobRolesConfig } from '../lib/config-actions';
+import { checkJobRolesSetup, resyncJobRoles, saveJobRolesConfig } from '../lib/config-actions';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { GlassCard } from './ui/glass-card';
 import { SettingsSection } from './ui/settings-section';
@@ -42,6 +42,23 @@ export function JobRolesForm({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [setup, setSetup] = useState<{ checking: boolean; problems: string[]; error?: string }>({
+    checking: true,
+    problems: [],
+  });
+
+  const runCheck = useCallback(() => {
+    setSetup((prev) => ({ ...prev, checking: true }));
+    void checkJobRolesSetup(guildId)
+      .then((result) =>
+        setSetup({ checking: false, problems: result.problems, error: result.error }),
+      )
+      .catch(() =>
+        setSetup({ checking: false, problems: [], error: 'The setup couldn’t be checked.' }),
+      );
+  }, [guildId]);
+
+  useEffect(() => runCheck(), [runCheck]);
 
   const byKey = useMemo(
     () => new Map(config.departments.map((d) => [departmentKey(d.job, d.workplace), d])),
@@ -108,6 +125,7 @@ export function JobRolesForm({
       const result = await saveJobRolesConfig(guildId, parsed.data);
       setError(result.ok ? null : (result.error ?? 'Could not save.'));
       setStatus(result.ok ? 'saved' : 'error');
+      if (result.ok) runCheck();
     });
   }
 
@@ -166,6 +184,35 @@ export function JobRolesForm({
         </div>
       </GlassCard>
       {notice && <p className="text-sm text-white/70">{notice}</p>}
+
+      <GlassCard
+        className={`flex flex-col gap-2 p-4 text-sm ${setup.problems.length > 0 || setup.error ? 'border-[var(--color-warning)]/40' : ''}`}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <p className="font-medium text-white/85">Setup check</p>
+          <button
+            type="button"
+            disabled={setup.checking}
+            onClick={runCheck}
+            className="text-xs text-white/55 hover:text-white disabled:opacity-50"
+          >
+            {setup.checking ? 'Checking…' : 'Check again'}
+          </button>
+        </div>
+        {setup.error && <p className="text-[var(--color-warning)]">{setup.error}</p>}
+        {!setup.checking && !setup.error && setup.problems.length === 0 && (
+          <p className="text-[var(--color-success)]">
+            All good: the bot can manage every mapped role and post in the log channel.
+          </p>
+        )}
+        {setup.problems.length > 0 && (
+          <ul className="flex list-disc flex-col gap-1 pl-5 text-white/75">
+            {setup.problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        )}
+      </GlassCard>
 
       <SettingsSection
         title="General"

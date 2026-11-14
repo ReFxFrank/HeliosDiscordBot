@@ -41,7 +41,7 @@ import { baselineSubscription, cancelSocialPoll, scheduleSocialPoll } from '../m
 import { brandedEmbed } from '../lib/embeds';
 import { buildEmbedFromSpec } from '../lib/embedSpec';
 import { refreshStatsCounters } from '../modules/statsCounters';
-import { resyncGuildJobRoles } from '../modules/jobRoles';
+import { checkJobRolesSetup, resyncGuildJobRoles } from '../modules/jobRoles';
 import { scheduledMessageJobId, type JobService } from './jobs';
 import type { ConfigCache } from './configCache';
 import type { FivemService } from '../modules/fivem';
@@ -128,6 +128,31 @@ export class LiveCommandService {
           scheduledMessageJobId((message.payload as ScheduledMessagePayload).scheduledMessageId),
         );
         return;
+      case 'JOB_ROLES_CHECK': {
+        const requestId = (message.payload as { requestId?: string } | undefined)?.requestId;
+        const guild = this.client.guilds.cache.get(message.guildId);
+        let result: LiveCommandResult;
+        try {
+          result = guild
+            ? {
+                ok: true,
+                warnings: await checkJobRolesSetup(guild, {
+                  config: this.config,
+                  logger: this.logger,
+                }),
+              }
+            : { ok: false, error: 'The bot isn’t in this server.' };
+        } catch (err) {
+          this.logger.error({ err, guildId: message.guildId }, 'Job roles check crashed');
+          result = { ok: false, error: 'The bot hit an error while checking.' };
+        }
+        if (requestId) {
+          await redis
+            .set(liveResultKey(requestId), JSON.stringify(result), 'EX', LIVE_RESULT_TTL_SECONDS)
+            .catch(() => undefined);
+        }
+        return;
+      }
       case 'JOB_ROLES_RESYNC': {
         const requestId = (message.payload as { requestId?: string } | undefined)?.requestId;
         const guild = this.client.guilds.cache.get(message.guildId);

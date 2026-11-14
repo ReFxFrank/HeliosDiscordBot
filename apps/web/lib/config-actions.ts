@@ -265,6 +265,24 @@ export async function saveJobRolesConfig(
   return saveConfig(guildId, 'JOB_ROLES', input, 'job-roles');
 }
 
+/** Ask the bot what's wrong with this server's Game Job Roles setup (empty = all good). */
+export async function checkJobRolesSetup(
+  guildId: string,
+): Promise<{ ok: boolean; problems: string[]; error?: string }> {
+  const session = await requireSession();
+  await assertCanManage(session, guildId);
+  const result = await runLiveCommand(guildId, 'JOB_ROLES_CHECK', {}, 10_000);
+  if (!result)
+    return {
+      ok: false,
+      problems: [],
+      error: 'The bot didn’t answer, so the setup couldn’t be checked.',
+    };
+  return result.ok
+    ? { ok: true, problems: result.warnings ?? [] }
+    : { ok: false, problems: [], error: result.error };
+}
+
 /** Ask the bot to re-check every member's job roles now. */
 export async function resyncJobRoles(
   guildId: string,

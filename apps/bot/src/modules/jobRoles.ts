@@ -1,4 +1,4 @@
-import type { Client, Guild, GuildMember } from 'discord.js';
+import { PermissionFlagsBits, type Client, type Guild, type GuildMember } from 'discord.js';
 import { prisma, type Prisma } from '@refx/database';
 import {
   desiredJobRoles,
@@ -173,6 +173,67 @@ export async function syncUsersEverywhere(
       );
     }
   }
+}
+
+/**
+ * Problems that would make the module fail quietly: no Manage Roles, a log
+ * channel the bot can't see or post in, mapped roles that were deleted or
+ * sit above the bot's highest role.
+ */
+export async function checkJobRolesSetup(guild: Guild, deps: JobRolesDeps): Promise<string[]> {
+  const problems: string[] = [];
+  const config = await deps.config.getConfig(guild.id, 'JOB_ROLES');
+  const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
+  if (!me) return ['The bot can’t see its own membership in this server.'];
+  if (!me.permissions.has(PermissionFlagsBits.ManageRoles)) {
+    problems.push(
+      'The bot is missing the Manage Roles permission, so it can’t give or remove any roles.',
+    );
+  }
+
+  if (config.logChannelId) {
+    const channel =
+      guild.channels.cache.get(config.logChannelId) ??
+      (await guild.channels.fetch(config.logChannelId).catch(() => null));
+    if (!channel) {
+      problems.push('The log channel no longer exists.');
+    } else {
+      const perms = channel.permissionsFor(me);
+      const missing = [
+        [PermissionFlagsBits.ViewChannel, 'View Channel'],
+        [PermissionFlagsBits.SendMessages, 'Send Messages'],
+        [PermissionFlagsBits.EmbedLinks, 'Embed Links'],
+      ]
+        .filter(([flag]) => !perms?.has(flag as bigint))
+        .map(([, name]) => name);
+      if (missing.length > 0) {
+        problems.push(
+          `The bot can’t use #${channel.name}: it needs ${missing.join(', ')} there (check the channel’s category permissions).`,
+        );
+      }
+    }
+  } else {
+    problems.push('No log channel is set, so role changes aren’t recorded anywhere.');
+  }
+
+  const deleted: string[] = [];
+  const above: string[] = [];
+  for (const roleId of managedJobRoles(config)) {
+    const role = guild.roles.cache.get(roleId);
+    if (!role) deleted.push(roleId);
+    else if (role.managed || me.roles.highest.comparePositionTo(role) <= 0) above.push(role.name);
+  }
+  if (above.length > 0) {
+    problems.push(
+      `${above.length} mapped role${above.length === 1 ? ' is' : 's are'} above (or equal to) the bot’s highest role “${me.roles.highest.name}”, so the bot can’t give or remove ${above.length === 1 ? 'it' : 'them'}: ${above.slice(0, 15).join(', ')}${above.length > 15 ? '…' : ''}. Drag the bot’s role above them in Server Settings → Roles.`,
+    );
+  }
+  if (deleted.length > 0) {
+    problems.push(
+      `${deleted.length} mapped role${deleted.length === 1 ? ' was' : 's were'} deleted in Discord. Re-map or clear ${deleted.length === 1 ? 'it' : 'them'} and save.`,
+    );
+  }
+  return problems;
 }
 
 /** Re-check everyone in a guild (dashboard "Resync everyone"). */

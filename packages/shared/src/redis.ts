@@ -42,7 +42,8 @@ export type LiveCommandType =
   | 'FIVEM_REFRESH'
   | 'SOCIAL_SUBSCRIBE'
   | 'SOCIAL_UNSUBSCRIBE'
-  | 'JOB_ROLES_RESYNC';
+  | 'JOB_ROLES_RESYNC'
+  | 'JOB_ROLES_CHECK';
 
 export interface LiveCommandMessage<TPayload = unknown> {
   type: LiveCommandType;
