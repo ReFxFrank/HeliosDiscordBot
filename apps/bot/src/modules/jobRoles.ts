@@ -142,6 +142,18 @@ async function enabledConfig(deps: JobRolesDeps, guildId: string): Promise<JobRo
   return deps.config.getConfig(guildId, 'JOB_ROLES');
 }
 
+/** /sync-me: re-check one member now and say what happened. */
+export async function syncMemberJobRoles(
+  member: GuildMember,
+  deps: JobRolesDeps,
+): Promise<{ status: 'off' | 'unlinked' | 'linked'; added: number; removed: number }> {
+  const config = await enabledConfig(deps, member.guild.id);
+  if (!config) return { status: 'off', added: 0, removed: 0 };
+  const snapshot = await loadSnapshot(member.id);
+  const result = await applyJobRoles(member, config, snapshot, 'used /sync-me');
+  return { status: snapshot?.linked ? 'linked' : 'unlinked', ...result };
+}
+
 /** A member just joined: give them their roles straight away. */
 export async function handleJobRolesJoin(member: GuildMember, deps: JobRolesDeps): Promise<void> {
   const config = await enabledConfig(deps, member.guild.id);
