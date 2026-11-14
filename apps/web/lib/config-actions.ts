@@ -9,6 +9,7 @@ import type {
   CustomCommandsConfig,
   FivemConfig,
   InviteTrackingConfig,
+  JobRolesConfig,
   LevelingConfig,
   LoggingConfig,
   Module,
@@ -35,7 +36,7 @@ import {
   type ActionResult,
   type GuildSettingsInput,
 } from './config-core';
-import { publishLiveCommand } from './redis';
+import { publishLiveCommand, runLiveCommand } from './redis';
 
 export type { ActionResult, GuildSettingsInput } from './config-core';
 
@@ -255,6 +256,30 @@ export async function saveTwitchChatConfig(
   input: TwitchChatConfig,
 ): Promise<ActionResult> {
   return saveConfig(guildId, 'TWITCH_CHAT', input, 'twitch-chat');
+}
+
+export async function saveJobRolesConfig(
+  guildId: string,
+  input: JobRolesConfig,
+): Promise<ActionResult> {
+  return saveConfig(guildId, 'JOB_ROLES', input, 'job-roles');
+}
+
+/** Ask the bot to re-check every member's job roles now. */
+export async function resyncJobRoles(
+  guildId: string,
+): Promise<ActionResult & { message?: string }> {
+  const session = await requireSession();
+  await assertCanManage(session, guildId);
+  const result = await runLiveCommand(guildId, 'JOB_ROLES_RESYNC', {}, 120_000);
+  if (!result)
+    return {
+      ok: false,
+      error: 'The bot didn’t answer in time. It may still be working; check the log channel.',
+    };
+  return result.ok
+    ? { ok: true, message: result.warnings?.[0] }
+    : { ok: false, error: result.error };
 }
 
 export async function saveFivemConfig(guildId: string, input: FivemConfig): Promise<ActionResult> {

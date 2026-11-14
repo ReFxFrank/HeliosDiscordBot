@@ -20,6 +20,7 @@ import { verificationConfigSchema } from './verification';
 import { applicationsConfigSchema } from './applications';
 import { fivemConfigSchema } from './fivem';
 import { twitchChatConfigSchema } from './twitchChat';
+import { jobRolesConfigSchema } from './jobRoles';
 
 export * from './moderation';
 export * from './automod';
@@ -41,6 +42,7 @@ export * from './verification';
 export * from './applications';
 export * from './fivem';
 export * from './twitchChat';
+export * from './jobRoles';
 export * from './serverTemplates';
 
 /**
@@ -71,6 +73,7 @@ export const MODULE_CONFIG_SCHEMAS = {
   APPLICATIONS: applicationsConfigSchema,
   FIVEM: fivemConfigSchema,
   TWITCH_CHAT: twitchChatConfigSchema,
+  JOB_ROLES: jobRolesConfigSchema,
 } satisfies Partial<Record<Module, z.ZodTypeAny>>;
 
 export type ModuleWithSchema = keyof typeof MODULE_CONFIG_SCHEMAS;

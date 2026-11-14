@@ -13,7 +13,7 @@ describe('MODULE_META', () => {
   it('puts the FiveM page first in the sidebar', () => {
     const [first] = groupedModuleMeta();
     expect(first?.group).toBe('ReFx City');
-    expect(first?.modules.map((meta) => meta.module)).toEqual(['FIVEM']);
+    expect(first?.modules.map((meta) => meta.module)).toEqual(['FIVEM', 'JOB_ROLES']);
     expect(moduleBySlug('fivem')).toBe('FIVEM');
   });
 });

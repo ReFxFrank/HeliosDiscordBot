@@ -2,7 +2,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Guild, GuildMember } from 'discord.js';
 import { env } from '../env';
+import { jobCatalogSchema, jobSyncBodySchema } from '@refx/shared';
 import { readSnapshot } from '../modules/fivem';
+import { storeJobCatalog, storeJobSync, syncUsersEverywhere } from '../modules/jobRoles';
 import type { BotContext } from '../framework/context';
 
 /**
@@ -86,6 +88,81 @@ export async function checkWhitelist(
       };
 }
 
+const BODY_MAX_BYTES = 1024 * 1024;
+
+function readBody(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > BODY_MAX_BYTES) {
+        reject(new Error('too_large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(new Error('bad_json'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+/** Simple global limit for the job sync routes (the game is the only caller). */
+const syncWindow: number[] = [];
+function syncRateLimited(): boolean {
+  const now = Date.now();
+  while (syncWindow.length > 0 && now - (syncWindow[0] ?? 0) > 60_000) syncWindow.shift();
+  if (syncWindow.length >= 600) return true;
+  syncWindow.push(now);
+  return false;
+}
+
+/**
+ * Game Job Roles routes (same Bearer key):
+ *   POST /v1/jobs/sync     { discordId, linked, jobs, at } or { users: [...] }
+ *   POST /v1/jobs/catalog  { departments: [...] }
+ */
+async function handleJobRoutes(
+  ctx: Omit<BotContext, 'fivem'>,
+  req: IncomingMessage,
+  res: ServerResponse,
+  path: string,
+): Promise<void> {
+  if (syncRateLimited()) return send(res, 429, { error: 'rate_limited' });
+  let body: unknown;
+  try {
+    body = await readBody(req);
+  } catch (err) {
+    const tooLarge = err instanceof Error && err.message === 'too_large';
+    return send(res, tooLarge ? 413 : 400, { error: tooLarge ? 'too_large' : 'bad_json' });
+  }
+  if (path === '/v1/jobs/catalog') {
+    const parsed = jobCatalogSchema.safeParse(body);
+    if (!parsed.success)
+      return send(res, 400, { error: 'invalid', issues: parsed.error.issues.slice(0, 5) });
+    await storeJobCatalog(parsed.data);
+    return send(res, 200, { ok: true, departments: parsed.data.departments.length });
+  }
+  const parsed = jobSyncBodySchema.safeParse(body);
+  if (!parsed.success)
+    return send(res, 400, { error: 'invalid', issues: parsed.error.issues.slice(0, 5) });
+  const changed = await storeJobSync(parsed.data);
+  // Answer now; roles are updated in the background.
+  send(res, 202, { ok: true, received: parsed.data.length, changed: changed.length });
+  if (changed.length > 0) {
+    void syncUsersEverywhere(ctx.client, ctx, changed).catch((err: unknown) =>
+      ctx.logger.warn({ err }, 'Job role sync failed'),
+    );
+  }
+}
+
 /** Start the API. Returns a stopper, or null when disabled. */
 export function startFivemApi(
   ctx: Omit<BotContext, 'fivem'>,
@@ -96,9 +173,19 @@ export function startFivemApi(
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (req.method !== 'GET') return send(res, 405, { error: 'method_not_allowed' });
+    const jobRoute = url.pathname === '/v1/jobs/sync' || url.pathname === '/v1/jobs/catalog';
+    if (req.method !== (jobRoute ? 'POST' : 'GET')) {
+      return send(res, 405, { error: 'method_not_allowed' });
+    }
     if (url.pathname === '/health') return send(res, 200, { ok: true });
     if (!authorized(req, key)) return send(res, 401, { error: 'unauthorized' });
+    if (jobRoute) {
+      void handleJobRoutes(ctx, req, res, url.pathname).catch((err: unknown) => {
+        ctx.logger.error({ err, path: url.pathname }, 'Job sync request failed');
+        if (!res.headersSent) send(res, 500, { error: 'internal' });
+      });
+      return;
+    }
 
     void (async () => {
       const guild = await resolveGuild(ctx);

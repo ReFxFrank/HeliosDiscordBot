@@ -41,6 +41,7 @@ import { baselineSubscription, cancelSocialPoll, scheduleSocialPoll } from '../m
 import { brandedEmbed } from '../lib/embeds';
 import { buildEmbedFromSpec } from '../lib/embedSpec';
 import { refreshStatsCounters } from '../modules/statsCounters';
+import { resyncGuildJobRoles } from '../modules/jobRoles';
 import { scheduledMessageJobId, type JobService } from './jobs';
 import type { ConfigCache } from './configCache';
 import type { FivemService } from '../modules/fivem';
@@ -127,6 +128,31 @@ export class LiveCommandService {
           scheduledMessageJobId((message.payload as ScheduledMessagePayload).scheduledMessageId),
         );
         return;
+      case 'JOB_ROLES_RESYNC': {
+        const requestId = (message.payload as { requestId?: string } | undefined)?.requestId;
+        const guild = this.client.guilds.cache.get(message.guildId);
+        let result: LiveCommandResult;
+        try {
+          const outcome = guild
+            ? await resyncGuildJobRoles(guild, { config: this.config, logger: this.logger })
+            : { checked: 0, changed: 0, error: 'The bot isn’t in this server.' };
+          result = outcome.error
+            ? { ok: false, error: outcome.error }
+            : {
+                ok: true,
+                warnings: [`Checked ${outcome.checked} members; updated ${outcome.changed}.`],
+              };
+        } catch (err) {
+          this.logger.error({ err, guildId: message.guildId }, 'Job roles resync crashed');
+          result = { ok: false, error: 'The bot hit an error while resyncing.' };
+        }
+        if (requestId) {
+          await redis
+            .set(liveResultKey(requestId), JSON.stringify(result), 'EX', LIVE_RESULT_TTL_SECONDS)
+            .catch(() => undefined);
+        }
+        return;
+      }
       case 'DEPLOY_TICKET_PANEL':
         await this.deployTicketPanel(message.guildId, message.payload as DeployTicketPanelPayload);
         return;

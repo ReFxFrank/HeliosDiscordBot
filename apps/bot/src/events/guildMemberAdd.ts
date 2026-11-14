@@ -5,6 +5,7 @@ import { handleMemberJoin } from '../modules/welcome';
 import { handleInviteJoin } from '../modules/inviteTracking';
 import { handleRaidJoin } from '../modules/raid';
 import { handleVerificationJoin } from '../modules/verification';
+import { handleJobRolesJoin } from '../modules/jobRoles';
 import { evaluateAchievements } from '../modules/achievements';
 import { brandedEmbed } from '../lib/embeds';
 import { sendLog } from '../lib/logging';
@@ -29,6 +30,11 @@ export default defineEvent({
     // Verification gate role (self-gates on the VERIFICATION module).
     await handleVerificationJoin(member, ctx).catch((err: unknown) =>
       ctx.logger.error({ err, guildId: member.guild.id }, 'Verification-join handling failed'),
+    );
+
+    // Department and rank roles from the member's in-game jobs (JOB_ROLES).
+    await handleJobRolesJoin(member, ctx).catch((err: unknown) =>
+      ctx.logger.error({ err, guildId: member.guild.id }, 'Job-roles join handling failed'),
     );
 
     // Resolve the inviter first (diff invites promptly to minimize races), but

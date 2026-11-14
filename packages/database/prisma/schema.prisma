@@ -52,6 +52,7 @@ enum Module {
   APPLICATIONS
   FIVEM
   TWITCH_CHAT
+  JOB_ROLES
 }
 
 enum ApplicationStatus {
@@ -892,4 +893,24 @@ model TwitchSongRequest {
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
 
   @@index([guildId, status, createdAt])
+}
+
+/// The latest in-game job state the FiveM server sent for a Discord user
+/// (Game Job Roles). Full state, replaced on every sync.
+model GameJobSnapshot {
+  discordId String   @id
+  linked    Boolean
+  /// [{ job, workplace, grade, level }] across non-deleted characters.
+  jobs      Json
+  /// The game's timestamp for this state; older deliveries are ignored.
+  syncedAt  DateTime
+  updatedAt DateTime @updatedAt
+}
+
+/// Job definitions the FiveM server sent (one row, id "default"), for the
+/// dashboard's role mapping.
+model GameJobCatalog {
+  id        String   @id
+  data      Json
+  updatedAt DateTime @updatedAt
 }

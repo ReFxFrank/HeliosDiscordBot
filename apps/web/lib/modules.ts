@@ -28,6 +28,7 @@ import {
   ClipboardList,
   Gamepad2,
   Twitch,
+  IdCard,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -79,6 +80,15 @@ const META_ENTRIES = [
     category: 'core',
     accent: 'blue',
     configSlug: 'fivem',
+  },
+  {
+    module: 'JOB_ROLES',
+    name: 'Game Job Roles',
+    description: 'Department and rank roles that follow in-game jobs.',
+    icon: IdCard,
+    category: 'core',
+    accent: 'blue',
+    configSlug: 'job-roles',
   },
   {
     module: 'MODERATION',
@@ -329,7 +339,7 @@ void metaCoversEveryModule;
 
 /** Modules this instance offers (FiveM is hidden when FEATURE_FIVEM=false). */
 export const MODULE_META: ModuleMeta[] = (META_ENTRIES as ModuleMeta[]).filter(
-  (meta) => FEATURES.fivem || meta.module !== 'FIVEM',
+  (meta) => FEATURES.fivem || (meta.module !== 'FIVEM' && meta.module !== 'JOB_ROLES'),
 );
 
 export const MODULE_META_BY_KEY: Record<Module, ModuleMeta> = Object.fromEntries(
@@ -356,6 +366,7 @@ export type ModuleGroup = (typeof MODULE_GROUPS)[number];
 
 const GROUP_BY_MODULE: Partial<Record<Module, ModuleGroup>> = {
   FIVEM: 'ReFx City',
+  JOB_ROLES: 'ReFx City',
   MODERATION: 'Essentials',
   AUTOMOD: 'Essentials',
   VERIFICATION: 'Essentials',

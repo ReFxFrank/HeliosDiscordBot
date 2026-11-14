@@ -32,6 +32,7 @@ export const MODULES = [
   'APPLICATIONS',
   'FIVEM',
   'TWITCH_CHAT',
+  'JOB_ROLES',
 ] as const;
 
 export type Module = (typeof MODULES)[number];

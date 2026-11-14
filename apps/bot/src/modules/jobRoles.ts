@@ -1,0 +1,206 @@
+import type { Client, Guild, GuildMember } from 'discord.js';
+import { prisma, type Prisma } from '@refx/database';
+import {
+  desiredJobRoles,
+  managedJobRoles,
+  type GameJob,
+  type JobCatalog,
+  type JobRolesConfig,
+  type JobSyncUser,
+} from '@refx/shared';
+import { brandedEmbed } from '../lib/embeds';
+import type { ConfigCache } from '../services/configCache';
+import type { Logger } from '../logger';
+
+/**
+ * Game Job Roles (JOB_ROLES): keeps department and rank roles in line with
+ * the jobs the FiveM server reports. Only roles mapped in the module's
+ * settings are ever added or removed; every change is logged.
+ */
+
+export interface JobRolesDeps {
+  config: ConfigCache;
+  logger: Logger;
+}
+
+interface Snapshot {
+  linked: boolean;
+  jobs: GameJob[];
+}
+
+async function loadSnapshot(discordId: string): Promise<Snapshot | null> {
+  const row = await prisma.gameJobSnapshot.findUnique({ where: { discordId } });
+  return row ? { linked: row.linked, jobs: row.jobs as unknown as GameJob[] } : null;
+}
+
+/** Store the users' states, skipping any older than what we have. Returns the changed ids. */
+export async function storeJobSync(users: JobSyncUser[]): Promise<string[]> {
+  const changed: string[] = [];
+  for (const user of users) {
+    const syncedAt = new Date(user.at);
+    const existing = await prisma.gameJobSnapshot.findUnique({
+      where: { discordId: user.discordId },
+      select: { syncedAt: true },
+    });
+    if (existing && existing.syncedAt > syncedAt) continue;
+    const data = {
+      linked: user.linked,
+      jobs: user.jobs as unknown as Prisma.InputJsonValue,
+      syncedAt,
+    };
+    await prisma.gameJobSnapshot.upsert({
+      where: { discordId: user.discordId },
+      create: { discordId: user.discordId, ...data },
+      update: data,
+    });
+    changed.push(user.discordId);
+  }
+  return changed;
+}
+
+export async function storeJobCatalog(catalog: JobCatalog): Promise<void> {
+  const data = catalog as unknown as Prisma.InputJsonValue;
+  await prisma.gameJobCatalog.upsert({
+    where: { id: 'default' },
+    create: { id: 'default', data },
+    update: { data },
+  });
+}
+
+async function logChanges(
+  member: GuildMember,
+  config: JobRolesConfig,
+  added: string[],
+  removed: string[],
+  skipped: string[],
+  reason: string,
+): Promise<void> {
+  if (!config.logChannelId) return;
+  const channel =
+    member.guild.channels.cache.get(config.logChannelId) ??
+    (await member.guild.channels.fetch(config.logChannelId).catch(() => null));
+  if (!channel?.isTextBased()) return;
+  const lines = [
+    ...added.map((id) => `➕ <@&${id}>`),
+    ...removed.map((id) => `➖ <@&${id}>`),
+    ...skipped.map((id) => `⚠️ <@&${id}> is above the bot's highest role, so it can't be changed`),
+  ];
+  await channel
+    .send({
+      embeds: [
+        brandedEmbed({
+          kind: removed.length > 0 && added.length === 0 ? 'warning' : 'info',
+          title: 'Job roles updated',
+          description: `${member} (${member.user.tag})\n${lines.join('\n')}\n-# ${reason}`.slice(
+            0,
+            4000,
+          ),
+        }),
+      ],
+      allowedMentions: { parse: [] },
+    })
+    .catch(() => undefined);
+}
+
+/** Bring one member's managed roles in line with their game jobs. */
+export async function applyJobRoles(
+  member: GuildMember,
+  config: JobRolesConfig,
+  snapshot: Snapshot | null,
+  reason: string,
+): Promise<{ added: number; removed: number }> {
+  if (member.user.bot) return { added: 0, removed: 0 };
+  const managed = managedJobRoles(config);
+  const desired = desiredJobRoles(config, snapshot);
+  const me = member.guild.members.me;
+  const canManage = (roleId: string) => {
+    const role = member.guild.roles.cache.get(roleId);
+    return Boolean(role && me && !role.managed && me.roles.highest.comparePositionTo(role) > 0);
+  };
+
+  const toAdd = [...desired].filter(
+    (id) => !member.roles.cache.has(id) && member.guild.roles.cache.has(id),
+  );
+  const toRemove = [...managed].filter((id) => member.roles.cache.has(id) && !desired.has(id));
+  const skipped = [...toAdd, ...toRemove].filter((id) => !canManage(id));
+  const add = toAdd.filter(canManage);
+  const remove = toRemove.filter(canManage);
+  if (add.length === 0 && remove.length === 0) {
+    if (skipped.length > 0) await logChanges(member, config, [], [], skipped, reason);
+    return { added: 0, removed: 0 };
+  }
+
+  const auditReason = `Game Job Roles: ${reason}`;
+  if (remove.length > 0) await member.roles.remove(remove, auditReason);
+  if (add.length > 0) await member.roles.add(add, auditReason);
+  await logChanges(member, config, add, remove, skipped, reason);
+  return { added: add.length, removed: remove.length };
+}
+
+async function enabledConfig(deps: JobRolesDeps, guildId: string): Promise<JobRolesConfig | null> {
+  if (!(await deps.config.isEnabled(guildId, 'JOB_ROLES'))) return null;
+  return deps.config.getConfig(guildId, 'JOB_ROLES');
+}
+
+/** A member just joined: give them their roles straight away. */
+export async function handleJobRolesJoin(member: GuildMember, deps: JobRolesDeps): Promise<void> {
+  const config = await enabledConfig(deps, member.guild.id);
+  if (!config) return;
+  await applyJobRoles(member, config, await loadSnapshot(member.id), 'joined the server');
+}
+
+/** The game sent new state for these users: update them in every guild using the module. */
+export async function syncUsersEverywhere(
+  client: Client,
+  deps: JobRolesDeps,
+  discordIds: string[],
+): Promise<void> {
+  for (const guild of client.guilds.cache.values()) {
+    const config = await enabledConfig(deps, guild.id);
+    if (!config) continue;
+    for (const discordId of discordIds) {
+      const member =
+        guild.members.cache.get(discordId) ??
+        (await guild.members.fetch(discordId).catch(() => null));
+      if (!member) continue;
+      await applyJobRoles(
+        member,
+        config,
+        await loadSnapshot(discordId),
+        'job changed in game',
+      ).catch((err: unknown) =>
+        deps.logger.warn({ err, guildId: guild.id, discordId }, 'Job role sync failed'),
+      );
+    }
+  }
+}
+
+/** Re-check everyone in a guild (dashboard "Resync everyone"). */
+export async function resyncGuildJobRoles(
+  guild: Guild,
+  deps: JobRolesDeps,
+): Promise<{ checked: number; changed: number; error?: string }> {
+  const config = await enabledConfig(deps, guild.id);
+  if (!config) return { checked: 0, changed: 0, error: 'The Game Job Roles module is off.' };
+  const members = await guild.members.fetch();
+  const snapshots = await prisma.gameJobSnapshot.findMany({
+    where: { discordId: { in: [...members.keys()] } },
+  });
+  const byId = new Map(
+    snapshots.map((s) => [s.discordId, { linked: s.linked, jobs: s.jobs as unknown as GameJob[] }]),
+  );
+  let changed = 0;
+  for (const member of members.values()) {
+    const result = await applyJobRoles(
+      member,
+      config,
+      byId.get(member.id) ?? null,
+      'full resync',
+    ).catch((err: unknown) => {
+      deps.logger.warn({ err, guildId: guild.id, memberId: member.id }, 'Job role resync failed');
+      return { added: 0, removed: 0 };
+    });
+    if (result.added + result.removed > 0) changed++;
+  }
+  return { checked: members.size, changed };
+}
