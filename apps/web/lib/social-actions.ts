@@ -80,6 +80,87 @@ export async function createSocialSubscription(
   return { ok: true };
 }
 
+/**
+ * Change an alert. Channel, ping, message and live role apply on the next poll
+ * (the bot reads the row fresh each time). A new source is re-baselined like a
+ * new alert so its backlog isn't posted.
+ */
+export async function updateSocialSubscription(
+  guildId: string,
+  id: string,
+  input: SocialSubscriptionInput,
+): Promise<SocialActionResult> {
+  const session = await requireSession();
+  await assertCanManage(session, guildId);
+
+  const row = await prisma.socialSubscription.findUnique({ where: { id } });
+  if (!row || row.guildId !== guildId) return { ok: false, error: 'That alert no longer exists.' };
+
+  const parsed = socialSubscriptionInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the alert details.' };
+  }
+  const { platform, target, channelId, mentionRoleId, message, liveRoleId, liveUserId } =
+    parsed.data;
+  const sourceChanged = platform !== row.platform || target !== row.target;
+  if (sourceChanged && platform === 'twitch' && !twitchConfigured()) {
+    return {
+      ok: false,
+      error: 'Twitch alerts need the Twitch app credentials set on the bot host.',
+    };
+  }
+  // While a stream is live the bot is holding its alert message and live role;
+  // swapping the source or role holder now would strand them.
+  if (
+    row.liveMessageId &&
+    (sourceChanged || liveRoleId !== row.liveRoleId || liveUserId !== row.liveUserId)
+  ) {
+    return {
+      ok: false,
+      error: 'This stream is live right now. Change the source or live role after it ends.',
+    };
+  }
+
+  const duplicate = await prisma.socialSubscription.findFirst({
+    where: { guildId, platform, target, channelId, NOT: { id } },
+    select: { id: true },
+  });
+  if (duplicate) return { ok: false, error: 'That alert already exists for this channel.' };
+
+  await prisma.socialSubscription.update({
+    where: { id },
+    data: {
+      platform,
+      target,
+      channelId,
+      mentionRoleId,
+      message,
+      liveRoleId,
+      liveUserId,
+      ...(sourceChanged ? { lastItemId: null, liveMessageId: null } : {}),
+    },
+  });
+  await writeAuditLog({
+    guildId,
+    userId: session.user.id,
+    action: 'SOCIAL_ALERT_UPDATED',
+    module: 'SOCIAL',
+    before: {
+      platform: row.platform,
+      target: row.target,
+      channelId: row.channelId,
+      mentionRoleId: row.mentionRoleId,
+      message: row.message,
+      liveRoleId: row.liveRoleId,
+      liveUserId: row.liveUserId,
+    },
+    after: { platform, target, channelId, mentionRoleId, message, liveRoleId, liveUserId },
+  });
+  if (sourceChanged) await publishLiveCommand(guildId, 'SOCIAL_SUBSCRIBE', { subscriptionId: id });
+  revalidatePath(`/servers/${guildId}/social`);
+  return { ok: true };
+}
+
 export async function deleteSocialSubscription(
   guildId: string,
   id: string,

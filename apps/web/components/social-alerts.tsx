@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { Trash2 } from 'lucide-react';
+import { useRef, useState, useTransition } from 'react';
+import { Pencil, Trash2 } from 'lucide-react';
 import {
   SOCIAL_MAX_PER_GUILD,
   SOCIAL_MESSAGE_MAX,
@@ -12,7 +12,11 @@ import {
   socialSubscriptionInputSchema,
   type SocialPlatform,
 } from '@refx/shared';
-import { createSocialSubscription, deleteSocialSubscription } from '../lib/social-actions';
+import {
+  createSocialSubscription,
+  deleteSocialSubscription,
+  updateSocialSubscription,
+} from '../lib/social-actions';
 import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { GlassCard } from './ui/glass-card';
@@ -59,14 +63,42 @@ export function SocialAlerts({
   const [form, setForm] = useState(emptyForm);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [savedMessage, setSavedMessage] = useState('');
   const [pending, startTransition] = useTransition();
+  /** The alert being edited in the form, or null when adding a new one. */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
 
   const channelName = (id: string) => channels.find((c) => c.id === id)?.name ?? id;
   const roleName = (id: string) => roles.find((r) => r.id === id)?.name ?? id;
   const full = alerts.length >= SOCIAL_MAX_PER_GUILD;
   const isTwitch = form.platform === 'twitch';
+  const editing = alerts.find((a) => a.id === editingId) ?? null;
 
-  function create(): void {
+  function startEdit(alert: SocialAlertSummary): void {
+    setEditingId(alert.id);
+    setForm({
+      platform: alert.platform,
+      target: alert.target,
+      channelId: alert.channelId,
+      mentionRoleId: alert.mentionRoleId ?? '',
+      message: alert.message ?? '',
+      liveRoleId: alert.liveRoleId ?? '',
+      liveUserId: alert.liveUserId ?? '',
+    });
+    setError(null);
+    setStatus('idle');
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function cancelEdit(): void {
+    setEditingId(null);
+    setForm(emptyForm);
+    setError(null);
+    setStatus('idle');
+  }
+
+  function save(): void {
     const candidate = {
       platform: form.platform,
       target: form.target,
@@ -82,20 +114,30 @@ export function SocialAlerts({
       setStatus('error');
       return;
     }
+    const id = editingId;
     startTransition(async () => {
-      const result = await createSocialSubscription(guildId, candidate);
+      const result = id
+        ? await updateSocialSubscription(guildId, id, candidate)
+        : await createSocialSubscription(guildId, candidate);
       if (result.ok) {
+        setEditingId(null);
         setForm((f) => ({ ...emptyForm, platform: f.platform, channelId: f.channelId }));
         setError(null);
+        setSavedMessage(
+          id
+            ? 'Saved — the next check uses the new settings.'
+            : 'Added — the bot is watching it now.',
+        );
         setStatus('saved');
       } else {
-        setError(result.error ?? 'Could not add the alert.');
+        setError(result.error ?? (id ? 'Could not save the alert.' : 'Could not add the alert.'));
         setStatus('error');
       }
     });
   }
 
   function remove(id: string): void {
+    if (id === editingId) cancelEdit();
     startTransition(async () => {
       await deleteSocialSubscription(guildId, id);
     });
@@ -109,123 +151,155 @@ export function SocialAlerts({
         </GlassCard>
       ) : null}
 
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <h3 className="text-sm font-semibold text-white/90">New alert</h3>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Platform">
-            <select
-              className={inputClass}
-              value={form.platform}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, platform: e.target.value as SocialPlatform, target: '' }))
-              }
-            >
-              {SOCIAL_PLATFORMS.map((platform) => (
-                <option key={platform} value={platform} className="bg-[var(--color-base-elevated)]">
-                  {SOCIAL_PLATFORM_LABELS[platform]}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Source" hint={SOCIAL_TARGET_HINTS[form.platform]}>
-            <input
-              className={inputClass}
-              value={form.target}
-              onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))}
-              maxLength={500}
-            />
-          </Field>
-          <Field label="Post in" hint="The channel the alert goes to.">
-            <ChannelSelect
-              channels={channels}
-              only="text"
-              placeholder="Select a channel…"
-              selected={form.channelId ? [form.channelId] : []}
-              onChange={(ids) => setForm((f) => ({ ...f, channelId: ids[0] ?? '' }))}
-            />
-          </Field>
-          <Field label="Ping role" hint="Optional. Mentioned with every alert.">
-            <RoleSelect
-              roles={roles}
-              placeholder="Nobody"
-              selected={form.mentionRoleId ? [form.mentionRoleId] : []}
-              onChange={(ids) => setForm((f) => ({ ...f, mentionRoleId: ids[0] ?? '' }))}
-            />
-          </Field>
-        </div>
-        <Field
-          label="Custom message"
-          hint={`Optional. Sent above the alert instead of the plain role ping. Placeholders: ${SOCIAL_MESSAGE_PLACEHOLDERS.join(' ')}`}
-        >
-          <textarea
-            className={`${inputClass} min-h-20 resize-y`}
-            value={form.message}
-            onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
-            maxLength={SOCIAL_MESSAGE_MAX}
-            placeholder={
-              isTwitch
-                ? '{role} {streamer} is live playing {game}! {url}'
-                : '{role} New from {streamer}: {title}'
-            }
-          />
-        </Field>
-        {isTwitch ? (
+      <div ref={formRef} className="scroll-mt-4">
+        <GlassCard className="flex flex-col gap-4 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="min-w-0 truncate text-sm font-semibold text-white/90">
+              {editing
+                ? `Edit alert · ${SOCIAL_PLATFORM_LABELS[editing.platform] ?? editing.platform} ${editing.target}`
+                : 'New alert'}
+            </h3>
+            {editing ? (
+              <button
+                type="button"
+                onClick={cancelEdit}
+                disabled={pending}
+                className="text-xs text-white/50 hover:text-white/80 disabled:opacity-40"
+              >
+                Cancel
+              </button>
+            ) : null}
+          </div>
+          {editing?.live ? (
+            <p className="text-xs text-white/50">
+              This stream is live. You can change the channel, ping and message now; the source and
+              live role can be changed once it ends.
+            </p>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Live role"
-              hint="Optional. Given to the streamer while live and removed when the stream ends."
-            >
-              <RoleSelect
-                roles={roles}
-                placeholder="None"
-                selected={form.liveRoleId ? [form.liveRoleId] : []}
-                onChange={(ids) => setForm((f) => ({ ...f, liveRoleId: ids[0] ?? '' }))}
+            <Field label="Platform">
+              <select
+                className={inputClass}
+                value={form.platform}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, platform: e.target.value as SocialPlatform, target: '' }))
+                }
+              >
+                {SOCIAL_PLATFORMS.map((platform) => (
+                  <option
+                    key={platform}
+                    value={platform}
+                    className="bg-[var(--color-base-elevated)]"
+                  >
+                    {SOCIAL_PLATFORM_LABELS[platform]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Source" hint={SOCIAL_TARGET_HINTS[form.platform]}>
+              <input
+                className={inputClass}
+                value={form.target}
+                onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))}
+                maxLength={500}
               />
             </Field>
-            <Field
-              label="Streamer’s Discord user ID"
-              hint="Who gets the live role. Right-click their name in Discord → Copy User ID."
-            >
-              <input
-                className={`${inputClass} font-mono`}
-                value={form.liveUserId}
-                onChange={(e) => setForm((f) => ({ ...f, liveUserId: e.target.value }))}
-                inputMode="numeric"
-                maxLength={20}
+            <Field label="Post in" hint="The channel the alert goes to.">
+              <ChannelSelect
+                channels={channels}
+                only="text"
+                placeholder="Select a channel…"
+                selected={form.channelId ? [form.channelId] : []}
+                onChange={(ids) => setForm((f) => ({ ...f, channelId: ids[0] ?? '' }))}
+              />
+            </Field>
+            <Field label="Ping role" hint="Optional. Mentioned with every alert.">
+              <RoleSelect
+                roles={roles}
+                placeholder="Nobody"
+                selected={form.mentionRoleId ? [form.mentionRoleId] : []}
+                onChange={(ids) => setForm((f) => ({ ...f, mentionRoleId: ids[0] ?? '' }))}
               />
             </Field>
           </div>
-        ) : null}
-        {form.platform === 'twitch' && !twitchReady ? (
-          <p className="text-sm text-[var(--color-warning)]">
-            Twitch alerts need a Twitch developer app: set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET
-            on the bot host, then restart the bot and dashboard.
-          </p>
-        ) : null}
-        {error && status === 'error' ? (
-          <p className="text-sm text-[var(--color-danger)]">{error}</p>
-        ) : null}
-        {full ? (
-          <p className="text-sm text-white/50">
-            This server has the maximum of {SOCIAL_MAX_PER_GUILD} alerts. Remove one to add another.
-          </p>
-        ) : (
-          <SaveBar
-            pending={pending}
-            status={status}
-            onSave={create}
-            label="Add alert"
-            savedMessage="Added — the bot is watching it now."
-          />
-        )}
-      </GlassCard>
+          <Field
+            label="Custom message"
+            hint={`Optional. Sent above the alert instead of the plain role ping. Placeholders: ${SOCIAL_MESSAGE_PLACEHOLDERS.join(' ')}`}
+          >
+            <textarea
+              className={`${inputClass} min-h-20 resize-y`}
+              value={form.message}
+              onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
+              maxLength={SOCIAL_MESSAGE_MAX}
+              placeholder={
+                isTwitch
+                  ? '{role} {streamer} is live playing {game}! {url}'
+                  : '{role} New from {streamer}: {title}'
+              }
+            />
+          </Field>
+          {isTwitch ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Live role"
+                hint="Optional. Given to the streamer while live and removed when the stream ends."
+              >
+                <RoleSelect
+                  roles={roles}
+                  placeholder="None"
+                  selected={form.liveRoleId ? [form.liveRoleId] : []}
+                  onChange={(ids) => setForm((f) => ({ ...f, liveRoleId: ids[0] ?? '' }))}
+                />
+              </Field>
+              <Field
+                label="Streamer’s Discord user ID"
+                hint="Who gets the live role. Right-click their name in Discord → Copy User ID."
+              >
+                <input
+                  className={`${inputClass} font-mono`}
+                  value={form.liveUserId}
+                  onChange={(e) => setForm((f) => ({ ...f, liveUserId: e.target.value }))}
+                  inputMode="numeric"
+                  maxLength={20}
+                />
+              </Field>
+            </div>
+          ) : null}
+          {form.platform === 'twitch' && !twitchReady ? (
+            <p className="text-sm text-[var(--color-warning)]">
+              Twitch alerts need a Twitch developer app: set TWITCH_CLIENT_ID and
+              TWITCH_CLIENT_SECRET on the bot host, then restart the bot and dashboard.
+            </p>
+          ) : null}
+          {error && status === 'error' ? (
+            <p className="text-sm text-[var(--color-danger)]">{error}</p>
+          ) : null}
+          {full && !editing ? (
+            <p className="text-sm text-white/50">
+              This server has the maximum of {SOCIAL_MAX_PER_GUILD} alerts. Remove one to add
+              another, or edit an existing one.
+            </p>
+          ) : (
+            <SaveBar
+              pending={pending}
+              status={status}
+              onSave={save}
+              label={editing ? 'Save changes' : 'Add alert'}
+              savedMessage={savedMessage}
+            />
+          )}
+        </GlassCard>
+      </div>
 
       {alerts.length === 0 ? (
         <GlassCard className="p-10 text-center text-sm text-white/40">No alerts yet.</GlassCard>
       ) : (
         <GlassCard className="divide-y divide-white/5 p-0">
           {alerts.map((alert) => (
-            <div key={alert.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+            <div
+              key={alert.id}
+              className={`flex items-center gap-3 px-4 py-3 text-sm ${alert.id === editingId ? 'bg-white/[0.04]' : ''}`}
+            >
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-white/90">
                   {SOCIAL_PLATFORM_LABELS[alert.platform] ?? alert.platform}
@@ -243,6 +317,15 @@ export function SocialAlerts({
                   {alert.liveRoleId ? ` · live role @${roleName(alert.liveRoleId)}` : ''}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => startEdit(alert)}
+                disabled={pending}
+                title="Edit"
+                className="rounded-md border border-white/10 p-1.5 text-white/60 hover:text-white disabled:opacity-40"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
               <button
                 type="button"
                 onClick={() => remove(alert.id)}
