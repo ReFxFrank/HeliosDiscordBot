@@ -991,19 +991,22 @@ export async function runNuke(
     .since(spec.scrollback * 1000)
     .filter((line) => !line.exempt && line.userId !== rt.bot.id && spec.pattern.test(line.text));
   const hit = new Map<string, { id: string; login: string }>();
+  /** Actions Twitch accepted (analytics counts these, not attempts). */
+  let punished = 0;
   for (const line of lines) {
     if (spec.action.kind === 'delete') {
-      await rt.punish(
+      const done = await rt.punish(
         state,
         { id: line.userId, login: line.login, messageId: line.messageId },
         'delete',
         0,
         `Nuke: ${spec.label}`,
       );
+      if (done) punished += 1;
       hit.set(line.userId, { id: line.userId, login: line.login });
     } else if (!hit.has(line.userId)) {
       hit.set(line.userId, { id: line.userId, login: line.login });
-      await nukeAct(rt, state, spec, { id: line.userId, login: line.login });
+      if (await nukeAct(rt, state, spec, { id: line.userId, login: line.login })) punished += 1;
     }
   }
   const logId = await rt.log(state, {
@@ -1016,6 +1019,7 @@ export async function runNuke(
       action: spec.action.kind,
       seconds: spec.action.kind === 'timeout' ? spec.action.seconds : null,
       users: [...hit.values()],
+      punished,
     },
   });
   if (spec.radiation > 0) {

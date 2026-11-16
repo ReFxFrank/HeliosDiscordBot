@@ -43,6 +43,7 @@ import {
   type VariableContext,
 } from '../lib/twitchChat/variables';
 import { subscriber, redis } from '../services/redis';
+import { TwitchAnalytics } from './twitchAnalytics';
 import {
   botSubscriptions,
   broadcasterSubscriptions,
@@ -81,6 +82,7 @@ export const twitchCommandResultKey = (requestId: string) => `twitchchat:result:
 
 const SYNC_INTERVAL_MS = 2 * 60_000;
 const TIMER_TICK_MS = 30_000;
+const ANALYTICS_TICK_MS = 60_000;
 const STREAM_CACHE_MS = 60_000;
 /** Twitch allows a moderator 100 messages per 30s; stay well under. */
 const SEND_LIMIT = 40;
@@ -113,6 +115,8 @@ export class TwitchChatService implements ChatRuntime {
   private readonly subscribeErrors = new Map<string, string>();
   private syncTimer: NodeJS.Timeout | null = null;
   private tickTimer: NodeJS.Timeout | null = null;
+  private analyticsTimer: NodeJS.Timeout | null = null;
+  readonly analytics: TwitchAnalytics;
   private syncing: Promise<void> | null = null;
   private resyncQueued = false;
   private readonly sent: number[] = [];
@@ -120,6 +124,7 @@ export class TwitchChatService implements ChatRuntime {
 
   constructor(readonly ctx: BotContext) {
     this.helix = new TwitchHelix(ctx.prisma);
+    this.analytics = new TwitchAnalytics(this);
     this.socket = new EventSubSocket(
       {
         onSession: (sessionId, migrated) => this.onBotSession(sessionId, migrated),
@@ -145,13 +150,17 @@ export class TwitchChatService implements ChatRuntime {
     this.requestSync();
     this.syncTimer = setInterval(() => this.requestSync(), SYNC_INTERVAL_MS);
     this.tickTimer = setInterval(() => void this.runTimers(), TIMER_TICK_MS);
+    this.analyticsTimer = setInterval(() => void this.runAnalytics(), ANALYTICS_TICK_MS);
   }
 
-  stop(): void {
+  async stop(): Promise<void> {
     if (this.syncTimer) clearInterval(this.syncTimer);
     if (this.tickTimer) clearInterval(this.tickTimer);
+    if (this.analyticsTimer) clearInterval(this.analyticsTimer);
+    // Stop taking events first so nothing new is buffered, then write what is.
     this.socket.stop();
     for (const socket of this.ownerSockets.values()) socket.stop();
+    await this.analytics.shutdown();
   }
 
   requestSync(): void {
@@ -444,6 +453,8 @@ export class TwitchChatService implements ChatRuntime {
       if (type === 'channel.chat.message') {
         const chat = event as unknown as ChatEvent;
         if (chat.chatter_user_id === this.bot.id) return;
+        this.analytics.onMessage(state, chat);
+        if (chat.cheer?.bits) this.analytics.onBits(state, chat.cheer.bits);
         if (chat.cheer?.bits) {
           await handleBits(
             this,
@@ -459,8 +470,10 @@ export class TwitchChatService implements ChatRuntime {
         }
         await handleChatMessage(this, state, chat);
       } else if (type === 'channel.chat.notification') {
+        this.analytics.onNotification(state, event as never);
         await handleNotification(this, state, event as never);
       } else {
+        this.analytics.onChannelEvent(state, type, event);
         await handleChannelEvent(this, state, type, event);
       }
     };
@@ -528,6 +541,7 @@ export class TwitchChatService implements ChatRuntime {
   }
 
   log(state: ChannelState, entry: ModLogEntry): Promise<string | null> {
+    this.analytics.onModeration(state, entry);
     return writeModLog(state.guildId, entry);
   }
 
@@ -696,6 +710,13 @@ export class TwitchChatService implements ChatRuntime {
       default:
         return null;
     }
+  }
+
+  // ── Analytics ─────────────────────────────────────────────────────────────
+
+  private async runAnalytics(): Promise<void> {
+    await this.analytics.flush();
+    await this.analytics.tick([...this.channels.values()]);
   }
 
   // ── Timers ────────────────────────────────────────────────────────────────

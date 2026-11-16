@@ -96,6 +96,7 @@ export function TwitchOverview({
   }
 
   const links: [string, string, string][] = [
+    ['/analytics', 'Analytics', 'Streams, chat, growth'],
     ['/commands', 'Commands', `${counts.commands} custom`],
     ['/defaults', 'Default Commands', '!uptime, !so, !quote…'],
     ['/keywords', 'Keywords', `${counts.keywords} set up`],

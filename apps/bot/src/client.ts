@@ -195,7 +195,8 @@ async function bootstrap(): Promise<void> {
       if (stopHeartbeat) stopHeartbeat();
       if (stopInsights) stopInsights();
       fivem.stop();
-      twitchChat?.stop();
+      // Before Redis/Prisma close: it writes the last minute of buffered chat analytics.
+      await twitchChat?.stop();
       if (stopFivemApi) await stopFivemApi();
       await jobs.close();
       if (stopMetrics) await stopMetrics();

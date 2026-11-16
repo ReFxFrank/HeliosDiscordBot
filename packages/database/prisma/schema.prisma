@@ -158,6 +158,7 @@ model Guild {
   twitchCounters     TwitchCounter[]
   twitchModLogs      TwitchModLog[]
   twitchSongRequests TwitchSongRequest[]
+  twitchStreams      TwitchStream[]
 
   @@index([ownerId])
 }
@@ -893,6 +894,110 @@ model TwitchSongRequest {
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
 
   @@index([guildId, status, createdAt])
+}
+
+// ── Twitch analytics ─────────────────────────────────────────────────────────
+// Collected by the Twitch chat bot from the moment it's running (Twitch has no
+// API for past viewer numbers). Kept for a year.
+
+/// One broadcast. Viewer counts are sampled every few minutes while live.
+model TwitchStream {
+  id             String    @id @default(cuid())
+  guildId        String
+  broadcasterId  String
+  /// Twitch's stream id; null when only seen through stream.online.
+  streamId       String?
+  startedAt      DateTime
+  endedAt        DateTime?
+  title          String    @default("")
+  /// [{ name, since }] in the order played (since = epoch ms).
+  categories     Json      @default("[]")
+  /// [[epochMs, viewers], ...]
+  samples        Json      @default("[]")
+  peakViewers    Int       @default(0)
+  avgViewers     Int       @default(0)
+  messages       Int       @default(0)
+  chatters       Int       @default(0)
+  follows        Int       @default(0)
+  subs           Int       @default(0)
+  giftedSubs     Int       @default(0)
+  bits           Int       @default(0)
+  raids          Int       @default(0)
+  raidViewers    Int       @default(0)
+  modActions     Int       @default(0)
+  followersAtEnd Int?
+  recapPosted    Boolean   @default(false)
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, startedAt])
+  @@index([guildId, endedAt])
+}
+
+/// Channel totals per UTC day.
+model TwitchDailyStat {
+  guildId     String
+  day         DateTime @db.Date
+  messages    Int      @default(0)
+  chatters    Int      @default(0)
+  newChatters Int      @default(0)
+  follows     Int      @default(0)
+  subs        Int      @default(0)
+  giftedSubs  Int      @default(0)
+  bits        Int      @default(0)
+  raids       Int      @default(0)
+  raidViewers Int      @default(0)
+  /// Follower / subscriber totals last seen that day (subs need the broadcaster).
+  followers   Int?
+  subscribers Int?
+
+  @@id([guildId, day])
+}
+
+/// Chat messages per clock hour (for the busiest-hours heatmap).
+model TwitchChatHour {
+  guildId  String
+  hour     DateTime
+  messages Int      @default(0)
+
+  @@id([guildId, hour])
+}
+
+/// Everyone who has chatted: first/last seen for new vs returning chatters.
+model TwitchChatter {
+  guildId   String
+  userId    String
+  login     String
+  messages  Int      @default(0)
+  firstSeen DateTime
+  lastSeen  DateTime
+
+  @@id([guildId, userId])
+  @@index([guildId, firstSeen])
+}
+
+/// Messages per chatter per UTC day (top chatters for any date range).
+model TwitchChatterDay {
+  guildId  String
+  day      DateTime @db.Date
+  userId   String
+  login    String
+  messages Int      @default(0)
+
+  @@id([guildId, day, userId])
+  @@index([guildId, day])
+}
+
+/// Bot moderation actions per UTC day, by source (filter:caps, blocked_term,
+/// nuke) and action (delete, timeout, ban, warning).
+model TwitchModDaily {
+  guildId String
+  day     DateTime @db.Date
+  source  String
+  action  String
+  count   Int      @default(0)
+
+  @@id([guildId, day, source, action])
 }
 
 /// The latest in-game job state the FiveM server sent for a Discord user

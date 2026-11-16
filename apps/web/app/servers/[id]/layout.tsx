@@ -9,6 +9,7 @@ import {
   Hash,
   KeyRound,
   LayoutDashboard,
+  LineChart as LineChartIcon,
   ListChecks,
   Music,
   PanelTop,
@@ -130,6 +131,7 @@ export default async function GuildLayout({
         label: 'Twitch',
         items: [
           { href: t(''), label: 'Overview', icon: icon(LayoutDashboard) },
+          { href: t('/analytics'), label: 'Analytics', icon: icon(LineChartIcon) },
           { href: t('/controls'), label: 'Bot Controls', icon: icon(Radiation) },
           { href: t('/logs'), label: 'Logs', icon: icon(ScrollText) },
         ],

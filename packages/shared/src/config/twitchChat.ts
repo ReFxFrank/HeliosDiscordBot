@@ -1079,6 +1079,20 @@ const integrationsSchema = z
   })
   .default({});
 
+const analyticsSchema = z
+  .object({
+    /** Discord channel that gets a recap when a stream ends; null = off. */
+    recapChannelId: z
+      .string()
+      .regex(/^\d{17,20}$/, 'Pick a channel.')
+      .nullable()
+      .default(null),
+  })
+  .default({});
+
+/** How long Twitch analytics are kept. */
+export const TWITCH_ANALYTICS_RETENTION_DAYS = 365;
+
 // ── Whole config ────────────────────────────────────────────────────────────
 
 export const twitchChatConfigSchema = z.preprocess(
@@ -1140,6 +1154,7 @@ export const twitchChatConfigSchema = z.preprocess(
       songs: songsSchema,
       fun: funSchema,
       integrations: integrationsSchema,
+      analytics: analyticsSchema,
     })
     .superRefine((config, ctx) => {
       const taken = new Map<string, string>();
@@ -1213,6 +1228,7 @@ export const TWITCH_SECTIONS = [
   'songs',
   'fun',
   'integrations',
+  'analytics',
 ] as const satisfies readonly (keyof TwitchChatConfig)[];
 export type TwitchSection = (typeof TWITCH_SECTIONS)[number];
 
