@@ -32,6 +32,7 @@ import {
 } from '../lib/twitchChat/helix';
 import { compileKeywords } from '../lib/twitchChat/keywords';
 import { ChatHistory, parseNuke } from '../lib/twitchChat/nuke';
+import { markTimerSent, pickDueTimer, type TimerSchedule } from '../lib/twitchChat/timers';
 import {
   formatDate,
   formatFollowAge,
@@ -250,6 +251,8 @@ export class TwitchChatService implements ChatRuntime {
         timerLastSent: previous?.timerLastSent ?? new Map(),
         timerLines: previous?.timerLines ?? new Map(),
         timerIndex: previous?.timerIndex ?? new Map(),
+        timerMode: previous?.timerMode ?? null,
+        timerLastAny: previous?.timerLastAny ?? 0,
         cooldowns: previous?.cooldowns ?? new Map(),
         permits: previous?.permits ?? new Map(),
         offences: previous?.offences ?? new Map(),
@@ -725,21 +728,23 @@ export class TwitchChatService implements ChatRuntime {
     const now = Date.now();
     for (const state of this.channels.values()) {
       if (!this.subscribed.has(state.broadcasterId)) continue;
-      for (const timer of state.config.timers) {
-        if (!timer.enabled) continue;
-        const interval = state.live ? timer.liveInterval : timer.offlineInterval;
-        if (interval <= 0) continue;
-        const last = state.timerLastSent.get(timer.id) ?? this.startedAt;
-        if (now - last < interval * 60_000) continue;
-        if ((state.timerLines.get(timer.id) ?? 0) < timer.minLines) continue;
-        const index = (state.timerIndex.get(timer.id) ?? 0) % timer.messages.length;
-        state.timerIndex.set(timer.id, index + 1);
-        state.timerLastSent.set(timer.id, now);
-        state.timerLines.set(timer.id, 0);
-        const template = timer.messages[index] ?? '';
-        const message = await renderTwitchTemplate(template, this.variables(state, null, []));
-        await this.say(state, message).catch(() => undefined);
-      }
+      const schedule: TimerSchedule = {
+        lastSent: state.timerLastSent,
+        lines: state.timerLines,
+        mode: state.timerMode,
+        lastAny: state.timerLastAny,
+      };
+      // One timer per tick at most, spaced TIMER_GAP_MS apart (no bursts on going live).
+      const timer = pickDueTimer(state.config.timers, state.live, now, schedule);
+      if (timer) markTimerSent(schedule, timer.id, now);
+      state.timerMode = schedule.mode;
+      state.timerLastAny = schedule.lastAny;
+      if (!timer) continue;
+      const index = (state.timerIndex.get(timer.id) ?? 0) % timer.messages.length;
+      state.timerIndex.set(timer.id, index + 1);
+      const template = timer.messages[index] ?? '';
+      const message = await renderTwitchTemplate(template, this.variables(state, null, []));
+      await this.say(state, message).catch(() => undefined);
     }
   }
 

@@ -40,6 +40,10 @@ export interface ChannelState {
   timerLastSent: Map<string, number>;
   timerLines: Map<string, number>;
   timerIndex: Map<string, number>;
+  /** Live/offline mode the timer clocks were started in (see pickDueTimer). */
+  timerMode: 'live' | 'offline' | null;
+  /** When any timer last posted here. */
+  timerLastAny: number;
   cooldowns: Map<string, number>;
   /** login → permit expiry. */
   permits: Map<string, number>;
