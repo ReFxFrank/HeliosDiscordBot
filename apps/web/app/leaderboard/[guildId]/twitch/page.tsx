@@ -1,16 +1,39 @@
 import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
+import { Nunito } from 'next/font/google';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Trophy } from 'lucide-react';
+import { Crown, ExternalLink, Trophy } from 'lucide-react';
 import { BRAND, twitchChatConfigSchema } from '@refx/shared';
 import { prisma } from '@refx/database';
 import { guildIconUrl } from '../../../../lib/discord';
 import { formatWatchTime } from '../../../../lib/twitch-points';
+import { getTwitchAvatars, twitchAvatarAtSize } from '../../../../lib/twitch-avatars';
 import { BrandMark } from '../../../../components/ui/brand-mark';
+import { FrogField, PerchedFrog } from '../../../../components/twitch/leaderboard/frog-field';
+import { TwitchAvatar } from '../../../../components/twitch/leaderboard/twitch-avatar';
+import './leaderboard.css';
 
 export const dynamic = 'force-dynamic';
 
-const MEDALS = ['🥇', '🥈', '🥉'];
+/** Rounded type for the cosy themes; self-hosted by Next at build time. */
+const nunito = Nunito({
+  subsets: ['latin'],
+  weight: ['600', '700', '800'],
+  variable: '--font-nunito',
+  display: 'swap',
+});
+
+type Theme = 'brand' | 'froggo';
+
+/**
+ * Channel-specific looks, keyed by the Twitch login the guild's chat bot
+ * watches. Anything not listed uses the instance's brand colour.
+ */
+const CHANNEL_THEMES: ReadonlyMap<string, Theme> = new Map([['thesleepyfroggo', 'froggo']]);
+
+/** Twitch logins are 1–25 letters, digits or underscores. */
+const TWITCH_LOGIN = /^[a-z0-9_]{1,25}$/i;
 
 interface ViewerRow {
   userId: string;
@@ -19,6 +42,8 @@ interface ViewerRow {
   points: number;
   watchSeconds: number;
 }
+
+type Sort = 'points' | 'watch';
 
 async function loadGuild(guildId: string) {
   if (!/^\d{5,25}$/.test(guildId)) return null;
@@ -42,65 +67,158 @@ export async function generateMetadata({
   };
 }
 
-function ViewerList({
-  rows,
+/** Name, stats and profile link for one viewer, ready to render. */
+interface ViewerView {
+  key: string;
+  rank: number;
+  name: string;
+  login: string;
+  showLogin: boolean;
+  href: string | null;
+  avatar: string | null;
+  /** The stat the board is sorted by ("110" + "Ribbits" / "55m" + ""). */
+  primaryValue: string;
+  primaryUnit: string;
+  /** Table cells: bare values, the column header carries the unit. */
+  pointsCell: string;
+  watchCell: string;
+  /** The other stat as a caption ("55m watched" / "110 Ribbits"). */
+  caption: string;
+}
+
+function toView(
+  row: ViewerRow,
+  index: number,
+  sort: Sort,
+  currency: string,
+  avatar: string | undefined,
+): ViewerView {
+  const name = row.displayName.trim() || row.login;
+  const pointsCell = row.points.toLocaleString('en-US');
+  const points = `${pointsCell} ${currency}`;
+  const watch = formatWatchTime(row.watchSeconds);
+  return {
+    key: row.userId,
+    rank: index + 1,
+    name,
+    login: row.login,
+    showLogin: name.toLowerCase() !== row.login.toLowerCase(),
+    href: TWITCH_LOGIN.test(row.login)
+      ? `https://twitch.tv/${encodeURIComponent(row.login.toLowerCase())}`
+      : null,
+    avatar: avatar ?? null,
+    primaryValue: sort === 'watch' ? watch : pointsCell,
+    primaryUnit: sort === 'watch' ? '' : currency,
+    pointsCell,
+    watchCell: watch,
+    caption: sort === 'watch' ? points : `${watch} watched`,
+  };
+}
+
+/**
+ * Avatar + name (+ login when it differs), linked to the viewer's Twitch
+ * profile in a new tab. Plain text for a login Twitch wouldn't accept.
+ */
+function ViewerIdentity({
+  viewer,
+  size,
+  eager = false,
+  extra,
+}: {
+  viewer: ViewerView;
+  size: number;
+  eager?: boolean;
+  extra?: ReactNode;
+}) {
+  const avatarSrc = viewer.avatar ? twitchAvatarAtSize(viewer.avatar, size > 50 ? 150 : 70) : null;
+  const body = (
+    <>
+      <TwitchAvatar src={avatarSrc} name={viewer.name} size={size} eager={eager} />
+      <span className="tlb-user-text min-w-0">
+        <span className="tlb-name-line flex min-w-0 items-center gap-1.5">
+          <span className="tlb-name">{viewer.name}</span>
+          {viewer.href && <ExternalLink aria-hidden className="tlb-ext" />}
+        </span>
+        {viewer.showLogin && <span className="tlb-login">{viewer.login}</span>}
+        {extra}
+      </span>
+    </>
+  );
+  if (!viewer.href) return <span className="tlb-user">{body}</span>;
+  return (
+    <a href={viewer.href} target="_blank" rel="noopener noreferrer" className="tlb-user">
+      {body}
+      <span className="sr-only"> (Twitch profile, opens in a new tab)</span>
+    </a>
+  );
+}
+
+function Podium({ viewers }: { viewers: ViewerView[] }) {
+  return (
+    <ol className="tlb-podium" aria-label="Top three">
+      {viewers.map((viewer) => (
+        <li key={viewer.key} className="tlb-panel tlb-podium-card" data-rank={viewer.rank}>
+          {viewer.rank === 1 && <Crown aria-hidden className="tlb-crown" />}
+          <span className="tlb-medal">
+            <span className="sr-only">Rank </span>
+            {viewer.rank}
+          </span>
+          <ViewerIdentity viewer={viewer} size={viewer.rank === 1 ? 72 : 56} eager />
+          <span className="tlb-podium-stats">
+            <span className="tlb-podium-primary">
+              {viewer.primaryValue} <span className="tlb-podium-unit">{viewer.primaryUnit}</span>
+            </span>
+            <span className="tlb-podium-secondary">{viewer.caption}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Board({
+  viewers,
   sort,
   currency,
 }: {
-  rows: ViewerRow[];
-  sort: 'points' | 'watch';
+  viewers: ViewerView[];
+  sort: Sort;
   currency: string;
 }) {
-  if (rows.length === 0) {
-    return (
-      <div className="glass rounded-2xl p-10 text-center text-sm text-white/40">
-        Nobody on the board yet — it fills up as viewers watch the stream.
-      </div>
-    );
-  }
+  const primaryLabel = sort === 'watch' ? 'Watch time' : currency;
+  const secondaryLabel = sort === 'watch' ? currency : 'Watch time';
   return (
-    <div className="flex flex-col gap-2">
-      {rows.map((row, index) => {
-        const rank = index + 1;
-        const name = row.displayName.trim() || row.login;
-        const points = `${row.points.toLocaleString('en-US')} ${currency}`;
-        const watch = formatWatchTime(row.watchSeconds);
-        return (
-          <div
-            key={row.userId}
-            className={`glass flex items-center gap-4 rounded-xl p-3 ${
-              rank <= 3 ? 'ring-1 ring-[#9146FF]/30' : ''
-            }`}
-          >
-            <div className="w-8 shrink-0 text-center text-lg font-bold">
-              {rank <= 3 ? (
-                MEDALS[rank - 1]
-              ) : (
-                <span className="font-mono text-sm text-white/40">#{rank}</span>
-              )}
-            </div>
-            <span
-              aria-hidden
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#9146FF]/20 text-sm font-semibold text-[#c9a8ff] ring-1 ring-white/10"
-            >
-              {name.slice(0, 2).toUpperCase()}
+    <section className="tlb-panel tlb-board" aria-label={`Ranks ${viewers[0]?.rank} and below`}>
+      <div className="tlb-head" aria-hidden>
+        <span className="text-center">#</span>
+        <span>Viewer</span>
+        <span className="text-right">{primaryLabel}</span>
+        <span className="tlb-wide text-right">{secondaryLabel}</span>
+      </div>
+      <ol className="tlb-list" start={viewers[0]?.rank}>
+        {viewers.map((viewer) => (
+          <li key={viewer.key} className="tlb-row">
+            <span className="tlb-rank">
+              <span className="sr-only">Rank </span>
+              {viewer.rank}
             </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-medium text-white/90">{name}</span>
-                <span className="shrink-0 rounded-full bg-[#9146FF]/15 px-2 py-0.5 text-xs font-semibold text-[#c9a8ff]">
-                  {sort === 'watch' ? watch : points}
-                </span>
-              </div>
-              <div className="mt-1 flex items-center gap-3 text-[11px] text-white/40">
-                {name.toLowerCase() !== row.login && <span className="font-mono">{row.login}</span>}
-                <span>{sort === 'watch' ? points : `${watch} watched`}</span>
-              </div>
-            </div>
-          </div>
-        );
-      })}
-    </div>
+            <ViewerIdentity
+              viewer={viewer}
+              size={36}
+              extra={<span className="tlb-sub-stat tlb-narrow">{viewer.caption}</span>}
+            />
+            <span className="tlb-num tlb-num-primary">
+              {sort === 'watch' ? viewer.watchCell : viewer.pointsCell}
+              <span className="sr-only">{sort === 'watch' ? ' watched' : ` ${currency}`}</span>
+            </span>
+            <span className="tlb-num tlb-num-secondary tlb-wide">
+              {sort === 'watch' ? viewer.pointsCell : viewer.watchCell}
+              <span className="sr-only">{sort === 'watch' ? ` ${currency}` : ' watched'}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -112,7 +230,7 @@ export default async function PublicTwitchLeaderboardPage({
   searchParams: Promise<{ sort?: string }>;
 }) {
   const { guildId } = await params;
-  const sort = (await searchParams).sort === 'watch' ? 'watch' : 'points';
+  const sort: Sort = (await searchParams).sort === 'watch' ? 'watch' : 'points';
   const guild = await loadGuild(guildId);
   if (!guild) notFound();
 
@@ -126,6 +244,8 @@ export default async function PublicTwitchLeaderboardPage({
     config?.channel && config.points.enabled && config.points.publicLeaderboard,
   );
   const currency = config?.points.name ?? 'points';
+  const channel = config?.channel ?? null;
+  const theme: Theme = (channel && CHANNEL_THEMES.get(channel.toLowerCase())) || 'brand';
 
   const rows: ViewerRow[] =
     isPublic && config
@@ -150,83 +270,112 @@ export default async function PublicTwitchLeaderboardPage({
         })
       : [];
 
+  const avatars = await getTwitchAvatars(rows.map((row) => row.userId));
+  const viewers = rows.map((row, index) =>
+    toView(row, index, sort, currency, avatars.get(row.userId)),
+  );
+  const podium = viewers.slice(0, 3);
+  const rest = viewers.slice(3);
+
   const iconUrl = guildIconUrl(guild.id, guild.icon, 128);
   const base = `/leaderboard/${guildId}/twitch`;
+  const guildName = guild.name ?? 'Server';
 
   return (
-    <div className="min-h-screen px-4 py-10 sm:px-6">
-      <div className="mx-auto flex max-w-3xl flex-col gap-6">
-        {/* Header */}
-        <header className="flex items-center justify-between gap-3">
-          <span className="flex items-center gap-2 font-semibold tracking-tight text-white">
+    <div className={`tlb ${nunito.variable}`} data-theme={theme}>
+      <div className="tlb-backdrop" aria-hidden />
+      {theme === 'froggo' && <FrogField />}
+
+      <div className="tlb-shell">
+        <header className="tlb-topbar">
+          <span className="tlb-brand">
             <BrandMark size={26} />
-            {BRAND.name}
+            <span className="truncate">{BRAND.name}</span>
           </span>
-          <span className="text-sm font-medium text-white/50">{BRAND.community}</span>
+          <span className="tlb-community">{BRAND.community}</span>
         </header>
 
-        {/* Guild banner */}
-        <div className="glass flex items-center gap-4 rounded-2xl p-5">
-          {iconUrl ? (
-            <img
-              src={iconUrl}
-              alt=""
-              aria-hidden
-              className="h-16 w-16 shrink-0 rounded-2xl ring-1 ring-white/10"
-            />
-          ) : (
-            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-white/5 text-xl font-semibold text-white/60">
-              {(guild.name ?? '?').slice(0, 2).toUpperCase()}
-            </span>
-          )}
-          <div className="min-w-0">
-            <h1 className="flex items-center gap-2 text-xl font-bold text-white sm:text-2xl">
-              <Trophy className="h-5 w-5 shrink-0 text-[#9146FF]" />
-              {guild.name ?? 'Server'} Twitch Leaderboard
-            </h1>
-            <p className="text-sm text-white/50">
-              {isPublic && config?.channel ? (
-                <>
-                  Ranked by {sort === 'watch' ? 'watch time' : currency} · top 100 viewers of{' '}
-                  <a
-                    href={`https://twitch.tv/${config.channel}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[#c9a8ff] hover:underline"
-                  >
-                    twitch.tv/{config.channel}
-                  </a>
-                </>
-              ) : (
-                'Twitch loyalty points'
-              )}
-            </p>
-          </div>
-        </div>
-
-        {isPublic ? (
-          <>
-            <div className="flex flex-wrap gap-1.5">
-              {(['points', 'watch'] as const).map((key) => (
-                <Link
-                  key={key}
-                  href={key === 'points' ? base : `${base}?sort=watch`}
-                  className={`rounded-full border px-3 py-1 text-xs capitalize ${sort === key ? 'border-[#9146FF]/60 bg-[#9146FF]/20 text-white' : 'border-white/10 text-white/55 hover:text-white'}`}
-                >
-                  {key === 'points' ? currency : 'Watch time'}
-                </Link>
-              ))}
+        <main className="tlb-main">
+          <div className="tlb-panel tlb-hero">
+            {theme === 'froggo' && <PerchedFrog />}
+            {iconUrl ? (
+              <img src={iconUrl} alt="" aria-hidden className="tlb-hero-icon" />
+            ) : (
+              <span aria-hidden className="tlb-hero-icon tlb-hero-icon-fallback">
+                {guildName.slice(0, 2).toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="tlb-eyebrow">
+                <Trophy aria-hidden className="h-3.5 w-3.5" />
+                Twitch leaderboard
+              </p>
+              <h1 className="tlb-title">
+                {guildName}
+                <span className="sr-only"> Twitch leaderboard</span>
+              </h1>
+              <p className="tlb-sub">
+                {isPublic && channel ? (
+                  <>
+                    Ranked by {sort === 'watch' ? 'watch time' : currency} · top 100 viewers of{' '}
+                    <a
+                      href={`https://twitch.tv/${encodeURIComponent(channel)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      twitch.tv/{channel}
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </a>
+                  </>
+                ) : (
+                  'Twitch loyalty points'
+                )}
+              </p>
             </div>
-            <ViewerList rows={rows} sort={sort} currency={currency} />
-          </>
-        ) : (
-          <div className="glass rounded-2xl p-10 text-center text-sm text-white/50">
-            This channel&apos;s Twitch leaderboard is private.
           </div>
-        )}
 
-        <footer className="pt-2 text-center text-xs text-white/30">
-          Powered by <span className="text-white/50">{BRAND.name}</span>
+          {isPublic ? (
+            <>
+              <div className="tlb-toolbar">
+                <nav className="tlb-tabs" aria-label="Sort leaderboard by">
+                  {(['points', 'watch'] as const).map((key) => (
+                    <Link
+                      key={key}
+                      href={key === 'points' ? base : `${base}?sort=watch`}
+                      aria-current={sort === key ? 'page' : undefined}
+                      className="tlb-tab"
+                    >
+                      {key === 'points' ? currency : 'Watch time'}
+                    </Link>
+                  ))}
+                </nav>
+                {viewers.length > 0 && (
+                  <span className="tlb-count">
+                    {viewers.length} {viewers.length === 1 ? 'viewer' : 'viewers'} ranked
+                  </span>
+                )}
+              </div>
+
+              {viewers.length === 0 ? (
+                <div className="tlb-panel tlb-empty">
+                  Nobody on the board yet — it fills up as viewers watch the stream.
+                </div>
+              ) : (
+                <>
+                  <Podium viewers={podium} />
+                  {rest.length > 0 && <Board viewers={rest} sort={sort} currency={currency} />}
+                </>
+              )}
+            </>
+          ) : (
+            <div className="tlb-panel tlb-empty">
+              This channel&apos;s Twitch leaderboard is private.
+            </div>
+          )}
+        </main>
+
+        <footer className="tlb-footer">
+          Powered by <strong>{BRAND.name}</strong>
         </footer>
       </div>
     </div>

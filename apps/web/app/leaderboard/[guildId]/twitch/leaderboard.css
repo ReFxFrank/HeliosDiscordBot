@@ -1,0 +1,836 @@
+/*
+ * Public Twitch leaderboard. Everything is scoped under .tlb. The default look
+ * follows the instance brand colour; [data-theme='froggo'] re-tints it to the
+ * thesleepyfroggo channel palette (sage, cream, blush, cocoa) and adds the
+ * floating sticker layer.
+ */
+
+.tlb {
+  --tlb-column: 48rem;
+  --tlb-accent: var(--color-brand-bright);
+  --tlb-accent-strong: var(--color-brand);
+  --tlb-accent-soft: color-mix(in srgb, var(--color-brand) 15%, transparent);
+  --tlb-accent-line: color-mix(in srgb, var(--color-brand) 34%, transparent);
+  --tlb-text: #eef6ff;
+  --tlb-muted: rgba(222, 234, 250, 0.72);
+  --tlb-faint: rgba(222, 234, 250, 0.58);
+  --tlb-panel: linear-gradient(180deg, rgba(14, 24, 42, 0.84), rgba(8, 14, 26, 0.9));
+  --tlb-row: rgba(255, 255, 255, 0.025);
+  --tlb-row-hover: rgba(255, 255, 255, 0.055);
+  --tlb-border: rgba(255, 255, 255, 0.075);
+  --tlb-gold: #f5c451;
+  --tlb-silver: #d3dbe7;
+  --tlb-bronze: #e3a679;
+  --tlb-glow-a: color-mix(in srgb, var(--color-brand) 16%, transparent);
+  --tlb-glow-b: rgba(42, 163, 255, 0.07);
+
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  overflow-x: clip;
+  color: var(--tlb-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.tlb[data-theme='froggo'] {
+  --tlb-accent: #b4dc9e;
+  --tlb-accent-strong: #7aae6b;
+  --tlb-accent-soft: rgba(122, 174, 107, 0.16);
+  --tlb-accent-line: rgba(141, 187, 115, 0.42);
+  --tlb-text: #f8f2e7;
+  --tlb-muted: rgba(240, 231, 216, 0.74);
+  --tlb-faint: rgba(240, 231, 216, 0.6);
+  --tlb-panel: linear-gradient(180deg, rgba(20, 30, 31, 0.86), rgba(11, 17, 20, 0.92));
+  --tlb-row: rgba(246, 236, 217, 0.03);
+  --tlb-row-hover: rgba(141, 187, 115, 0.09);
+  --tlb-border: rgba(246, 236, 217, 0.085);
+  --tlb-gold: #f3cf72;
+  --tlb-silver: #dfe3e8;
+  --tlb-bronze: #e8ae86;
+  --tlb-glow-a: rgba(122, 174, 107, 0.2);
+  --tlb-glow-b: rgba(234, 180, 166, 0.1);
+  font-family: var(--font-nunito), var(--font-sans);
+}
+
+/* Page backdrop: fixed so the glows stay put while the list scrolls. */
+.tlb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(900px 600px at 10% -10%, var(--tlb-glow-a), transparent 62%),
+    radial-gradient(800px 600px at 95% 0%, var(--tlb-glow-b), transparent 58%),
+    radial-gradient(1200px 900px at 50% 110%, rgba(0, 0, 0, 0.5), transparent 60%),
+    linear-gradient(180deg, #080d14, #05080d);
+}
+.tlb[data-theme='froggo'] .tlb-backdrop {
+  background:
+    radial-gradient(900px 620px at 8% -12%, var(--tlb-glow-a), transparent 62%),
+    radial-gradient(760px 560px at 96% 2%, var(--tlb-glow-b), transparent 58%),
+    radial-gradient(1000px 700px at 50% 120%, rgba(122, 174, 107, 0.08), transparent 60%),
+    /* Faint gingham, a nod to the channel's checkered panels. */
+    repeating-linear-gradient(0deg, rgba(246, 236, 217, 0.018) 0 22px, transparent 22px 44px),
+    repeating-linear-gradient(90deg, rgba(246, 236, 217, 0.018) 0 22px, transparent 22px 44px),
+    linear-gradient(180deg, #0a1114, #060a0c);
+}
+
+.tlb-shell {
+  position: relative;
+  z-index: 1;
+  margin: 0 auto;
+  display: flex;
+  max-width: var(--tlb-column);
+  flex-direction: column;
+  gap: 18px;
+  padding: 28px 16px 40px;
+}
+@media (min-width: 640px) {
+  .tlb-shell {
+    padding: 40px 24px 56px;
+    gap: 20px;
+  }
+}
+
+.tlb-main {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+/* ── Panels ─────────────────────────────────────────────────────────────── */
+
+.tlb-panel {
+  position: relative;
+  border: 1px solid var(--tlb-border);
+  border-radius: 18px;
+  background: var(--tlb-panel);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 22px 48px -28px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.tlb-panel::before {
+  content: '';
+  position: absolute;
+  inset: -1px 18px auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--tlb-accent-line), transparent);
+  pointer-events: none;
+}
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+
+.tlb-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+.tlb-brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.tlb-community {
+  color: var(--tlb-faint);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tlb-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+}
+.tlb-hero-icon {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  object-fit: cover;
+  box-shadow:
+    0 0 0 1px var(--tlb-border),
+    0 8px 24px -12px rgba(0, 0, 0, 0.8);
+}
+.tlb-hero-icon-fallback {
+  display: grid;
+  place-items: center;
+  background: var(--tlb-accent-soft);
+  color: var(--tlb-accent);
+  font-size: 20px;
+  font-weight: 700;
+}
+.tlb-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tlb-accent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.tlb-title {
+  margin-top: 2px;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .tlb-title {
+    font-size: 26px;
+  }
+}
+.tlb-sub {
+  margin-top: 4px;
+  color: var(--tlb-muted);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.tlb-sub a {
+  color: var(--tlb-accent);
+  font-weight: 700;
+  /* A long twitch.tv/<login> may break inside the token on narrow phones. */
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  border-radius: 4px;
+}
+.tlb-sub a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── Sort control ───────────────────────────────────────────────────────── */
+
+.tlb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tlb-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--tlb-border);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.tlb-tab {
+  border-radius: 999px;
+  padding: 6px 14px;
+  color: var(--tlb-muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  /* The currency tab shows the configured name, e.g. "points" → "Points". */
+  text-transform: capitalize;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+.tlb-tab:hover {
+  color: var(--tlb-text);
+  background: rgba(255, 255, 255, 0.05);
+}
+.tlb-tab[aria-current='page'] {
+  color: #10170f;
+  background: linear-gradient(180deg, var(--tlb-accent), var(--tlb-accent-strong));
+  box-shadow: 0 4px 14px -6px var(--tlb-accent-strong);
+}
+.tlb[data-theme='brand'] .tlb-tab[aria-current='page'] {
+  color: #fff;
+  background: var(--color-brand-strong);
+}
+.tlb-count {
+  color: var(--tlb-faint);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ── Shared bits ────────────────────────────────────────────────────────── */
+
+.tlb-avatar {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 999px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 1.5px var(--tlb-border);
+}
+.tlb-avatar-fallback {
+  display: grid;
+  place-items: center;
+  background: var(--tlb-accent-soft);
+  color: var(--tlb-accent);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.tlb-user {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+  outline-offset: 3px;
+}
+.tlb-user:hover .tlb-name {
+  color: var(--tlb-accent);
+}
+.tlb-user:hover .tlb-avatar {
+  box-shadow: 0 0 0 2px var(--tlb-accent-strong);
+}
+.tlb-user:focus-visible,
+.tlb-tab:focus-visible,
+.tlb-sub a:focus-visible {
+  outline: 2px solid var(--tlb-accent);
+  outline-offset: 2px;
+}
+.tlb-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  transition: color 150ms ease;
+}
+.tlb-login {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tlb-faint);
+  font-size: 12px;
+  font-weight: 600;
+}
+.tlb-ext {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--tlb-faint);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.tlb-user:hover .tlb-ext,
+.tlb-user:focus-visible .tlb-ext {
+  opacity: 1;
+}
+
+/* ── Podium (top three) ─────────────────────────────────────────────────── */
+
+.tlb-podium {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tlb-podium-card {
+  --metal: var(--tlb-gold);
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-color: color-mix(in srgb, var(--metal) 30%, transparent);
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease;
+}
+.tlb-podium-card[data-rank='2'] {
+  --metal: var(--tlb-silver);
+}
+.tlb-podium-card[data-rank='3'] {
+  --metal: var(--tlb-bronze);
+}
+.tlb-podium-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    120% 90% at 50% 0%,
+    color-mix(in srgb, var(--metal) 13%, transparent),
+    transparent 60%
+  );
+  pointer-events: none;
+}
+.tlb-podium-card:hover {
+  border-color: color-mix(in srgb, var(--metal) 55%, transparent);
+}
+/* Lifted above the metal glow (::after), like the medal and stats. */
+.tlb-podium-card .tlb-user {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+}
+.tlb-podium-card .tlb-avatar {
+  box-shadow:
+    0 0 0 2.5px var(--metal),
+    0 6px 20px -8px color-mix(in srgb, var(--metal) 60%, transparent);
+}
+.tlb-podium-card .tlb-name {
+  font-size: 15.5px;
+}
+.tlb-medal {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--metal) 18%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--metal) 70%, transparent);
+  color: var(--metal);
+  font-size: 14px;
+  font-weight: 800;
+}
+/* The champion's crown, centred above the avatar (wide screens only). */
+.tlb-crown {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  transform: translateX(-50%);
+  color: var(--tlb-gold);
+  filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--tlb-gold) 45%, transparent));
+}
+/* Stats may shrink and wrap, so a long currency name never crushes the
+ * viewer's name or spills out of the card. */
+.tlb-podium-stats {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+.tlb-podium-primary {
+  color: var(--metal);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.tlb-podium-unit {
+  font-size: 0.82em;
+}
+.tlb-podium-secondary {
+  color: var(--tlb-faint);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Phones: rows, with names allowed two lines rather than an early ellipsis. */
+@media (max-width: 639.98px) {
+  /* !important: the initials fallback sizes itself inline. */
+  .tlb-podium-card .tlb-avatar {
+    width: 48px !important;
+    height: 48px !important;
+    font-size: 17px !important;
+  }
+  .tlb-podium-card[data-rank='1'] .tlb-avatar {
+    width: 56px !important;
+    height: 56px !important;
+  }
+  .tlb-podium-card .tlb-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+  }
+  .tlb-podium-card .tlb-ext {
+    display: none;
+  }
+  .tlb-podium-primary {
+    font-size: 15.5px;
+  }
+  .tlb-podium-stats {
+    max-width: 42%;
+  }
+  /* The unit gets its own line and an ellipsis instead of breaking
+   * mid-word; the full currency name is in the subtitle and the tab. */
+  .tlb-podium-unit {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The rank badge tucks onto the avatar's corner instead of its own column. */
+  .tlb-podium-card .tlb-medal {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 2;
+    width: 22px;
+    height: 22px;
+    background: color-mix(in srgb, var(--metal) 24%, #0d1416);
+    font-size: 11.5px;
+  }
+  .tlb-podium-card .tlb-crown {
+    display: none;
+  }
+}
+
+/* Wide screens: three columns, champion in the middle and raised. */
+@media (min-width: 640px) {
+  .tlb-podium {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+  }
+  .tlb-podium-card {
+    flex-direction: column;
+    gap: 10px;
+    padding: 22px 14px 16px;
+    text-align: center;
+  }
+  /* Each rank owns its column, so the champion stays centred even when
+   * fewer than three viewers are ranked. */
+  .tlb-podium-card {
+    grid-row: 1;
+  }
+  .tlb-podium-card[data-rank='1'] {
+    grid-column: 2;
+    padding-top: 32px;
+    padding-bottom: 22px;
+  }
+  .tlb-podium-card[data-rank='2'] {
+    grid-column: 1;
+  }
+  .tlb-podium-card[data-rank='3'] {
+    grid-column: 3;
+  }
+  .tlb-podium-card .tlb-user {
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+  .tlb-podium-card .tlb-user-text {
+    width: 100%;
+  }
+  .tlb-podium-card .tlb-name-line {
+    justify-content: center;
+  }
+  .tlb-podium-card .tlb-medal {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    width: 26px;
+    height: 26px;
+    font-size: 12.5px;
+  }
+  .tlb-podium-stats {
+    align-items: center;
+    text-align: center;
+  }
+  .tlb-podium-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* ── Ranked list (4th onward) ───────────────────────────────────────────── */
+
+.tlb-board {
+  padding: 6px;
+}
+.tlb-head,
+.tlb-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+}
+@media (min-width: 640px) {
+  .tlb-head,
+  .tlb-row {
+    grid-template-columns: 44px minmax(0, 1fr) 112px 104px;
+  }
+}
+.tlb-head {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  color: var(--tlb-faint);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+/* A long currency name is cut short rather than spilling into the next
+ * column; the full name is in the subtitle and the sort tab. */
+.tlb-head > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tlb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tlb-row {
+  border-radius: 12px;
+  background: var(--tlb-row);
+  transition: background-color 150ms ease;
+}
+.tlb-row:hover {
+  background: var(--tlb-row-hover);
+}
+.tlb-rank {
+  color: var(--tlb-faint);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}
+.tlb-num {
+  text-align: right;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 700;
+}
+.tlb-num-primary {
+  color: var(--tlb-accent);
+}
+.tlb-num-secondary {
+  color: var(--tlb-muted);
+  font-weight: 600;
+}
+.tlb-sub-stat {
+  display: block;
+  color: var(--tlb-faint);
+  font-size: 12px;
+  font-weight: 600;
+}
+.tlb-wide {
+  display: none;
+}
+@media (min-width: 640px) {
+  .tlb-wide {
+    display: block;
+  }
+  .tlb-narrow {
+    display: none;
+  }
+}
+
+.tlb-empty {
+  padding: 40px 24px;
+  color: var(--tlb-muted);
+  font-size: 14px;
+  text-align: center;
+}
+.tlb-footer {
+  padding-top: 4px;
+  color: var(--tlb-faint);
+  font-size: 12px;
+  text-align: center;
+}
+.tlb-footer strong {
+  color: var(--tlb-muted);
+  font-weight: 700;
+}
+
+/* ── Stickers ───────────────────────────────────────────────────────────── */
+
+.tlb-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.45));
+}
+
+.tlb-field {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  display: none;
+}
+@media (min-width: 1100px) {
+  .tlb-field {
+    display: block;
+  }
+}
+.tlb-sticker {
+  position: absolute;
+  transform: rotate(var(--tilt));
+  animation: var(--anim) var(--dur) ease-in-out var(--delay) infinite;
+  will-change: transform;
+}
+.tlb-motion-bob {
+  --anim: tlb-bob;
+}
+.tlb-motion-hop {
+  --anim: tlb-hop;
+}
+.tlb-motion-sway {
+  --anim: tlb-sway;
+}
+.tlb-motion-spin {
+  --anim: tlb-spin;
+  animation-timing-function: linear;
+}
+
+@keyframes tlb-bob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(var(--tilt));
+  }
+  50% {
+    transform: translate3d(0, -12px, 0) rotate(calc(var(--tilt) * -0.5));
+  }
+}
+@keyframes tlb-hop {
+  0%,
+  62%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(var(--tilt)) scale(1, 1);
+  }
+  68% {
+    transform: translate3d(0, 2px, 0) rotate(var(--tilt)) scale(1.08, 0.9);
+  }
+  76% {
+    transform: translate3d(0, -26px, 0) rotate(calc(var(--tilt) * -1)) scale(0.95, 1.07);
+  }
+  86% {
+    transform: translate3d(0, 0, 0) rotate(var(--tilt)) scale(1.06, 0.93);
+  }
+  92% {
+    transform: translate3d(0, 0, 0) rotate(var(--tilt)) scale(1, 1);
+  }
+}
+@keyframes tlb-sway {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(var(--tilt));
+  }
+  50% {
+    transform: translate3d(8px, -10px, 0) rotate(calc(var(--tilt) + 14deg));
+  }
+}
+@keyframes tlb-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Little z's drifting up off a sleeping frog. */
+.tlb-snore {
+  position: absolute;
+  top: -6%;
+  right: -4%;
+  width: 40%;
+  height: 50%;
+  color: var(--tlb-text);
+  font-weight: 800;
+  pointer-events: none;
+}
+.tlb-snore span {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  opacity: 0;
+  font-size: 13px;
+  animation: tlb-z 3.6s ease-out infinite;
+}
+.tlb-snore span:nth-child(2) {
+  font-size: 11px;
+  animation-delay: 1.2s;
+}
+.tlb-snore span:nth-child(3) {
+  font-size: 9px;
+  animation-delay: 2.4s;
+}
+@keyframes tlb-z {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(-10deg);
+  }
+  20% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(18px, -26px) rotate(12deg);
+  }
+}
+
+/* The frog dozing on the header card's top edge, in the open space between
+ * the brand name and the community label above it. */
+.tlb-perch {
+  position: absolute;
+  top: -26px;
+  right: 132px;
+  z-index: 2;
+  width: 48px;
+  height: 44px;
+  pointer-events: none;
+  animation: tlb-breathe 4.2s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+.tlb-perch .tlb-art {
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.5));
+}
+.tlb-perch .tlb-snore {
+  top: -18%;
+  right: -26%;
+}
+@keyframes tlb-breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.04, 0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tlb-sticker,
+  .tlb-perch,
+  .tlb-snore span {
+    animation: none;
+  }
+  .tlb-snore {
+    display: none;
+  }
+  .tlb-podium-card,
+  .tlb-row,
+  .tlb-tab,
+  .tlb-name {
+    transition: none;
+  }
+}

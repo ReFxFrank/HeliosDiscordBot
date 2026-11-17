@@ -2,7 +2,8 @@ import type { NextConfig } from 'next';
 import { PrismaPlugin } from '@prisma/nextjs-monorepo-workaround-plugin';
 
 // Content-Security-Policy tuned to what the app actually loads: same-origin
-// assets, Discord CDN avatars, and inline styles (the dashboard uses many
+// assets, Discord CDN avatars, Twitch CDN avatars (the public Twitch
+// leaderboard), and inline styles (the dashboard uses many
 // style={{}} props + Tailwind). 'unsafe-inline' on script is a pragmatic
 // concession — Next injects inline hydration scripts and we have no nonce
 // pipeline yet; tightening to nonce-based CSP is tracked as a follow-up. The
@@ -14,7 +15,7 @@ const CSP = [
   "frame-ancestors 'none'",
   "object-src 'none'",
   "form-action 'self'",
-  "img-src 'self' data: https://cdn.discordapp.com https://*.discordapp.com",
+  "img-src 'self' data: https://cdn.discordapp.com https://*.discordapp.com https://static-cdn.jtvnw.net",
   "style-src 'self' 'unsafe-inline'",
   "script-src 'self' 'unsafe-inline'",
   "connect-src 'self'",
