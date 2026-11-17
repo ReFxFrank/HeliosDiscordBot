@@ -45,6 +45,12 @@ export interface HelixChannel {
   title: string;
 }
 
+export interface HelixChatter {
+  user_id: string;
+  user_login: string;
+  user_name: string;
+}
+
 type Query = Record<string, string | string[] | undefined>;
 
 export class TwitchHelix {
@@ -202,6 +208,38 @@ export class TwitchHelix {
     );
     if (!res.data) return null;
     return { total: res.data.total, logins: res.data.data.map((c) => c.user_login) };
+  }
+
+  /**
+   * Everyone in chat, 1000 a page (bot token + moderator:read:chatters).
+   * Null when the first page fails; a later failure keeps what was read.
+   */
+  async allChatters(
+    broadcasterId: string,
+    moderatorId: string,
+    maxPages = 20,
+  ): Promise<HelixChatter[] | null> {
+    const out: HelixChatter[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < maxPages; page++) {
+      const res = await this.request<{ data: HelixChatter[]; pagination?: { cursor?: string } }>(
+        'GET',
+        '/chat/chatters',
+        {
+          query: {
+            broadcaster_id: broadcasterId,
+            moderator_id: moderatorId,
+            first: '1000',
+            after: cursor,
+          },
+        },
+      );
+      if (!res.data) return page === 0 ? null : out;
+      out.push(...res.data.data);
+      cursor = res.data.pagination?.cursor;
+      if (!cursor) break;
+    }
+    return out;
   }
 
   /** Channels where the bot account is a moderator. */

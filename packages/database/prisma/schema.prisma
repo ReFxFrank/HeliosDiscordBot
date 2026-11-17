@@ -159,6 +159,7 @@ model Guild {
   twitchModLogs      TwitchModLog[]
   twitchSongRequests TwitchSongRequest[]
   twitchStreams      TwitchStream[]
+  twitchViewers      TwitchViewer[]
 
   @@index([ownerId])
 }
@@ -844,10 +845,12 @@ model TwitchQuote {
 /// A named Twitch chat counter (!count, $(count)). Command use counts are
 /// stored as "cmd:<commandId>".
 model TwitchCounter {
-  guildId   String
-  name      String
-  value     Int      @default(0)
-  updatedAt DateTime @updatedAt
+  guildId         String
+  name            String
+  value           Int      @default(0)
+  /// Set back to 0 whenever a new stream starts (deaths per stream).
+  resetEachStream Boolean  @default(false)
+  updatedAt       DateTime @updatedAt
 
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
 
@@ -1018,4 +1021,26 @@ model GameJobCatalog {
   id        String   @id
   data      Json
   updatedAt DateTime @updatedAt
+}
+
+/// A viewer of the Twitch channel with loyalty points and live watch time.
+/// Kept for good (no pruning) so balances survive quiet months.
+model TwitchViewer {
+  guildId      String
+  userId       String
+  login        String
+  displayName  String
+  points       Int      @default(0)
+  /// Seconds watched while the stream was live.
+  watchSeconds Int      @default(0)
+  lastSeen     DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, userId])
+  @@index([guildId, points])
+  @@index([guildId, watchSeconds])
+  @@index([guildId, login])
 }

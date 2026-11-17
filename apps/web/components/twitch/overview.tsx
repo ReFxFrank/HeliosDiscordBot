@@ -105,6 +105,7 @@ export function TwitchOverview({
     ['/blocked-terms', 'Blocked Terms', `${counts.terms} terms`],
     ['/alerts', 'Chat Alerts', `${counts.alerts} on`],
     ['/songs', 'Song Requests', '!sr with an OBS player'],
+    ['/points', 'Points', 'Watch-time points, games, raffles'],
     ['/controls', 'Bot Controls', 'Nukes, say, shoutout'],
   ];
 

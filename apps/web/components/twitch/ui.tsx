@@ -15,7 +15,7 @@ import {
   type TwitchSection,
 } from '@refx/shared';
 import { saveTwitchSection } from '../../lib/twitch-chat-actions';
-import { SaveBar, inputClass, type SaveStatus } from '../ui/form';
+import { Field, SaveBar, inputClass, type SaveStatus } from '../ui/form';
 import { Switch } from '../ui/switch';
 
 /** Shared building blocks for the Twitch dashboard pages. */
@@ -180,6 +180,35 @@ export function TemplateInput({
         </div>
       )}
     </div>
+  );
+}
+
+/** A read-only link with a Copy button (OBS sources, public pages). */
+export function CopyField({ label, value, hint }: { label: string; value: string; hint: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Field label={label} hint={hint}>
+      <div className="flex gap-2">
+        <input
+          readOnly
+          className={`${inputClass} font-mono text-xs`}
+          value={value}
+          onFocus={(e) => e.target.select()}
+        />
+        <button
+          type="button"
+          onClick={() => {
+            void navigator.clipboard.writeText(value).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            });
+          }}
+          className="shrink-0 rounded-lg border border-white/10 px-3 text-sm text-white/70 hover:text-white"
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+    </Field>
   );
 }
 

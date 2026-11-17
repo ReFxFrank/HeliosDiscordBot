@@ -1,4 +1,5 @@
-import { prisma } from '@refx/database';
+import { prisma, twitchSongKey } from '@refx/database';
+import { headers } from 'next/headers';
 import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { CountersEditor } from '../../../../../components/twitch/data-editors';
 import { PageHeader } from '../../../../../components/twitch/ui';
@@ -13,18 +14,25 @@ export default async function TwitchCountersPage({ params }: { params: Promise<{
     orderBy: { name: 'asc' },
   });
   const names = new Map(config.commands.map((c) => [`cmd:${c.id}`, `cmd:!${c.name}`]));
+  const host = (await headers()).get('host') ?? '';
+  const base = (process.env.AUTH_URL ?? `https://${host}`).replace(/\/+$/, '');
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Counters">
         Named counters for things like deaths or wins. In chat: !count deaths, !count deaths +1, -1,
         =10 or reset. In responses: $(count deaths) adds one, $(getcount deaths) just shows it.
+        Turn on Reset each stream to start a counter at 0 every time you go live. OBS link copies a
+        browser source that shows the counter on stream; add &amp;label=Deaths:, &amp;size=64,
+        &amp;color=ffffff or &amp;align=center to the link to style it.
       </PageHeader>
       <CountersEditor
         guildId={id}
+        overlayUrl={`${base}/overlay/counter/${twitchSongKey(id, 'counters')}`}
         counters={rows.map((r) => ({
           name: r.name,
           label: names.get(r.name) ?? r.name,
           value: r.value,
+          resetEachStream: r.resetEachStream,
         }))}
       />
     </div>

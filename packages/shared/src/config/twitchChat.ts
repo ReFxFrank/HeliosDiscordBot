@@ -65,7 +65,8 @@ const id = z.string().regex(/^[a-z0-9-]{1,40}$/);
 export interface TwitchVariableDoc {
   token: string;
   desc: string;
-  group: 'Chat' | 'Stream' | 'Users' | 'Counters' | 'Utility' | 'Fun' | 'Socials' | 'Games';
+  group:
+    'Chat' | 'Stream' | 'Users' | 'Counters' | 'Points' | 'Utility' | 'Fun' | 'Socials' | 'Games';
 }
 
 export const TWITCH_VARIABLES: TwitchVariableDoc[] = [
@@ -103,6 +104,10 @@ export const TWITCH_VARIABLES: TwitchVariableDoc[] = [
     group: 'Counters',
   },
   { token: '$(count name)', desc: 'Add 1 to a named counter and show it', group: 'Counters' },
+  { token: '$(points)', desc: 'Points of the user (or $(points name))', group: 'Points' },
+  { token: '$(pointsrank)', desc: 'Leaderboard place by points', group: 'Points' },
+  { token: '$(watchtime)', desc: 'Time watched live (or $(watchtime name))', group: 'Points' },
+  { token: '$(pointsname)', desc: 'What points are called here', group: 'Points' },
   {
     token: '$(getcount name)',
     desc: 'Show a named counter without changing it',
@@ -211,8 +216,10 @@ export interface TwitchDefaultDoc {
   aliases?: string[];
   usage?: string;
   permission: TwitchPermission;
-  group: 'Information' | 'Users' | 'Fun' | 'Songs' | 'Management';
+  group: 'Information' | 'Users' | 'Fun' | 'Points' | 'Songs' | 'Management';
   desc: string;
+  /** Default shared cooldown in seconds (5 when unset). */
+  cooldown?: number;
   /** Off until switched on (things that act on chatters or cost API calls). */
   offByDefault?: boolean;
   /** Needs the broadcaster's own Twitch connected. */
@@ -543,6 +550,113 @@ export const TWITCH_DEFAULTS = [
     desc: 'Change the stream category.',
     broadcaster: true,
   },
+  // Loyalty points: these only answer while points are switched on.
+  {
+    key: 'points',
+    name: 'points',
+    usage: '[user] · add|remove|set <user> <n> · addall <n>',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'Show points; mods can add, remove or set them.',
+    cooldown: 0,
+  },
+  {
+    key: 'watchtime',
+    name: 'watchtime',
+    usage: '[user]',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'How long someone has watched live.',
+    cooldown: 0,
+  },
+  {
+    key: 'top',
+    name: 'top',
+    aliases: ['leaderboard'],
+    usage: '[points|watchtime]',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'The top 5 and a link to the full leaderboard.',
+  },
+  {
+    key: 'give',
+    name: 'give',
+    usage: '<user> <amount>',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'Give some of your points to someone.',
+    cooldown: 0,
+  },
+  {
+    key: 'gamble',
+    name: 'gamble',
+    aliases: ['roulette'],
+    usage: '<amount|all|50%>',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'Double it or lose it.',
+    cooldown: 0,
+  },
+  {
+    key: 'slots',
+    name: 'slots',
+    usage: '<amount>',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'Spin three reels; matches pay out.',
+    cooldown: 0,
+  },
+  {
+    key: 'duel',
+    name: 'duel',
+    usage: '<user> <amount>',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'Challenge someone; the winner takes both bets.',
+    cooldown: 0,
+  },
+  {
+    key: 'duelaccept',
+    name: 'accept',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'Accept a duel.',
+    cooldown: 0,
+  },
+  {
+    key: 'dueldeny',
+    name: 'deny',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'Turn down a duel.',
+    cooldown: 0,
+  },
+  {
+    key: 'heist',
+    name: 'heist',
+    usage: '<amount|all|50%>',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'Start or join a group heist.',
+    cooldown: 0,
+  },
+  {
+    key: 'raffle',
+    name: 'raffle',
+    usage: '<amount> [seconds] · end · cancel',
+    permission: 'moderator',
+    group: 'Points',
+    desc: 'Start a raffle chat joins with !join.',
+    cooldown: 0,
+  },
+  {
+    key: 'join',
+    name: 'join',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'Enter the running raffle.',
+    cooldown: 0,
+  },
 ] as const satisfies readonly TwitchDefaultDoc[];
 export type TwitchDefaultKey = (typeof TWITCH_DEFAULTS)[number]['key'];
 
@@ -563,7 +677,7 @@ const defaultsSchema = z
       out[doc.key] = {
         enabled: saved.enabled ?? !('offByDefault' in doc && doc.offByDefault),
         permission: saved.permission ?? doc.permission,
-        cooldown: saved.cooldown ?? 5,
+        cooldown: saved.cooldown ?? ('cooldown' in doc ? doc.cooldown : 5),
       };
     }
     return out;
@@ -1090,6 +1204,130 @@ const analyticsSchema = z
   })
   .default({});
 
+// ── Loyalty points ──────────────────────────────────────────────────────────
+
+/** Most points one viewer can hold (fits a Postgres int). */
+export const TWITCH_POINTS_MAX = 2_000_000_000;
+
+/** Bots that shouldn't collect points; editable on the dashboard. */
+export const TWITCH_POINTS_DEFAULT_IGNORED = [
+  'streamelements',
+  'nightbot',
+  'moobot',
+  'fossabot',
+  'streamlabs',
+  'wizebot',
+  'sery_bot',
+  'soundalerts',
+  'kofistreambot',
+  'commanderroot',
+];
+
+const pointAmount = (fallback: number) =>
+  z.number().int().min(0).max(TWITCH_POINTS_MAX).default(fallback);
+const gameBase = {
+  enabled: z.boolean().default(true),
+  /** Smallest and largest bet; max 0 = no limit. */
+  min: pointAmount(10),
+  max: pointAmount(0),
+  /** Seconds before the same person can play again. */
+  cooldown: z.number().int().min(0).max(3600).default(30),
+};
+
+const pointsSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    /** What chat calls them: "points", "frogcoins"… */
+    name: z.string().trim().min(1).max(20).default('points'),
+    /** Points everyone in chat earns each interval while live. */
+    perInterval: pointAmount(10),
+    intervalMinutes: z.number().int().min(1).max(60).default(5),
+    /** Extra per interval for people who chatted during it. */
+    activeBonus: pointAmount(5),
+    /** Points per interval while offline; 0 = none. */
+    offlinePerInterval: pointAmount(0),
+    /** Subscribers' interval points are multiplied by this. */
+    subMultiplier: z.number().min(1).max(10).default(1),
+    /** One-off bonuses. */
+    followBonus: pointAmount(0),
+    subBonus: pointAmount(0),
+    /** Per gifted sub, to the gifter. */
+    giftBonus: pointAmount(0),
+    /** Per 100 bits cheered. */
+    bitsBonus: pointAmount(0),
+    /** To the streamer who raids in. */
+    raidBonus: pointAmount(0),
+    /** Logins that never earn (other bots). */
+    ignored: z
+      .array(
+        z
+          .string()
+          .trim()
+          .toLowerCase()
+          .regex(/^[a-z0-9_]{1,25}$/, 'That isn’t a Twitch username.'),
+      )
+      .max(100)
+      .default(TWITCH_POINTS_DEFAULT_IGNORED),
+    /** Show the leaderboard on a public page. */
+    publicLeaderboard: z.boolean().default(true),
+    gamble: z
+      .object({ ...gameBase, winChance: z.number().int().min(1).max(99).default(50) })
+      .default({}),
+    slots: z
+      .object({
+        ...gameBase,
+        symbols: z
+          .array(z.string().trim().min(1).max(40))
+          .min(2)
+          .max(12)
+          .default(['🍒', '🍋', '🍇', '🔔', '💎', '7️⃣']),
+        /** Bet multiplier for three of a kind / two of a kind. */
+        threeMultiplier: z.number().min(0).max(1000).default(10),
+        twoMultiplier: z.number().min(0).max(100).default(1.5),
+      })
+      .default({}),
+    duel: z
+      .object({
+        ...gameBase,
+        /** Seconds the other person has to !accept. */
+        timeout: z.number().int().min(10).max(600).default(120),
+      })
+      .default({}),
+    heist: z
+      .object({
+        ...gameBase,
+        /** Seconds between heists (channel-wide). */
+        cooldown: z.number().int().min(0).max(7200).default(300),
+        /** Seconds chat has to join once someone starts one. */
+        joinSeconds: z.number().int().min(10).max(600).default(90),
+        /** Chance each crew member gets away. */
+        successChance: z.number().int().min(1).max(99).default(45),
+        /** Bet multiplier paid to those who get away. */
+        payout: z.number().min(1).max(100).default(2),
+      })
+      .default({}),
+    raffle: z
+      .object({
+        /** Seconds a raffle stays open when no time is given. */
+        seconds: z.number().int().min(10).max(1800).default(60),
+      })
+      .default({}),
+  })
+  .default({});
+
+/** Average payout per point bet on slots (below 1 = the house wins). */
+export function twitchSlotsReturn(slots: {
+  symbols: readonly string[];
+  threeMultiplier: number;
+  twoMultiplier: number;
+}): number {
+  const n = slots.symbols.length;
+  if (n < 2) return Infinity;
+  const three = 1 / (n * n);
+  const two = (3 * (n - 1)) / (n * n);
+  return three * slots.threeMultiplier + two * slots.twoMultiplier;
+}
+
 /** How long Twitch analytics are kept. */
 export const TWITCH_ANALYTICS_RETENTION_DAYS = 365;
 
@@ -1155,11 +1393,14 @@ export const twitchChatConfigSchema = z.preprocess(
       fun: funSchema,
       integrations: integrationsSchema,
       analytics: analyticsSchema,
+      points: pointsSchema,
     })
     .superRefine((config, ctx) => {
       const taken = new Map<string, string>();
       for (const doc of TWITCH_DEFAULTS) {
         if (!config.defaults[doc.key].enabled) continue;
+        // Points commands only exist while points are on.
+        if (doc.group === 'Points' && !config.points.enabled) continue;
         for (const name of [doc.name, ...('aliases' in doc ? doc.aliases : [])]) {
           taken.set(name, `default:${doc.key}`);
         }
@@ -1200,6 +1441,28 @@ export const twitchChatConfigSchema = z.preprocess(
           ids.add(item.id);
         });
       }
+      // Games must not pay out more than they take in on average, or
+      // "!slots all" every cooldown prints points.
+      const points = config.points;
+      const issue = (path: (string | number)[], message: string) =>
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['points', ...path], message });
+      if (points.gamble.winChance > 50) {
+        issue(['gamble', 'winChance'], 'Gamble win chance can be at most 50%.');
+      }
+      if ((points.heist.successChance / 100) * points.heist.payout > 1) {
+        issue(
+          ['heist', 'payout'],
+          'Heist success chance × payout must be at most 1 (e.g. 45% and 2x), or heists print points.',
+        );
+      }
+      if (new Set(points.slots.symbols).size !== points.slots.symbols.length) {
+        issue(['slots', 'symbols'], 'Slots symbols must all be different.');
+      } else if (twitchSlotsReturn(points.slots) > 1) {
+        issue(
+          ['slots', 'threeMultiplier'],
+          'Slots would pay out more than it takes in: add symbols or lower the multipliers.',
+        );
+      }
       config.blockedTerms.terms.forEach((term, index) => {
         if (term.regex && !isValidRegex(term.phrase)) {
           ctx.addIssue({
@@ -1229,6 +1492,7 @@ export const TWITCH_SECTIONS = [
   'fun',
   'integrations',
   'analytics',
+  'points',
 ] as const satisfies readonly (keyof TwitchChatConfig)[];
 export type TwitchSection = (typeof TWITCH_SECTIONS)[number];
 

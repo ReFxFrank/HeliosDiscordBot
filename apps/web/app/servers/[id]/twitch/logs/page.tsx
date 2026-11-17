@@ -14,6 +14,7 @@ const KINDS: Record<string, string> = {
   rollback: 'Undos',
   command: 'Commands',
   quote: 'Quotes',
+  points: 'Points',
   dashboard: 'Dashboard changes',
 };
 
@@ -55,7 +56,12 @@ export default async function TwitchLogsPage({
           createdAt: row.createdAt,
           kind: row.kind,
           action: row.action,
-          who: [row.userLogin, row.actor && row.actor !== 'bot' ? `by ${row.actor.startsWith('dashboard:') ? 'dashboard' : row.actor}` : '']
+          who: [
+            row.userLogin,
+            row.actor && row.actor !== 'bot'
+              ? `by ${row.actor.startsWith('dashboard:') ? 'dashboard' : row.actor}`
+              : '',
+          ]
             .filter(Boolean)
             .join(' '),
           detail: row.detail,
@@ -97,9 +103,12 @@ export default async function TwitchLogsPage({
             )}
             {rows.map((row) => (
               <tr key={row.id} className="border-t border-white/5 align-top">
-                <td className="whitespace-nowrap px-4 py-2 text-xs text-white/45">{row.createdAt.toLocaleString('en-US', { timeZone: 'UTC' })} UTC</td>
+                <td className="whitespace-nowrap px-4 py-2 text-xs text-white/45">
+                  {row.createdAt.toLocaleString('en-US', { timeZone: 'UTC' })} UTC
+                </td>
                 <td className="whitespace-nowrap px-4 py-2 text-white/75">
-                  {KINDS[row.kind] ?? row.kind} <span className="text-xs text-white/40">{row.action}</span>
+                  {KINDS[row.kind] ?? row.kind}{' '}
+                  <span className="text-xs text-white/40">{row.action}</span>
                 </td>
                 <td className="px-4 py-2 font-mono text-xs text-white/65">{row.who}</td>
                 <td className="px-4 py-2 text-white/70">{row.detail}</td>

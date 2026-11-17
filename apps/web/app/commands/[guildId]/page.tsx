@@ -29,7 +29,9 @@ export default async function PublicCommandsPage({
   const commands = config.commands
     .filter((c) => c.enabled && !c.hidden)
     .sort((a, b) => a.name.localeCompare(b.name));
-  const defaults = TWITCH_DEFAULTS.filter((d) => config.defaults[d.key].enabled);
+  const defaults = TWITCH_DEFAULTS.filter(
+    (d) => config.defaults[d.key].enabled && (d.group !== 'Points' || config.points.enabled),
+  );
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-10">

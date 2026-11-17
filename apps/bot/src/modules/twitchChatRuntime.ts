@@ -6,6 +6,7 @@ import type { ChatHistory, NukeSpec } from '../lib/twitchChat/nuke';
 import type { HelixChannel, HelixStream, TwitchHelix } from '../lib/twitchChat/helix';
 import type { VariableContext } from '../lib/twitchChat/variables';
 import type { ModLogEntry } from './twitchChatData';
+import type { TwitchPoints } from './twitchPoints';
 
 /** Types shared by the Twitch chat service and its handlers. */
 
@@ -20,6 +21,8 @@ export interface ChatEvent {
   badges?: { set_id: string }[];
   reply?: { parent_user_login?: string } | null;
   cheer?: { bits: number } | null;
+  /** Set during Shared Chat when the message came from a partner channel. */
+  source_broadcaster_user_id?: string | null;
 }
 
 export interface Radiation {
@@ -76,6 +79,8 @@ export interface ChatRuntime {
   broadcasterHelix(state: ChannelState): Promise<TwitchHelix | null>;
   bot: { id: string; login: string };
   startedAt: number;
+  /** Loyalty points: earning, game state, refunds. */
+  points: TwitchPoints;
   say(state: ChannelState, message: string, replyTo?: string): Promise<void>;
   respond(
     state: ChannelState,
@@ -101,4 +106,6 @@ export interface ChatRuntime {
     reason: string,
   ): Promise<boolean>;
   dashboardUrl(path: string): string | null;
+  /** The current state for a channel (timers started earlier hold an old one). */
+  channelState(broadcasterId: string): ChannelState | undefined;
 }

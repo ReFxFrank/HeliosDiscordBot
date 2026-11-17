@@ -74,6 +74,15 @@ export async function setCounter(guildId: string, name: string, value: number): 
   return row.value;
 }
 
+/** Zero the counters marked "reset each stream" (a new stream started). */
+export async function resetStreamCounters(guildId: string): Promise<number> {
+  const { count } = await prisma.twitchCounter.updateMany({
+    where: { guildId, resetEachStream: true, value: { not: 0 } },
+    data: { value: 0 },
+  });
+  return count;
+}
+
 // ── Quotes ──────────────────────────────────────────────────────────────────
 
 export interface QuoteRow {

@@ -1,10 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { TWITCH_DEFAULTS, type TwitchChatConfig, type TwitchDefaultKey } from '@refx/shared';
 import { Switch } from '../ui/switch';
 import { Badge, NumberInput, PermissionSelect, useSection } from './ui';
 
-const GROUPS = ['Information', 'Users', 'Fun', 'Songs', 'Management'] as const;
+const GROUPS = ['Information', 'Users', 'Fun', 'Points', 'Songs', 'Management'] as const;
 
 export function DefaultsEditor({
   guildId,
@@ -25,7 +26,22 @@ export function DefaultsEditor({
     <div className="flex flex-col gap-5">
       {GROUPS.map((group) => (
         <div key={group} className="flex flex-col gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-white/40">{group}</h3>
+          <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/40">
+            {group}
+            {group === 'Points' && !config.points.enabled && <Badge tone="warn">points off</Badge>}
+          </h3>
+          {group === 'Points' && (
+            <p className="-mt-1 text-xs text-white/45">
+              These only answer while loyalty points are turned on, on the{' '}
+              <Link
+                href={`/servers/${guildId}/twitch/points`}
+                className="text-white/70 hover:underline"
+              >
+                Points page
+              </Link>
+              , which also has the bet limits, payouts and game cooldowns.
+            </p>
+          )}
           {TWITCH_DEFAULTS.filter((doc) => doc.group === group).map((doc) => {
             const setting = value[doc.key];
             return (

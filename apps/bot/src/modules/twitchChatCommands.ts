@@ -46,6 +46,7 @@ import {
   updateTwitchConfig,
 } from './twitchChatData';
 import type { ChannelState, ChatEvent, ChatRuntime, Chatter } from './twitchChatRuntime';
+import { handlePointsCommand } from './twitchChatPoints';
 import { handleSongCommand } from './twitchChatSongs';
 
 /**
@@ -275,7 +276,9 @@ async function runCommand(
   const doc = DEFAULT_BY_NAME.get(name);
   if (doc) {
     const setting = state.config.defaults[doc.key];
-    if (setting.enabled) {
+    // Points commands only exist while points are switched on.
+    const available = doc.group !== 'Points' || state.config.points.enabled;
+    if (setting.enabled && available) {
       if (!twitchCanUse(chatter.level, setting.permission)) return true;
       if (!cooledDown(state, chatter, `d:${doc.key}`, setting.cooldown, 0)) return true;
       await runDefault(rt, state, chatter, doc.key, args);
@@ -780,6 +783,20 @@ async function runDefault(
       await say(`${target} can post links for the next ${formatSpan(seconds * 1000)}.`);
       return;
     }
+    case 'points':
+    case 'watchtime':
+    case 'top':
+    case 'give':
+    case 'gamble':
+    case 'slots':
+    case 'duel':
+    case 'duelaccept':
+    case 'dueldeny':
+    case 'heist':
+    case 'raffle':
+    case 'join':
+      await handlePointsCommand(rt, state, chatter, key, args);
+      return;
     case 'nuke':
       await nukeCommand(rt, state, chatter, args);
       return;

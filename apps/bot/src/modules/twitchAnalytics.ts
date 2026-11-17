@@ -10,7 +10,7 @@ import {
 import { formatUptime } from '../lib/twitchChat/variables';
 import { redis } from '../services/redis';
 import type { ChannelState, ChatEvent, ChatRuntime } from './twitchChatRuntime';
-import type { ModLogEntry } from './twitchChatData';
+import { resetStreamCounters, type ModLogEntry } from './twitchChatData';
 
 /**
  * Twitch analytics (part of TWITCH_CHAT). The chat bot already sees every
@@ -643,6 +643,11 @@ export class TwitchAnalytics {
     };
     this.open.set(state.guildId, created);
     this.logger.info({ channel: state.login }, 'Twitch analytics: stream started');
+    // Per-stream counters (deaths…) start again at 0. A resumed stream
+    // (reopen above) keeps its counts.
+    await resetStreamCounters(state.guildId).catch((err: unknown) =>
+      this.logger.warn({ err, channel: state.login }, 'Could not reset stream counters'),
+    );
     return created;
   }
 

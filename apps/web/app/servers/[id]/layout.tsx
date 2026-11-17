@@ -6,6 +6,7 @@ import {
   BarChart3,
   BellRing,
   Calculator,
+  Coins,
   Hash,
   KeyRound,
   LayoutDashboard,
@@ -22,6 +23,7 @@ import {
   SquareSlash,
   TerminalSquare,
   Timer,
+  Trophy,
   Wand2,
 } from 'lucide-react';
 import { prisma } from '@refx/database';
@@ -159,6 +161,13 @@ export default async function GuildLayout({
           { href: t('/quotes'), label: 'Quotes', icon: icon(Quote) },
           { href: t('/counters'), label: 'Counters', icon: icon(Calculator) },
           { href: t('/songs'), label: 'Song Requests', icon: icon(Music) },
+        ],
+      },
+      {
+        label: 'Loyalty',
+        items: [
+          { href: t('/points'), label: 'Points', icon: icon(Coins) },
+          { href: t('/points/viewers'), label: 'Viewers', icon: icon(Trophy) },
         ],
       },
       {

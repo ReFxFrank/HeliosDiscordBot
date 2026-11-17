@@ -1,15 +1,17 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { TwitchChatConfig } from '@refx/shared';
 import {
   deleteCounter,
   deleteQuoteAction,
   saveCounter,
   saveQuote,
+  setCounterResetEachStream,
 } from '../../lib/twitch-chat-actions';
 import { Field, inputClass, monoInputClass } from '../ui/form';
+import { Switch } from '../ui/switch';
 import { PermissionSelect, useSection } from './ui';
 
 export interface QuoteItem {
@@ -175,12 +177,44 @@ export function QuotesEditor({
   );
 }
 
+export interface CounterItem {
+  name: string;
+  label: string;
+  value: number;
+  resetEachStream: boolean;
+}
+
+/** Copies a counter's OBS browser-source link. */
+function OverlayLinkButton({ url, name }: { url: string; name: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      title="Copy the OBS browser source link"
+      aria-label={`Copy the OBS overlay link for ${name}`}
+      onClick={() => {
+        void navigator.clipboard.writeText(url).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+      className="flex items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-xs text-white/70 hover:text-white"
+    >
+      {copied ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+      {copied ? 'Copied' : 'OBS link'}
+    </button>
+  );
+}
+
 export function CountersEditor({
   guildId,
   counters,
+  overlayUrl,
 }: {
   guildId: string;
-  counters: { name: string; label: string; value: number }[];
+  counters: CounterItem[];
+  /** The overlay link without ?name=; null when no link can be made. */
+  overlayUrl: string | null;
 }) {
   const [values, setValues] = useState<Record<string, string>>(
     Object.fromEntries(counters.map((c) => [c.name, String(c.value)])),
@@ -231,13 +265,36 @@ export function CountersEditor({
         {[...named, ...commandCounts].map((counter) => (
           <div
             key={counter.name}
-            className="flex items-center gap-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
+            className="flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
           >
-            <span className="flex-1 font-mono text-sm text-white/85">
+            <span className="min-w-0 flex-1 truncate font-mono text-sm text-white/85">
               {counter.label.startsWith('cmd:')
                 ? `uses of ${counter.label.slice(4)}`
                 : counter.label}
             </span>
+            <label
+              className="flex items-center gap-2 text-xs text-white/60"
+              title="Set back to 0 when a new stream starts"
+            >
+              <span className="hidden sm:inline">Reset each stream</span>
+              <span className="sm:hidden">Per stream</span>
+              <Switch
+                checked={counter.resetEachStream}
+                label={`Reset ${counter.name} each stream`}
+                onChange={(next) =>
+                  startTransition(async () => {
+                    const result = await setCounterResetEachStream(guildId, counter.name, next);
+                    setError(result.ok ? null : (result.error ?? 'Could not save.'));
+                  })
+                }
+              />
+            </label>
+            {overlayUrl && (
+              <OverlayLinkButton
+                name={counter.name}
+                url={`${overlayUrl}?name=${encodeURIComponent(counter.name)}`}
+              />
+            )}
             <input
               type="number"
               className={`${inputClass} w-32`}

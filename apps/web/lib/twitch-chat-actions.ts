@@ -206,6 +206,23 @@ export async function saveCounter(
   return { ok: true };
 }
 
+/** Turn "reset to 0 when a stream starts" on or off for a counter. */
+export async function setCounterResetEachStream(
+  guildId: string,
+  name: string,
+  on: boolean,
+): Promise<ActionResult> {
+  const session = await requireSession();
+  await assertCanManage(session, guildId);
+  const { count } = await prisma.twitchCounter.updateMany({
+    where: { guildId, name },
+    data: { resetEachStream: on },
+  });
+  if (count === 0) return { ok: false, error: 'That counter no longer exists.' };
+  revalidatePath(`/servers/${guildId}/twitch/counters`);
+  return { ok: true };
+}
+
 export async function deleteCounter(guildId: string, name: string): Promise<ActionResult> {
   const session = await requireSession();
   await assertCanManage(session, guildId);

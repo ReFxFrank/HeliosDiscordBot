@@ -6,8 +6,8 @@ import { SkipForward, Trash2 } from 'lucide-react';
 import type { TwitchChatConfig } from '@refx/shared';
 import { songQueueAction } from '../../lib/twitch-chat-actions';
 import { GlassCard } from '../ui/glass-card';
-import { Field, inputClass } from '../ui/form';
-import { NumberInput, PermissionSelect, ToggleRow, useSection } from './ui';
+import { Field } from '../ui/form';
+import { CopyField, NumberInput, PermissionSelect, ToggleRow, useSection } from './ui';
 
 export interface SongItem {
   id: string;
@@ -21,34 +21,6 @@ function clock(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = String(seconds % 60).padStart(2, '0');
   return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${s}` : `${m}:${s}`;
-}
-
-function CopyField({ label, value, hint }: { label: string; value: string; hint: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Field label={label} hint={hint}>
-      <div className="flex gap-2">
-        <input
-          readOnly
-          className={`${inputClass} font-mono text-xs`}
-          value={value}
-          onFocus={(e) => e.target.select()}
-        />
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard.writeText(value).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            });
-          }}
-          className="shrink-0 rounded-lg border border-white/10 px-3 text-sm text-white/70 hover:text-white"
-        >
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-      </div>
-    </Field>
-  );
 }
 
 export function SongsEditor({

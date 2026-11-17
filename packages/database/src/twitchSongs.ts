@@ -11,7 +11,10 @@ function secret(): string {
   return value;
 }
 
-export function twitchSongToken(guildId: string, purpose: 'player' | 'queue'): string {
+/** What a link unlocks: the song player, the public queue or counter overlays. */
+export type TwitchLinkPurpose = 'player' | 'queue' | 'counters' | 'points';
+
+export function twitchSongToken(guildId: string, purpose: TwitchLinkPurpose): string {
   return createHmac('sha256', secret())
     .update(`twitch-songs:${purpose}:${guildId}`)
     .digest('base64url')
@@ -19,12 +22,12 @@ export function twitchSongToken(guildId: string, purpose: 'player' | 'queue'): s
 }
 
 /** Guild id + token as one link segment: "<guildId>-<token>". */
-export function twitchSongKey(guildId: string, purpose: 'player' | 'queue'): string {
+export function twitchSongKey(guildId: string, purpose: TwitchLinkPurpose): string {
   return `${guildId}-${twitchSongToken(guildId, purpose)}`;
 }
 
 /** The guild a link segment unlocks, or null when the token is wrong. */
-export function verifyTwitchSongKey(key: string, purpose: 'player' | 'queue'): string | null {
+export function verifyTwitchSongKey(key: string, purpose: TwitchLinkPurpose): string | null {
   const match = key.match(/^(\d{17,20})-([\w-]{32})$/);
   if (!match?.[1] || !match[2]) return null;
   const expected = Buffer.from(twitchSongToken(match[1], purpose));
