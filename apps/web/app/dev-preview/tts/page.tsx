@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { Mic, Radio } from 'lucide-react';
 import { rewardPerks, ttsPrice, twitchChatConfigSchema } from '@refx/shared';
@@ -20,6 +20,7 @@ import '../../c/[channel]/rewards.css';
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'TTS preview' };
+export const viewport: Viewport = { themeColor: '#fbf3e4' };
 
 const GUILD_ID = '100000000000000001';
 const NOW = Date.UTC(2026, 11, 16, 20, 0);
@@ -177,6 +178,7 @@ export default async function TtsPreviewPage({
         announceName={CONFIG.tts.announceName}
         signInHref={viewerLoginHref(GUILD_ID, 'tts')}
         serverNow={NOW}
+        shortVoiceNote
       />
       {signedIn && <TtsHistory rows={HISTORY} currency="Ribbits" now={NOW} />}
     </PublicChannelShell>

@@ -1,17 +1,32 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { TerminalSquare } from 'lucide-react';
 import { BRAND } from '@refx/shared';
-import { loadPublicChannel } from '../../../lib/twitch-public-channel';
+import { loadPublicChannel as loadChannel } from '../../../lib/twitch-public-channel';
 import { buildSections } from '../../../lib/twitch-public-commands';
 import { publicPageAllowed } from '../../../lib/public-rate-limit';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
+import { publicThemeViewport } from '../../../components/twitch/public-theme';
 import { CommandsBrowser } from './commands-browser';
 import { SlowDown } from '../../leaderboard/slow-down';
 import '../../leaderboard/[guildId]/twitch/leaderboard.css';
 import './commands.css';
 
 export const dynamic = 'force-dynamic';
+
+/** One database read per request for the viewport, metadata and page. */
+const loadPublicChannel = cache(loadChannel);
+
+/** The mobile browser bar in the page's colour (cream on the froggo theme). */
+export async function generateViewport({
+  params,
+}: {
+  params: Promise<{ guildId: string }>;
+}): Promise<Viewport> {
+  if (!(await publicPageAllowed('commands'))) return {};
+  return publicThemeViewport((await loadPublicChannel((await params).guildId))?.channel);
+}
 
 export async function generateMetadata({
   params,

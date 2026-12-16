@@ -3,17 +3,19 @@ import Link from 'next/link';
 import { BRAND, viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
 import { guildIconUrl } from '../../lib/discord';
 import { BrandMark } from '../ui/brand-mark';
-import { FrogField, PerchedFrog } from './leaderboard/frog-field';
+import { channelTabs, pondHomeHref, type ChannelPage } from './channel-tabs';
+import { PondShell } from './pond-shell';
 import { nunito, publicTheme } from './public-theme';
 
-type Page = 'commands' | 'emotes' | 'rewards' | 'me' | 'tts';
+type Page = Exclude<ChannelPage, 'leaderboard'>;
 
 /**
  * Frame of the public channel pages (/commands, /emotes, the viewer site at
  * /c/<channel> and its TTS page): the leaderboard's
  * themed backdrop, header, a hero with the server icon and links between the
  * channel's public pages, then the page itself. Needs leaderboard.css and
- * commands.css loaded by the page.
+ * commands.css loaded by the page. On the froggo theme it is the homepage's
+ * cream frame instead (PondShell, pond-shell.tsx).
  */
 export function PublicChannelShell({
   page,
@@ -33,6 +35,21 @@ export function PublicChannelShell({
   const theme = publicTheme(channel);
   const iconUrl = guildIconUrl(guild.id, guild.icon, 128);
   const guildName = guild.name ?? channel;
+
+  if (theme === 'froggo') {
+    return (
+      <PondShell
+        channel={channel}
+        community={guildName}
+        homeHref={pondHomeHref(channel)}
+        tabs={channelTabs(page, guild.id, channel, config)}
+        hero={{ eyebrow, title: guildName, iconUrl }}
+      >
+        {children}
+      </PondShell>
+    );
+  }
+
   const links = [
     page !== 'rewards' &&
       viewerSiteOpen(config) && { href: `/c/${encodeURIComponent(channel)}`, label: 'Rewards' },
@@ -51,7 +68,6 @@ export function PublicChannelShell({
   return (
     <div className={`tlb ${nunito.variable}`} data-theme={theme}>
       <div className="tlb-backdrop" aria-hidden />
-      {theme === 'froggo' && <FrogField />}
 
       <div className="tlb-shell">
         <header className="tlb-topbar">
@@ -64,7 +80,6 @@ export function PublicChannelShell({
 
         <main className="tlb-main">
           <div className="tlb-panel tlb-hero">
-            {theme === 'froggo' && <PerchedFrog />}
             {iconUrl ? (
               <img src={iconUrl} alt="" aria-hidden className="tlb-hero-icon" />
             ) : (

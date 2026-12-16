@@ -1,9 +1,10 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { Gift, Radio } from 'lucide-react';
 import { balanceOf, openTwitchStream, rewardSiteUsage } from '@refx/database';
 import { BRAND, rewardPerks, viewerTtsOpen, webRewards } from '@refx/shared';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
+import { publicThemeViewport } from '../../../components/twitch/public-theme';
 import { publicPageAllowed } from '../../../lib/public-rate-limit';
 import { NO_ROLES, viewerRewardRoles } from '../../../lib/viewer-roles';
 import {
@@ -24,6 +25,15 @@ import '../../leaderboard/[guildId]/twitch/leaderboard.css';
 import './rewards.css';
 
 export const dynamic = 'force-dynamic';
+
+/** The mobile browser bar in the page's colour (cream on the froggo theme). */
+export async function generateViewport({
+  params,
+}: {
+  params: Promise<{ channel: string }>;
+}): Promise<Viewport> {
+  return publicThemeViewport((await params).channel);
+}
 
 export async function generateMetadata({
   params,

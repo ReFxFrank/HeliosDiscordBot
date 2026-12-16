@@ -1,9 +1,10 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { Mic, Radio } from 'lucide-react';
 import { balanceOf, openTwitchStream, prisma, ttsWebUsage, viewerTtsRequests } from '@refx/database';
 import { BRAND, rewardPerks, ttsPrice, viewerSiteOpen } from '@refx/shared';
 import { PublicChannelShell } from '../../../../components/twitch/public-channel-shell';
+import { publicTheme, publicThemeViewport } from '../../../../components/twitch/public-theme';
 import { publicPageAllowed } from '../../../../lib/public-rate-limit';
 import { NO_ROLES, viewerRewardRoles } from '../../../../lib/viewer-roles';
 import { loginIgnored, signInNotice, viewerLoginHref } from '../../../../lib/viewer-rewards';
@@ -19,6 +20,15 @@ import '../../../leaderboard/[guildId]/twitch/leaderboard.css';
 import '../rewards.css';
 
 export const dynamic = 'force-dynamic';
+
+/** The mobile browser bar in the page's colour (cream on the froggo theme). */
+export async function generateViewport({
+  params,
+}: {
+  params: Promise<{ channel: string }>;
+}): Promise<Viewport> {
+  return publicThemeViewport((await params).channel);
+}
 
 /** How many of the viewer's own website TTS messages are listed. */
 const HISTORY_SIZE = 20;
@@ -145,6 +155,7 @@ export default async function ViewerTtsPage({
         announceName={tts.announceName}
         signInHref={viewerLoginHref(guildId, 'tts')}
         serverNow={now}
+        shortVoiceNote={publicTheme(channel) === 'froggo'}
       />
 
       {viewer && <TtsHistory rows={history} currency={currency} now={now} />}

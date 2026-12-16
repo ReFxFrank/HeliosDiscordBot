@@ -24,3 +24,11 @@ const CHANNEL_THEMES: ReadonlyMap<string, PublicTheme> = new Map([['thesleepyfro
 export function publicTheme(channel: string | null | undefined): PublicTheme {
   return (channel && CHANNEL_THEMES.get(channel.toLowerCase())) || 'brand';
 }
+
+/**
+ * The mobile browser bar's colour for a public page: the homepage's cream
+ * on the froggo theme (its pages are light); otherwise the dashboard's own.
+ */
+export function publicThemeViewport(channel: string | null | undefined): { themeColor?: string } {
+  return publicTheme(channel) === 'froggo' ? { themeColor: '#fbf3e4' } : {};
+}

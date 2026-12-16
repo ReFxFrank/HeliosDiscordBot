@@ -53,6 +53,7 @@ export function TtsForm({
   announceName = true,
   signInHref,
   serverNow,
+  shortVoiceNote = false,
 }: {
   guildId: string;
   state: TtsSendState;
@@ -69,6 +70,11 @@ export function TtsForm({
   announceName?: boolean;
   signInHref: string;
   serverNow: number;
+  /**
+   * Mark the stream’s voice with the shorter “ · stream’s voice”, so the
+   * closed picker shows it whole on a phone in the froggo frame.
+   */
+  shortVoiceNote?: boolean;
 }) {
   const router = useRouter();
   const fieldId = useId();
@@ -191,7 +197,7 @@ export function TtsForm({
                 {voices.map((option) => (
                   <option key={option.id} value={option.id}>
                     {option.label}
-                    {option.main ? ' (the stream’s voice)' : ''}
+                    {option.main ? (shortVoiceNote ? ' · stream’s voice' : ' (the stream’s voice)') : ''}
                   </option>
                 ))}
               </select>

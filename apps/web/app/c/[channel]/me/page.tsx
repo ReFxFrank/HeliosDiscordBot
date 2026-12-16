@@ -1,10 +1,11 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { UserRound } from 'lucide-react';
 import { viewerRedemptions, viewerStanding } from '@refx/database';
 import { rewardRefundLabel, viewerTtsOpen } from '@refx/shared';
 import { PublicChannelShell } from '../../../../components/twitch/public-channel-shell';
+import { publicThemeViewport } from '../../../../components/twitch/public-theme';
 import { TwitchAvatar } from '../../../../components/twitch/leaderboard/twitch-avatar';
 import { publicPageAllowed } from '../../../../lib/public-rate-limit';
 import { getTwitchAvatars, twitchAvatarAtSize } from '../../../../lib/twitch-avatars';
@@ -28,6 +29,15 @@ import '../../../leaderboard/[guildId]/twitch/leaderboard.css';
 import '../rewards.css';
 
 export const dynamic = 'force-dynamic';
+
+/** The mobile browser bar in the page's colour (cream on the froggo theme). */
+export async function generateViewport({
+  params,
+}: {
+  params: Promise<{ channel: string }>;
+}): Promise<Viewport> {
+  return publicThemeViewport((await params).channel);
+}
 
 export const metadata: Metadata = { title: 'My rewards', robots: { index: false } };
 
