@@ -10,12 +10,13 @@
 #   bash scripts/ship-hopps.sh --ref=HEAD # ship a commit instead of the working
 #                                         # tree (unfinished edits stay home)
 #
-# Needs the ssh alias `rallyforge-staging-admin` (user debian, sudo).
+# Runs on the SPOOLROOM VPS since 2026-12-16 (ssh alias `spoolroom-vps`, user
+# ubuntu, sudo). Override with HOPPS_HOST=<alias> for another box.
 # /opt/hopps-bot is wiped and re-extracted on every ship, except .env, so
 # never keep anything else in it.
 set -euo pipefail
 
-HOST=rallyforge-staging-admin
+HOST="${HOPPS_HOST:-spoolroom-vps}"
 DIR=/opt/hopps-bot
 PROJECT=hopps-bot
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
@@ -42,14 +43,14 @@ else
     xargs -0 -I{} sh -c '[ -f "{}" ] && printf "%s\0" "{}" || true' >"$TMP/files.lst"
   tar --force-local -czf "$TMP/hopps-bot.tgz" --null -T "$TMP/files.lst"
 fi
-scp -q "$TMP/hopps-bot.tgz" "$HOST:/home/debian/hopps-bot.tgz"
+scp -q "$TMP/hopps-bot.tgz" "$HOST:hopps-bot.tgz"
 
 echo "▸ Extracting into $DIR"
 ssh "$HOST" "bash -s" <<EOF
 set -e
-sudo mkdir -p "$DIR"; sudo chown debian:debian "$DIR"; cd "$DIR"
+sudo mkdir -p "$DIR"; sudo chown "\$(id -un):\$(id -gn)" "$DIR"; cd "$DIR"
 find . -mindepth 1 -maxdepth 1 ! -name .env -exec rm -rf {} +
-tar -xzf /home/debian/hopps-bot.tgz
+tar -xzf ~/hopps-bot.tgz
 find . -type f \( -name '*.sh' -o -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.mjs' \
   -o -name '*.json' -o -name '*.yml' -o -name '*.yaml' -o -name '*.prisma' -o -name '*.sql' \
   -o -name '*.lua' -o -name '*.md' -o -name '*.css' -o -name 'Dockerfile' -o -name '.env.example' \
