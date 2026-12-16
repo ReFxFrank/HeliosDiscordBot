@@ -38,6 +38,18 @@ describe('channelTabs', () => {
     ]);
   });
 
+  it('uses the short addresses on the homepage channel’s own server', () => {
+    const tabs = channelTabs('commands', GUILD, 'thesleepyfroggo', open(), true, 'thesleepyfroggo');
+    expect(tabs.map((tab) => tab.href)).toEqual(['/rewards', '/tts', '/commands', '/emotes', '/leaderboard']);
+    expect(channelTabs('leaderboard', GUILD, 'thesleepyfroggo', open(), false, 'thesleepyfroggo')).toEqual([
+      { key: 'leaderboard', href: '/leaderboard', label: 'Leaderboard', current: 'page' },
+    ]);
+    // Another channel keeps its long ones, whatever the homepage is.
+    expect(channelTabs('commands', GUILD, 'frog_1', open(), true, 'thesleepyfroggo')[2]?.href).toBe(
+      `/commands/${GUILD}`,
+    );
+  });
+
   it('leaves out closed pages but always keeps Commands', () => {
     expect(keys(channelTabs('commands', GUILD, 'thesleepyfroggo', closed()))).toEqual(['commands']);
   });

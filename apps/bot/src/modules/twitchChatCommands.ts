@@ -3,6 +3,7 @@ import {
   TWITCH_PERMISSIONS,
   modelActionByCommand,
   modelActionCommandActive,
+  publicPagePath,
   rewardActive,
   rewardByCommand,
   twitchCanUse,
@@ -692,7 +693,10 @@ async function runDefault(
     case 'commands': {
       // A link to the public commands page, which lists everything with what
       // it does; a list in chat only when there's no web address to give.
-      const url = rt.dashboardUrl(`/commands/${state.guildId}`);
+      // The homepage channel's server has it at the short /commands.
+      const url = rt.dashboardUrl(
+        publicPagePath('commands', state.guildId, state.login, state.publicHome),
+      );
       if (url) {
         await say(`Here are all of the chat commands and what they do: ${url}`);
         return;
@@ -801,7 +805,9 @@ async function runDefault(
     case 'emotes': {
       // Twitch only shows a sub emote as a picture when the sender is subscribed,
       // so a list from the bot reads as names: link the emotes page instead.
-      const url = rt.dashboardUrl(`/emotes/${state.guildId}`);
+      const url = rt.dashboardUrl(
+        publicPagePath('emotes', state.guildId, state.login, state.publicHome),
+      );
       if (url) {
         await say(`See all of the channel’s emotes here: ${url}`);
         return;

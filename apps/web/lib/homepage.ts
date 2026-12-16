@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import { prisma, twitchChannelOwner } from '@refx/database';
 import {
+  publicPagePath,
   twitchChatConfigSchema,
   twitchHomepageSchema,
   viewerTtsOpen,
@@ -50,19 +51,25 @@ export interface HomepageSource {
   pages: PondPage[];
 }
 
-/** The public pages a channel has switched on, in the order the homepage lists them. */
+/**
+ * The public pages a channel has switched on, in the order the homepage
+ * lists them. `home` is the homepage channel: the homepage's own channel
+ * (the default), so its links are the short addresses (/commands, /rewards…).
+ */
 export function pondPages(
   guildId: string,
   channel: string,
   config: Pick<TwitchChatConfig, 'channel' | 'defaults' | 'points' | 'rewards' | 'tts'>,
   viewerSite: boolean,
+  home: string | null = channel,
 ): PondPage[] {
   const currency = config.points.name || 'points';
+  const path = (page: PondPage['key']) => publicPagePath(page, guildId, channel, home);
   const pages: PondPage[] = [];
   if (viewerSite && config.rewards.enabled && config.points.enabled) {
     pages.push({
       key: 'rewards',
-      href: `/c/${encodeURIComponent(channel)}`,
+      href: path('rewards'),
       title: 'Pond rewards',
       description: `Earn ${currency} while you watch and spend them on perks.`,
     });
@@ -71,7 +78,7 @@ export function pondPages(
   if (viewerSite && viewerTtsOpen(config)) {
     pages.push({
       key: 'tts',
-      href: `/c/${encodeURIComponent(channel)}/tts`,
+      href: path('tts'),
       title: 'Pond TTS',
       description: `Send a message to be read aloud on stream with your ${currency}.`,
     });
@@ -79,21 +86,21 @@ export function pondPages(
   if (config.points.enabled && config.points.publicLeaderboard) {
     pages.push({
       key: 'leaderboard',
-      href: `/leaderboard/${guildId}/twitch`,
+      href: path('leaderboard'),
       title: 'Leaderboard',
       description: `Who has the most ${currency} and watch time.`,
     });
   }
   pages.push({
     key: 'commands',
-    href: `/commands/${guildId}`,
+    href: path('commands'),
     title: 'Chat commands',
     description: 'Every !command you can use in chat.',
   });
   if (config.defaults.emotes.enabled) {
     pages.push({
       key: 'emotes',
-      href: `/emotes/${guildId}`,
+      href: path('emotes'),
       title: 'Emotes',
       description: 'The channel’s Twitch, 7TV, BTTV and FFZ emotes.',
     });

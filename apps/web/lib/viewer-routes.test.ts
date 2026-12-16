@@ -159,6 +159,22 @@ describe('/api/viewer/callback', () => {
     expect(cookieHeader(res).find((line) => line.startsWith('hopps_viewer_oauth='))).toMatch(/Max-Age=0/);
   });
 
+  it('goes back to the short address on the homepage channel’s site', async () => {
+    process.env.HOMEPAGE_CHANNEL = 'thesleepyfroggo';
+    try {
+      cookieValue = `${STATE}.${GUILD}.me`;
+      twitchTokenRequest.mockResolvedValue({ access_token: 'tok', refresh_token: 'ref', expires_in: 3600 });
+      twitchAnswers();
+      const res = await get(callback, `/api/viewer/callback?state=${STATE}&code=abc`);
+      expect(res.headers.get('location')).toBe(`${BASE}/rewards/me`);
+      cookieValue = `${'b'.repeat(48)}.${GUILD}.rewards`;
+      const expired = await get(callback, `/api/viewer/callback?state=${STATE}&code=abc`);
+      expect(expired.headers.get('location')).toBe(`${BASE}/rewards?signin=expired`);
+    } finally {
+      delete process.env.HOMEPAGE_CHANNEL;
+    }
+  });
+
   it('goes back to the TTS page, or to the part of the site that is open', async () => {
     twitchTokenRequest.mockResolvedValue({ access_token: 'tok', refresh_token: 'ref', expires_in: 3600 });
     cookieValue = `${STATE}.${GUILD}.tts`;

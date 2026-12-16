@@ -131,6 +131,13 @@ describe('the viewer site link', () => {
     expect(viewerSiteUrl('frog', null, {})).toBeNull();
     expect(viewerSiteUrl('frog', null, { DASHBOARD_URL: 'not a url' })).toBeNull();
   });
+
+  it('is the short address for the homepage channel (HOMEPAGE_CHANNEL)', () => {
+    const env = { DASHBOARD_URL: 'https://thesleepyfroggo.com', HOMEPAGE_CHANNEL: 'thesleepyfroggo' };
+    expect(viewerSiteUrl('thesleepyfroggo', null, env)).toBe('https://thesleepyfroggo.com/rewards');
+    expect(viewerSiteUrl('thesleepyfroggo', null, env, 'tts')).toBe('https://thesleepyfroggo.com/tts');
+    expect(viewerSiteUrl('frog_1', null, env)).toBe('https://thesleepyfroggo.com/c/frog_1');
+  });
 });
 
 describe('what the broadcaster token allows on the site', () => {

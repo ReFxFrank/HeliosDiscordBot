@@ -38,6 +38,12 @@ export interface ChannelState {
   login: string;
   broadcasterId: string;
   config: TwitchChatConfig;
+  /**
+   * HOMEPAGE_CHANNEL when this channel is it and this server is the one it
+   * belongs to (twitchChannelOwner, the rule the web's short addresses use),
+   * for publicPagePath; null: the long links (which redirect when needed).
+   */
+  publicHome: string | null;
   blocked: BlockedTermMatcher;
   keywords: CompiledKeyword[];
   live: boolean;

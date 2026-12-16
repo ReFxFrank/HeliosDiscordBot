@@ -150,8 +150,11 @@ describe('the TTS page’s gates and links', () => {
     expect(viewerReturnTarget('me', { rewards: true, tts: true })).toBe('me');
   });
 
-  it('links to /c/<channel>/tts', () => {
-    expect(viewerSitePath('thesleepyfroggo', 'tts')).toBe('/c/thesleepyfroggo/tts');
+  it('links to /c/<channel>/tts, or /tts for the homepage channel', () => {
+    expect(viewerSitePath('thesleepyfroggo', 'tts', null)).toBe('/c/thesleepyfroggo/tts');
+    expect(viewerSitePath('thesleepyfroggo', 'tts', 'thesleepyfroggo')).toBe('/tts');
+    expect(viewerSitePath('thesleepyfroggo', 'me', 'thesleepyfroggo')).toBe('/rewards/me');
+    expect(viewerSitePath('thesleepyfroggo', 'rewards', 'someoneelse')).toBe('/c/thesleepyfroggo');
     expect(viewerSiteUrl('thesleepyfroggo', null, { DASHBOARD_URL: 'https://thesleepyfroggo.com/x' }, 'tts')).toBe(
       'https://thesleepyfroggo.com/c/thesleepyfroggo/tts',
     );

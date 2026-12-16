@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { prisma } from '@refx/database';
+import { publicPagePath } from '@refx/shared';
+import { linkHome } from '../../../../../lib/public-pages';
 import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { PointsEditor } from '../../../../../components/twitch/points-editor';
 import { PageHeader } from '../../../../../components/twitch/ui';
@@ -68,7 +70,7 @@ export default async function TwitchPointsPage({ params }: { params: Promise<{ i
       <PointsEditor
         guildId={id}
         config={config}
-        leaderboardUrl={`${base}/leaderboard/${id}/twitch`}
+        leaderboardUrl={`${base}${publicPagePath('leaderboard', id, config.channel ?? '', await linkHome(id))}`}
       />
     </div>
   );

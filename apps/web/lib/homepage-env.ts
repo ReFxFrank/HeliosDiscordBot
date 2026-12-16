@@ -1,19 +1,17 @@
+import { homepageChannelLogin } from '@refx/shared';
+
 /**
- * Homepage switches read from the environment at run time. No imports, so
+ * Homepage switches read from the environment at run time. No database, so
  * robots.txt, the sitemap and the dashboard can use them cheaply.
  */
 
-const TWITCH_LOGIN = /^[a-z0-9_]{3,25}$/;
-
-/** HOMEPAGE_CHANNEL as a Twitch login ("twitch.tv/Name" → "name"), or null when unset/invalid. */
+/**
+ * HOMEPAGE_CHANNEL as a Twitch login ("twitch.tv/Name" → "name"), or null when
+ * unset/invalid. The bot reads it with the same parser (@refx/shared), so the
+ * links it posts match the site's short addresses.
+ */
 export function homepageChannel(env: Record<string, string | undefined> = process.env): string | null {
-  const login = (env.HOMEPAGE_CHANNEL ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/^(https?:\/\/)?(www\.)?twitch\.tv\//, '')
-    .replace(/^@/, '')
-    .replace(/[/?#].*$/, '');
-  return TWITCH_LOGIN.test(login) ? login : null;
+  return homepageChannelLogin(env);
 }
 
 /** Whether the viewer rewards site (/c/<channel>) is switched on for this instance. */

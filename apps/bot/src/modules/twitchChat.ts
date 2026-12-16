@@ -11,6 +11,7 @@ import {
   TWITCH_BROADCASTER_SCOPES,
   TWITCH_REWARD_NUDGE_CHANNEL,
   TWITCH_TTS_NUDGE_CHANNEL,
+  homepageChannelLogin,
   type TwitchChatConfig,
   type TwitchResponseType,
 } from '@refx/shared';
@@ -460,6 +461,7 @@ export class TwitchChatService implements ChatRuntime {
         login,
         broadcasterId,
         config,
+        publicHome: await this.publicHome(login, guildId),
         blocked: compileBlockedTerms(config.blockedTerms),
         keywords: compileKeywords(config.keywords),
         live: previous?.live ?? false,
@@ -553,6 +555,25 @@ export class TwitchChatService implements ChatRuntime {
       current: this.channels.get(broadcasterId)?.guildId ?? null,
       since: new Map(rows.map((row) => [row.guildId, row.createdAt.getTime()])),
     });
+  }
+
+  /**
+   * The homepage channel, when `login` is it and `guildId` is the server it
+   * belongs to: then chat links use the short addresses (/commands, ...),
+   * which the web serves for that server only. Asked even when just one
+   * server names the channel, since the owner may be a server bound to it
+   * that names another channel. A failed lookup keeps the long links: they
+   * always work (redirecting to the short ones when those are right).
+   */
+  private async publicHome(login: string, guildId: string): Promise<string | null> {
+    const home = homepageChannelLogin();
+    if (!home || login.toLowerCase() !== home) return null;
+    try {
+      return (await twitchChannelOwner(this.ctx.prisma, home))?.guildId === guildId ? home : null;
+    } catch (err) {
+      this.ctx.logger.warn({ err, channel: home }, 'Twitch homepage channel owner lookup failed');
+      return null;
+    }
   }
 
   private mayUseBroadcaster(state: ChannelState, account: { guildId: string | null } | null) {

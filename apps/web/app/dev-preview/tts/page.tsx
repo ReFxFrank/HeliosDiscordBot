@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { Mic, Radio } from 'lucide-react';
 import { rewardPerks, ttsPrice, twitchChatConfigSchema } from '@refx/shared';
+import { homepageChannel } from '../../../lib/homepage-env';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
 import { viewerLoginHref } from '../../../lib/viewer-rewards';
 import { ttsHistoryVoice, ttsSendState, ttsVoiceOptions } from '../../../lib/viewer-tts';
@@ -140,6 +141,8 @@ export default async function TtsPreviewPage({
       guild={{ id: GUILD_ID, name: 'Ribbit Retreat', icon: null }}
       channel="thesleepyfroggo"
       config={CONFIG}
+
+      home={homepageChannel()}
       eyebrow={
         <>
           <Mic aria-hidden className="h-3.5 w-3.5" />

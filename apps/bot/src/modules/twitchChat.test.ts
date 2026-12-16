@@ -323,6 +323,50 @@ describe('TwitchChatService.sync: one server per channel', () => {
     );
   });
 
+  describe('short public links (HOMEPAGE_CHANNEL)', () => {
+    beforeEach(() => {
+      process.env.HOMEPAGE_CHANNEL = 'froggo';
+      db.twitchAccount.findUnique.mockResolvedValue(null);
+      freshTwitchAccount.mockResolvedValue(null);
+    });
+    afterEach(() => {
+      delete process.env.HOMEPAGE_CHANNEL;
+    });
+
+    it('uses them when the only server naming the homepage channel owns it', async () => {
+      twitchChannelOwner.mockResolvedValue({ guildId: 'hopps', via: 'first' });
+      const { internals } = setup({ hopps: 'froggo' });
+      await internals.sync();
+      expect(internals.channelState('b1')?.publicHome).toBe('froggo');
+      expect(twitchChannelOwner).toHaveBeenCalledWith(db, 'froggo');
+    });
+
+    it('keeps the long links when a server bound to the channel owns it while naming another', async () => {
+      // The web serves /commands for "bound", so a short link from here would 404.
+      twitchChannelOwner.mockResolvedValue({ guildId: 'bound', via: 'binding' });
+      const { internals } = setup({ hopps: 'froggo' });
+      await internals.sync();
+      const state = internals.channelState('b1');
+      expect(state?.guildId).toBe('hopps');
+      expect(state?.publicHome).toBeNull();
+    });
+
+    it('keeps the long links if the owner can’t be looked up', async () => {
+      twitchChannelOwner.mockRejectedValue(new Error('db down'));
+      const { internals } = setup({ hopps: 'froggo' });
+      await internals.sync();
+      expect(internals.channelState('b1')?.publicHome).toBeNull();
+    });
+
+    it('never uses them for another channel', async () => {
+      process.env.HOMEPAGE_CHANNEL = 'someoneelse';
+      const { internals } = setup({ hopps: 'froggo' });
+      await internals.sync();
+      expect(internals.channelState('b1')?.publicHome).toBeNull();
+      expect(twitchChannelOwner).not.toHaveBeenCalled();
+    });
+  });
+
   it('tells a server that lost its channel why, when its dashboard asks the bot to act', async () => {
     twitchChannelOwner.mockResolvedValue({ guildId: 'victim', via: 'binding' });
     db.twitchAccount.findUnique.mockResolvedValue({ guildId: 'victim', scopes: [] });

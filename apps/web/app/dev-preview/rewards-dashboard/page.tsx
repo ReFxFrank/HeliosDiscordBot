@@ -125,7 +125,7 @@ export default async function RewardsDashboardPreview({
           guildId={GUILD_ID}
           config={settings}
           moduleEnabled
-          siteUrl="https://thesleepyfroggo.com/c/thesleepyfroggo"
+          siteUrl="https://thesleepyfroggo.com/rewards"
           siteAccess={access}
         />
       </div>

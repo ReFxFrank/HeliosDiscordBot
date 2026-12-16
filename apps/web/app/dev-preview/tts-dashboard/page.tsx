@@ -56,7 +56,7 @@ export default async function TtsDashboardPreview({
           overlayUrl="https://thesleepyfroggo.com/overlay/tts/preview"
           rewardAccess="ok"
           polly={{ configured: true, ok: true, monthChars: 12_345, limit: 1_000_000 }}
-          siteUrl="https://thesleepyfroggo.com/c/thesleepyfroggo/tts"
+          siteUrl="https://thesleepyfroggo.com/tts"
           siteAccess={query.access === 'reconnect' || query.access === 'missing' ? query.access : 'ok'}
         />
       </div>

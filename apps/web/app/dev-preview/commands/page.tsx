@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { TerminalSquare } from 'lucide-react';
 import { twitchChatConfigSchema } from '@refx/shared';
+import { homepageChannel } from '../../../lib/homepage-env';
 import { buildSections } from '../../../lib/twitch-public-commands';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
 import { CommandsBrowser } from '../../commands/[guildId]/commands-browser';
@@ -93,6 +94,7 @@ export default async function CommandsPreviewPage({
       guild={{ id: GUILD_ID, name: 'Ribbit Retreat', icon: null }}
       channel={channel}
       config={CONFIG}
+      home={homepageChannel()}
       eyebrow={
         <>
           <TerminalSquare aria-hidden className="h-3.5 w-3.5" />

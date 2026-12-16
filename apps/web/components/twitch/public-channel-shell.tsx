@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { BRAND, viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
+import { BRAND, publicPagePath, viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
 import { guildIconUrl } from '../../lib/discord';
 import { BrandMark } from '../ui/brand-mark';
 import { channelTabs, pondHomeHref, type ChannelPage } from './channel-tabs';
@@ -11,7 +11,8 @@ type Page = Exclude<ChannelPage, 'leaderboard'>;
 
 /**
  * Frame of the public channel pages (/commands, /emotes, the viewer site at
- * /c/<channel> and its TTS page): the leaderboard's
+ * /c/<channel> and its TTS page, or their short addresses on the homepage
+ * channel's site, see lib/public-pages.ts): the leaderboard's
  * themed backdrop, header, a hero with the server icon and links between the
  * channel's public pages, then the page itself. Needs leaderboard.css and
  * commands.css loaded by the page. On the froggo theme it is the homepage's
@@ -22,6 +23,7 @@ export function PublicChannelShell({
   guild,
   channel,
   config,
+  home,
   eyebrow,
   children,
 }: {
@@ -29,6 +31,8 @@ export function PublicChannelShell({
   guild: { id: string; name: string | null; icon: string | null };
   channel: string;
   config: TwitchChatConfig;
+  /** The homepage channel when this server owns it (linkHome): links use the short addresses. */
+  home: string | null;
   eyebrow: ReactNode;
   children: ReactNode;
 }) {
@@ -42,7 +46,7 @@ export function PublicChannelShell({
         channel={channel}
         community={guildName}
         homeHref={pondHomeHref(channel)}
-        tabs={channelTabs(page, guild.id, channel, config)}
+        tabs={channelTabs(page, guild.id, channel, config, true, home)}
         hero={{ eyebrow, title: guildName, iconUrl }}
       >
         {children}
@@ -50,19 +54,14 @@ export function PublicChannelShell({
     );
   }
 
+  const path = (key: ChannelPage) => publicPagePath(key, guild.id, channel, home);
   const links = [
-    page !== 'rewards' &&
-      viewerSiteOpen(config) && { href: `/c/${encodeURIComponent(channel)}`, label: 'Rewards' },
-    page !== 'tts' &&
-      viewerTtsOpen(config) && { href: `/c/${encodeURIComponent(channel)}/tts`, label: 'TTS' },
-    page !== 'commands' && { href: `/commands/${guild.id}`, label: 'Commands' },
-    page !== 'emotes' &&
-      config.defaults.emotes.enabled && { href: `/emotes/${guild.id}`, label: 'Emotes' },
+    page !== 'rewards' && viewerSiteOpen(config) && { href: path('rewards'), label: 'Rewards' },
+    page !== 'tts' && viewerTtsOpen(config) && { href: path('tts'), label: 'TTS' },
+    page !== 'commands' && { href: path('commands'), label: 'Commands' },
+    page !== 'emotes' && config.defaults.emotes.enabled && { href: path('emotes'), label: 'Emotes' },
     config.points.enabled &&
-      config.points.publicLeaderboard && {
-        href: `/leaderboard/${guild.id}/twitch`,
-        label: 'Leaderboard',
-      },
+      config.points.publicLeaderboard && { href: path('leaderboard'), label: 'Leaderboard' },
   ].filter((l): l is { href: string; label: string } => Boolean(l));
 
   return (

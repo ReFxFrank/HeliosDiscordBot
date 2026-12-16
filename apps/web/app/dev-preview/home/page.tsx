@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
-import { twitchHomepageSchema } from '@refx/shared';
+import { publicPagePath, twitchHomepageSchema } from '@refx/shared';
 import { Homepage } from '../../../components/home/homepage';
 import type { HomepageView, PondPage } from '../../../lib/homepage';
 import type { ClipCard, LiveState } from '../../../lib/twitch-channel-info';
@@ -21,23 +21,26 @@ export const metadata: Metadata = { title: 'Homepage preview', robots: { index: 
 export const viewport: Viewport = { themeColor: '#fbf3e4' };
 
 const GUILD_ID = '100000000000000001';
+const CHANNEL = 'thesleepyfroggo';
+/** The homepage's own channel, so its links are the short addresses, as on the real site. */
+const path = (page: PondPage['key']) => publicPagePath(page, GUILD_ID, CHANNEL, CHANNEL);
 
 const PAGES: PondPage[] = [
   {
     key: 'leaderboard',
-    href: `/leaderboard/${GUILD_ID}/twitch`,
+    href: path('leaderboard'),
     title: 'Leaderboard',
     description: 'Who has the most Ribbits and watch time.',
   },
   {
     key: 'commands',
-    href: `/commands/${GUILD_ID}`,
+    href: path('commands'),
     title: 'Chat commands',
     description: 'Every !command you can use in chat.',
   },
   {
     key: 'emotes',
-    href: `/emotes/${GUILD_ID}`,
+    href: path('emotes'),
     title: 'Emotes',
     description: 'The channel’s Twitch, 7TV, BTTV and FFZ emotes.',
   },
@@ -45,7 +48,7 @@ const PAGES: PondPage[] = [
 
 const REWARDS: PondPage = {
   key: 'rewards',
-  href: '/c/thesleepyfroggo',
+  href: path('rewards'),
   title: 'Pond rewards',
   description: 'Earn Ribbits while you watch and spend them on perks.',
 };

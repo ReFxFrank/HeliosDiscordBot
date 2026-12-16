@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { twitchChatConfigSchema } from '@refx/shared';
+import { homepageChannel } from '../../../lib/homepage-env';
 import {
   TwitchLeaderboard,
   toView,
@@ -72,6 +73,7 @@ export default async function LeaderboardPreviewPage({
       guild={{ id: GUILD_ID, name: 'Ribbit Retreat', icon: null }}
       channel={channel}
       config={CONFIG}
+      home={homepageChannel()}
       sort={sort}
       viewers={viewers}
       chatOn

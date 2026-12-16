@@ -39,6 +39,13 @@ everything below is still keyed by guild id: read every `/rewards/<guildId>`
 path in this plan as `/c/<channel>`. A `/rewards/<guildId>` path may redirect to
 the `/c/` URL.
 
+**Short addresses (added 2026-12-16):** the homepage channel (`HOMEPAGE_CHANNEL`)
+uses `/rewards`, `/rewards/me` and `/tts` instead (plus `/commands`, `/emotes`
+and `/leaderboard` for its server), e.g. `https://thesleepyfroggo.com/rewards`.
+Its `/c/<channel>` addresses redirect (308) there; every other channel keeps
+`/c/<channel>`. `publicPagePath` in `@refx/shared` builds every such link, for
+the web and the bot alike.
+
 **Style:** reuse the public frog and lily theme. Use `PublicChannelShell`
 (`apps/web/components/twitch/public-channel-shell.tsx`), `publicTheme(channel)`
 (`thesleepyfroggo` maps to `froggo`, which adds `FrogField` and `PerchedFrog`),
@@ -441,7 +448,7 @@ The MVP is Phases 0-5 plus 1b, about 7 days. Phase 6 can ship with it or right a
 
 | Question | Decision |
 | --- | --- |
-| URL | `/c/thesleepyfroggo` from day one (section 1) |
+| URL | `/c/thesleepyfroggo` from day one (section 1); `/rewards` on the homepage channel's own site since the short addresses |
 | Rewards on the website | Opt in per reward: `allowWeb` defaults to **false** |
 | Chat announcement for web redeems | **Always** announce, the same message as a chat redeem |
 | Bot offline | Accept the redeem, auto-refund if it isn't processed in time |

@@ -1,4 +1,4 @@
-import { viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
+import { publicPagePath, viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
 import { homepageChannel } from '../../lib/homepage-env';
 
 /**
@@ -22,7 +22,8 @@ export type ChannelPage = 'commands' | 'emotes' | 'rewards' | 'me' | 'tts' | 'le
  * included and marked (My rewards counts as part of Rewards). `chatOn` is
  * whether the Twitch chat module is switched on: every page but the
  * leaderboard 404s while it is off, so the leaderboard (which stays up)
- * links only to itself then.
+ * links only to itself then. `home` is the homepage channel when this server
+ * is the one it belongs to (linkHome): the tabs then use the short addresses.
  */
 export function channelTabs(
   page: ChannelPage,
@@ -30,25 +31,26 @@ export function channelTabs(
   channel: string,
   config: TwitchChatConfig,
   chatOn = true,
+  home: string | null = null,
 ): PondTab[] {
-  const leaderboard = `/leaderboard/${guildId}/twitch`;
+  const path = (key: ChannelPage) => publicPagePath(key, guildId, channel, home);
+  const leaderboard = path('leaderboard');
   if (!chatOn) {
     return page === 'leaderboard'
       ? [{ key: 'leaderboard', href: leaderboard, label: 'Leaderboard', current: 'page' }]
       : [];
   }
-  const base = `/c/${encodeURIComponent(channel)}`;
   const tabs: (PondTab | false)[] = [
     (page === 'rewards' || page === 'me' || viewerSiteOpen(config)) && {
       key: 'rewards',
-      href: base,
+      href: path('rewards'),
       label: 'Rewards',
     },
-    (page === 'tts' || viewerTtsOpen(config)) && { key: 'tts', href: `${base}/tts`, label: 'TTS' },
-    { key: 'commands', href: `/commands/${guildId}`, label: 'Commands' },
+    (page === 'tts' || viewerTtsOpen(config)) && { key: 'tts', href: path('tts'), label: 'TTS' },
+    { key: 'commands', href: path('commands'), label: 'Commands' },
     (page === 'emotes' || config.defaults.emotes.enabled) && {
       key: 'emotes',
-      href: `/emotes/${guildId}`,
+      href: path('emotes'),
       label: 'Emotes',
     },
     (page === 'leaderboard' || (config.points.enabled && config.points.publicLeaderboard)) && {

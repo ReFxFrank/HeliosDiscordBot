@@ -111,6 +111,7 @@ describe('model action commands in chat', () => {
       guildId: 'g1',
       login: 'chan',
       broadcasterId: 'b1',
+      publicHome: null,
       live: true,
       cooldowns: new Map(),
       timerLines: new Map(),
@@ -303,5 +304,69 @@ describe('reward commands in chat', () => {
       expect.anything(),
       'Rewards (Ribbits): !survivor (1,500). Mods free. Or redeem at https://thesleepyfroggo.com/c/chan',
     );
+  });
+
+  describe('on the homepage channel (HOMEPAGE_CHANNEL)', () => {
+    beforeEach(() => {
+      process.env.HOMEPAGE_CHANNEL = 'chan';
+    });
+    afterEach(() => {
+      delete process.env.HOMEPAGE_CHANNEL;
+    });
+
+    // publicHome: what sync found (this server owns the homepage channel).
+    const withUrl = (config: Record<string, unknown>, text: string, publicHome: string | null = 'chan') => {
+      const result = chat(config, text);
+      result.state.publicHome = publicHome;
+      const dashboardUrl = vi.fn((path: string) => `https://thesleepyfroggo.com${path}`);
+      (result.rt as unknown as { dashboardUrl: typeof dashboardUrl }).dashboardUrl = dashboardUrl;
+      return { ...result, dashboardUrl };
+    };
+
+    it('links !rewards to the short /rewards', async () => {
+      const { say, run } = withUrl(
+        {
+          points: { enabled: true, name: 'Ribbits' },
+          rewards: { viewerSite: true, rewards: [{ ...survivor, cost: 1500, allowWeb: true }] },
+        },
+        '!rewards',
+      );
+      await run();
+      expect(say).toHaveBeenCalledWith(
+        expect.anything(),
+        'Rewards (Ribbits): !survivor (1,500). Mods free. Or redeem at https://thesleepyfroggo.com/rewards',
+      );
+    });
+
+    it('links !commands and !emotes to the short /commands and /emotes', async () => {
+      const commands = withUrl({}, '!commands');
+      await commands.run();
+      expect(commands.dashboardUrl).toHaveBeenCalledWith('/commands');
+      expect(commands.say).toHaveBeenCalledWith(
+        expect.anything(),
+        'Here are all of the chat commands and what they do: https://thesleepyfroggo.com/commands',
+      );
+      const emotes = withUrl({ defaults: { emotes: { enabled: true } } }, '!emotes');
+      await emotes.run();
+      expect(emotes.dashboardUrl).toHaveBeenCalledWith('/emotes');
+    });
+
+    it('keeps the long links for another channel', async () => {
+      process.env.HOMEPAGE_CHANNEL = 'someoneelse';
+      const commands = withUrl({}, '!commands', null);
+      await commands.run();
+      expect(commands.dashboardUrl).toHaveBeenCalledWith('/commands/g1');
+    });
+
+    it('keeps the long links while another server owns the homepage channel', async () => {
+      // This server names the channel, but the web serves /commands for its
+      // owner (say a server the broadcaster bound that names another channel).
+      const commands = withUrl({}, '!commands', null);
+      await commands.run();
+      expect(commands.dashboardUrl).toHaveBeenCalledWith('/commands/g1');
+      const emotes = withUrl({ defaults: { emotes: { enabled: true } } }, '!emotes', null);
+      await emotes.run();
+      expect(emotes.dashboardUrl).toHaveBeenCalledWith('/emotes/g1');
+    });
   });
 });

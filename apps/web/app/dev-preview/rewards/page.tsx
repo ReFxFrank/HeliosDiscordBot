@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { Gift, Radio } from 'lucide-react';
 import { rewardPerks, twitchChatConfigSchema, webRewards } from '@refx/shared';
+import { homepageChannel } from '../../../lib/homepage-env';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
 import { rewardCards, viewerLoginHref } from '../../../lib/viewer-rewards';
 import { RewardCardView } from '../../c/[channel]/reward-card';
@@ -103,6 +104,8 @@ export default async function RewardsPreviewPage({
       guild={{ id: GUILD_ID, name: 'Ribbit Retreat', icon: null }}
       channel="thesleepyfroggo"
       config={CONFIG}
+
+      home={homepageChannel()}
       eyebrow={
         <>
           <Gift aria-hidden className="h-3.5 w-3.5" />

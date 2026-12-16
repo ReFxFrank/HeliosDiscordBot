@@ -1,5 +1,6 @@
 import {
   TWITCH_POINTS_MAX,
+  publicPagePath,
   twitchCanUse,
   twitchPermissionRank,
   type TwitchPermission,
@@ -195,7 +196,7 @@ async function runPointsCommand(
         .join(' · ');
       const link = config.publicLeaderboard
         ? rt.dashboardUrl(
-            `/leaderboard/${state.guildId}/twitch${by === 'watch' ? '?sort=watch' : ''}`,
+            publicPagePath('leaderboard', state.guildId, state.login, state.publicHome, { sort: by }),
           )
         : null;
       await say(`Top ${by === 'watch' ? 'watch time' : name}: ${list}${link ? ` · ${link}` : ''}`);

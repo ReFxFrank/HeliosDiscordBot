@@ -4,11 +4,19 @@ import {
   twitchChannelLogin,
   twitchChannelOwner,
 } from '@refx/database';
-import { viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
+import {
+  viewerSiteOpen,
+  viewerSitePagePath,
+  viewerTtsOpen,
+  type TwitchChatConfig,
+  type ViewerSitePage,
+} from '@refx/shared';
+import { homepageChannel } from './homepage-env';
 import { loadPublicChannel } from './twitch-public-channel';
 
 /**
- * The viewer rewards site's gates. The site lives at /c/<channel>, but
+ * The viewer rewards site's gates. The site lives at /c/<channel> (the
+ * homepage channel's at /rewards, /rewards/me and /tts), but
  * everything behind it is keyed by server id. Null (→ a plain 404, the same
  * as for a server without Hopps) unless Twitch chat is on with a channel,
  * Points are on, the site is switched on and at least one reward is allowed
@@ -71,9 +79,18 @@ export async function viewerSiteByChannel(
   return site && site.channel === login ? site : null;
 }
 
-/** The site's own paths (relative; prefix with dashboardBase for a full URL). */
-export function viewerSitePath(channel: string, page: 'rewards' | 'me' | 'tts' = 'rewards'): string {
-  return `/c/${encodeURIComponent(channel)}${page === 'rewards' ? '' : `/${page}`}`;
+/**
+ * The site's own paths (relative; prefix with dashboardBase for a full URL):
+ * the short ones for the homepage channel (HOMEPAGE_CHANNEL), else
+ * /c/<channel>…. A channel's site is always the one of the server it belongs
+ * to, so the homepage channel's is the homepage's: no owner check needed.
+ */
+export function viewerSitePath(
+  channel: string,
+  page: ViewerSitePage = 'rewards',
+  home: string | null = homepageChannel(),
+): string {
+  return viewerSitePagePath(page, channel, home);
 }
 
 /**
@@ -94,7 +111,7 @@ export function viewerSiteUrl(
   } catch {
     return null;
   }
-  return `${origin}${viewerSitePath(channel, page)}`;
+  return `${origin}${viewerSitePath(channel, page, homepageChannel(env))}`;
 }
 
 /**

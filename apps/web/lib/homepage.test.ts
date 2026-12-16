@@ -84,6 +84,8 @@ describe('resolveHomepage', () => {
     expect(source?.homepage.tagline).toBe('Hi tadpoles');
     expect(source?.homepage.discord.name).toBe('Ribbit Retreat');
     expect(source?.pages.map((p) => p.key)).toEqual(['commands', 'emotes']);
+    // The homepage's pages are at their short addresses.
+    expect(source?.pages.map((p) => p.href)).toEqual(['/commands', '/emotes']);
   });
 
   it('is null when no server holds the channel', async () => {
@@ -172,8 +174,29 @@ describe('pondPages', () => {
       false,
     );
     expect(on.map((p) => p.key)).toEqual(['leaderboard', 'commands', 'emotes']);
-    expect(on[0]?.href).toBe(`/leaderboard/${GUILD}/twitch`);
+    // The homepage's own channel: the short addresses.
+    expect(on.map((p) => p.href)).toEqual(['/leaderboard', '/commands', '/emotes']);
     expect(on[0]?.description).toContain('Ribbits');
+  });
+
+  it('keeps the long addresses when the channel is not the homepage channel', () => {
+    const on = pondPages(
+      GUILD,
+      'thesleepyfroggo',
+      config({
+        points: { enabled: true, name: 'Ribbits' },
+        rewards: { enabled: true },
+        defaults: { emotes: { enabled: true, permission: 'everyone' } },
+      }),
+      true,
+      null,
+    );
+    expect(on.map((p) => p.href)).toEqual([
+      '/c/thesleepyfroggo',
+      `/leaderboard/${GUILD}/twitch`,
+      `/commands/${GUILD}`,
+      `/emotes/${GUILD}`,
+    ]);
   });
 
   it('adds the viewer rewards site only when the instance switches it on', () => {
@@ -185,7 +208,7 @@ describe('pondPages', () => {
       false,
     );
     const on = pondPages(GUILD, 'thesleepyfroggo', rewards, true);
-    expect(on[0]).toMatchObject({ key: 'rewards', href: '/c/thesleepyfroggo' });
+    expect(on[0]).toMatchObject({ key: 'rewards', href: '/rewards' });
     // Rewards switched off on the server: still nothing to link to.
     expect(
       pondPages(
@@ -208,7 +231,7 @@ describe('pondPages', () => {
     });
     const on = pondPages(GUILD, 'thesleepyfroggo', tts, true);
     expect(on.slice(0, 2).map((p) => p.key)).toEqual(['rewards', 'tts']);
-    expect(on[1]).toMatchObject({ href: '/c/thesleepyfroggo/tts', title: 'Pond TTS' });
+    expect(on[1]).toMatchObject({ href: '/tts', title: 'Pond TTS' });
     expect(on[1]?.description).toContain('Ribbits');
     // Not without the instance's viewer site, nor with the website option off.
     expect(pondPages(GUILD, 'thesleepyfroggo', tts, false).some((p) => p.key === 'tts')).toBe(false);

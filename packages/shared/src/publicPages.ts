@@ -1,0 +1,95 @@
+/**
+ * Addresses of a channel's public pages (chat commands, emotes, the Twitch
+ * leaderboard and the viewer site), shared by the web app and the bot so a
+ * link in chat and a link on the site always agree.
+ *
+ * Every channel has the long addresses:
+ *   /commands/<guildId>, /emotes/<guildId>, /leaderboard/<guildId>/twitch,
+ *   /c/<channel>, /c/<channel>/me, /c/<channel>/tts
+ * The channel that owns this site's homepage (HOMEPAGE_CHANNEL) gets short
+ * ones instead: /commands, /emotes, /leaderboard, /rewards, /rewards/me and
+ * /tts. Its long addresses permanently redirect to the short ones, so links
+ * posted before keep working. No imports, so anything can use it cheaply.
+ */
+
+export const PUBLIC_PAGES = ['commands', 'emotes', 'leaderboard', 'rewards', 'me', 'tts'] as const;
+export type PublicPage = (typeof PUBLIC_PAGES)[number];
+
+/** The viewer site's pages (keyed by channel; the others are keyed by server id). */
+export type ViewerSitePage = Extract<PublicPage, 'rewards' | 'me' | 'tts'>;
+
+/** The homepage channel's short addresses. */
+export const SHORT_PUBLIC_PATHS: Readonly<Record<PublicPage, string>> = {
+  commands: '/commands',
+  emotes: '/emotes',
+  leaderboard: '/leaderboard',
+  rewards: '/rewards',
+  me: '/rewards/me',
+  tts: '/tts',
+};
+
+const TWITCH_LOGIN = /^[a-z0-9_]{3,25}$/;
+
+/** HOMEPAGE_CHANNEL as a Twitch login ("twitch.tv/Name" → "name"), or null when unset/invalid. */
+export function homepageChannelLogin(
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  const login = (env.HOMEPAGE_CHANNEL ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^(https?:\/\/)?(www\.)?twitch\.tv\//, '')
+    .replace(/^@/, '')
+    .replace(/[/?#].*$/, '');
+  return TWITCH_LOGIN.test(login) ? login : null;
+}
+
+/**
+ * Whether a channel's pages use the short addresses: it is the homepage
+ * channel. For the server-keyed pages the caller only passes the homepage
+ * channel when that server is the one the channel belongs to (another server
+ * may merely name the same channel).
+ */
+export function usesShortPublicPaths(
+  channel: string | null | undefined,
+  homepageChannel: string | null | undefined,
+): boolean {
+  return Boolean(channel && homepageChannel && channel.toLowerCase() === homepageChannel.toLowerCase());
+}
+
+export interface PublicPageOptions {
+  /** The leaderboard's order: 'watch' adds ?sort=watch (points is the default). */
+  sort?: 'points' | 'watch';
+}
+
+/** A viewer site page's path (relative; prefix the site's origin for a full URL). */
+export function viewerSitePagePath(
+  page: ViewerSitePage,
+  channel: string,
+  homepageChannel: string | null | undefined,
+): string {
+  if (usesShortPublicPaths(channel, homepageChannel)) return SHORT_PUBLIC_PATHS[page];
+  const base = `/c/${encodeURIComponent(channel)}`;
+  return page === 'rewards' ? base : `${base}/${page}`;
+}
+
+/**
+ * A public page's path (relative; prefix the site's origin for a full URL):
+ * the short address when `channel` is the homepage channel, else the long
+ * one. `guildId` is used by the commands, emotes and leaderboard pages,
+ * `channel` by the viewer site's.
+ */
+export function publicPagePath(
+  page: PublicPage,
+  guildId: string,
+  channel: string,
+  homepageChannel: string | null | undefined,
+  options: PublicPageOptions = {},
+): string {
+  if (page === 'rewards' || page === 'me' || page === 'tts') {
+    return viewerSitePagePath(page, channel, homepageChannel);
+  }
+  const query = page === 'leaderboard' && options.sort === 'watch' ? '?sort=watch' : '';
+  if (usesShortPublicPaths(channel, homepageChannel)) return `${SHORT_PUBLIC_PATHS[page]}${query}`;
+  if (page === 'leaderboard') return `/leaderboard/${guildId}/twitch${query}`;
+  return `/${page}/${guildId}`;
+}

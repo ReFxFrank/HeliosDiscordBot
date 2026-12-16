@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { Smile } from 'lucide-react';
 import { twitchChatConfigSchema } from '@refx/shared';
+import { homepageChannel } from '../../../lib/homepage-env';
 import type { EmoteGroup } from '../../../lib/twitch-emotes';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
 import { EmotesBrowser } from '../../emotes/[guildId]/emotes-browser';
@@ -101,6 +102,7 @@ export default async function EmotesPreviewPage({
       guild={{ id: GUILD_ID, name: 'Ribbit Retreat', icon: null }}
       channel={channel}
       config={CONFIG}
+      home={homepageChannel()}
       eyebrow={
         <>
           <Smile aria-hidden className="h-3.5 w-3.5" />

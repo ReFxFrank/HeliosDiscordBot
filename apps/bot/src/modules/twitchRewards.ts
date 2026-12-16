@@ -1,6 +1,7 @@
 import { rewardRedeemStore } from '@refx/database';
 import {
   checkRewardRedeem,
+  homepageChannelLogin,
   redeemReward,
   renderRewardMessage,
   rewardActive,
@@ -9,6 +10,7 @@ import {
   twitchPermissionRank,
   twitchRewardRoles,
   viewerSiteOpen,
+  viewerSitePagePath,
   type RewardRedeemRefusal,
   type RewardRedeemRequest,
   type RewardRedeemResult,
@@ -278,7 +280,10 @@ export function rewardsReply(
   return `${list}${/[.!?]$/.test(list) ? '' : '.'}${link}`;
 }
 
-/** The viewer site's path for a channel (the bot prefixes the dashboard's base URL). */
-export function viewerSitePath(channel: string): string {
-  return `/c/${encodeURIComponent(channel)}`;
+/**
+ * The viewer site's path for a channel (the bot prefixes the dashboard's base
+ * URL): /rewards for the homepage channel (HOMEPAGE_CHANNEL), else /c/<channel>.
+ */
+export function viewerSitePath(channel: string, home: string | null = homepageChannelLogin()): string {
+  return viewerSitePagePath('rewards', channel, home);
 }

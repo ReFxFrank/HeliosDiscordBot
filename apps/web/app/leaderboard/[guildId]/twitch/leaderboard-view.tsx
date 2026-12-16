@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Crown, ExternalLink, Trophy } from 'lucide-react';
-import { BRAND, viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
+import { BRAND, publicPagePath, viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
 import { guildIconUrl } from '../../../../lib/discord';
 import { formatWatchTime } from '../../../../lib/twitch-points';
 import { twitchAvatarAtSize } from '../../../../lib/twitch-avatars';
@@ -192,13 +192,13 @@ export function LeaderboardBody({
   viewers,
   sort,
   currency,
-  base,
+  sortHrefs,
 }: {
   viewers: ViewerView[];
   sort: Sort;
   currency: string;
-  /** The board's own path, for the sort links. */
-  base: string;
+  /** The board's own address in each order, for the sort links. */
+  sortHrefs: Record<Sort, string>;
 }) {
   const podium = viewers.slice(0, 3);
   const rest = viewers.slice(3);
@@ -209,7 +209,7 @@ export function LeaderboardBody({
           {(['points', 'watch'] as const).map((key) => (
             <Link
               key={key}
-              href={key === 'points' ? base : `${base}?sort=watch`}
+              href={sortHrefs[key]}
               aria-current={sort === key ? 'page' : undefined}
               className="tlb-tab"
             >
@@ -246,6 +246,7 @@ export function TwitchLeaderboard({
   sort,
   viewers,
   chatOn,
+  home,
 }: {
   guild: { id: string; name: string | null; icon: string | null };
   channel: string;
@@ -254,13 +255,18 @@ export function TwitchLeaderboard({
   viewers: ViewerView[];
   /** Whether the Twitch chat module is on (its other public pages 404 while it is off). */
   chatOn: boolean;
+  /** The homepage channel when this server owns it (linkHome): links use the short addresses. */
+  home: string | null;
 }) {
   const currency = config.points.name;
   const theme = publicTheme(channel);
   const iconUrl = guildIconUrl(guild.id, guild.icon, 128);
-  const base = `/leaderboard/${guild.id}/twitch`;
+  const sortHrefs: Record<Sort, string> = {
+    points: publicPagePath('leaderboard', guild.id, channel, home),
+    watch: publicPagePath('leaderboard', guild.id, channel, home, { sort: 'watch' }),
+  };
   const guildName = guild.name ?? 'Server';
-  const body = <LeaderboardBody viewers={viewers} sort={sort} currency={currency} base={base} />;
+  const body = <LeaderboardBody viewers={viewers} sort={sort} currency={currency} sortHrefs={sortHrefs} />;
 
   if (theme === 'froggo') {
     return (
@@ -268,7 +274,7 @@ export function TwitchLeaderboard({
         channel={channel}
         community={guildName}
         homeHref={pondHomeHref(channel)}
-        tabs={channelTabs('leaderboard', guild.id, channel, config, chatOn)}
+        tabs={channelTabs('leaderboard', guild.id, channel, config, chatOn, home)}
         hero={{
           eyebrow: (
             <>
@@ -347,7 +353,7 @@ export function TwitchLeaderboard({
                 {viewerSiteOpen(config) && (
                   <>
                     {' · '}
-                    <Link href={`/c/${encodeURIComponent(channel)}`} prefetch={false}>
+                    <Link href={publicPagePath('rewards', guild.id, channel, home)} prefetch={false}>
                       Rewards
                     </Link>
                   </>
@@ -355,7 +361,7 @@ export function TwitchLeaderboard({
                 {viewerTtsOpen(config) && (
                   <>
                     {' · '}
-                    <Link href={`/c/${encodeURIComponent(channel)}/tts`} prefetch={false}>
+                    <Link href={publicPagePath('tts', guild.id, channel, home)} prefetch={false}>
                       TTS
                     </Link>
                   </>
