@@ -1,17 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BONK_ACTION_QUEUE_MAX, type TwitchBonkModelHotkey } from '@refx/shared';
+import {
+  BONK_ACTION_QUEUE_MAX,
+  TWITCH_MODEL_EXPRESSION_SECONDS,
+  type TwitchBonkModelHotkey,
+} from '@refx/shared';
 import {
   BONK_ACTION_GAP_MS,
   BONK_ACTION_SHORT_MS,
+  BONK_OFF_RETRIES,
+  BONK_OFF_RETRY_MS,
+  BONK_OFF_VERIFY_MS,
+  BONK_TIMED_BLOCKING_MAX_SECONDS,
+  BONK_TIMED_KEPT_MAX,
+  BONK_TIMED_KEPT_STALE_MS,
   BonkHotkeyRunner,
+  bonkExpressionForHotkey,
   bonkHotkeyModelStep,
   bonkHotkeysForReport,
   bonkPlanBlocks,
+  bonkTimedStorageKey,
+  mergeBonkTimedExpressions,
+  parseBonkTimedExpressions,
   parseVtsHotkeys,
   planBonkHotkey,
   readBonkHotkeyEvent,
+  serializeBonkTimedExpressions,
   type BonkHotkeyPlan,
   type BonkHotkeyRequest,
+  type BonkTimedExpression,
+  type BonkTimedStorage,
 } from './bonk-hotkeys';
 
 /** Some of the Type-H4 model's hotkeys, as VTube Studio lists them. */
@@ -187,7 +204,7 @@ describe('readBonkHotkeyEvent', () => {
       source: 'command',
       by: 'Hopper',
     });
-    // Unknown kinds just press it; unknown modes switch back after 30 s.
+    // Unknown kinds just press it; unknown modes switch back after 15 s (TWITCH_MODEL_EXPRESSION_SECONDS).
     expect(readBonkHotkeyEvent({ hotkey: { name: 'x' }, kind: 'dance' })).toMatchObject({
       kind: 'other',
       expression: null,
@@ -198,7 +215,7 @@ describe('readBonkHotkeyEvent', () => {
         kind: 'expression',
         expression: { mode: 'zap' },
       }),
-    ).toMatchObject({ expression: { mode: 'timed', seconds: 30 } });
+    ).toMatchObject({ expression: { mode: 'timed', seconds: 15 } });
     expect(readBonkHotkeyEvent({ hotkey: { id: '', name: '  ' } })).toBeNull();
     expect(readBonkHotkeyEvent({ hotkey: 'Anim Shake' })).toBeNull();
     expect(readBonkHotkeyEvent(null)).toBeNull();
@@ -278,19 +295,25 @@ describe('planBonkHotkey', () => {
         planBonkHotkey(request({ hotkey: { id: '', name: 'INTERACT - Squeeze' }, kind }), HOTKEYS),
       ).toEqual(timed(SQUEEZE, 3));
       expect(planBonkHotkey(request({ hotkey: { id: HAIR.id, name: '' }, kind }), HOTKEYS)).toEqual(
-        timed(HAIR, 30),
+        timed(HAIR, 15),
       );
     }
   });
 });
 
 describe('bonkPlanBlocks', () => {
-  it('holds the queue for animations and timed expressions of up to 15 s', () => {
+  it('holds the queue for animations and timed expressions of up to 10 s', () => {
     expect(bonkPlanBlocks(anim(PAT) as never)).toBe(true);
     expect(bonkPlanBlocks(press(RELOAD) as never)).toBe(false);
     expect(bonkPlanBlocks(timed(SQUEEZE, 3) as never)).toBe(true);
-    expect(bonkPlanBlocks(timed(SQUEEZE, 15) as never)).toBe(true);
-    expect(bonkPlanBlocks(timed(HAIR, 16) as never)).toBe(false);
+    expect(bonkPlanBlocks(timed(SQUEEZE, 10) as never)).toBe(true);
+    expect(bonkPlanBlocks(timed(HAIR, 11) as never)).toBe(false);
+    // Hair off at its default 15 s runs alongside what comes next, as it did at
+    // 30 s (the line was 15 s then: a timed action set to 11–15 s now runs alongside too).
+    expect(BONK_TIMED_BLOCKING_MAX_SECONDS).toBe(10);
+    expect(TWITCH_MODEL_EXPRESSION_SECONDS).toBe(15);
+    expect(bonkPlanBlocks(timed(HAIR, 15) as never)).toBe(false);
+    expect(bonkPlanBlocks(timed(HAIR, TWITCH_MODEL_EXPRESSION_SECONDS) as never)).toBe(false);
     expect(bonkPlanBlocks(turn(HAIR, true) as never)).toBe(false);
     expect(bonkPlanBlocks(toggle(GLASSES, true) as never)).toBe(false);
   });
@@ -325,6 +348,101 @@ describe('bonkHotkeyModelStep', () => {
   });
 });
 
+describe('kept timed expressions', () => {
+  const entry = (over: Partial<BonkTimedExpression> = {}): BonkTimedExpression => ({
+    modelId: 'h4',
+    hotkeyId: HAIR.id,
+    name: HAIR.name,
+    file: HAIR.file,
+    offAt: 1_000,
+    ...over,
+  });
+
+  it('reads what storage holds defensively', () => {
+    expect(parseBonkTimedExpressions(null)).toEqual([]);
+    expect(parseBonkTimedExpressions('')).toEqual([]);
+    expect(parseBonkTimedExpressions('{not json')).toEqual([]);
+    expect(parseBonkTimedExpressions('{"modelId":"h4"}')).toEqual([]);
+    expect(
+      parseBonkTimedExpressions(
+        JSON.stringify([
+          entry(),
+          null,
+          'x',
+          { ...entry(), modelId: '' },
+          { ...entry(), hotkeyId: 7 },
+          { ...entry(), offAt: 'soon' },
+          // Not an expression file: it can only be toggled.
+          { ...entry({ hotkeyId: GLASSES.id, name: 'Glasses' }), file: 'Glasses.motion3.json' },
+          // No name: goes by its id.
+          { ...entry({ hotkeyId: SQUEEZE.id }), name: undefined },
+        ]),
+      ),
+    ).toEqual([
+      entry(),
+      entry({ hotkeyId: GLASSES.id, name: 'Glasses', file: null }),
+      entry({ hotkeyId: SQUEEZE.id, name: SQUEEZE.id }),
+    ]);
+    // A hotkey listed twice keeps its last entry; at most BONK_TIMED_KEPT_MAX are kept.
+    expect(parseBonkTimedExpressions(JSON.stringify([entry(), entry({ offAt: 2_000 })]))).toEqual([
+      entry({ offAt: 2_000 }),
+    ]);
+    const many = Array.from({ length: BONK_TIMED_KEPT_MAX + 5 }, (_, i) => entry({ hotkeyId: `k${i}` }));
+    const parsed = parseBonkTimedExpressions(JSON.stringify(many));
+    expect(parsed).toHaveLength(BONK_TIMED_KEPT_MAX);
+    expect(parsed[0]?.hotkeyId).toBe('k5');
+  });
+
+  it('writes nothing when there’s nothing to keep, and reads back what it wrote', () => {
+    expect(serializeBonkTimedExpressions([])).toBeNull();
+    const list = [entry(), entry({ hotkeyId: GLASSES.id, name: 'Glasses', file: null })];
+    expect(parseBonkTimedExpressions(serializeBonkTimedExpressions(list))).toEqual(list);
+  });
+
+  it('merges a change into what’s stored: put replaces the same hotkey, drop removes', () => {
+    const stored = [entry(), entry({ hotkeyId: SQUEEZE.id }), entry({ modelId: 'other' })];
+    expect(mergeBonkTimedExpressions(stored, { put: [entry({ offAt: 9_000 })] })).toEqual([
+      entry({ hotkeyId: SQUEEZE.id }),
+      entry({ modelId: 'other' }),
+      entry({ offAt: 9_000 }),
+    ]);
+    expect(mergeBonkTimedExpressions(stored, { drop: (kept) => kept.modelId !== 'h4' })).toEqual([
+      entry(),
+      entry({ hotkeyId: SQUEEZE.id }),
+    ]);
+    expect(mergeBonkTimedExpressions(stored, {})).toEqual(stored);
+  });
+
+  it('keys storage per overlay link, without the link’s key in it', () => {
+    const key = bonkTimedStorageKey('/api/overlay/bonk/secret-key-1');
+    expect(key).toMatch(/^refx-bonk:timed-expressions:[0-9a-f]{8}$/);
+    expect(key).not.toContain('secret');
+    expect(bonkTimedStorageKey('/api/overlay/bonk/secret-key-1')).toBe(key);
+    expect(bonkTimedStorageKey('/api/overlay/bonk/secret-key-2')).not.toBe(key);
+  });
+
+  it('finds the expression a toggle-only hotkey switches by its name, only when exactly one matches', () => {
+    const states = [
+      { name: 'Hair OFF', file: 'Hair OFF.exp3.json', active: true },
+      { name: 'Glasses', file: 'glasses_on.exp3.json', active: false },
+      { name: 'Blush', file: 'Blush.exp3.json', active: false },
+      { name: 'Blush 2', file: 'blush-2.exp3.json', active: false },
+    ];
+    // Its name, or what follows the "EXP - " prefix, ignoring case and punctuation.
+    expect(bonkExpressionForHotkey('EXP - Hair OFF', states)).toBe(states[0]);
+    expect(bonkExpressionForHotkey('hair_off', states)).toBe(states[0]);
+    expect(bonkExpressionForHotkey('Glasses', states)).toBe(states[1]);
+    expect(bonkExpressionForHotkey('Glasses On', states)).toBe(states[1]);
+    expect(bonkExpressionForHotkey('Blush 2', states)).toBe(states[3]);
+    // No match, or two: no guess.
+    expect(bonkExpressionForHotkey('Hat', states)).toBeNull();
+    expect(bonkExpressionForHotkey('', states)).toBeNull();
+    expect(
+      bonkExpressionForHotkey('Hair OFF', [...states, { name: 'EXP - Hair OFF', file: 'hair off.exp3.json', active: false }]),
+    ).toBeNull();
+  });
+});
+
 describe('BonkHotkeyRunner', () => {
   const NAMES = new Map(HOTKEYS.map((hotkey) => [hotkey.id, hotkey.name]));
   const short = (file: string) => file.replace(/\.exp3\.json$/, '');
@@ -333,10 +451,15 @@ describe('BonkHotkeyRunner', () => {
   /** "<ms since start> <what>", for checking when each went out. */
   let timeline: string[];
   let fail: boolean;
+  /** Switch-offs still to fail (VTube Studio timing out on them). */
+  let failOffs: number;
+  /** Switch-offs by file asked for, sent or not. */
+  let offTries: number;
   let logs: string[];
   let active: string[];
   let start: number;
   let runner: BonkHotkeyRunner;
+  let driver: ConstructorParameters<typeof BonkHotkeyRunner>[0];
 
   const record = (what: string) => {
     sent.push(what);
@@ -349,20 +472,28 @@ describe('BonkHotkeyRunner', () => {
     sent = [];
     timeline = [];
     fail = false;
+    failOffs = 0;
+    offTries = 0;
     logs = [];
     active = [];
-    runner = new BonkHotkeyRunner({
+    driver = {
       trigger: async (id) => {
         if (fail) throw new Error('VTube Studio refused');
         record(`press ${NAMES.get(id) ?? id}`);
       },
       setExpression: async (file, on) => {
+        if (!on) offTries += 1;
+        if (!on && failOffs > 0) {
+          failOffs -= 1;
+          throw new Error('Request timed out');
+        }
         if (fail) throw new Error('VTube Studio refused');
         record(`${short(file)} ${on ? 'on' : 'off'}`);
       },
       activeExpressions: async () => active,
       log: (message) => logs.push(message),
-    });
+    };
+    runner = new BonkHotkeyRunner(driver);
   });
 
   afterEach(() => {
@@ -818,6 +949,487 @@ describe('BonkHotkeyRunner', () => {
       expect(broken.run(anim(PAT))).toBe(true);
       await vi.advanceTimersByTimeAsync(1);
       expect(sent.at(-1)).toBe('press Anim Head Pat');
+    });
+  });
+
+  describe('kept across a reload', () => {
+    const H4 = 'type-h4-model-id';
+    let store: BonkTimedStorage & { value: string | null };
+    const kept = () => parseBonkTimedExpressions(store.value);
+    /** The runner of a (re)loaded page, its model connected. */
+    const loaded = (modelId = H4) => {
+      const fresh = new BonkHotkeyRunner(driver, { storage: store });
+      fresh.reset(modelId);
+      return fresh;
+    };
+    const stored = (...entries: Partial<BonkTimedExpression>[]) => {
+      store.value = serializeBonkTimedExpressions(
+        entries.map((entry) => ({
+          modelId: H4,
+          hotkeyId: HAIR.id,
+          name: HAIR.name,
+          file: HAIR.file,
+          offAt: Date.now(),
+          ...entry,
+        })),
+      );
+    };
+
+    beforeEach(() => {
+      store = {
+        value: null,
+        read: () => store.value,
+        write: (value) => {
+          store.value = value;
+        },
+      };
+    });
+
+    it('keeps a timed expression until it’s switched back off, 15 s by default', async () => {
+      const hair = planBonkHotkey(request({ hotkey: { id: HAIR.id, name: '' }, kind: 'other' }), HOTKEYS);
+      expect(hair).toEqual(timed(HAIR, 15));
+      const live = loaded();
+      live.run(hair);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(kept()).toEqual([
+        { modelId: H4, hotkeyId: HAIR.id, name: HAIR.name, file: HAIR.file, offAt: start + 15_000 },
+      ]);
+      // A repeat restarts the clock, kept too.
+      await vi.advanceTimersByTimeAsync(4_900);
+      live.run(hair);
+      expect(kept()[0]?.offAt).toBe(start + 20_000);
+      await vi.advanceTimersByTimeAsync(14_900);
+      expect(sent).toEqual(['EXP - Hair OFF on']);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off']);
+      expect(store.value).toBeNull();
+    });
+
+    it('switches off at once what came due while the page was away', async () => {
+      stored({ offAt: Date.now() - 60_000 }, { hotkeyId: SQUEEZE.id, name: SQUEEZE.name, file: SQUEEZE.file, offAt: Date.now() });
+      const live = loaded();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(sent).toEqual(['EXP - Hair OFF off', 'INTERACT - Squeeze off']);
+      expect(store.value).toBeNull();
+      expect(logs).toContain('“EXP - Hair OFF” was due to switch back off while the overlay was away; switching it off now.');
+      // Nothing more to do; it doesn't count as on.
+      expect(live.timedCount).toBe(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent).toHaveLength(2);
+    });
+
+    it('gives one that isn’t due yet its clock back, for the time left', async () => {
+      stored({ offAt: Date.now() + 6_000 });
+      const live = loaded();
+      expect(live.timedCount).toBe(1);
+      expect(logs.at(-1)).toBe('“EXP - Hair OFF” switches back off in 6s.');
+      // Kept with the time it was stored with (another copy of the overlay may have the same entry).
+      expect(kept()).toEqual([expect.objectContaining({ hotkeyId: HAIR.id, offAt: start + 6_000 })]);
+      await vi.advanceTimersByTimeAsync(3_000);
+      // Never stacks: another Hair off only restarts the clock, nothing is switched on.
+      expect(live.run(timed(HAIR, 15))).toBe(true);
+      await vi.advanceTimersByTimeAsync(14_900);
+      expect(sent).toEqual([]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(sent).toEqual(['EXP - Hair OFF off']);
+      expect(store.value).toBeNull();
+    });
+
+    it('drops what was kept for another model', async () => {
+      stored({ modelId: 'another-model', offAt: Date.now() - 1_000 }, { modelId: 'another-model', offAt: Date.now() + 5_000 });
+      const live = loaded();
+      expect(store.value).toBeNull();
+      expect(live.timedCount).toBe(0);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(sent).toEqual([]);
+
+      // And a model change while it's on forgets it.
+      live.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(kept()).toHaveLength(1);
+      live.reset('another-model');
+      expect(store.value).toBeNull();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(sent).toEqual(['EXP - Hair OFF on']);
+    });
+
+    it('leaves a toggle-only expression alone: VTube Studio can’t say whether it’s on', async () => {
+      stored(
+        { hotkeyId: GLASSES.id, name: GLASSES.name, file: null, offAt: Date.now() - 1_000 },
+        { hotkeyId: 'f'.repeat(32), name: 'Hat', file: null, offAt: Date.now() + 5_000 },
+      );
+      const live = loaded();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(sent).toEqual([]);
+      expect(live.timedCount).toBe(0);
+      expect(store.value).toBeNull();
+      expect(logs).toContain(
+        'Left “Glasses” as it is: it can only be toggled, so there’s no telling whether it’s still on.',
+      );
+    });
+
+    it('the page closing keeps one by file as overdue, so the next load switches it off again', async () => {
+      const live = loaded();
+      live.run(timed(HAIR, 15));
+      live.run(timed(GLASSES, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      live.switchOffNow();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'press Glasses', 'EXP - Hair OFF off', 'press Glasses']);
+      // The toggle-only one isn't kept (a second press would switch it on).
+      expect(kept()).toEqual([expect.objectContaining({ hotkeyId: HAIR.id, offAt: Date.now() - 1 })]);
+      sent = [];
+      loaded();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(sent).toEqual(['EXP - Hair OFF off']);
+      expect(store.value).toBeNull();
+    });
+
+    it('forgets what’s kept when it’s switched off on purpose or by Reset model', async () => {
+      const live = loaded();
+      live.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      live.run(turn(HAIR, false));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.value).toBeNull();
+      live.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(kept()).toHaveLength(1);
+      await live.resetModel();
+      expect(store.value).toBeNull();
+    });
+
+    it('keeps one whose switch-off failed, so the next load tries again', async () => {
+      const live = loaded();
+      live.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      fail = true;
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(logs.at(-1)).toBe('Couldn’t switch “EXP - Hair OFF” back off (VTube Studio refused); trying again in a moment.');
+      // Kept while it's tried again, and after it's given up on.
+      expect(kept()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(BONK_OFF_RETRY_MS * (BONK_OFF_RETRIES + 1));
+      expect(logs.at(-1)).toBe('Couldn’t switch it back off: VTube Studio refused');
+      expect(kept()).toHaveLength(1);
+      fail = false;
+      sent = [];
+      loaded();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(sent).toEqual(['EXP - Hair OFF off']);
+    });
+
+    it('drops one that came due too long ago, instead of switching it off', async () => {
+      stored({ offAt: Date.now() - BONK_TIMED_KEPT_STALE_MS - 1 });
+      loaded();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(sent).toEqual([]);
+      expect(store.value).toBeNull();
+      expect(logs).toContain('Forgot “EXP - Hair OFF”: it was due to switch back off too long ago to still be from then.');
+      // Just inside the limit, it's still switched off.
+      stored({ offAt: Date.now() - BONK_TIMED_KEPT_STALE_MS + 1_000 });
+      loaded();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(sent).toEqual(['EXP - Hair OFF off']);
+    });
+
+    it('goes by a later clock another copy of the overlay kept for the same hotkey', async () => {
+      stored({ offAt: Date.now() + 6_000 });
+      const live = loaded();
+      // The other copy (an OBS source beside a browser preview) restarted it.
+      stored({ offAt: Date.now() + 20_000 });
+      await vi.advanceTimersByTimeAsync(6_100);
+      expect(sent).toEqual([]);
+      expect(live.timedCount).toBe(1);
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(sent).toEqual(['EXP - Hair OFF off']);
+      expect(store.value).toBeNull();
+    });
+
+    it('keeps what’s kept while the model is unloaded, and switches it off once it’s back', async () => {
+      const live = loaded();
+      live.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      // Unloaded in VTube Studio (connected, no model).
+      live.reset(null);
+      expect(kept()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(sent).toEqual(['EXP - Hair OFF on']);
+      // The same model loaded again: overdue, so off at once.
+      live.reset(H4);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off']);
+      expect(store.value).toBeNull();
+    });
+
+    describe('toggle-only, when VTube Studio lists its expressions', () => {
+      let states: { name: string; file: string; active: boolean }[];
+      const withStates = (modelId = H4) => {
+        const fresh = new BonkHotkeyRunner({ ...driver, expressionStates: async () => states }, { storage: store });
+        fresh.reset(modelId);
+        return fresh;
+      };
+      beforeEach(() => {
+        states = [{ name: 'Glasses', file: 'Glasses.exp3.json', active: true }];
+      });
+
+      it('switches one that came due off by its file, only while it’s on', async () => {
+        stored({ hotkeyId: GLASSES.id, name: GLASSES.name, file: null, offAt: Date.now() - 1_000 });
+        withStates();
+        await vi.advanceTimersByTimeAsync(100);
+        // By its file, never a press (which could switch it on).
+        expect(sent).toEqual(['Glasses off']);
+        expect(store.value).toBeNull();
+      });
+
+      it('leaves it alone when it’s off already, or when no expression goes by its name', async () => {
+        states = [{ name: 'Glasses', file: 'Glasses.exp3.json', active: false }];
+        stored(
+          { hotkeyId: GLASSES.id, name: GLASSES.name, file: null, offAt: Date.now() - 1_000 },
+          { hotkeyId: 'f'.repeat(32), name: 'Hat', file: null, offAt: Date.now() + 5_000 },
+        );
+        const live = withStates();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(sent).toEqual([]);
+        expect(live.timedCount).toBe(0);
+        expect(store.value).toBeNull();
+        expect(logs).toContain('“Glasses” is already off.');
+        expect(logs).toContain('Left “Hat” as it is: it can only be toggled, so there’s no telling whether it’s still on.');
+      });
+
+      it('gives one that’s on and not due yet its clock back, switched off by its file', async () => {
+        stored({ hotkeyId: GLASSES.id, name: GLASSES.name, file: null, offAt: Date.now() + 5_000 });
+        const live = withStates();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(live.timedCount).toBe(1);
+        expect(kept()).toEqual([expect.objectContaining({ hotkeyId: GLASSES.id, file: 'Glasses.exp3.json' })]);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(sent).toEqual(['Glasses off']);
+        expect(store.value).toBeNull();
+      });
+
+      it('leaves it alone when the list can’t be read', async () => {
+        stored({ hotkeyId: GLASSES.id, name: GLASSES.name, file: null, offAt: Date.now() - 1_000 });
+        const fresh = new BonkHotkeyRunner(
+          {
+            ...driver,
+            expressionStates: async () => {
+              throw new Error('No model loaded.');
+            },
+          },
+          { storage: store },
+        );
+        fresh.reset(H4);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(sent).toEqual([]);
+        expect(store.value).toBeNull();
+      });
+    });
+
+    it('Reset model keeps what it couldn’t switch off, and gives it its switch-off back', async () => {
+      const live = loaded();
+      live.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      active = [HAIR.file];
+      // VTube Studio times out on the switch-off.
+      failOffs = 1;
+      await live.resetModel();
+      active = [];
+      expect(logs).toContain('Couldn’t switch “EXP - Hair OFF.exp3.json” off: Request timed out');
+      expect(kept()).toHaveLength(1);
+      expect(live.timedCount).toBe(1);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off']);
+      expect(store.value).toBeNull();
+    });
+
+    it('Reset model that can’t read the expressions still switches the timed ones off on time', async () => {
+      const live = new BonkHotkeyRunner(
+        {
+          ...driver,
+          activeExpressions: async () => {
+            throw new Error('Request timed out');
+          },
+        },
+        { storage: store },
+      );
+      live.reset(H4);
+      live.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      await live.resetModel();
+      expect(kept()).toHaveLength(1);
+      expect(live.timedCount).toBe(1);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off']);
+    });
+
+    it('still plays when storage is broken', async () => {
+      const broken = new BonkHotkeyRunner(driver, {
+        storage: {
+          read: () => {
+            throw new Error('SecurityError');
+          },
+          write: () => {
+            throw new Error('QuotaExceededError');
+          },
+        },
+      });
+      broken.reset(H4);
+      broken.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off']);
+    });
+  });
+
+  describe('checking a switch-off took', () => {
+    it('sends it again (twice at most) while VTube Studio still says it’s on, without holding the queue', async () => {
+      runner.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      // VTube Studio keeps it on whatever it's told.
+      active = [HAIR.file];
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off']);
+      // The queue isn't waiting for the check.
+      runner.run(anim(PAT));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sent.at(-1)).toBe('press Anim Head Pat');
+      await vi.advanceTimersByTimeAsync(BONK_OFF_VERIFY_MS);
+      expect(logs).toContain('“EXP - Hair OFF” is still on; switching it off again.');
+      await vi.advanceTimersByTimeAsync(BONK_OFF_VERIFY_MS * 4);
+      expect(sent.filter((what) => what === 'EXP - Hair OFF off')).toHaveLength(3);
+      expect(logs.at(-1)).toBe(
+        '“EXP - Hair OFF” is still on after switching it off 3 times; Reset model switches everything off.',
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(sent.filter((what) => what === 'EXP - Hair OFF off')).toHaveLength(3);
+    });
+
+    it('stops once it’s off', async () => {
+      runner.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      active = [HAIR.file];
+      await vi.advanceTimersByTimeAsync(14_000 + BONK_OFF_VERIFY_MS);
+      active = [];
+      await vi.advanceTimersByTimeAsync(BONK_OFF_VERIFY_MS * 4);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off', 'EXP - Hair OFF off']);
+    });
+
+    it('stops when the model changes, Reset model runs or VTube Studio goes', async () => {
+      for (const interrupt of [
+        () => runner.reset('another-model'),
+        () => void runner.resetModel(),
+        () => runner.pause(),
+      ]) {
+        runner.reset();
+        sent = [];
+        active = [HAIR.file];
+        runner.run(timed(HAIR, 15));
+        await vi.advanceTimersByTimeAsync(15_100);
+        expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off']);
+        interrupt();
+        await vi.advanceTimersByTimeAsync(BONK_OFF_VERIFY_MS * 4);
+        // No second switch-off from the check (Reset model switches what's on off itself, once).
+        expect(logs.filter((line) => line.includes('switching it off again'))).toEqual([]);
+        expect(sent.filter((what) => what === 'EXP - Hair OFF off').length).toBeLessThanOrEqual(2);
+        runner.resume();
+      }
+    });
+
+    it('sends a switch-off that failed again a moment later, without holding the queue', async () => {
+      runner.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      failOffs = 1;
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(offTries).toBe(1);
+      expect(sent).toEqual(['EXP - Hair OFF on']);
+      expect(logs.at(-1)).toBe('Couldn’t switch “EXP - Hair OFF” back off (Request timed out); trying again in a moment.');
+      runner.run(anim(PAT));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sent.at(-1)).toBe('press Anim Head Pat');
+      await vi.advanceTimersByTimeAsync(BONK_OFF_RETRY_MS);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'press Anim Head Pat', 'EXP - Hair OFF off']);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(offTries).toBe(2);
+    });
+
+    it(`tries a failing switch-off ${BONK_OFF_RETRIES} more times at most`, async () => {
+      runner.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      failOffs = 100;
+      await vi.advanceTimersByTimeAsync(14_000 + BONK_OFF_RETRY_MS * 10);
+      expect(offTries).toBe(1 + BONK_OFF_RETRIES);
+      expect(logs.at(-1)).toBe('Couldn’t switch it back off: Request timed out');
+    });
+
+    it('a retry that’s due while VTube Studio is away goes out once it’s back', async () => {
+      runner.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      failOffs = 1;
+      await vi.advanceTimersByTimeAsync(14_000);
+      runner.pause();
+      await vi.advanceTimersByTimeAsync(BONK_OFF_RETRY_MS * 3);
+      expect(offTries).toBe(1);
+      runner.resume();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off']);
+    });
+
+    it('drops a retry when the model changes or Reset model runs', async () => {
+      for (const interrupt of [() => runner.reset('another-model'), () => void runner.resetModel()]) {
+        runner.reset();
+        sent = [];
+        offTries = 0;
+        runner.run(timed(HAIR, 15));
+        await vi.advanceTimersByTimeAsync(1_000);
+        failOffs = 1;
+        await vi.advanceTimersByTimeAsync(14_000);
+        expect(offTries).toBe(1);
+        interrupt();
+        await vi.advanceTimersByTimeAsync(BONK_OFF_RETRY_MS * 5);
+        // Nothing is on (active is empty), so Reset model sends nothing either.
+        expect(offTries).toBe(1);
+      }
+    });
+
+    it('a model change while a check waits stops it, retries included', async () => {
+      runner.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(1_000);
+      active = [HAIR.file];
+      await vi.advanceTimersByTimeAsync(14_000 + BONK_OFF_VERIFY_MS + 10);
+      expect(offTries).toBe(2);
+      runner.reset('another-model');
+      await vi.advanceTimersByTimeAsync(BONK_OFF_VERIFY_MS * 10);
+      expect(offTries).toBe(2);
+    });
+
+    it('doesn’t switch off an expression being switched on while the check runs', async () => {
+      let release: (() => void) | null = null;
+      const slow = new BonkHotkeyRunner({
+        ...driver,
+        setExpression: async (file, on) => {
+          if (on && sent.length > 0) await new Promise<void>((resolve) => (release = resolve));
+          record(`${short(file)} ${on ? 'on' : 'off'}`);
+        },
+      });
+      slow.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(15_100);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off']);
+      // Switched on again by hand from the dashboard; VTube Studio is slow to answer.
+      slow.run(turn(HAIR, true));
+      await vi.advanceTimersByTimeAsync(1);
+      active = [HAIR.file];
+      await vi.advanceTimersByTimeAsync(BONK_OFF_VERIFY_MS * 4);
+      release!();
+      await vi.advanceTimersByTimeAsync(BONK_OFF_VERIFY_MS * 4);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off', 'EXP - Hair OFF on']);
+    });
+
+    it('leaves it on when it was switched on again meanwhile', async () => {
+      runner.run(timed(HAIR, 15));
+      await vi.advanceTimersByTimeAsync(15_100);
+      runner.run(turn(HAIR, true));
+      active = [HAIR.file];
+      await vi.advanceTimersByTimeAsync(BONK_OFF_VERIFY_MS * 4);
+      expect(sent).toEqual(['EXP - Hair OFF on', 'EXP - Hair OFF off', 'EXP - Hair OFF on']);
     });
   });
 

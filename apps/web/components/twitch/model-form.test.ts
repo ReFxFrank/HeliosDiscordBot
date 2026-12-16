@@ -54,7 +54,7 @@ describe('model actions from hotkeys', () => {
       label: 'Hair OFF',
       hotkey: { id: 'a'.repeat(32), name: 'EXP - Hair OFF' },
       kind: 'expression',
-      expression: { mode: 'timed', seconds: 30 },
+      expression: { mode: 'timed', seconds: 15 },
       command: { enabled: false },
     });
     expect(

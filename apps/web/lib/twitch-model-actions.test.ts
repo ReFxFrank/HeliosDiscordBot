@@ -131,7 +131,7 @@ describe('modelActionPlay defaults', () => {
     });
     await modelActionPlay('guild-1', { hotkey: HAIR, kind: 'expression' });
     expect(JSON.parse(state.pushed[0]!).expression).toEqual({ mode: 'timed', seconds: 3 });
-    expect(JSON.parse(state.pushed[1]!).expression).toEqual({ mode: 'timed', seconds: 30 });
+    expect(JSON.parse(state.pushed[1]!).expression).toEqual({ mode: 'timed', seconds: 15 });
   });
 
   it('uses the known length of an animation', async () => {

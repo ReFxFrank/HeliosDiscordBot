@@ -40,8 +40,10 @@ import {
   BonkHotkeyRunner,
   bonkHotkeyModelStep,
   bonkHotkeysForReport,
+  bonkTimedStorageKey,
   planBonkHotkey,
   readBonkHotkeyEvent,
+  type BonkTimedStorage,
 } from '../../../../lib/bonk-hotkeys';
 import { playBonkHit, preloadBonkSounds } from '../../../../lib/bonk-sounds';
 import { VtsClient, VtsError } from '../../../../lib/bonk-vts';
@@ -106,6 +108,32 @@ function writeKeptPose(kept: KeptCalibrationPose | null): void {
   } catch {
     // Storage is off: the pose is only kept in memory.
   }
+}
+
+/**
+ * Where the model actions keep their timed expressions (Hair off…) until
+ * they've been switched back off, one key per overlay link, so a reload or
+ * OBS restarting still puts the hair back.
+ */
+function timedExpressionStorage(overlayUrl: string): BonkTimedStorage {
+  const key = bonkTimedStorageKey(overlayUrl);
+  return {
+    read: () => {
+      try {
+        return window.localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    write: (value) => {
+      try {
+        if (value === null) window.localStorage.removeItem(key);
+        else window.localStorage.setItem(key, value);
+      } catch {
+        // Storage is off: they're only kept in memory.
+      }
+    },
+  };
 }
 
 export interface BonkerProps {
@@ -466,12 +494,17 @@ export class BonkEngine {
       onChange: () => this.vtsChanged(),
       log: this.debug ? (message) => console.info(`[bonk] ${message}`) : undefined,
     });
-    this.hotkeys = new BonkHotkeyRunner({
-      trigger: (id) => this.vts.triggerHotkey(id),
-      setExpression: (file, active) => this.vts.setExpression(file, active),
-      activeExpressions: () => this.vts.activeExpressionFiles(),
-      log: (message) => this.noteHotkey(message),
-    });
+    this.hotkeys = new BonkHotkeyRunner(
+      {
+        trigger: (id) => this.vts.triggerHotkey(id),
+        setExpression: (file, active) => this.vts.setExpression(file, active),
+        activeExpressions: () => this.vts.activeExpressionFiles(),
+        expressionStates: () => this.vts.expressionStates(),
+        log: (message) => this.noteHotkey(message),
+      },
+      // Picked up again once VTube Studio is connected with the same model.
+      { storage: timedExpressionStorage(this.url) },
+    );
     // A calibration the last page load didn't finish: put that model back once it's connected.
     const kept = readKeptPose();
     if (kept) {
@@ -1113,8 +1146,11 @@ export class BonkEngine {
       this.hotkeys.resume();
     } else if (step === 'reset') {
       // Another model (or it was unloaded): its timed expressions and queued presses go.
-      this.hotkeys.reset();
+      // The first model since the page loaded picks up what an earlier load kept
+      // (switching off a Hair off that's overdue). Unloaded, what's kept stays
+      // kept, so the same model loaded again still gets its Hair off back.
       this.hotkeyModel = model?.id ?? null;
+      this.hotkeys.reset(this.hotkeyModel);
       // The client reads a new model's hotkeys itself.
       this.hotkeysReadAt = Date.now();
     }

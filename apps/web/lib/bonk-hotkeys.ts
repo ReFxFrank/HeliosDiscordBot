@@ -5,6 +5,7 @@ import {
   TWITCH_MODEL_ACTION_KINDS,
   TWITCH_MODEL_ACTION_SOURCES,
   TWITCH_MODEL_EXPRESSION_MODES,
+  TWITCH_MODEL_EXPRESSION_SECONDS,
   findBonkHotkey,
   modelActionDefaultsForHotkey,
   modelHotkeyLength,
@@ -36,14 +37,35 @@ export const BONK_ACTION_SHORT_MS = 750;
 export const BONK_ACTION_GAP_MS = 300;
 /**
  * A timed expression of at most this many seconds plays like an animation:
- * nothing else starts until it has switched back off. Longer ones (Hair off
- * for a minute) run alongside what comes next.
+ * nothing else starts until it has switched back off. Longer ones (Hair off,
+ * 15 s by default) run alongside what comes next. This was 15 while the
+ * default was 30 s; it came down to 10 with the default, so Hair off still
+ * doesn't hold the queue. A timed action set to 11–15 s now runs alongside
+ * the next one too.
  */
-export const BONK_TIMED_BLOCKING_MAX_SECONDS = 15;
+export const BONK_TIMED_BLOCKING_MAX_SECONDS = 10;
 /** Most actions waiting behind the one playing; more are dropped (shared with the bot). */
 export const BONK_HOTKEY_QUEUE_MAX = BONK_ACTION_QUEUE_MAX;
 /** A breather between two switch-offs sent back to back. */
 export const BONK_HOTKEY_SPACING_MS = 80;
+/** How long after a timed switch-off (by file) VTube Studio is asked whether it's really off. */
+export const BONK_OFF_VERIFY_MS = 500;
+/**
+ * Most times a timed switch-off (by file) is sent again: when VTube Studio
+ * still says it's on, or when sending it failed.
+ */
+export const BONK_OFF_RETRIES = 2;
+/** How long after a failed switch-off (by file) it's sent again. */
+export const BONK_OFF_RETRY_MS = 1_000;
+/**
+ * A kept timed expression that came due longer ago than this is dropped, not
+ * switched off: the streamer may have switched it on again herself since.
+ */
+export const BONK_TIMED_KEPT_STALE_MS = 10 * 60_000;
+/** Longest a kept timed expression can still have to go (the most seconds an action takes). */
+const KEPT_AHEAD_MAX_MS = 600_000;
+/** Most timed expressions kept in storage (one overlay rarely has more than a few). */
+export const BONK_TIMED_KEPT_MAX = 50;
 /**
  * Most bytes of hotkey list sent with each poll (the overlay API reads small
  * bodies only). Type-H4's 53 hotkeys take about 7 KB.
@@ -117,7 +139,8 @@ const text = (value: unknown, max: number) =>
 /**
  * A hotkey event, read defensively (it came over the network): null when it
  * names no hotkey at all. Unknown kinds count as "other" (just pressed),
- * unknown expression modes as "timed", the seconds are kept in 1–600 and the
+ * unknown expression modes as "timed" (TWITCH_MODEL_EXPRESSION_SECONDS when
+ * the seconds are missing), the seconds are kept in 1–600 and the
  * length in 0.5–60 (an old event without one: the animation's known length,
  * else 5 s).
  */
@@ -138,7 +161,7 @@ export function readBonkHotkeyEvent(event: unknown): BonkHotkeyRequest | null {
     const seconds =
       typeof raw.seconds === 'number' && Number.isFinite(raw.seconds)
         ? Math.min(Math.max(Math.round(raw.seconds), 1), 600)
-        : 30;
+        : TWITCH_MODEL_EXPRESSION_SECONDS;
     expression = { mode, seconds };
   }
   const length =
@@ -251,14 +274,160 @@ export function bonkPlanBlocks(plan: BonkHotkeyPlayable): boolean {
   return false;
 }
 
+// ── Timed expressions kept in storage ───────────────────────────────────────
+
+/**
+ * A timed expression the runner switched on, kept in the overlay's storage
+ * so a reload (or OBS restarting, or a crash) can still switch it back off.
+ */
+export interface BonkTimedExpression {
+  /** The VTube Studio model it's on. */
+  modelId: string;
+  hotkeyId: string;
+  /** For the log. */
+  name: string;
+  /** Null: it can only be toggled (pressing it again might switch it on). */
+  file: string | null;
+  /** When it's due to switch back off (epoch ms). */
+  offAt: number;
+}
+
+/** Where the runner keeps its timed expressions (the overlay's localStorage, one key per overlay). */
+export interface BonkTimedStorage {
+  read(): string | null;
+  /** Null: nothing to keep (remove the key). */
+  write(value: string | null): void;
+}
+
+const keptKey = (entry: { modelId: string; hotkeyId: string }) => `${entry.modelId}\n${entry.hotkeyId}`;
+
+/**
+ * The kept timed expressions, read defensively (storage can hold anything):
+ * broken entries are dropped, a hotkey listed twice keeps its last entry, and
+ * at most BONK_TIMED_KEPT_MAX are kept.
+ */
+export function parseBonkTimedExpressions(raw: string | null | undefined): BonkTimedExpression[] {
+  if (!raw) return [];
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(data)) return [];
+  const byKey = new Map<string, BonkTimedExpression>();
+  for (const item of data) {
+    if (!isRecord(item)) continue;
+    const modelId = text(item.modelId, 128);
+    const hotkeyId = text(item.hotkeyId, 64);
+    const name = text(item.name, BONK_HOTKEY_NAME_MAX);
+    const file = typeof item.file === 'string' && EXPRESSION_FILE.test(item.file.trim()) ? item.file.trim() : null;
+    const offAt = typeof item.offAt === 'number' && Number.isFinite(item.offAt) ? item.offAt : NaN;
+    if (!modelId || !hotkeyId || !Number.isFinite(offAt)) continue;
+    const entry = { modelId, hotkeyId, name: name || hotkeyId, file, offAt };
+    byKey.delete(keptKey(entry));
+    byKey.set(keptKey(entry), entry);
+  }
+  return [...byKey.values()].slice(-BONK_TIMED_KEPT_MAX);
+}
+
+/** What goes into storage: null when there's nothing left to keep. */
+export function serializeBonkTimedExpressions(list: readonly BonkTimedExpression[]): string | null {
+  if (list.length === 0) return null;
+  return JSON.stringify(
+    list.slice(-BONK_TIMED_KEPT_MAX).map(({ modelId, hotkeyId, name, file, offAt }) => ({
+      modelId,
+      hotkeyId,
+      name,
+      file,
+      offAt,
+    })),
+  );
+}
+
+/**
+ * Apply a change to what's kept: drop the entries `drop` picks, then put
+ * each of `put` in place of any entry for the same model and hotkey. Applied
+ * to what's stored right now (not a copy kept in memory), so a second copy of
+ * the overlay writing the same key doesn't wipe the first one's entries.
+ */
+export function mergeBonkTimedExpressions(
+  stored: readonly BonkTimedExpression[],
+  change: { put?: readonly BonkTimedExpression[]; drop?: (entry: BonkTimedExpression) => boolean },
+): BonkTimedExpression[] {
+  const put = change.put ?? [];
+  const replaced = new Set(put.map(keptKey));
+  const kept = stored.filter((entry) => !replaced.has(keptKey(entry)) && !change.drop?.(entry));
+  return [...kept, ...put].slice(-BONK_TIMED_KEPT_MAX);
+}
+
+/** The same kept entry (a newer one for the hotkey has another offAt). */
+const sameKept = (a: BonkTimedExpression, b: BonkTimedExpression) =>
+  a.modelId === b.modelId && a.hotkeyId === b.hotkeyId && a.offAt === b.offAt;
+
+/**
+ * The storage key for one overlay link, so two overlays on the same site
+ * keep their own. A hash of the overlay's API url (which holds the link's
+ * key), so the key itself isn't copied into storage.
+ */
+export function bonkTimedStorageKey(overlayUrl: string): string {
+  // FNV-1a, 32-bit.
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < overlayUrl.length; i += 1) {
+    hash ^= overlayUrl.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `refx-bonk:timed-expressions:${hash.toString(16).padStart(8, '0')}`;
+}
+
+/** One of the loaded model's expressions, as VTube Studio's ExpressionStateResponse lists it. */
+export interface BonkExpressionState {
+  file: string;
+  name: string;
+  active: boolean;
+}
+
+const looseName = (value: string) =>
+  value
+    .replace(EXPRESSION_FILE, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/**
+ * The expression a hotkey without a file most likely switches, by name: the
+ * hotkey's name (or what follows its "EXP - " style prefix) is the
+ * expression's name or file, ignoring case and punctuation. Null unless
+ * exactly one expression matches, so a guess never picks between two.
+ */
+export function bonkExpressionForHotkey(
+  hotkeyName: string,
+  states: readonly BonkExpressionState[],
+): BonkExpressionState | null {
+  const full = looseName(hotkeyName);
+  const dash = hotkeyName.indexOf(' - ');
+  const names = new Set([full, dash >= 0 ? looseName(hotkeyName.slice(dash + 3)) : ''].filter(Boolean));
+  if (names.size === 0) return null;
+  const found = states.filter((state) => names.has(looseName(state.file)) || names.has(looseName(state.name)));
+  return found.length === 1 ? (found[0] ?? null) : null;
+}
+
 // ── The runner ──────────────────────────────────────────────────────────────
 
 /** What the runner sends through (the overlay's VTube Studio client). */
 export interface BonkHotkeyDriver {
   trigger(hotkeyId: string): Promise<unknown>;
   setExpression(file: string, active: boolean): Promise<unknown>;
-  /** The files of the loaded model's expressions that are on (for resetModel). */
+  /**
+   * The files of the loaded model's expressions that are on (for resetModel,
+   * and to check that a timed switch-off really took).
+   */
   activeExpressions?(): Promise<string[]>;
+  /**
+   * The loaded model's expressions and whether each is on (to find, after a
+   * reload, whether a kept toggle-only one is still on).
+   */
+  expressionStates?(): Promise<BonkExpressionState[]>;
   log?(message: string): void;
 }
 
@@ -312,6 +481,8 @@ interface OnEntry {
   file: string | null;
   /** Set for a timed one: the clock that switches it back off. */
   timer?: ReturnType<typeof setTimeout>;
+  /** A timed one's entry in storage (none without storage or a known model). */
+  kept?: BonkTimedExpression;
   /** Called once it's off again (a short timed expression holds the queue until then). */
   waiters: (() => void)[];
 }
@@ -325,9 +496,32 @@ interface OffJob {
    */
   repeatable: boolean;
   label: string;
+  name: string;
+  /** Switched off by this file (checked afterwards), or null: pressed. */
+  file: string | null;
+  /** Its entry in storage, dropped once the switch-off has gone out. */
+  kept: BonkTimedExpression | null;
+  /** How many times it has been sent again (see BONK_OFF_RETRIES). */
+  attempt: number;
   send: () => Promise<void>;
-  /** Once it's been sent (or given up on). */
+  /** Once it's been sent (or given up on, or left to a retry). */
   done: () => void;
+}
+
+/** Options for BonkHotkeyRunner (the defaults suit the overlay; tests shorten them). */
+export interface BonkHotkeyRunnerOptions {
+  queueMax?: number;
+  shortMs?: number;
+  gapMs?: number;
+  spacingMs?: number;
+  /** Where timed expressions are kept across a reload (none: in memory only). */
+  storage?: BonkTimedStorage;
+  /** How long after a timed switch-off it's checked (0: not checked). */
+  verifyMs?: number;
+  /** Most times such a switch-off is sent again. */
+  offRetries?: number;
+  /** How long after a failed switch-off (by file) it's sent again. */
+  retryMs?: number;
 }
 
 const intentOf = (plan: BonkHotkeyPlayable): string => {
@@ -357,8 +551,14 @@ const reasonOf = (error: unknown) => (error instanceof Error ? error.message : S
  *   animation already playing or waiting isn't queued again.
  * - At most `queueMax` wait; more are dropped.
  *
- * Switch-offs never wait in that queue. Never throws: failures are logged and
- * the next one goes ahead.
+ * Switch-offs never wait in that queue. A timed one sent by its file is
+ * checked a moment later and sent again when VTube Studio still says it's on,
+ * and sent again a moment later when sending it failed (each at most
+ * `offRetries` times). With `storage`, each timed expression is kept there
+ * until it has been switched back off, so the next page load (reset() with
+ * the same model) still switches it off: at once when it's overdue, else
+ * when it's due.
+ * Never throws: failures are logged and the next one goes ahead.
  */
 export class BonkHotkeyRunner {
   private readonly driver: BonkHotkeyDriver;
@@ -366,6 +566,14 @@ export class BonkHotkeyRunner {
   private readonly shortMs: number;
   private readonly gapMs: number;
   private readonly spacingMs: number;
+  private readonly storage: BonkTimedStorage | null;
+  private readonly verifyMs: number;
+  private readonly offRetries: number;
+  private readonly retryMs: number;
+  /** The model the timers belong to (set by reset()); timed expressions are only kept with one. */
+  private _modelId: string | null = null;
+  /** Checks that a switch-off took, and switch-offs to send again, still to run. */
+  private readonly checkTimers = new Set<ReturnType<typeof setTimeout>>();
 
   private queue: Waiting[] = [];
   /** The action playing (or holding the queue), if any. */
@@ -385,15 +593,21 @@ export class BonkHotkeyRunner {
   private generation = 0;
   private readonly on = new Map<string, OnEntry>();
 
-  constructor(
-    driver: BonkHotkeyDriver,
-    options: { queueMax?: number; shortMs?: number; gapMs?: number; spacingMs?: number } = {},
-  ) {
+  constructor(driver: BonkHotkeyDriver, options: BonkHotkeyRunnerOptions = {}) {
     this.driver = driver;
     this.queueMax = options.queueMax ?? BONK_HOTKEY_QUEUE_MAX;
     this.shortMs = options.shortMs ?? BONK_ACTION_SHORT_MS;
     this.gapMs = options.gapMs ?? BONK_ACTION_GAP_MS;
     this.spacingMs = options.spacingMs ?? BONK_HOTKEY_SPACING_MS;
+    this.storage = options.storage ?? null;
+    this.verifyMs = options.verifyMs ?? BONK_OFF_VERIFY_MS;
+    this.offRetries = options.offRetries ?? BONK_OFF_RETRIES;
+    this.retryMs = options.retryMs ?? BONK_OFF_RETRY_MS;
+  }
+
+  /** The model the runner's timers belong to (see reset()). */
+  get modelId(): string | null {
+    return this._modelId;
   }
 
   /** Actions waiting behind the one playing (the heartbeat reports it; the bot refuses at the cap). */
@@ -559,11 +773,19 @@ export class BonkHotkeyRunner {
           }
           // Off by its file is always sent (harmless when it's off already).
           if (!plan.active) this.forgetEntry(key);
-          await this.driver.setExpression(plan.file, plan.active);
-          if (gen !== this.generation) return;
-          if (plan.active) {
-            this.on.set(key, { hotkeyId: hotkey.id, name: hotkey.name, file: plan.file, waiters: [] });
+          // On counts as on before it's sent, so the check of an earlier
+          // switch-off (see checkOff) doesn't take it for stuck and switch it off.
+          const fresh: OnEntry | null = plan.active
+            ? { hotkeyId: hotkey.id, name: hotkey.name, file: plan.file, waiters: [] }
+            : null;
+          if (fresh) this.on.set(key, fresh);
+          try {
+            await this.driver.setExpression(plan.file, plan.active);
+          } catch (error) {
+            if (fresh && this.on.get(key) === fresh) this.on.delete(key);
+            throw error;
           }
+          if (gen !== this.generation) return;
           this.log(describeBonkHotkeyPlan(plan));
           holdMs = this.shortMs;
           break;
@@ -635,39 +857,107 @@ export class BonkHotkeyRunner {
 
   // ── Expressions that are on ───────────────────────────────────────────────
 
-  /** Stop tracking an expression (its clock too), and let anything waiting for it go on. */
-  private forgetEntry(key: string): void {
+  /**
+   * Stop tracking an expression (its clock too), and let anything waiting for
+   * it go on. `unkeep`: drop it from storage too (it was switched off or
+   * pressed again on purpose).
+   */
+  private forgetEntry(key: string, unkeep = true): void {
     const entry = this.on.get(key);
     if (!entry) return;
     clearTimeout(entry.timer);
     entry.timer = undefined;
     this.on.delete(key);
+    if (unkeep) this.unkeep(entry.kept ?? null);
     for (const waiter of entry.waiters.splice(0)) waiter();
   }
 
-  /** (Re)start the clock that switches a timed expression back off. */
+  /** (Re)start the clock that switches a timed expression back off in `seconds` (and keep it in storage). */
   private schedule(key: string, entry: OnEntry, seconds: number): void {
+    this.scheduleAt(key, entry, Date.now() + Math.max(0, seconds * 1000));
+  }
+
+  /**
+   * (Re)start the clock that switches a timed expression back off at `offAt`
+   * (epoch ms), and keep it in storage with that time. A restored one keeps
+   * the time it was stored with, so another copy of the overlay that has the
+   * same entry still knows it for its own.
+   */
+  private scheduleAt(key: string, entry: OnEntry, offAt: number): void {
     clearTimeout(entry.timer);
     const timer = setTimeout(() => {
       if (this.on.get(key) !== entry || entry.timer !== timer) return;
+      // Another copy of the overlay restarted this one's clock since: go by that.
+      const newer = entry.file ? this.newerKept(entry.kept ?? null) : null;
+      if (newer) {
+        this.scheduleAt(key, entry, newer.offAt);
+        return;
+      }
       entry.timer = undefined;
       this.on.delete(key);
-      const { file, hotkeyId, name } = entry;
       // While paused this waits and goes out once the same model is back.
-      this.offs.push({
-        repeatable: Boolean(file),
-        label: `switched “${name}” back off`,
-        send: async () => {
-          if (file) await this.driver.setExpression(file, false);
-          else await this.driver.trigger(hotkeyId);
-        },
-        done: () => {
-          for (const waiter of entry.waiters.splice(0)) waiter();
-        },
+      this.queueOff(entry, () => {
+        for (const waiter of entry.waiters.splice(0)) waiter();
       });
-      void this.drainOffs();
-    }, seconds * 1000);
+    }, Math.max(0, offAt - Date.now()));
     entry.timer = timer;
+    if (this._modelId === null) {
+      entry.kept = undefined;
+      return;
+    }
+    const kept: BonkTimedExpression = {
+      modelId: this._modelId,
+      hotkeyId: entry.hotkeyId,
+      name: entry.name,
+      file: entry.file,
+      offAt,
+    };
+    entry.kept = kept;
+    this.keep({ put: [kept] });
+  }
+
+  /** Line up a switch-off (sent straight away unless VTube Studio is away). */
+  private queueOff(
+    off: { hotkeyId: string; name: string; file: string | null; kept?: BonkTimedExpression | null },
+    done: () => void = () => {},
+  ): void {
+    const { file, hotkeyId, name } = off;
+    this.offs.push({
+      repeatable: Boolean(file),
+      label: `switched “${name}” back off`,
+      name,
+      file,
+      kept: off.kept ?? null,
+      attempt: 0,
+      send: async () => {
+        if (file) await this.driver.setExpression(file, false);
+        else await this.driver.trigger(hotkeyId);
+      },
+      done,
+    });
+    void this.drainOffs();
+  }
+
+  /** Whether something switched `file` on since (on purpose), so a switch-off of it mustn't go out again. */
+  private fileIsOn(file: string): boolean {
+    for (const entry of this.on.values()) if (entry.file === file) return true;
+    return false;
+  }
+
+  /** Send a switch-off (by file) again, through the same line as the rest. */
+  private resendOff(job: OffJob): void {
+    if (!job.file || this.fileIsOn(job.file)) return;
+    this.offs.push({ ...job, attempt: job.attempt + 1, done: () => {} });
+    void this.drainOffs();
+  }
+
+  /** Run `fn` in `ms`, unless reset() or resetModel() comes first. */
+  private later(gen: number, ms: number, fn: () => void): void {
+    const timer = setTimeout(() => {
+      this.checkTimers.delete(timer);
+      if (gen === this.generation) fn();
+    }, ms);
+    this.checkTimers.add(timer);
   }
 
   private async drainOffs(): Promise<void> {
@@ -681,6 +971,9 @@ export class BonkHotkeyRunner {
         try {
           await job.send();
           this.log(job.label);
+          this.unkeep(job.kept);
+          // VTube Studio answered, but check it really is off (it's cheap, and stuck hair isn't).
+          if (job.file && gen === this.generation) this.verifyOff(job, gen);
         } catch (error) {
           const reason = reasonOf(error);
           if (job.repeatable && this._paused && gen === this.generation) {
@@ -689,8 +982,19 @@ export class BonkHotkeyRunner {
             this.log(`Couldn’t switch it back off yet (${reason}); trying again once VTube Studio is back.`);
             continue;
           }
-          this.log(`Couldn’t switch it back off: ${reason}`);
+          if (job.repeatable && gen === this.generation && job.attempt < this.offRetries) {
+            // By its file, so sending it again is harmless (off is off). It
+            // stays kept meanwhile, in case the page goes first.
+            this.log(`Couldn’t switch “${job.name}” back off (${reason}); trying again in a moment.`);
+            this.later(gen, this.retryMs, () => this.resendOff(job));
+          } else {
+            this.log(`Couldn’t switch it back off: ${reason}`);
+            // One by its file stays kept, so the next page load tries again (off is
+            // harmless); a press may have got through, so that one isn't.
+            if (!job.repeatable) this.unkeep(job.kept);
+          }
         }
+        // The queue doesn't wait for a retry.
         job.done();
         if (this.offs.length > 0 && this.spacingMs > 0) {
           await new Promise((resolve) => setTimeout(resolve, this.spacingMs));
@@ -698,6 +1002,162 @@ export class BonkHotkeyRunner {
       }
     } finally {
       if (gen === this.generation) this.sendingOffs = false;
+    }
+  }
+
+  /**
+   * In a moment, ask VTube Studio whether the job's file really is off, and
+   * send the switch-off again (at most `offRetries` times in all) when it
+   * isn't. Runs beside the queue; a pause, reset() or resetModel() ends it.
+   */
+  private verifyOff(job: OffJob, gen: number): void {
+    if (!this.driver.activeExpressions || this.verifyMs <= 0) return;
+    this.later(gen, this.verifyMs, () => void this.checkOff(job, gen));
+  }
+
+  private async checkOff(job: OffJob, gen: number): Promise<void> {
+    const file = job.file;
+    if (!file || !this.live(gen)) return;
+    let files: string[];
+    try {
+      files = (await this.driver.activeExpressions?.()) ?? [];
+    } catch {
+      // Can't tell; the switch-off itself went out fine.
+      return;
+    }
+    if (!this.live(gen) || !files.includes(file)) return;
+    // Switched on again since, on purpose.
+    if (this.fileIsOn(file)) return;
+    if (job.attempt >= this.offRetries) {
+      this.log(
+        `“${job.name}” is still on after switching it off ${job.attempt + 1} times; Reset model switches everything off.`,
+      );
+      return;
+    }
+    this.log(`“${job.name}” is still on; switching it off again.`);
+    this.resendOff(job);
+  }
+
+  // ── Kept in storage ───────────────────────────────────────────────────────
+
+  /** Apply a change to the stored timed expressions (best effort: storage may be off or full). */
+  private keep(change: Parameters<typeof mergeBonkTimedExpressions>[1]): void {
+    const storage = this.storage;
+    if (!storage) return;
+    try {
+      const raw = storage.read();
+      const next = serializeBonkTimedExpressions(
+        mergeBonkTimedExpressions(parseBonkTimedExpressions(raw), change),
+      );
+      if (next !== raw) storage.write(next);
+    } catch {
+      // Kept in memory only.
+    }
+  }
+
+  /** Drop one stored entry (not a newer one for the same hotkey). */
+  private unkeep(kept: BonkTimedExpression | null): void {
+    if (kept) this.keep({ drop: (entry) => sameKept(entry, kept) });
+  }
+
+  /** What storage holds (nothing when it can't be read). */
+  private stored(): BonkTimedExpression[] {
+    if (!this.storage) return [];
+    try {
+      return parseBonkTimedExpressions(this.storage.read());
+    } catch {
+      return [];
+    }
+  }
+
+  /** A later entry for the same model and hotkey than `kept` (another copy of the overlay restarted its clock). */
+  private newerKept(kept: BonkTimedExpression | null): BonkTimedExpression | null {
+    if (!kept) return null;
+    const found = this.stored().find(
+      (entry) => entry.modelId === kept.modelId && entry.hotkeyId === kept.hotkeyId,
+    );
+    return found && found.offAt > kept.offAt ? found : null;
+  }
+
+  /**
+   * Pick up what an earlier page load (or this one, before a model change)
+   * kept: another model's entries are dropped (its expressions went with it),
+   * and so are ones that came due over BONK_TIMED_KEPT_STALE_MS ago. This
+   * model's are switched off at once when overdue or get their clock back for
+   * the time left. With no model loaded, what's kept stays kept (the same
+   * model may be loaded again).
+   */
+  private restore(): void {
+    const modelId = this._modelId;
+    if (!this.storage || modelId === null) return;
+    const stored = this.stored();
+    if (stored.length === 0) return;
+    const now = Date.now();
+    const stale = (entry: BonkTimedExpression) => entry.offAt < now - BONK_TIMED_KEPT_STALE_MS;
+    for (const kept of stored) {
+      if (kept.modelId === modelId && stale(kept)) {
+        this.log(`Forgot “${kept.name}”: it was due to switch back off too long ago to still be from then.`);
+      }
+    }
+    const mine = stored.filter((entry) => entry.modelId === modelId && !stale(entry));
+    if (mine.length < stored.length) {
+      this.keep({ drop: (entry) => entry.modelId !== modelId || stale(entry) });
+    }
+    const toggles: BonkTimedExpression[] = [];
+    for (const kept of mine) {
+      if (kept.file) this.restoreOne(kept, kept.file, now);
+      else toggles.push(kept);
+    }
+    if (toggles.length > 0) void this.restoreToggles(toggles, this.generation);
+  }
+
+  /** Switch a kept one off by `file` at once (overdue), or give it its clock back. */
+  private restoreOne(kept: BonkTimedExpression, file: string, now: number): void {
+    if (this.on.has(kept.hotkeyId)) {
+      // Switched on again (or off) since this page loaded: that one counts.
+      this.unkeep(kept);
+      return;
+    }
+    if (kept.offAt <= now) {
+      this.log(`“${kept.name}” was due to switch back off while the overlay was away; switching it off now.`);
+      this.queueOff({ ...kept, file, kept });
+      return;
+    }
+    const offAt = Math.min(kept.offAt, now + KEPT_AHEAD_MAX_MS);
+    const entry: OnEntry = { hotkeyId: kept.hotkeyId, name: kept.name, file, waiters: [] };
+    this.on.set(kept.hotkeyId, entry);
+    this.scheduleAt(kept.hotkeyId, entry, offAt);
+    this.log(`“${kept.name}” switches back off in ${Math.ceil((offAt - now) / 1000)}s.`);
+  }
+
+  /**
+   * Kept ones that can only be toggled: pressing one when it's already off
+   * would switch it on, so each is only switched off (by the file of the
+   * expression VTube Studio lists under its name) when VTube Studio says
+   * that expression is on. Otherwise it's left as it is.
+   */
+  private async restoreToggles(list: readonly BonkTimedExpression[], gen: number): Promise<void> {
+    let states: BonkExpressionState[] | null = null;
+    if (this.driver.expressionStates) {
+      try {
+        states = await this.driver.expressionStates();
+      } catch (error) {
+        if (gen === this.generation) this.log(`Couldn’t read the model’s expressions: ${reasonOf(error)}`);
+      }
+    }
+    if (gen !== this.generation) return;
+    const now = Date.now();
+    for (const kept of list) {
+      const state = states ? bonkExpressionForHotkey(kept.name, states) : null;
+      if (!state) {
+        this.unkeep(kept);
+        this.log(`Left “${kept.name}” as it is: it can only be toggled, so there’s no telling whether it’s still on.`);
+      } else if (!state.active) {
+        this.unkeep(kept);
+        this.log(`“${kept.name}” is already off.`);
+      } else {
+        this.restoreOne(kept, state.file, now);
+      }
     }
   }
 
@@ -724,7 +1184,10 @@ export class BonkHotkeyRunner {
     void this.loop();
   }
 
-  /** Drop the queue, the clocks and what's known to be on (the paused state stays). */
+  /**
+   * Drop the queue, the clocks, the checks and what's known to be on (the
+   * paused state and what's kept in storage stay).
+   */
   private forget(): void {
     this.generation += 1;
     this.looping = false;
@@ -733,17 +1196,29 @@ export class BonkHotkeyRunner {
     this.queue = [];
     this.offs = [];
     this.endHold();
-    for (const key of [...this.on.keys()]) this.forgetEntry(key);
+    for (const timer of this.checkTimers) clearTimeout(timer);
+    this.checkTimers.clear();
+    for (const key of [...this.on.keys()]) this.forgetEntry(key, false);
   }
 
-  /**
-   * The model changed (or was unloaded): forget the queue and the timers
-   * (the expressions belong to a model that isn't loaded any more).
-   */
-  reset(): void {
+  /** forget(), and not paused or resetting any more. */
+  private clear(): void {
     this.forget();
     this.resetting = false;
     this._paused = false;
+  }
+
+  /**
+   * The model changed (or was unloaded; or the first model since the page
+   * loaded): forget the queue and the timers (the expressions belong to a
+   * model that isn't loaded any more), and take up what storage kept for
+   * `modelId`. Another model's kept entries are dropped; with no model
+   * (unloaded), what's kept stays until one is loaded.
+   */
+  reset(modelId: string | null = null): void {
+    this.clear();
+    this._modelId = modelId;
+    this.restore();
   }
 
   /**
@@ -756,17 +1231,25 @@ export class BonkHotkeyRunner {
     const pressBack = [...this.on.values()].filter((entry) => !entry.file);
     this.forget();
     if (this._paused) {
+      // What's kept stays kept: the next page load can still switch it off.
       this.log('Cleared the queue; VTube Studio isn’t connected, so nothing was switched off.');
       return;
     }
+    // What's kept is only dropped once it has been switched off below (an
+    // interrupted reset leaves it kept, for the next page load).
+    const modelId = this._modelId;
     const gen = this.generation;
     this.resetting = true;
     let switched = 0;
+    const pressed = new Set<string>();
+    const failed = new Set<string>();
+    const ours = (entry: BonkTimedExpression) => entry.modelId === modelId;
     try {
       for (const entry of pressBack) {
         try {
           await this.driver.trigger(entry.hotkeyId);
           switched += 1;
+          pressed.add(entry.hotkeyId);
         } catch {
           // Best effort.
         }
@@ -776,7 +1259,11 @@ export class BonkHotkeyRunner {
       try {
         files = (await this.driver.activeExpressions?.()) ?? [];
       } catch (error) {
-        if (gen === this.generation) this.log(`Couldn’t read the model’s expressions: ${reasonOf(error)}`);
+        if (gen !== this.generation) return;
+        this.log(`Couldn’t read the model’s expressions: ${reasonOf(error)}`);
+        // The timed ones by file still switch off on time (or now, when overdue).
+        this.keep({ drop: (entry) => ours(entry) && !entry.file && pressed.has(entry.hotkeyId) });
+        this.restore();
         return;
       }
       for (const file of files) {
@@ -785,14 +1272,19 @@ export class BonkHotkeyRunner {
           await this.driver.setExpression(file, false);
           switched += 1;
         } catch (error) {
+          failed.add(file);
           this.log(`Couldn’t switch “${file}” off: ${reasonOf(error)}`);
         }
       }
-      if (gen === this.generation) {
-        this.log(
-          `Reset the model: switched ${switched} expression${switched === 1 ? '' : 's'} off and cleared the queue.`,
-        );
-      }
+      if (gen !== this.generation) return;
+      // What didn't switch off stays kept, and gets its switch-off back.
+      this.keep({
+        drop: (entry) => ours(entry) && (entry.file ? !failed.has(entry.file) : pressed.has(entry.hotkeyId)),
+      });
+      this.log(
+        `Reset the model: switched ${switched} expression${switched === 1 ? '' : 's'} off and cleared the queue.`,
+      );
+      if (failed.size > 0 || pressed.size < pressBack.length) this.restore();
     } finally {
       if (gen === this.generation) {
         this.resetting = false;
@@ -806,9 +1298,15 @@ export class BonkHotkeyRunner {
    * (best effort, without waiting), so a refreshed browser source doesn't
    * leave the model with its hair off, then forget everything. That includes
    * switch-offs already due but still waiting (for VTube Studio to come back).
+   * Those by file stay kept in storage as overdue, in case the page went before
+   * they got out: the next page load sends them again (off is harmless).
    */
   switchOffNow(): void {
+    const now = Date.now();
+    const overdue: BonkTimedExpression[] = [];
+    const pressed: BonkTimedExpression[] = [];
     for (const job of this.offs) {
+      if (job.kept && !job.file) pressed.push(job.kept);
       try {
         void job.send().catch(() => {});
       } catch {
@@ -820,6 +1318,10 @@ export class BonkHotkeyRunner {
       if (entry.timer === undefined) continue;
       clearTimeout(entry.timer);
       entry.timer = undefined;
+      if (entry.kept) {
+        if (entry.file) overdue.push({ ...entry.kept, offAt: Math.min(entry.kept.offAt, now) });
+        else pressed.push(entry.kept);
+      }
       try {
         const sent = entry.file
           ? this.driver.setExpression(entry.file, false)
@@ -829,6 +1331,9 @@ export class BonkHotkeyRunner {
         // The page is going anyway.
       }
     }
-    this.reset();
+    if (overdue.length > 0 || pressed.length > 0) {
+      this.keep({ put: overdue, drop: (entry) => pressed.some((kept) => sameKept(entry, kept)) });
+    }
+    this.clear();
   }
 }

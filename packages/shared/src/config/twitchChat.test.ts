@@ -878,7 +878,7 @@ describe('Twitch model actions', () => {
     expect(bitDrop?.bits).toEqual({ enabled: true, min: 100 });
     expect(hairOff).toMatchObject({
       kind: 'expression',
-      expression: { mode: 'timed', seconds: 30 },
+      expression: { mode: 'timed', seconds: 15 },
       command: { enabled: true, name: 'hairoff', permission: 'moderator' },
     });
     // All five saved together (with ids, as the dashboard adds them) is a valid config.

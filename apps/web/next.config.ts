@@ -74,6 +74,10 @@ const SONG_PLAYER_CSP = contentSecurityPolicy({
   images: ['https://i.ytimg.com'],
 });
 
+// The streamer homepage ("/") shows the channel's top clips, and older clips'
+// thumbnails are still served from Twitch's clips bucket rather than its CDN.
+const HOMEPAGE_CSP = contentSecurityPolicy({ images: ['https://clips-media-assets2.twitch.tv'] });
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
@@ -115,6 +119,11 @@ const nextConfig: NextConfig = {
     {
       source: '/overlay/songs/:path*',
       headers: [{ key: 'Content-Security-Policy', value: SONG_PLAYER_CSP }],
+    },
+    // And for the homepage only.
+    {
+      source: '/',
+      headers: [{ key: 'Content-Security-Policy', value: HOMEPAGE_CSP }],
     },
   ],
   webpack: (config, { isServer }) => {

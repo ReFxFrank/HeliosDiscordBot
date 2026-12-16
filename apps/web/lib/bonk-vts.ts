@@ -263,9 +263,8 @@ export class VtsClient {
     this.log(`VTube Studio port is now ${port}`);
     if (this.stopped) return;
     clearTimeout(this.retryTimer);
-    this.drop();
+    this.drop('connecting');
     this.failedHosts = 0;
-    this.setState('connecting');
     this.connect();
   }
 
@@ -493,8 +492,11 @@ export class VtsClient {
         this.log('VTube Studio closed the connection');
         // VTube Studio restarted (or its API was switched off): it may ask again.
         this.denied = false;
-        this.setModel(null);
+        // Not connected first, then no model: the other way round the overlay
+        // would see "connected, model unloaded" for a moment and forget the
+        // model actions it still has to switch back off (Hair off).
         this.setState('offline');
+        this.setModel(null);
         this.scheduleRetry(RETRY_MS);
       } else {
         this.connectFailed();
@@ -522,8 +524,11 @@ export class VtsClient {
     this.retryTimer = setTimeout(() => this.connect(), ms);
   }
 
-  /** Close the socket (if any) without scheduling a reconnect. */
-  private drop(): void {
+  /**
+   * Close the socket (if any) without scheduling a reconnect. `next`: the
+   * state to be in, set before the model is cleared (see the socket's onclose).
+   */
+  private drop(next?: TwitchBonkVtsState): void {
     const ws = this.socket;
     this.generation += 1;
     this.socket = null;
@@ -540,6 +545,7 @@ export class VtsClient {
         // Already closed.
       }
     }
+    if (next) this.setState(next);
     this.setModel(null);
   }
 
@@ -554,9 +560,8 @@ export class VtsClient {
   private revoked(): void {
     if (!this.socket) return;
     this.log('VTube Studio revoked the plugin’s access; logging in again');
-    this.drop();
+    this.drop('connecting');
     this.failedHosts = 0;
-    this.setState('connecting');
     this.scheduleRetry(RETRY_MS);
   }
 

@@ -173,7 +173,7 @@ export function ModelSuggestions({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <CardTitle
           title="Suggested for Type-H4"
-          hint="Gift for gift subs, Shake and Head pat as chat commands, Bit drop for cheers of 100 bits or more, and Hair off for mods (switches back after 30 seconds). Change anything below before saving."
+          hint="Gift for gift subs, Shake and Head pat as chat commands, Bit drop for cheers of 100 bits or more, and Hair off for mods (switches back after 15 seconds). Change anything below before saving."
         />
         <button
           type="button"

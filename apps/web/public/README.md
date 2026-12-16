@@ -20,3 +20,10 @@ fails to load, the brand mark falls back to a blue "R" tile.
 - `app/icon.png` — overrides the favicon with a dedicated icon file.
 - `app/apple-icon.png` — dedicated Apple touch icon.
 - `app/opengraph-image.png` — dedicated 1200×630 social share image.
+
+## Streamer homepage — `home/`
+
+`home/frog.svg` is the favicon of the public streamer homepage ("/" when
+`HOMEPAGE_CHANNEL` is set), an original drawing of the frog sticker in
+`components/twitch/leaderboard/art.tsx`. Its Apple touch icon and 1200×630
+share card are drawn on request by `app/home-assets/`.

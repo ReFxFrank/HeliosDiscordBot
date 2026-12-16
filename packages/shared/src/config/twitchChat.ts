@@ -14,6 +14,7 @@ import {
   TWITCH_MODEL_EXPRESSION_MODES,
   type TwitchBonkSoundRef,
 } from '../twitchBonk';
+import { twitchHomepageSchema } from './twitchHomepage';
 
 /**
  * Twitch Chat module: a Fossabot-style bot in the streamer's Twitch chat.
@@ -2119,7 +2120,7 @@ export const TWITCH_MODEL_ACTION_SUGGESTIONS: readonly Omit<TwitchModelAction, '
       label: 'Hair off',
       hotkey: { id: '59905eb600ae413b83355a62c5a0aa09', name: 'EXP - Hair OFF' },
       kind: 'expression',
-      expression: { mode: 'timed', seconds: 30 },
+      expression: { mode: 'timed', seconds: 15 },
       command: { enabled: true, name: 'hairoff', permission: 'moderator', cost: 0 },
     },
   ] satisfies Omit<TwitchModelActionInput, 'id'>[]
@@ -2554,6 +2555,7 @@ export const twitchChatConfigSchema = z.preprocess(
       checkIn: checkInSchema,
       modelActions: modelActionsSchema,
       rewards: rewardsSchema,
+      homepage: twitchHomepageSchema,
     })
     .superRefine((config, ctx) => {
       const defaultNames = new Map<string, TwitchDefaultKey>();
@@ -2944,6 +2946,7 @@ export const TWITCH_SECTIONS = [
   'checkIn',
   'modelActions',
   'rewards',
+  'homepage',
 ] as const satisfies readonly (keyof TwitchChatConfig)[];
 export type TwitchSection = (typeof TWITCH_SECTIONS)[number];
 
