@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import {
+  TWITCH_TIMER_GAP_MAX_MINUTES,
+  TWITCH_TIMER_GAP_MIN_MINUTES,
   TWITCH_TIMERS_MAX,
   TWITCH_TIMER_MESSAGES_MAX,
   twitchChatConfigProblems,
@@ -11,6 +13,35 @@ import {
 } from '@refx/shared';
 import { Field, inputClass } from '../ui/form';
 import { ItemCard, NumberInput, TemplateInput, newId, useSection } from './ui';
+
+/** Channel-wide: how far timers keep from the bot's other timers and alerts. */
+function TimerSpacing({ guildId, config }: { guildId: string; config: TwitchChatConfig }) {
+  const { value, update, bar } = useSection(guildId, 'timerOptions', config.timerOptions);
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-white/10 bg-white/[0.03] p-4">
+      <div className="sm:max-w-xs">
+        <Field
+          label="Space out bot messages (minutes)"
+          hint={`Between ${TWITCH_TIMER_GAP_MIN_MINUTES} and ${TWITCH_TIMER_GAP_MAX_MINUTES}.`}
+        >
+          <NumberInput
+            value={value.gapMinutes}
+            min={TWITCH_TIMER_GAP_MIN_MINUTES}
+            max={TWITCH_TIMER_GAP_MAX_MINUTES}
+            onChange={(gapMinutes) => update((o) => ({ ...o, gapMinutes }))}
+          />
+        </Field>
+      </div>
+      <p className="text-xs text-white/45">
+        A timer waits until at least this long after the bot’s last timer or chat alert (follows,
+        subs, raids…), so its messages don’t pile up. Timers that come due meanwhile go out one by
+        one, most overdue first. Alerts can delay a timer by this long at most, so a busy chat still
+        gets its timers. Replies to commands don’t count.
+      </p>
+      {bar}
+    </div>
+  );
+}
 
 export function TimersEditor({ guildId, config }: { guildId: string; config: TwitchChatConfig }) {
   const {
@@ -29,6 +60,7 @@ export function TimersEditor({ guildId, config }: { guildId: string; config: Twi
 
   return (
     <div className="flex flex-col gap-3">
+      <TimerSpacing guildId={guildId} config={config} />
       {timers.map((timer) => (
         <ItemCard
           key={timer.id}

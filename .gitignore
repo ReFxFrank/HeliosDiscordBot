@@ -16,7 +16,18 @@ packages/database/src/generated/
 .env
 .env.local
 .env.*.local
+# Every other .env.<name> too (.env.backup holds the offsite bucket key),
+# except the documented template.
+.env.*
+!.env.example
 *.pem
+
+# Database backups and their encryption keys (docs/BACKUPS.md)
+backups/
+*.sql.gz
+*.sql.gz.*
+*.age
+age-key*.txt
 
 # Cloudflare origin certificate (mounted into Caddy in production) — never commit
 infra/caddy/certs/*

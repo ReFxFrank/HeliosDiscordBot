@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <g transform="rotate(-36 128 128)">
+    <!-- The roll -->
+    <path d="M40 92 L212 92 C228 92 236 110 236 128 C236 146 228 164 212 164 L40 164 Z" fill="#f4f0e4" stroke="#231a2e" stroke-width="8" stroke-linejoin="round"/>
+    <!-- Columns of "print" -->
+    <g stroke="#9a9488" stroke-width="5" stroke-linecap="round">
+      <path d="M62 106 L110 106"/>
+      <path d="M62 118 L102 118"/>
+      <path d="M62 130 L110 130"/>
+      <path d="M62 142 L96 142"/>
+      <path d="M150 106 L200 106"/>
+      <path d="M150 118 L190 118"/>
+      <path d="M150 130 L200 130"/>
+      <path d="M150 142 L184 142"/>
+    </g>
+    <rect x="62" y="148" width="40" height="8" rx="2" fill="#c9c2b2"/>
+    <!-- Rubber band -->
+    <rect x="120" y="88" width="16" height="80" rx="4" fill="#ff4d5e" stroke="#231a2e" stroke-width="6"/>
+    <path d="M125 96 L125 160" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.5"/>
+    <!-- Rolled end, showing the spiral -->
+    <ellipse cx="40" cy="128" rx="22" ry="36" fill="#e8e1cf" stroke="#231a2e" stroke-width="8"/>
+    <path d="M40 128 C46 128 48 122 46 116 C42 106 30 110 28 122 C26 136 34 148 46 146 C58 142 60 122 54 108 C48 96 34 94 26 104" fill="none" stroke="#231a2e" stroke-width="4.5" stroke-linecap="round"/>
+    <!-- Shine -->
+    <path d="M62 98 L206 98" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+    <path d="M58 160 L210 160" stroke="#d8d0bc" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -5,6 +5,7 @@ import { POLL_LETTERS, buildPollMessage } from '../modules/polls';
 
 export default defineComponent({
   module: 'poll',
+  requiresModule: 'POLLS',
   async handle(interaction, parsed, _ctx) {
     // Modals route through this registry too; this module only owns components.
     if (interaction.isModalSubmit()) return;
@@ -14,7 +15,8 @@ export default defineComponent({
     if (!pollId || !Number.isInteger(optionIndex)) return;
 
     const poll = await prisma.poll.findUnique({ where: { id: pollId } });
-    if (!poll || poll.ended) {
+    // The button came from a message in this guild, but never trust the id alone.
+    if (!poll || poll.ended || poll.guildId !== interaction.guildId) {
       await interaction.reply({ content: 'This poll has closed.', flags: MessageFlags.Ephemeral });
       return;
     }

@@ -6,6 +6,9 @@
 FROM node:20-slim AS base
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
+# Keep corepack's copy of pnpm outside /root, so one-off `pnpm` commands run as
+# the unprivileged user below still find it.
+ENV COREPACK_HOME=/corepack
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/* \
@@ -36,10 +39,29 @@ ARG NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=
 ENV NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=$NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 
 COPY . .
+# `next start` writes into .next at runtime (the fetch cache for
+# `next: { revalidate }` fetches, the prerender cache), so the runtime user owns
+# that one folder, as in Next's own Docker example. Group 0 with the same
+# permissions keeps it writable if the container is ever run as root again,
+# even with every capability dropped. Everything else stays root-owned.
 RUN pnpm install --frozen-lockfile \
   && pnpm --filter @refx/database generate \
-  && pnpm --filter @refx/web build
+  && pnpm --filter @refx/web build \
+  && mkdir -p apps/web/.next/cache \
+  && chown -R node:0 apps/web/.next \
+  && chmod -R g=u apps/web/.next \
+  && mkdir -p /corepack && chmod -R a+rX /corepack
 
 ENV NODE_ENV=production
+# No anonymous usage pings to Vercel (and no writes to the home directory).
+ENV NEXT_TELEMETRY_DISABLED=1
 EXPOSE 3000
-CMD ["pnpm", "--filter", "@refx/web", "start"]
+
+# Run as the image's built-in unprivileged `node` user (uid 1000). Rollback
+# without a rebuild: `user: '0:0'` on the web service in
+# docker-compose.prod.yml (docs/HARDENING.md).
+USER node
+# Same as `pnpm --filter @refx/web start` (`dotenv -e ../../.env -- next start`;
+# there is no .env in the image), minus the pnpm and dotenv wrappers.
+WORKDIR /app/apps/web
+CMD ["node", "node_modules/next/dist/bin/next", "start"]

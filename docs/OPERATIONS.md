@@ -62,6 +62,40 @@ read at container start.
   Redis requires `REDIS_PASSWORD`, and `ENCRYPTION_KEY` must stay stable (it
   decrypts stored third-party tokens — changing it orphans them).
 
+## Access rules worth knowing
+
+- **Dashboard access needs the bot in the server.** Manage Server on a Discord
+  server isn't enough: the bot has to be in it. The dashboard learns that from
+  the bot, never by asking Discord. Each shard keeps a Redis set of its guild ids
+  (`helios:bot:guilds:<shard>` plus `helios:bot:shards`), rewritten on start,
+  on every join and leave, and every 5 minutes, and expiring after 15 minutes
+  without a rewrite. A freshly invited server opens within a few seconds. While
+  the bot is down long enough for the sets to expire, the dashboard falls back
+  to the `Guild` table (rows not marked as left). On every start the bot also
+  marks rows for servers it isn't in as left, so that fallback stays accurate.
+  Only the bot creates `Guild` rows; dashboard saves never do.
+- **The Twitch bot account is owner-only.** The account the bot chats as is one
+  row shared by every server on the instance, so only `OWNER_IDS` can connect,
+  reconnect or disconnect it. Server managers can still connect their own
+  streamer (broadcaster) account. Keep your own id in `OWNER_IDS` on every
+  instance.
+- **FiveM whitelist.** With `FIVEM_API_KEY` set, the bot refuses to start
+  without a valid `REFX_GUILD_ID`. The game-server resource fails closed on a
+  missing or non-https URL or key; turn it off on purpose with
+  `refx_whitelist_disabled "true"`. See SETUP.md section 4.
+- **Overlay links.** Links made with "Reset link" are keyed with
+  `OVERLAY_LINK_SECRET` (else `AUTH_SECRET`). Setting or changing either one
+  later breaks every link that was already reset, so set it once, early.
+- **Uploads** are capped per server, per person (`MEDIA_UPLOADS_PER_USER_PER_HOUR`,
+  `MEDIA_UPLOAD_BYTES_PER_USER_PER_DAY`) and for the whole instance
+  (`MEDIA_MAX_TOTAL_BYTES`). When the instance cap is hit, uploads are refused
+  until you delete media.
+- **Public pages** (leaderboards) allow 120 views per visitor per minute, keyed
+  by Cloudflare's `CF-Connecting-IP`.
+- **Sentry** reports are scrubbed before they leave: cookies, auth headers,
+  request bodies and query strings are dropped, and overlay keys are masked in
+  URLs, messages and every header value.
+
 ## Related docs
 
 - `.env.example` — every configuration variable, annotated.

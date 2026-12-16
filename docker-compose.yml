@@ -4,7 +4,21 @@ name: refx-bot
 # target). The bot and dashboard sit
 # behind the `apps` profile and are built/run with:
 #   docker compose --profile apps up --build
+# Twitch text-to-speech also needs the Piper engine (`tts` profile):
+#   docker compose --profile apps --profile tts up --build
 # Run migrations against the running Postgres with `pnpm db:deploy`.
+#
+# Container hardening (no-new-privileges, dropped capabilities, memory/pid
+# limits, log rotation) is explained in docs/HARDENING.md, with the checks to
+# run after a deploy and how to roll each part back.
+
+# Every service rotates its json-file log (3 x 10 MB) so container logs can't
+# fill the disk. Applies when a container is (re)created.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
 
 services:
   postgres:
@@ -14,10 +28,18 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-refx}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-refx}
       POSTGRES_DB: ${POSTGRES_DB:-refx}
+    # Loopback only: a published port without an address binds 0.0.0.0 and
+    # Docker's iptables rules bypass ufw, so the database would be reachable
+    # from the internet on a public host. The apps use the compose network.
     ports:
-      - '${POSTGRES_PORT:-5432}:5432'
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    # The image's entrypoint drops from root to `postgres` with su-exec, which
+    # still works under no-new-privileges. Capabilities are left alone: it needs
+    # chown/setuid to prepare the data directory.
+    security_opt: ['no-new-privileges:true']
+    logging: *logging
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-refx} -d ${POSTGRES_DB:-refx}']
       interval: 5s
@@ -28,10 +50,13 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     command: ['redis-server', '--appendonly', 'yes']
+    # Loopback only, for the same reason as Postgres.
     ports:
-      - '${REDIS_PORT:-6379}:6379'
+      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
     volumes:
       - redis-data:/data
+    security_opt: ['no-new-privileges:true']
+    logging: *logging
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
@@ -49,42 +74,102 @@ services:
     # not the `localhost` values inherited from .env. Explicit `environment`
     # entries take precedence over `env_file`.
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-refx}:${POSTGRES_PASSWORD:-refx}@postgres:5432/${POSTGRES_DB:-refx}?schema=public
+      # APP_DB_USER/APP_DB_PASSWORD are optional: set both to run the apps as
+      # a least-privilege role (docs/HARDENING.md). Unset, the apps keep using
+      # POSTGRES_USER as before.
+      DATABASE_URL: postgresql://${APP_DB_USER:-${POSTGRES_USER:-refx}}:${APP_DB_PASSWORD:-${POSTGRES_PASSWORD:-refx}}@postgres:5432/${POSTGRES_DB:-refx}?schema=public
       REDIS_URL: redis://redis:6379
+      # Piper voice engine (the `tts` service below). Deliberately not a
+      # depends_on: the bot starts without it and TTS just reports it offline.
+      TTS_URL: ${TTS_URL:-http://tts:5000}
+    # The image runs as the unprivileged `node` user and listens only on high
+    # ports, so it needs no Linux capabilities at all.
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+    # A runaway shard (huge API response, leak) is OOM-killed and restarted
+    # instead of starving Postgres and the other stack on the same host.
+    # Check real usage with `docker stats --no-stream` before lowering it.
+    mem_limit: ${BOT_MEM_LIMIT:-1536m}
+    pids_limit: 512
+    logging: *logging
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
 
+  # Piper text-to-speech engine for Twitch TTS (services/tts/README.md). Only the
+  # instance that uses Twitch TTS runs it:
+  #   docker compose --profile apps --profile tts up -d --build
+  # No `ports` on purpose: the server has no auth and exposes /download and the
+  # last spoken text, so only the bot and the dashboard (voice preview) reach it,
+  # over the compose network.
+  tts:
+    build:
+      context: services/tts
+    restart: unless-stopped
+    profiles: ['tts']
+    # Every voice stays loaded once used: all four with long messages take
+    # about 1.25 GiB (services/tts/README.md). One CPU makes long messages
+    # slower than the bot's engine timeout.
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
+    # Already runs as uid 10001 on port 5000, so no capability is needed.
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+    logging: *logging
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/voices', timeout=4).status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
   # Nightly logical backups of Postgres to the `postgres-backups` volume, with
-  # rolling retention. Restore with `scripts/restore-db.sh` (see its header).
-  # Set BACKUP_S3_* in .env to also push every dump to an S3-compatible store
-  # (R2/B2/S3/MinIO); otherwise copy off-host manually with:
+  # rolling retention. Restore with `scripts/restore-db.sh` (see its header and
+  # docs/BACKUPS.md). To also push every dump to an S3-compatible store
+  # (R2/B2/S3/MinIO), put the BACKUP_S3_* settings in `.env.backup`, which only
+  # this service reads, so the bucket key never reaches the bot or dashboard.
+  # Otherwise copy off-host manually with:
   #   docker compose cp backup:/backups ./backups
   backup:
     image: postgres:16-alpine
     restart: unless-stopped
     profiles: ['apps']
+    env_file:
+      - path: .env.backup
+        required: false
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:-refx}
       POSTGRES_USER: ${POSTGRES_USER:-refx}
       POSTGRES_DB: ${POSTGRES_DB:-refx}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
-      # Offsite push (scripts/backup-loop.sh) — inactive while the bucket is
-      # empty. rclone reads the RCLONE_S3_* names directly.
-      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
-      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-refx-bot}
-      BACKUP_S3_RETENTION_DAYS: ${BACKUP_S3_RETENTION_DAYS:-30}
-      RCLONE_S3_PROVIDER: ${BACKUP_S3_PROVIDER:-Other}
-      RCLONE_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
-      RCLONE_S3_REGION: ${BACKUP_S3_REGION:-}
-      RCLONE_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
-      RCLONE_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      # Older setups kept the offsite settings in the shared .env. They still
+      # work (the script prefers .env.backup and logs a warning), but the bot
+      # and dashboard can read that file, so move them to .env.backup.
+      SHARED_ENV_BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      SHARED_ENV_BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-}
+      SHARED_ENV_BACKUP_S3_RETENTION_DAYS: ${BACKUP_S3_RETENTION_DAYS:-}
+      SHARED_ENV_BACKUP_S3_PROVIDER: ${BACKUP_S3_PROVIDER:-}
+      SHARED_ENV_BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      SHARED_ENV_BACKUP_S3_REGION: ${BACKUP_S3_REGION:-}
+      SHARED_ENV_BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      SHARED_ENV_BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
     entrypoint: ['/bin/sh', '/backup-loop.sh']
     volumes:
       - ./scripts/backup-loop.sh:/backup-loop.sh:ro
       - postgres-backups:/backups
+    # Runs as root on purpose (it may `apk add` rclone/age at start), so
+    # capabilities are left alone.
+    security_opt: ['no-new-privileges:true']
+    logging: *logging
     depends_on:
       postgres:
         condition: service_healthy
@@ -107,11 +192,20 @@ services:
     profiles: ['apps']
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-refx}:${POSTGRES_PASSWORD:-refx}@postgres:5432/${POSTGRES_DB:-refx}?schema=public
+      # See the bot service for APP_DB_USER/APP_DB_PASSWORD.
+      DATABASE_URL: postgresql://${APP_DB_USER:-${POSTGRES_USER:-refx}}:${APP_DB_PASSWORD:-${POSTGRES_PASSWORD:-refx}}@postgres:5432/${POSTGRES_DB:-refx}?schema=public
       REDIS_URL: redis://redis:6379
       AUTH_URL: ${AUTH_URL:-http://localhost:3000}
+      # Piper voice engine, for the dashboard's voice preview (offline is fine).
+      TTS_URL: ${TTS_URL:-http://tts:5000}
     ports:
       - '${WEB_PORT:-3000}:3000'
+    # Runs as the unprivileged `node` user on port 3000: no capability needed.
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+    mem_limit: ${WEB_MEM_LIMIT:-1g}
+    pids_limit: 512
+    logging: *logging
     healthcheck:
       # Node 20 has global fetch; a 2xx from the health route means the
       # app is actually serving (a hung-but-running process shows "unhealthy").

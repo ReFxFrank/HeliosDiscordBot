@@ -1,4 +1,11 @@
-import { ChannelType, type Client, type Guild, type GuildMember, type Message } from 'discord.js';
+import {
+  ChannelType,
+  type Client,
+  type Guild,
+  type GuildMember,
+  type GuildTextBasedChannel,
+  type Message,
+} from 'discord.js';
 import { prisma } from '@refx/database';
 import {
   eligibleVoiceMembers,
@@ -9,6 +16,9 @@ import {
 } from '@refx/shared';
 import { QUEUE_NAMES } from '@refx/jobs';
 import { applyPlaceholders, type PlaceholderMember } from '../lib/placeholders';
+import { allowedMentionsForAuthor, moduleConfigAuthor } from '../lib/authoredMentions';
+import { guildTextChannel } from '../lib/guildChannel';
+import { isSafeAssignableRole } from '../lib/roleSafety';
 import { voiceXpJobId, type JobService } from '../services/jobs';
 import { evaluateAchievements } from './achievements';
 import type { Logger } from '../logger';
@@ -132,6 +142,27 @@ export async function handleMessageXp(message: Message, ctx: BotContext): Promis
   });
 }
 
+/**
+ * A level-up message for a guild channel. The template is written on the
+ * dashboard and repeats on every level-up, so a role or @everyone ping in it
+ * works only as far as whoever last saved the Leveling settings could ping
+ * themselves (lib/authoredMentions). The levelled member is always pinged.
+ */
+async function levelUpPayload(
+  guild: Guild,
+  channel: GuildTextBasedChannel,
+  text: string,
+  /** The saved template: pings are judged on it, so a placeholder can't add one. */
+  template: string,
+) {
+  return {
+    content: text,
+    allowedMentions: await allowedMentionsForAuthor(guild, channel, template, () =>
+      moduleConfigAuthor(guild.id, 'LEVELING'),
+    ),
+  };
+}
+
 async function announceLevelUp(
   message: Message<true>,
   config: LevelingConfig,
@@ -148,11 +179,18 @@ async function announceLevelUp(
       return;
     }
     if (config.announce === 'CHANNEL' && config.announceChannelId) {
-      const channel = message.guild.channels.cache.get(config.announceChannelId);
-      if (channel?.isTextBased() && !channel.isDMBased()) await channel.send(text);
+      const channel = await guildTextChannel(message.guild, config.announceChannelId);
+      if (channel)
+        await channel.send(
+          await levelUpPayload(message.guild, channel, text, config.levelUpMessage),
+        );
       return;
     }
-    if (message.channel.isSendable()) await message.channel.send(text);
+    if (message.channel.isSendable()) {
+      await message.channel.send(
+        await levelUpPayload(message.guild, message.channel, text, config.levelUpMessage),
+      );
+    }
   } catch (err) {
     ctx.logger.warn({ err, guildId: message.guildId }, 'Level-up announcement failed');
   }
@@ -166,7 +204,13 @@ async function applyRoleRewards(
   if (!member || config.rewards.length === 0) return;
   const earned = config.rewards.filter((reward) => reward.level <= level);
   if (earned.length === 0) return;
-  const exists = (id: string): boolean => member.guild.roles.cache.has(id);
+  // Only roles that exist and carry no staff powers are ever ADDED (rewards are
+  // set by anyone with Manage Server; see lib/roleSafety). Removing an older
+  // reward in replace mode still works for any role.
+  const exists = (id: string): boolean => {
+    const role = member.guild.roles.cache.get(id);
+    return Boolean(role && isSafeAssignableRole(role));
+  };
 
   if (config.roleRewardStack) {
     const toAdd = earned.map((reward) => reward.roleId).filter(exists);
@@ -269,8 +313,11 @@ async function announceVoiceLevelUp(
       return;
     }
     if (config.announce === 'CHANNEL' && config.announceChannelId) {
-      const channel = member.guild.channels.cache.get(config.announceChannelId);
-      if (channel?.isTextBased() && !channel.isDMBased()) await channel.send(text);
+      const channel = await guildTextChannel(member.guild, config.announceChannelId);
+      if (channel)
+        await channel.send(
+          await levelUpPayload(member.guild, channel, text, config.levelUpMessage),
+        );
     }
   } catch (err) {
     logger.warn({ err, guildId: member.guild.id }, 'Voice level-up announcement failed');

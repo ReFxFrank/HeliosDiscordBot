@@ -1,4 +1,9 @@
-import type { MessageComponentInteraction, ModalSubmitInteraction } from 'discord.js';
+import {
+  MessageFlags,
+  type MessageComponentInteraction,
+  type ModalSubmitInteraction,
+} from 'discord.js';
+import { t, type Module } from '@refx/shared';
 import type { BotContext } from './context';
 import type { ParsedCustomId } from './customId';
 
@@ -20,9 +25,34 @@ export type ComponentHandler = (
 export interface ComponentModule {
   /** Custom-id module prefix this handler owns (e.g. `roles`). */
   module: string;
+  /**
+   * Bot module that must be switched on in the guild for these buttons to do
+   * anything. Same gate slash commands get from `Command.module`: once an
+   * admin turns Polls off, old poll buttons stop working too instead of
+   * quietly carrying on.
+   */
+  requiresModule?: Module;
   handle: ComponentHandler;
 }
 
 export function defineComponent(component: ComponentModule): ComponentModule {
   return component;
+}
+
+/**
+ * The handler the dispatcher actually calls: the component's own handler,
+ * behind its `requiresModule` gate when it has one.
+ */
+export function gateComponent(component: ComponentModule): ComponentHandler {
+  const required = component.requiresModule;
+  if (!required) return component.handle;
+  return async (interaction, parsed, ctx) => {
+    if (interaction.inGuild() && !(await ctx.config.isEnabled(interaction.guildId, required))) {
+      await interaction
+        .reply({ content: t(interaction.locale, 'moduleDisabled'), flags: MessageFlags.Ephemeral })
+        .catch(() => undefined);
+      return;
+    }
+    await component.handle(interaction, parsed, ctx);
+  };
 }

@@ -32,6 +32,7 @@ export function SidebarModes({
         role="tablist"
       >
         <Link
+          prefetch={false}
           href={`/servers/${guildId}`}
           role="tab"
           aria-selected={!twitchMode}
@@ -43,6 +44,7 @@ export function SidebarModes({
           Discord
         </Link>
         <Link
+          prefetch={false}
           href={`/servers/${guildId}/twitch`}
           role="tab"
           aria-selected={twitchMode}

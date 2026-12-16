@@ -50,11 +50,13 @@ const command: Command = {
     const guardError = moderationTargetError({
       targetId: target.id,
       actorId: interaction.user.id,
+      actorMember: interaction.member,
       botId: ctx.client.user?.id,
       guildOwnerId: interaction.guild.ownerId,
       targetMember,
       immuneRoleIds: config.immuneRoleIds,
       actionVerb: 'time out',
+      botAction: 'timeout',
     });
     if (guardError) {
       await interaction.reply({ embeds: [errorEmbed(guardError)], flags: MessageFlags.Ephemeral });

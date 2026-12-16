@@ -3,10 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { assertCanManage, requireSession } from './auth-guards';
 import { writeAuditLog } from './audit';
+import { pickDeletableChannels } from './channel-delete';
+import { fetchGuildChannelIds } from './discord-guild';
 
 const DISCORD_API = 'https://discord.com/api/v10';
-/** Hard cap per call so a runaway selection can't try to nuke thousands. */
-const MAX_PER_CALL = 50;
 
 export interface DeleteChannelsResult {
   ok: boolean;
@@ -17,11 +17,13 @@ export interface DeleteChannelsResult {
 
 async function deleteOne(channelId: string, token: string, reason: string): Promise<boolean> {
   try {
-    const response = await fetch(`${DISCORD_API}/channels/${channelId}`, {
+    // channelId is already a checked snowflake; encoding is belt and braces so
+    // nothing in it can ever change which Discord endpoint this hits.
+    const response = await fetch(`${DISCORD_API}/channels/${encodeURIComponent(channelId)}`, {
       method: 'DELETE',
       headers: {
         Authorization: `Bot ${token}`,
-        'X-Audit-Log-Reason': reason.slice(0, 400),
+        'X-Audit-Log-Reason': encodeURIComponent(reason.slice(0, 400)),
       },
     });
     return response.ok;
@@ -31,10 +33,12 @@ async function deleteOne(channelId: string, token: string, reason: string): Prom
 }
 
 /**
- * Bulk-delete channels via the bot token. Re-verifies Manage-Server access,
- * caps the batch, deletes sequentially (kind to Discord's rate limits), audits
- * the action, and reports how many succeeded. Irreversible on Discord's side —
- * the client confirms first.
+ * Bulk-delete channels via the bot token. Re-verifies Manage-Server access
+ * (which also requires the bot to be in the guild), then only deletes channels
+ * Discord says belong to THIS guild — the ids come from the browser and must
+ * never reach another server's channels or another Discord endpoint. Deletes
+ * sequentially (kind to Discord's rate limits), audits the action, and reports
+ * how many succeeded. Irreversible on Discord's side — the client confirms first.
  */
 export async function deleteChannels(
   guildId: string,
@@ -46,8 +50,19 @@ export async function deleteChannels(
   const token = process.env.DISCORD_TOKEN;
   if (!token) return { ok: false, deleted: 0, failed: 0, error: 'Bot token not configured.' };
 
-  const ids = [...new Set(channelIds.filter(Boolean))].slice(0, MAX_PER_CALL);
-  if (ids.length === 0) return { ok: false, deleted: 0, failed: 0, error: 'No channels selected.' };
+  // Live list, not the picker cache: this is the proof the channels are ours.
+  const guildChannels = await fetchGuildChannelIds(guildId);
+  if (!guildChannels) {
+    return {
+      ok: false,
+      deleted: 0,
+      failed: 0,
+      error: 'Couldn’t check this server’s channels with Discord just now. Try again in a moment.',
+    };
+  }
+  const pick = pickDeletableChannels(channelIds, guildChannels);
+  if (!pick.ok) return { ok: false, deleted: 0, failed: 0, error: pick.error };
+  const ids = pick.ids;
 
   const reason = `Bulk delete by ${session.user.name ?? session.user.id} via dashboard`;
   let deleted = 0;

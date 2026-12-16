@@ -174,6 +174,6 @@ function GuildRow({
       {inner}
     </a>
   ) : (
-    <Link href={href}>{inner}</Link>
+    <Link href={href} prefetch={false}>{inner}</Link>
   );
 }

@@ -4,6 +4,8 @@ import { QUEUE_NAMES } from '@refx/jobs';
 import { renderSocialMessage, type SocialMessageVars } from '@refx/shared';
 import { env } from '../env';
 import { brandedEmbed } from '../lib/embeds';
+import { configuredTextChannel } from '../lib/guildChannel';
+import { unsafeRoleReason } from '../lib/roleSafety';
 import { fetchLatest, fetchTwitchState, type SocialItem, type SocialPlatform } from '../lib/social';
 import {
   buildTwitchEndedEmbed,
@@ -142,11 +144,13 @@ async function updateLastItem(id: string, lastItemId: string): Promise<void> {
 
 type Subscription = NonNullable<Awaited<ReturnType<typeof prisma.socialSubscription.findUnique>>>;
 
-async function alertChannel(client: Client, channelId: string) {
-  const channel =
-    client.channels.cache.get(channelId) ??
-    (await client.channels.fetch(channelId).catch(() => null));
-  return channel?.isTextBased() && !channel.isDMBased() ? channel : null;
+/**
+ * The alert's channel, looked up inside the alert's own server only. A saved
+ * channel id from another server (the bot may be in several) resolves to
+ * nothing, so an alert can never post outside the server that created it.
+ */
+function alertChannel(client: Client, sub: Pick<Subscription, 'guildId' | 'channelId'>) {
+  return configuredTextChannel(client, sub.guildId, sub.channelId);
 }
 
 /**
@@ -171,7 +175,7 @@ async function postItems(
   sub: Subscription,
   itemsOldestFirst: SocialItem[],
 ): Promise<void> {
-  const channel = await alertChannel(deps.client, sub.channelId);
+  const channel = await alertChannel(deps.client, sub);
   if (!channel) return;
 
   for (const item of itemsOldestFirst) {
@@ -206,7 +210,22 @@ const offlinePolls = new Map<string, number>();
 async function setLiveRole(deps: PollDeps, sub: Subscription, live: boolean): Promise<void> {
   if (!sub.liveRoleId || !sub.liveUserId) return;
   const guild = deps.client.guilds.cache.get(sub.guildId);
-  const member = await guild?.members.fetch(sub.liveUserId).catch(() => null);
+  if (!guild) return;
+  // The role must be this server's own, and never a staff role: the dashboard
+  // only needs Manage Server, so a live role with Administrator or Ban Members
+  // would let a dashboard user hand those powers to any member. Removing is
+  // still allowed so a role given before this check can always be taken back.
+  const role = guild.roles.cache.get(sub.liveRoleId);
+  if (!role) return;
+  const unsafe = unsafeRoleReason(role);
+  if (live && unsafe) {
+    deps.logger.warn(
+      { subscriptionId: sub.id, roleId: role.id, reason: unsafe },
+      'Live role refused: not safe to give automatically',
+    );
+    return;
+  }
+  const member = await guild.members.fetch(sub.liveUserId).catch(() => null);
   if (!member) return;
   const change = live
     ? member.roles.add(sub.liveRoleId, 'Twitch stream went live')
@@ -220,7 +239,7 @@ async function setLiveRole(deps: PollDeps, sub: Subscription, live: boolean): Pr
 async function endTwitchAlert(deps: PollDeps, sub: Subscription): Promise<void> {
   offlinePolls.delete(sub.id);
   if (sub.liveMessageId) {
-    const channel = await alertChannel(deps.client, sub.channelId);
+    const channel = await alertChannel(deps.client, sub);
     const message = await channel?.messages.fetch(sub.liveMessageId).catch(() => null);
     const live = message?.embeds[0];
     if (message && live) {
@@ -248,7 +267,7 @@ async function pollTwitch(deps: PollDeps, sub: Subscription): Promise<void> {
 
   offlinePolls.delete(sub.id);
   const { stream } = state;
-  const channel = await alertChannel(deps.client, sub.channelId);
+  const channel = await alertChannel(deps.client, sub);
 
   // Same broadcast as last poll: refresh the preview frame and viewer count.
   if (stream.startedAt === sub.lastItemId) {
@@ -312,7 +331,7 @@ async function pollTikTok(deps: PollDeps, sub: Subscription): Promise<void> {
     .slice(0, MAX_POST_PER_POLL);
   if (fresh.length === 0) return;
 
-  const channel = await alertChannel(deps.client, sub.channelId);
+  const channel = await alertChannel(deps.client, sub);
   if (!channel) return;
   for (const video of fresh) {
     const cover = video.coverUrl ? await downloadTikTokCover(video.coverUrl) : null;

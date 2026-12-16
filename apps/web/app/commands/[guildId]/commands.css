@@ -1,0 +1,237 @@
+/*
+ * Public chat commands page. Builds on the leaderboard's .tlb shell (theme
+ * colours, panels, tabs); everything here is .tcmd-*.
+ */
+
+
+/* ── Search and category tabs ───────────────────────────────────────────── */
+
+.tcmd-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tcmd-search {
+  position: relative;
+  display: block;
+}
+.tcmd-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  width: 16px;
+  height: 16px;
+  color: var(--tlb-faint);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.tcmd-search input {
+  width: 100%;
+  border: 1px solid var(--tlb-border);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+  padding: 10px 16px 10px 40px;
+  color: var(--tlb-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+/* 16px on phones: iOS zooms the page into smaller text fields on focus. */
+@media (max-width: 639.98px) {
+  .tcmd-search input {
+    font-size: 16px;
+  }
+}
+.tcmd-search input::placeholder {
+  color: var(--tlb-faint);
+}
+.tcmd-search input:focus-visible {
+  border-color: var(--tlb-accent-line);
+  box-shadow: 0 0 0 3px var(--tlb-accent-soft);
+}
+.tcmd-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tcmd-tabs .tlb-tab {
+  border: 1px solid var(--tlb-border);
+  background: rgba(0, 0, 0, 0.22);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 5px 12px;
+  cursor: pointer;
+  text-transform: none;
+}
+.tcmd-tabs .tlb-tab[aria-current='page'] {
+  border-color: transparent;
+  color: #10170f;
+  background: linear-gradient(180deg, var(--tlb-accent), var(--tlb-accent-strong));
+}
+.tlb[data-theme='brand'] .tcmd-tabs .tlb-tab[aria-current='page'] {
+  color: #fff;
+  background: var(--color-brand-strong);
+}
+.tcmd-tabs .tlb-tab:focus-visible {
+  outline: 2px solid var(--tlb-accent);
+  outline-offset: 2px;
+}
+
+/* ── Sections and rows ──────────────────────────────────────────────────── */
+
+.tcmd-section {
+  padding: 14px 8px 8px;
+}
+.tcmd-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 8px 10px;
+  color: var(--tlb-accent);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.tcmd-section-count {
+  border-radius: 999px;
+  background: var(--tlb-accent-soft);
+  padding: 1px 8px;
+  color: var(--tlb-muted);
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.tcmd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tcmd-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-radius: 12px;
+  background: var(--tlb-row);
+  padding: 10px 12px;
+  transition: background-color 150ms ease;
+}
+.tcmd-row:hover {
+  background: var(--tlb-row-hover);
+}
+.tcmd-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.tcmd-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--tlb-accent-line);
+  border-radius: 8px;
+  background: var(--tlb-accent-soft);
+  padding: 2px 8px;
+  color: var(--tlb-accent);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  text-align: left;
+  transition: background-color 150ms ease;
+}
+.tcmd-name:hover {
+  background: color-mix(in srgb, var(--tlb-accent-soft) 60%, var(--tlb-accent-line));
+}
+.tcmd-name:focus-visible {
+  outline: 2px solid var(--tlb-accent);
+  outline-offset: 2px;
+}
+.tcmd-copy-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.55;
+}
+.tcmd-name:hover .tcmd-copy-icon {
+  opacity: 0.9;
+}
+.tcmd-copied {
+  opacity: 1;
+}
+.tcmd-usage {
+  color: var(--tlb-faint);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tcmd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  border: 1px solid var(--tlb-border);
+  border-radius: 999px;
+  padding: 1px 9px;
+  color: var(--tlb-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tcmd-badge-staff {
+  border-color: rgba(234, 180, 166, 0.35);
+  color: #f0c4b8;
+}
+.tcmd-badge-icon {
+  width: 12px;
+  height: 12px;
+}
+.tcmd-desc {
+  margin: 0;
+  color: var(--tlb-text);
+  opacity: 0.88;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.tcmd-var {
+  display: inline-block;
+  margin: 0 1px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0 6px;
+  color: var(--tlb-accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.tcmd-desc a {
+  color: var(--tlb-accent);
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.tcmd-desc a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tcmd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--tlb-faint);
+  font-size: 12px;
+  font-weight: 600;
+}

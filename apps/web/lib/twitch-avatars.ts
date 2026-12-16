@@ -110,6 +110,51 @@ async function getAppToken(now: number): Promise<string | null> {
   return pendingToken;
 }
 
+/**
+ * One app-token GET to the Helix API (e.g. `/chat/emotes?broadcaster_id=…`),
+ * sharing this module's token, retry and pause handling. Null on any failure,
+ * never throws.
+ */
+export async function twitchAppGet<T>(
+  path: string,
+  params: Record<string, string>,
+  now: number = Date.now(),
+): Promise<T | null> {
+  const clientId = credentials()?.clientId;
+  if (!clientId || now < cooldownUntil) return null;
+  const url = new URL(`https://api.twitch.tv/helix${path}`);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await getAppToken(now);
+    if (!token) return null;
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        headers: { 'Client-Id': clientId, Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch {
+      pause(now + FAILURE_COOLDOWN_MS);
+      return null;
+    }
+    if (res.status === 401 && attempt === 0) {
+      appToken = null;
+      continue;
+    }
+    if (res.status === 429) {
+      const reset = Number(res.headers.get('Ratelimit-Reset'));
+      pause(Number.isFinite(reset) && reset > 0 ? reset * 1000 : now + DEFAULT_COOLDOWN_MS);
+      return null;
+    }
+    if (!res.ok) {
+      if (res.status >= 500) pause(now + FAILURE_COOLDOWN_MS);
+      return null;
+    }
+    return (await res.json().catch(() => null)) as T | null;
+  }
+  return null;
+}
+
 /** Twitch's 300x300 avatar URL resized to one of the sizes its CDN serves. */
 export function twitchAvatarAtSize(url: string, size: 70 | 150 | 300): string {
   return url.replace(/-(?:\d{2,4})x(?:\d{2,4})(\.\w+)$/, `-${size}x${size}$1`);

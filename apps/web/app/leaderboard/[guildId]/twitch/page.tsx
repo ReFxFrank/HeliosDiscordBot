@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Nunito } from 'next/font/google';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Crown, ExternalLink, Trophy } from 'lucide-react';
@@ -10,27 +9,14 @@ import { guildIconUrl } from '../../../../lib/discord';
 import { formatWatchTime } from '../../../../lib/twitch-points';
 import { getTwitchAvatars, twitchAvatarAtSize } from '../../../../lib/twitch-avatars';
 import { BrandMark } from '../../../../components/ui/brand-mark';
+import { publicPageAllowed } from '../../../../lib/public-rate-limit';
+import { SlowDown } from '../../slow-down';
 import { FrogField, PerchedFrog } from '../../../../components/twitch/leaderboard/frog-field';
 import { TwitchAvatar } from '../../../../components/twitch/leaderboard/twitch-avatar';
+import { nunito, publicTheme } from '../../../../components/twitch/public-theme';
 import './leaderboard.css';
 
 export const dynamic = 'force-dynamic';
-
-/** Rounded type for the cosy themes; self-hosted by Next at build time. */
-const nunito = Nunito({
-  subsets: ['latin'],
-  weight: ['600', '700', '800'],
-  variable: '--font-nunito',
-  display: 'swap',
-});
-
-type Theme = 'brand' | 'froggo';
-
-/**
- * Channel-specific looks, keyed by the Twitch login the guild's chat bot
- * watches. Anything not listed uses the instance's brand colour.
- */
-const CHANNEL_THEMES: ReadonlyMap<string, Theme> = new Map([['thesleepyfroggo', 'froggo']]);
 
 /** Twitch logins are 1–25 letters, digits or underscores. */
 const TWITCH_LOGIN = /^[a-z0-9_]{1,25}$/i;
@@ -45,12 +31,29 @@ interface ViewerRow {
 
 type Sort = 'points' | 'watch';
 
-async function loadGuild(guildId: string) {
+/**
+ * The server and its Twitch settings, only when the board is public (a
+ * channel is linked, points are on and the board is public). Anything else
+ * is a plain 404 that names nothing, so this page can't be used to find out
+ * which servers use the bot or what a private server is called.
+ */
+async function loadPublicBoard(guildId: string) {
   if (!/^\d{5,25}$/.test(guildId)) return null;
-  return prisma.guild.findUnique({
-    where: { id: guildId },
-    select: { id: true, name: true, icon: true },
-  });
+  const [guild, configRow] = await Promise.all([
+    prisma.guild.findUnique({
+      where: { id: guildId },
+      select: { id: true, name: true, icon: true },
+    }),
+    prisma.guildModuleConfig.findUnique({
+      where: { guildId_module: { guildId, module: 'TWITCH_CHAT' } },
+      select: { config: true },
+    }),
+  ]);
+  if (!guild) return null;
+  const parsed = twitchChatConfigSchema.safeParse(configRow?.config ?? {});
+  const config = parsed.success ? parsed.data : null;
+  if (!config?.channel || !config.points.enabled || !config.points.publicLeaderboard) return null;
+  return { guild, config, channel: config.channel };
 }
 
 export async function generateMetadata({
@@ -59,8 +62,12 @@ export async function generateMetadata({
   params: Promise<{ guildId: string }>;
 }): Promise<Metadata> {
   const { guildId } = await params;
-  const guild = await loadGuild(guildId);
-  const name = guild?.name ?? 'Server';
+  if (!(await publicPageAllowed('leaderboard'))) {
+    return { title: 'Twitch Leaderboard', robots: { index: false } };
+  }
+  const board = await loadPublicBoard(guildId);
+  if (!board) return { title: 'Twitch Leaderboard', robots: { index: false } };
+  const name = board.guild.name ?? 'Server';
   return {
     title: `${name} Twitch Leaderboard`,
     description: `The Twitch points leaderboard for ${name}, powered by ${BRAND.name}.`,
@@ -231,44 +238,32 @@ export default async function PublicTwitchLeaderboardPage({
 }) {
   const { guildId } = await params;
   const sort: Sort = (await searchParams).sort === 'watch' ? 'watch' : 'points';
-  const guild = await loadGuild(guildId);
-  if (!guild) notFound();
+  if (!(await publicPageAllowed('leaderboard'))) return <SlowDown />;
+  const board = await loadPublicBoard(guildId);
+  if (!board) notFound();
+  const { guild, config, channel } = board;
+  const currency = config.points.name;
+  const theme = publicTheme(channel);
 
-  const configRow = await prisma.guildModuleConfig.findUnique({
-    where: { guildId_module: { guildId, module: 'TWITCH_CHAT' } },
-    select: { config: true },
+  const rows: ViewerRow[] = await prisma.twitchViewer.findMany({
+    where: {
+      guildId,
+      ...(sort === 'watch' ? { watchSeconds: { gt: 0 } } : { points: { gt: 0 } }),
+      login: { notIn: config.points.ignored },
+    },
+    orderBy:
+      sort === 'watch'
+        ? [{ watchSeconds: 'desc' }, { login: 'asc' }]
+        : [{ points: 'desc' }, { login: 'asc' }],
+    take: 100,
+    select: {
+      userId: true,
+      login: true,
+      displayName: true,
+      points: true,
+      watchSeconds: true,
+    },
   });
-  const parsed = twitchChatConfigSchema.safeParse(configRow?.config ?? {});
-  const config = parsed.success ? parsed.data : null;
-  const isPublic = Boolean(
-    config?.channel && config.points.enabled && config.points.publicLeaderboard,
-  );
-  const currency = config?.points.name ?? 'points';
-  const channel = config?.channel ?? null;
-  const theme: Theme = (channel && CHANNEL_THEMES.get(channel.toLowerCase())) || 'brand';
-
-  const rows: ViewerRow[] =
-    isPublic && config
-      ? await prisma.twitchViewer.findMany({
-          where: {
-            guildId,
-            ...(sort === 'watch' ? { watchSeconds: { gt: 0 } } : { points: { gt: 0 } }),
-            login: { notIn: config.points.ignored },
-          },
-          orderBy:
-            sort === 'watch'
-              ? [{ watchSeconds: 'desc' }, { login: 'asc' }]
-              : [{ points: 'desc' }, { login: 'asc' }],
-          take: 100,
-          select: {
-            userId: true,
-            login: true,
-            displayName: true,
-            points: true,
-            watchSeconds: true,
-          },
-        })
-      : [];
 
   const avatars = await getTwitchAvatars(rows.map((row) => row.userId));
   const viewers = rows.map((row, index) =>
@@ -315,63 +310,51 @@ export default async function PublicTwitchLeaderboardPage({
                 <span className="sr-only"> Twitch leaderboard</span>
               </h1>
               <p className="tlb-sub">
-                {isPublic && channel ? (
-                  <>
-                    Ranked by {sort === 'watch' ? 'watch time' : currency} · top 100 viewers of{' '}
-                    <a
-                      href={`https://twitch.tv/${encodeURIComponent(channel)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      twitch.tv/{channel}
-                      <span className="sr-only"> (opens in a new tab)</span>
-                    </a>
-                  </>
-                ) : (
-                  'Twitch loyalty points'
-                )}
+                Ranked by {sort === 'watch' ? 'watch time' : currency} · top 100 viewers of{' '}
+                <a
+                  href={`https://twitch.tv/${encodeURIComponent(channel)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  twitch.tv/{channel}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
               </p>
             </div>
           </div>
 
-          {isPublic ? (
-            <>
-              <div className="tlb-toolbar">
-                <nav className="tlb-tabs" aria-label="Sort leaderboard by">
-                  {(['points', 'watch'] as const).map((key) => (
-                    <Link
-                      key={key}
-                      href={key === 'points' ? base : `${base}?sort=watch`}
-                      aria-current={sort === key ? 'page' : undefined}
-                      className="tlb-tab"
-                    >
-                      {key === 'points' ? currency : 'Watch time'}
-                    </Link>
-                  ))}
-                </nav>
-                {viewers.length > 0 && (
-                  <span className="tlb-count">
-                    {viewers.length} {viewers.length === 1 ? 'viewer' : 'viewers'} ranked
-                  </span>
-                )}
-              </div>
-
-              {viewers.length === 0 ? (
-                <div className="tlb-panel tlb-empty">
-                  Nobody on the board yet — it fills up as viewers watch the stream.
-                </div>
-              ) : (
-                <>
-                  <Podium viewers={podium} />
-                  {rest.length > 0 && <Board viewers={rest} sort={sort} currency={currency} />}
-                </>
+          <>
+            <div className="tlb-toolbar">
+              <nav className="tlb-tabs" aria-label="Sort leaderboard by">
+                {(['points', 'watch'] as const).map((key) => (
+                  <Link
+                    key={key}
+                    href={key === 'points' ? base : `${base}?sort=watch`}
+                    aria-current={sort === key ? 'page' : undefined}
+                    className="tlb-tab"
+                  >
+                    {key === 'points' ? currency : 'Watch time'}
+                  </Link>
+                ))}
+              </nav>
+              {viewers.length > 0 && (
+                <span className="tlb-count">
+                  {viewers.length} {viewers.length === 1 ? 'viewer' : 'viewers'} ranked
+                </span>
               )}
-            </>
-          ) : (
-            <div className="tlb-panel tlb-empty">
-              This channel&apos;s Twitch leaderboard is private.
             </div>
-          )}
+
+            {viewers.length === 0 ? (
+              <div className="tlb-panel tlb-empty">
+                Nobody on the board yet — it fills up as viewers watch the stream.
+              </div>
+            ) : (
+              <>
+                <Podium viewers={podium} />
+                {rest.length > 0 && <Board viewers={rest} sort={sort} currency={currency} />}
+              </>
+            )}
+          </>
         </main>
 
         <footer className="tlb-footer">

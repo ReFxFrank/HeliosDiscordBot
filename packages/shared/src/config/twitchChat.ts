@@ -1,4 +1,17 @@
 import { z } from 'zod';
+import {
+  TWITCH_BONK_BUILTIN_ITEMS,
+  TWITCH_BONK_MAX_COUNT,
+  TWITCH_BONK_MAX_ITEMS,
+  TWITCH_BONK_MAX_REWARDS,
+  TWITCH_BONK_MAX_SOUNDS,
+  bonkBuiltinImage,
+  bonkCustomSoundId,
+  bonkImagePath,
+  bonkSoundPath,
+  isBonkSoundRef,
+  type TwitchBonkSoundRef,
+} from '../twitchBonk';
 
 /**
  * Twitch Chat module: a Fossabot-style bot in the streamer's Twitch chat.
@@ -216,7 +229,7 @@ export interface TwitchDefaultDoc {
   aliases?: string[];
   usage?: string;
   permission: TwitchPermission;
-  group: 'Information' | 'Users' | 'Fun' | 'Points' | 'Songs' | 'Management';
+  group: 'Information' | 'Users' | 'Fun' | 'Points' | 'Songs' | 'TTS' | 'Bonk' | 'Management';
   desc: string;
   /** Default shared cooldown in seconds (5 when unset). */
   cooldown?: number;
@@ -232,7 +245,7 @@ export const TWITCH_DEFAULTS = [
     name: 'commands',
     permission: 'everyone',
     group: 'Information',
-    desc: 'Lists the commands chat can use.',
+    desc: 'Links to a page with every chat command and what it does.',
   },
   {
     key: 'game',
@@ -349,7 +362,7 @@ export const TWITCH_DEFAULTS = [
     name: 'emotes',
     permission: 'everyone',
     group: 'Fun',
-    desc: 'The channel’s Twitch, 7TV, BTTV and FFZ emotes.',
+    desc: 'Links to a page with the channel’s Twitch, 7TV, BTTV and FFZ emotes.',
   },
   {
     key: 'clip',
@@ -643,18 +656,57 @@ export const TWITCH_DEFAULTS = [
   {
     key: 'raffle',
     name: 'raffle',
-    usage: '<amount> [seconds] · end · cancel',
+    usage: '<ticket price> [time] · free <prize> · end · cancel',
     permission: 'moderator',
     group: 'Points',
-    desc: 'Start a raffle chat joins with !join.',
+    desc: 'Start a raffle: viewers buy tickets with !join and the winner takes the pot.',
     cooldown: 0,
   },
   {
     key: 'join',
     name: 'join',
+    usage: '[tickets|max]',
     permission: 'everyone',
     group: 'Points',
-    desc: 'Enter the running raffle.',
+    desc: 'Enter the running raffle; buy more tickets for better odds.',
+    cooldown: 0,
+  },
+  // Check-in: only answers while check-ins are on (Points may be off). No shared
+  // cooldown: everyone checks in at once when the stream starts, and each
+  // viewer is limited to once per stream anyway.
+  {
+    key: 'checkin',
+    name: 'ribbit',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'Check in once per stream: a ribbit plays on stream and you get points.',
+    cooldown: 0,
+  },
+  // Text to speech: only answers while TTS and its !tts command are on.
+  {
+    key: 'tts',
+    name: 'tts',
+    usage: '<message>',
+    permission: 'everyone',
+    group: 'TTS',
+    desc: 'Read a message aloud on stream (costs points). Mods: !tts skip | pause | resume | clear.',
+    cooldown: 0,
+  },
+  // Bonk: only answers while Bonk and that command are on.
+  {
+    key: 'bonk',
+    name: 'bonk',
+    permission: 'everyone',
+    group: 'Bonk',
+    desc: 'Throw something at the streamer’s model on stream (costs points).',
+    cooldown: 0,
+  },
+  {
+    key: 'barrage',
+    name: 'barrage',
+    permission: 'everyone',
+    group: 'Bonk',
+    desc: 'Throw a whole barrage of things at the streamer’s model (costs points).',
     cooldown: 0,
   },
 ] as const satisfies readonly TwitchDefaultDoc[];
@@ -718,6 +770,24 @@ export const twitchTimerSchema = z.preprocess(
   }),
 );
 export type TwitchTimer = z.infer<typeof twitchTimerSchema>;
+
+export const TWITCH_TIMER_GAP_MIN_MINUTES = 1;
+export const TWITCH_TIMER_GAP_MAX_MINUTES = 60;
+
+const timerOptionsSchema = z
+  .object({
+    /**
+     * A timer waits until this long after the bot's last timer or chat alert,
+     * so its own messages never pile up in chat.
+     */
+    gapMinutes: z
+      .number()
+      .int()
+      .min(TWITCH_TIMER_GAP_MIN_MINUTES)
+      .max(TWITCH_TIMER_GAP_MAX_MINUTES)
+      .default(5),
+  })
+  .default({});
 
 // ── Keywords ────────────────────────────────────────────────────────────────
 
@@ -924,6 +994,10 @@ const blockedTermsSchema = z
 
 // ── Chat alerts ─────────────────────────────────────────────────────────────
 
+/** Bounds for how early the ad break warning is posted. */
+export const TWITCH_AD_WARNING_MIN_SECONDS = 15;
+export const TWITCH_AD_WARNING_MAX_SECONDS = 600;
+
 export interface TwitchAlertDoc {
   key: string;
   title: string;
@@ -1055,9 +1129,23 @@ export const TWITCH_ALERTS = [
     broadcaster: true,
   },
   {
+    key: 'adWarning',
+    title: 'Ad break warning',
+    message: 'Heads up: ads start in $(timeleft)! Grab a snack 🍿',
+    vars: '$(timeleft) $(seconds) $(duration)',
+    broadcaster: true,
+  },
+  {
     key: 'adBreak',
     title: 'Ad breaks',
     message: 'Ads are running for $(duration) seconds. Grab a drink! 🍵',
+    vars: '$(duration)',
+    broadcaster: true,
+  },
+  {
+    key: 'adBreakEnd',
+    title: 'Ad break over',
+    message: 'Ads are over, welcome back! 🐸',
     vars: '$(duration)',
     broadcaster: true,
   },
@@ -1097,6 +1185,13 @@ const alertOptionsSchema = z
     minRaidViewers: z.number().int().min(0).max(1_000_000).default(0),
     /** Run !so for raiders automatically. */
     autoShoutoutRaids: z.boolean().default(true),
+    /** How long before Twitch's next scheduled ad break the warning is posted. */
+    adWarningSeconds: z
+      .number()
+      .int()
+      .min(TWITCH_AD_WARNING_MIN_SECONDS)
+      .max(TWITCH_AD_WARNING_MAX_SECONDS)
+      .default(60),
   })
   .default({});
 
@@ -1209,6 +1304,10 @@ const analyticsSchema = z
 /** Most points one viewer can hold (fits a Postgres int). */
 export const TWITCH_POINTS_MAX = 2_000_000_000;
 
+export const TWITCH_RAFFLE_MODES = ['tickets', 'free'] as const;
+export type TwitchRaffleMode = (typeof TWITCH_RAFFLE_MODES)[number];
+export const TWITCH_RAFFLE_MAX_TICKETS = 1000;
+
 /** Bots that shouldn't collect points; editable on the dashboard. */
 export const TWITCH_POINTS_DEFAULT_IGNORED = [
   'streamelements',
@@ -1310,6 +1409,15 @@ const pointsSchema = z
       .object({
         /** Seconds a raffle stays open when no time is given. */
         seconds: z.number().int().min(10).max(1800).default(60),
+        /**
+         * What `!raffle <amount>` starts: a ticket pot (viewers buy tickets,
+         * the winner takes every point paid in) or a free raffle for a
+         * prize the bot makes up. `!raffle free …` / `!raffle tickets …`
+         * pick one either way.
+         */
+        mode: z.enum(TWITCH_RAFFLE_MODES).default('tickets'),
+        /** Most tickets one viewer may hold in a ticket pot. */
+        maxTickets: z.number().int().min(1).max(TWITCH_RAFFLE_MAX_TICKETS).default(10),
       })
       .default({}),
   })
@@ -1326,6 +1434,483 @@ export function twitchSlotsReturn(slots: {
   const three = 1 / (n * n);
   const two = (3 * (n - 1)) / (n * n);
   return three * slots.threeMultiplier + two * slots.twoMultiplier;
+}
+
+// ── Text to speech ──────────────────────────────────────────────────────────
+
+/** Where a voice is synthesized: the self-hosted Piper container or Amazon Polly. */
+export type TwitchTtsProvider = 'piper' | 'polly';
+
+/** Who a voice sounds like, so a message in another language gets a similar voice. */
+export type TwitchTtsGender = 'male' | 'female' | 'child';
+
+/**
+ * Every voice TTS can use. Piper voices are baked into the tts container (all
+ * cleared for commercial use) and come first, so the first entry is always a
+ * Piper voice. Polly voices are Amazon Polly *standard* voices (the classic
+ * stream TTS sound) and need the instance's own AWS key. Saved configs store
+ * the ids, so never rename one.
+ */
+const TTS_VOICE_LIST = [
+  { id: 'en_US-joe-medium', label: 'Joe (US, male)', gender: 'male', provider: 'piper' },
+  {
+    id: 'en_US-kristin-medium',
+    label: 'Kristin (US, female)',
+    gender: 'female',
+    provider: 'piper',
+  },
+  { id: 'en_US-norman-medium', label: 'Norman (US, male)', gender: 'male', provider: 'piper' },
+  { id: 'en_GB-cori-medium', label: 'Cori (UK, female)', gender: 'female', provider: 'piper' },
+  {
+    id: 'polly-brian',
+    label: 'Brian (UK, male) — the classic stream voice',
+    gender: 'male',
+    provider: 'polly',
+    pollyId: 'Brian',
+  },
+  {
+    id: 'polly-amy',
+    label: 'Amy (UK, female)',
+    gender: 'female',
+    provider: 'polly',
+    pollyId: 'Amy',
+  },
+  {
+    id: 'polly-emma',
+    label: 'Emma (UK, female)',
+    gender: 'female',
+    provider: 'polly',
+    pollyId: 'Emma',
+  },
+  {
+    id: 'polly-geraint',
+    label: 'Geraint (Welsh, male)',
+    gender: 'male',
+    provider: 'polly',
+    pollyId: 'Geraint',
+  },
+  {
+    id: 'polly-joey',
+    label: 'Joey (US, male)',
+    gender: 'male',
+    provider: 'polly',
+    pollyId: 'Joey',
+  },
+  {
+    id: 'polly-matthew',
+    label: 'Matthew (US, male)',
+    gender: 'male',
+    provider: 'polly',
+    pollyId: 'Matthew',
+  },
+  {
+    id: 'polly-joanna',
+    label: 'Joanna (US, female)',
+    gender: 'female',
+    provider: 'polly',
+    pollyId: 'Joanna',
+  },
+  {
+    id: 'polly-kimberly',
+    label: 'Kimberly (US, female)',
+    gender: 'female',
+    provider: 'polly',
+    pollyId: 'Kimberly',
+  },
+  {
+    id: 'polly-salli',
+    label: 'Salli (US, female)',
+    gender: 'female',
+    provider: 'polly',
+    pollyId: 'Salli',
+  },
+  { id: 'polly-ivy', label: 'Ivy (US, child)', gender: 'child', provider: 'polly', pollyId: 'Ivy' },
+  {
+    id: 'polly-russell',
+    label: 'Russell (Australian, male)',
+    gender: 'male',
+    provider: 'polly',
+    pollyId: 'Russell',
+  },
+  {
+    id: 'polly-nicole',
+    label: 'Nicole (Australian, female)',
+    gender: 'female',
+    provider: 'polly',
+    pollyId: 'Nicole',
+  },
+  {
+    id: 'polly-raveena',
+    label: 'Raveena (Indian, female)',
+    gender: 'female',
+    provider: 'polly',
+    pollyId: 'Raveena',
+  },
+] as const satisfies readonly {
+  id: string;
+  label: string;
+  provider: TwitchTtsProvider;
+  pollyId?: string;
+  gender: TwitchTtsGender;
+}[];
+export type TwitchTtsVoice = (typeof TTS_VOICE_LIST)[number]['id'];
+
+export interface TwitchTtsVoiceInfo {
+  id: TwitchTtsVoice;
+  label: string;
+  provider: TwitchTtsProvider;
+  /** Amazon Polly's VoiceId (Polly voices only). */
+  pollyId?: string;
+  gender: TwitchTtsGender;
+}
+
+export const TWITCH_TTS_VOICES: readonly TwitchTtsVoiceInfo[] = TTS_VOICE_LIST;
+
+/** The Piper voice used by default and whenever a Polly voice can't be used. */
+export const TTS_FALLBACK_VOICE = 'en_US-joe-medium' satisfies TwitchTtsVoice;
+
+/** A voice by id, or undefined for an id that isn't (or is no longer) offered. */
+export function ttsVoiceInfo(id: string): TwitchTtsVoiceInfo | undefined {
+  return TWITCH_TTS_VOICES.find((voice) => voice.id === id);
+}
+
+/** The Piper voice to use for `id`: itself when it's a Piper voice, else the fallback. */
+export function ttsPiperVoice(id: string): TwitchTtsVoice {
+  const voice = ttsVoiceInfo(id);
+  return voice?.provider === 'piper' ? voice.id : TTS_FALLBACK_VOICE;
+}
+
+/**
+ * Languages the English voices can't read, by writing system: a message
+ * mostly in one of these is read by an Amazon Polly standard voice for it
+ * (the settings' voice still says "<name> says:"). Needs the AWS key.
+ */
+export const TWITCH_TTS_LANGUAGES = {
+  zh: { label: 'Chinese', female: 'Zhiyu', male: 'Zhiyu' },
+  ja: { label: 'Japanese', female: 'Mizuki', male: 'Takumi' },
+  ko: { label: 'Korean', female: 'Seoyeon', male: 'Seoyeon' },
+  ru: { label: 'Russian', female: 'Tatyana', male: 'Maxim' },
+  ar: { label: 'Arabic', female: 'Zeina', male: 'Zeina' },
+  hi: { label: 'Hindi', female: 'Aditi', male: 'Aditi' },
+} as const satisfies Record<string, { label: string; female: string; male: string }>;
+export type TwitchTtsLanguage = keyof typeof TWITCH_TTS_LANGUAGES;
+
+/** The Polly VoiceId that reads `language`, matched to the settings' voice (male or not). */
+export function ttsLanguageVoice(language: TwitchTtsLanguage, voice: string): string {
+  const entry = TWITCH_TTS_LANGUAGES[language];
+  return ttsVoiceInfo(voice)?.gender === 'male' ? entry.male : entry.female;
+}
+
+/** "Chinese, Japanese, Korean, Russian, Arabic and Hindi". */
+export const TWITCH_TTS_LANGUAGE_NAMES = (() => {
+  const names = Object.values(TWITCH_TTS_LANGUAGES).map((language) => language.label);
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+})();
+
+const TTS_VOICE_IDS = TWITCH_TTS_VOICES.map((voice) => voice.id) as [
+  TwitchTtsVoice,
+  ...TwitchTtsVoice[],
+];
+
+/** Longest message TTS will read, whatever the settings say. */
+export const TWITCH_TTS_MAX_CHARS = 500;
+/** Longest a message may wait before it expires, whatever the settings say. */
+export const TWITCH_TTS_MAX_AGE_MINUTES = 120;
+
+const ttsSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    voice: z.enum(TTS_VOICE_IDS).default(TTS_FALLBACK_VOICE),
+    /** Speaking speed (1 = normal). */
+    speed: z.number().min(0.7).max(1.5).default(1),
+    /** Overlay volume. */
+    volume: z.number().int().min(0).max(100).default(80),
+    /** Longer messages are cut at a word boundary. */
+    maxChars: z.number().int().min(20).max(TWITCH_TTS_MAX_CHARS).default(200),
+    /** Say "<name> says:" first. */
+    announceName: z.boolean().default(true),
+    /**
+     * Read messages in Chinese, Japanese, Korean, Russian, Arabic or Hindi
+     * with an Amazon Polly voice for that language (TWITCH_TTS_LANGUAGES).
+     */
+    otherLanguages: z.boolean().default(true),
+    /** Only while live (the dashboard test always works). */
+    liveOnly: z.boolean().default(true),
+    /** New messages wait for a mod to approve them. */
+    requireApproval: z.boolean().default(false),
+    /** Most messages waiting or playing at once. */
+    maxQueue: z.number().int().min(1).max(50).default(10),
+    /** Messages not played within this many minutes expire (and are refunded). */
+    maxAgeMinutes: z.number().int().min(1).max(TWITCH_TTS_MAX_AGE_MINUTES).default(10),
+    /** Longest clip in seconds; longer ones are refused and refunded. */
+    maxSeconds: z.number().int().min(5).max(120).default(30),
+    /** Seconds before the same viewer can send another (any trigger). */
+    userCooldown: z.number().int().min(0).max(3600).default(60),
+    /** Words that are never read out (matched loosely, inside other words too). */
+    blockedWords: z.array(z.string().trim().min(1).max(50)).max(200).default([]),
+    /** Twitch logins that can't use TTS. */
+    blockedUsers: z
+      .array(
+        z
+          .string()
+          .trim()
+          .toLowerCase()
+          .transform((v) => v.replace(/^@/, ''))
+          .pipe(z.string().regex(/^[a-z0-9_]{1,25}$/, 'That isn’t a Twitch username.')),
+      )
+      .max(500)
+      .default([]),
+    /** !tts <message>, paid with loyalty points. */
+    command: z
+      .object({
+        enabled: z.boolean().default(true),
+        cost: pointAmount(500),
+      })
+      .default({}),
+    /** A channel point reward with the message as its input. */
+    reward: z
+      .object({
+        enabled: z.boolean().default(false),
+        /** The reward the bot created on Twitch; null = match by title. */
+        rewardId: z.string().trim().min(1).max(100).nullable().default(null),
+        title: z.string().trim().min(1).max(45).default('Text to speech'),
+        cost: z.number().int().min(1).max(1_000_000).default(1000),
+        /** Seconds between redemptions (channel-wide). */
+        cooldown: z.number().int().min(0).max(3600).default(60),
+      })
+      .default({}),
+    /** Cheers of at least `min` bits read their message. */
+    bits: z
+      .object({
+        enabled: z.boolean().default(false),
+        min: z.number().int().min(1).max(1_000_000).default(100),
+      })
+      .default({}),
+    /** Resub messages are read out. */
+    resub: z.object({ enabled: z.boolean().default(false) }).default({}),
+  })
+  .default({});
+
+// ── Bonk ────────────────────────────────────────────────────────────────────
+
+const bonkKind = z.enum(['single', 'barrage']);
+const bonkSoundRef = z.custom<TwitchBonkSoundRef>(isBonkSoundRef, 'Pick a sound.');
+
+export const twitchBonkItemSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  name: z.string().trim().min(1).max(40),
+  /** "builtin:<id>", or an image uploaded to this dashboard (/media/<id>.<ext>). */
+  image: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((value) => bonkImagePath(value) !== null, 'Upload the item’s image on this page.'),
+  enabled: z.boolean().default(true),
+  /** How often it's picked compared with the others (1–10). */
+  weight: z.number().int().min(1).max(10).default(1),
+  /** Size on top of the overlay's item size. */
+  scale: z.number().min(0.25).max(4).default(1),
+  /** A built-in sound, "default", "random" (an uploaded one) or "custom:<sound id>". */
+  sound: bonkSoundRef.default('bonk'),
+});
+export type TwitchBonkItem = z.infer<typeof twitchBonkItemSchema>;
+
+/** A hit sound uploaded on the Bonk page. */
+export const twitchBonkSoundSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  name: z.string().trim().min(1).max(40),
+  /** The uploaded file (/media/<id>.mp3|ogg|wav on this dashboard). */
+  url: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((value) => bonkSoundPath(value) !== null, 'Upload the sound on this page.'),
+  /** This sound's own loudness, on top of the overlay volume (0–100). */
+  volume: z.number().int().min(0).max(100).default(100),
+});
+export type TwitchBonkSoundFile = z.infer<typeof twitchBonkSoundSchema>;
+
+export const TWITCH_BONK_DEFAULT_ITEMS: TwitchBonkItem[] = TWITCH_BONK_BUILTIN_ITEMS.map(
+  (item) => ({
+    id: item.id,
+    name: item.name,
+    image: bonkBuiltinImage(item.id),
+    enabled: true,
+    weight: 1,
+    scale: 1,
+    sound: item.sound,
+  }),
+);
+
+/** A trigger that throws one item or a barrage of `count`. */
+const bonkTrigger = (enabled: boolean, kind: 'single' | 'barrage' = 'single', count = 10) =>
+  z
+    .object({
+      enabled: z.boolean().default(enabled),
+      kind: bonkKind.default(kind),
+      /** Items in a barrage. */
+      count: z.number().int().min(1).max(TWITCH_BONK_MAX_COUNT).default(count),
+    })
+    .default({});
+
+export const twitchBonkRewardSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  enabled: z.boolean().default(true),
+  /** The channel point reward's title on Twitch (matched ignoring case). */
+  title: z.string().trim().min(1).max(45),
+  kind: bonkKind.default('single'),
+  count: z.number().int().min(1).max(TWITCH_BONK_MAX_COUNT).default(10),
+});
+export type TwitchBonkReward = z.infer<typeof twitchBonkRewardSchema>;
+
+const bonkSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    /** Only while live (the dashboard's test buttons always work). */
+    liveOnly: z.boolean().default(true),
+    /** VTube Studio's API port on the streamer's PC (VTube Studio → Settings → Start API). */
+    vtsPort: z.number().int().min(1024).max(65535).default(8001),
+    /** Sound volume. */
+    volume: z.number().int().min(0).max(100).default(60),
+    /** Item size in pixels on a 1080p overlay (before each item's own scale). */
+    itemSize: z.number().int().min(20).max(400).default(110),
+    /** How long a throw takes to reach the model. */
+    throwMs: z.number().int().min(200).max(3000).default(650),
+    /** How high the throw arcs (0 = straight line). */
+    arc: z.number().int().min(0).max(100).default(35),
+    /** Which side of the screen throws come from. */
+    side: z.enum(['both', 'left', 'right']).default('both'),
+    /** Gap between items in a barrage. */
+    barrageGapMs: z.number().int().min(30).max(2000).default(120),
+    /** Most items flying at once; more wait their turn. */
+    maxOnScreen: z.number().int().min(1).max(100).default(30),
+    /** How hard the model flinches (0 = not at all). */
+    flinch: z.number().int().min(0).max(100).default(60),
+    /** How long the model takes to settle back after a hit. */
+    recoverMs: z.number().int().min(100).max(5000).default(1200),
+    /** The model shuts its eyes when hit. */
+    closeEyes: z.boolean().default(true),
+    /** Hit sounds uploaded on the Bonk page. */
+    sounds: z.array(twitchBonkSoundSchema).max(TWITCH_BONK_MAX_SOUNDS).default([]),
+    /**
+     * The sound for items set to "default", and for emotes and bit gems: a
+     * built-in sound, "random" (an uploaded one) or "custom:<sound id>".
+     */
+    defaultSound: bonkSoundRef.refine((ref) => ref !== 'default', 'Pick a sound.').default('bonk'),
+    /** Play each hit slightly higher or lower so a barrage doesn't sound robotic. */
+    varyPitch: z.boolean().default(true),
+    /**
+     * Where to aim before the overlay is calibrated for the loaded model, in %
+     * of the screen from the top left.
+     */
+    aim: z
+      .object({
+        x: z.number().min(0).max(100).default(50),
+        y: z.number().min(0).max(100).default(35),
+      })
+      .default({}),
+    items: z
+      .array(twitchBonkItemSchema)
+      .max(TWITCH_BONK_MAX_ITEMS)
+      .default(TWITCH_BONK_DEFAULT_ITEMS),
+    /** Mix the channel's own emotes in with the items. */
+    emotes: z
+      .object({
+        enabled: z.boolean().default(false),
+        /** Picked this often compared with one item of weight 1. */
+        weight: z.number().int().min(1).max(10).default(3),
+      })
+      .default({}),
+    /** !bonk: throw one item, paid with loyalty points. */
+    command: z
+      .object({
+        enabled: z.boolean().default(true),
+        cost: pointAmount(100),
+        /** Seconds before the same viewer can bonk again. */
+        userCooldown: z.number().int().min(0).max(3600).default(30),
+      })
+      .default({}),
+    /** !barrage: throw `count` items one after another, paid with loyalty points. */
+    barrageCommand: z
+      .object({
+        enabled: z.boolean().default(true),
+        cost: pointAmount(1000),
+        count: z.number().int().min(2).max(TWITCH_BONK_MAX_COUNT).default(15),
+        userCooldown: z.number().int().min(0).max(3600).default(120),
+      })
+      .default({}),
+    /** Seconds between any two chat command bonks, channel-wide. */
+    globalCooldown: z.number().int().min(0).max(600).default(3),
+    /** Reply in chat after a !bonk or !barrage throws, with what it cost and the points left. */
+    confirm: z.boolean().default(true),
+    rewards: z.array(twitchBonkRewardSchema).max(TWITCH_BONK_MAX_REWARDS).default([]),
+    /** Cheers throw bit gems: one per `perItem` bits (bigger cheers throw bigger gems). */
+    bits: z
+      .object({
+        enabled: z.boolean().default(true),
+        min: z.number().int().min(1).max(1_000_000).default(1),
+        perItem: z.number().int().min(1).max(100_000).default(100),
+        max: z.number().int().min(1).max(TWITCH_BONK_MAX_COUNT).default(30),
+      })
+      .default({}),
+    /** New subs and resubs. */
+    subs: bonkTrigger(true, 'single'),
+    /** Gift subs: one item per gifted sub. */
+    giftSubs: z
+      .object({
+        enabled: z.boolean().default(true),
+        max: z.number().int().min(1).max(TWITCH_BONK_MAX_COUNT).default(50),
+      })
+      .default({}),
+    follows: bonkTrigger(false, 'single'),
+    /** Raids throw one of the raider's emotes per viewer (or items, if they have none). */
+    raids: z
+      .object({
+        enabled: z.boolean().default(true),
+        minViewers: z.number().int().min(1).max(100_000).default(1),
+        max: z.number().int().min(1).max(TWITCH_BONK_MAX_COUNT).default(40),
+      })
+      .default({}),
+  })
+  .default({});
+export type TwitchBonkConfig = z.infer<typeof bonkSchema>;
+
+// ── Check-in ────────────────────────────────────────────────────────────────
+
+/** Most streams in a row that keep adding the streak bonus. */
+export const TWITCH_CHECKIN_MAX_STREAK_CAP = 100;
+
+const checkInSchema = z
+  .object({
+    /** !ribbit: viewers check in once per stream; a sound plays and they get points. */
+    enabled: z.boolean().default(false),
+    /** Points per check-in (0 = none; needs Points on). */
+    reward: pointAmount(50),
+    /** Extra points per stream in a row after the first (0 = none). */
+    streakBonus: pointAmount(10),
+    /** Most streak steps that earn the bonus: bonus = streakBonus × min(streak − 1, streakCap). */
+    streakCap: z.number().int().min(1).max(TWITCH_CHECKIN_MAX_STREAK_CAP).default(10),
+    /**
+     * Played through the Bonk overlay, even while Bonk is off: a built-in
+     * sound, "random" (an uploaded one) or "custom:<sound id>" from bonk.sounds.
+     * "default" is accepted and means Bonk's default hit sound.
+     */
+    sound: bonkSoundRef.default('ribbit'),
+    /** 0–100, instead of the Bonk volume. */
+    volume: z.number().int().min(0).max(100).default(80),
+    /** Reply in chat with the streak and the new balance. */
+    reply: z.boolean().default(true),
+  })
+  .default({});
+export type TwitchCheckInConfig = z.infer<typeof checkInSchema>;
+
+/** Points a check-in gives on a streak of `streak` streams in a row (1 = no streak yet). */
+export function twitchCheckInReward(
+  config: Pick<TwitchCheckInConfig, 'reward' | 'streakBonus' | 'streakCap'>,
+  streak: number,
+): number {
+  const steps = Math.min(Math.max(Math.floor(streak) - 1, 0), config.streakCap);
+  return Math.min(config.reward + config.streakBonus * steps, TWITCH_POINTS_MAX);
 }
 
 /** How long Twitch analytics are kept. */
@@ -1383,6 +1968,7 @@ export const twitchChatConfigSchema = z.preprocess(
       commands: z.array(twitchCommandSchema).max(TWITCH_COMMANDS_MAX).default([]),
       defaults: defaultsSchema,
       timers: z.array(twitchTimerSchema).max(TWITCH_TIMERS_MAX).default([]),
+      timerOptions: timerOptionsSchema,
       keywords: z.array(twitchKeywordSchema).max(TWITCH_KEYWORDS_MAX).default([]),
       filters: twitchFiltersSchema,
       blockedTerms: blockedTermsSchema,
@@ -1394,34 +1980,46 @@ export const twitchChatConfigSchema = z.preprocess(
       integrations: integrationsSchema,
       analytics: analyticsSchema,
       points: pointsSchema,
+      tts: ttsSchema,
+      bonk: bonkSchema,
+      checkIn: checkInSchema,
     })
     .superRefine((config, ctx) => {
-      const taken = new Map<string, string>();
+      const defaultNames = new Map<string, TwitchDefaultKey>();
       for (const doc of TWITCH_DEFAULTS) {
         if (!config.defaults[doc.key].enabled) continue;
-        // Points commands only exist while points are on.
-        if (doc.group === 'Points' && !config.points.enabled) continue;
+        // Points and TTS commands only exist while those are on.
+        if (!twitchDefaultAvailable(doc, config)) continue;
         for (const name of [doc.name, ...('aliases' in doc ? doc.aliases : [])]) {
-          taken.set(name, `default:${doc.key}`);
+          defaultNames.set(name, doc.key);
         }
       }
+      const customNames = new Map<string, string>();
       config.commands.forEach((command, index) => {
         for (const name of [command.name, ...command.aliases]) {
-          const owner = taken.get(name);
-          if (owner?.startsWith('default:')) {
+          const owner = defaultNames.get(name);
+          // A switched-off custom command never answers (the bot skips it and
+          // the default takes the name), so it can keep the name. That way
+          // turning on check-ins doesn't break an old custom !ribbit.
+          if (owner !== undefined && command.enabled) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ['commands', index, 'name'],
-              message: `!${name} is a default command (turn that off first).`,
+              message:
+                owner === 'checkin'
+                  ? `!${name} is now the check-in command (Points page). Switch this custom command off or rename it first.`
+                  : `!${name} is a default command (turn that off first).`,
             });
-          } else if (owner !== undefined && owner !== command.id) {
+          }
+          const other = customNames.get(name);
+          if (other !== undefined && other !== command.id) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ['commands', index, 'name'],
               message: `!${name} is used by two commands.`,
             });
           }
-          taken.set(name, command.id);
+          customNames.set(name, command.id);
         }
       });
       for (const [list, label] of [
@@ -1463,6 +2061,92 @@ export const twitchChatConfigSchema = z.preprocess(
           'Slots would pay out more than it takes in: add symbols or lower the multipliers.',
         );
       }
+      const tts = config.tts;
+      if (tts.enabled && tts.command.enabled && tts.command.cost > 0 && !points.enabled) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['tts', 'command', 'cost'],
+          message: 'Turn on Points to charge for !tts, or set the cost to 0.',
+        });
+      }
+      const bonk = config.bonk;
+      if (bonk.enabled && !points.enabled) {
+        for (const key of ['command', 'barrageCommand'] as const) {
+          if (bonk[key].enabled && bonk[key].cost > 0) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['bonk', key, 'cost'],
+              message: `Turn on Points to charge for !${key === 'command' ? 'bonk' : 'barrage'}, or set the cost to 0.`,
+            });
+          }
+        }
+      }
+      {
+        const ids = new Set<string>();
+        bonk.items.forEach((item, index) => {
+          if (ids.has(item.id)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['bonk', 'items', index, 'id'],
+              message: 'Two bonk items share an id.',
+            });
+          }
+          ids.add(item.id);
+        });
+        const soundIds = new Set<string>();
+        bonk.sounds.forEach((sound, index) => {
+          if (soundIds.has(sound.id)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['bonk', 'sounds', index, 'id'],
+              message: 'Two bonk sounds share an id.',
+            });
+          }
+          soundIds.add(sound.id);
+        });
+        // A custom sound must still be in the list (deleting a sound resets what used it).
+        const missing = (ref: string) => {
+          const id = bonkCustomSoundId(ref);
+          return id !== null && !soundIds.has(id);
+        };
+        bonk.items.forEach((item, index) => {
+          if (missing(item.sound)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['bonk', 'items', index, 'sound'],
+              message: `“${item.name}” uses a sound that was deleted.`,
+            });
+          }
+        });
+        if (missing(bonk.defaultSound)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['bonk', 'defaultSound'],
+            message: 'The default hit sound was deleted: pick another.',
+          });
+        }
+        if (missing(config.checkIn.sound)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['checkIn', 'sound'],
+            message: 'The check-in sound was deleted. Pick another one.',
+          });
+        }
+        const rewardIds = new Set<string>();
+        const titles = new Set<string>();
+        bonk.rewards.forEach((reward, index) => {
+          const title = reward.title.toLowerCase();
+          if (rewardIds.has(reward.id) || titles.has(title)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['bonk', 'rewards', index, 'title'],
+              message: `The “${reward.title}” reward is listed twice.`,
+            });
+          }
+          rewardIds.add(reward.id);
+          titles.add(title);
+        });
+      }
       config.blockedTerms.terms.forEach((term, index) => {
         if (term.regex && !isValidRegex(term.phrase)) {
           ctx.addIssue({
@@ -1482,6 +2166,7 @@ export const TWITCH_SECTIONS = [
   'commands',
   'defaults',
   'timers',
+  'timerOptions',
   'keywords',
   'filters',
   'blockedTerms',
@@ -1493,8 +2178,51 @@ export const TWITCH_SECTIONS = [
   'integrations',
   'analytics',
   'points',
+  'tts',
+  'bonk',
+  'checkIn',
 ] as const satisfies readonly (keyof TwitchChatConfig)[];
 export type TwitchSection = (typeof TWITCH_SECTIONS)[number];
+
+/**
+ * Whether a default command exists right now: Points commands need points on,
+ * !tts needs TTS and its command on, the !ribbit check-in needs check-ins on
+ * (with or without points). (Whether it's switched on in `defaults` is
+ * checked separately.)
+ */
+export function twitchDefaultAvailable(
+  doc: Pick<TwitchDefaultDoc, 'group'> & { key?: string },
+  config: {
+    points: Pick<TwitchChatConfig['points'], 'enabled'>;
+    tts: { enabled: boolean; command: { enabled: boolean } };
+    bonk?: {
+      enabled: boolean;
+      command: { enabled: boolean };
+      barrageCommand: { enabled: boolean };
+    };
+    checkIn?: { enabled: boolean };
+  },
+): boolean {
+  // Checked before the group: it's listed under Points but works without them.
+  if (doc.key === 'checkin') return config.checkIn?.enabled === true;
+  if (doc.group === 'Points') return config.points.enabled;
+  if (doc.group === 'TTS') return config.tts.enabled && config.tts.command.enabled;
+  if (doc.group === 'Bonk') {
+    const bonk = config.bonk;
+    if (!bonk?.enabled) return false;
+    return doc.key === 'barrage' ? bonk.barrageCommand.enabled : bonk.command.enabled;
+  }
+  return true;
+}
+
+// How the bot runs user regexes: only on V8's linear-time engine
+// (planUserRegex). isValidRegex below stays a plain "does it compile" test so
+// every saved config still loads; the bot just skips a pattern that engine
+// can't run, and the dashboard warns about it (userRegexWarning).
+export { NUKE_REGEX_OPTIONS, planUserRegex, userRegexWarning } from '../regexLinear';
+export type { LinearRegex, UserRegexOptions, UserRegexPlan } from '../regexLinear';
+export { foldCase } from '../regexCase';
+export type { CaseFoldMode } from '../regexCase';
 
 export function isValidRegex(source: string): boolean {
   try {
@@ -1534,6 +2262,12 @@ export const TWITCH_BROADCASTER_SCOPES = [
   'channel:read:ads',
   'channel:read:redemptions',
 ] as const;
+
+/**
+ * Broadcaster scopes asked for on connect but not required: without them a
+ * feature just says to reconnect (managing the TTS channel point reward).
+ */
+export const TWITCH_BROADCASTER_OPTIONAL_SCOPES = ['channel:manage:redemptions'] as const;
 
 /** Readable problems for the dashboard (the schema covers the rest). */
 export function twitchChatConfigProblems(config: unknown): string[] {

@@ -6,6 +6,9 @@ import {
 } from 'discord.js';
 import { BRAND } from '@refx/shared';
 import { applyPlaceholders } from '../lib/placeholders';
+import { allowedMentionsForAuthor, moduleConfigAuthor } from '../lib/authoredMentions';
+import { guildTextChannel } from '../lib/guildChannel';
+import { isSafeAssignableRole } from '../lib/roleSafety';
 import { renderWelcomeCard } from '../lib/welcomeCard';
 import { buildEmbedFromSpec } from '../lib/embedSpec';
 import type { BotContext } from '../framework/context';
@@ -91,7 +94,20 @@ async function applyAutoroles(member: GuildMember, ctx: BotContext): Promise<voi
   if (!(await ctx.config.isEnabled(member.guild.id, 'AUTOROLE'))) return;
   const config = await ctx.config.getConfig(member.guild.id, 'AUTOROLE');
   const roleIds = member.user.bot ? config.botRoleIds : config.humanRoleIds;
-  const assignable = roleIds.filter((id) => member.guild.roles.cache.has(id));
+  const roles = roleIds.flatMap((id) => {
+    const role = member.guild.roles.cache.get(id);
+    return role ? [role] : [];
+  });
+  // Autoroles are set by anyone with Manage Server, so a role with staff powers
+  // is never handed out on join (lib/roleSafety); a person gives those by hand.
+  const unsafe = roles.filter((role) => !isSafeAssignableRole(role));
+  if (unsafe.length > 0) {
+    ctx.logger.warn(
+      { guildId: member.guild.id, roleIds: unsafe.map((role) => role.id) },
+      'Autorole skipped: role has staff permissions',
+    );
+  }
+  const assignable = roles.filter((role) => isSafeAssignableRole(role)).map((role) => role.id);
   if (assignable.length === 0) return;
   await member.roles
     .add(assignable, 'Autorole on join')
@@ -107,12 +123,20 @@ export async function handleMemberLeave(
   const config = await ctx.config.getConfig(member.guild.id, 'WELCOME');
   if (!config.leaveChannelId || !config.leaveMessage.trim()) return;
 
-  const cached = member.guild.channels.cache.get(config.leaveChannelId);
-  const channel =
-    cached ?? (await member.guild.channels.fetch(config.leaveChannelId).catch(() => null));
-  if (channel && channel.isTextBased() && !channel.isDMBased()) {
+  const channel = await guildTextChannel(member.guild, config.leaveChannelId);
+  if (channel) {
+    const content = applyPlaceholders(config.leaveMessage, member);
+    // Role / @everyone pings in the template work only as far as whoever last
+    // saved the Welcome settings could ping themselves (lib/authoredMentions).
+    // Judged on the saved template, so a member or server name can't add one.
+    const allowedMentions = await allowedMentionsForAuthor(
+      member.guild,
+      channel,
+      config.leaveMessage,
+      () => moduleConfigAuthor(member.guild.id, 'WELCOME'),
+    );
     await channel
-      .send({ content: applyPlaceholders(config.leaveMessage, member) })
+      .send({ content, allowedMentions })
       .catch((err: unknown) =>
         ctx.logger.warn({ err, guildId: member.guild.id }, 'Leave send failed'),
       );

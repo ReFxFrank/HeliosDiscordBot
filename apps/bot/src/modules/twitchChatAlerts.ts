@@ -1,7 +1,9 @@
 import type { TwitchAlertKey } from '@refx/shared';
+import { AD_BREAK_END_STALE_MS, adBreakEnd, adBreakEndKey } from '../lib/twitchChat/ads';
 import { formatUptime, renderTwitchTemplate } from '../lib/twitchChat/variables';
 import { redis } from '../services/redis';
 import { shoutout } from './twitchChatCommands';
+import { ttsOnRedemption } from './twitchChatTts';
 import type { ChannelState, ChatRuntime } from './twitchChatRuntime';
 
 /**
@@ -58,7 +60,8 @@ export function describeGamesPlayed(record: StreamRecord | null, now = Date.now(
     .join(', ');
 }
 
-async function announce(
+/** Post an alert from the channel’s Chat Alerts settings (skipped when off or empty). */
+export async function announce(
   rt: ChatRuntime,
   state: ChannelState,
   key: TwitchAlertKey,
@@ -72,6 +75,14 @@ async function announce(
     alert.message,
     rt.variables(state, chatter, [], { values }),
   );
+  if (!message.trim()) return;
+  // Timers hold back for a while after an alert, so the two don't pile up.
+  // Written to the current state too: a config reload during the awaits
+  // above swaps the state object, and the timers read the new one.
+  const now = Date.now();
+  state.lastAlertAt = now;
+  const current = rt.channelState(state.broadcasterId);
+  if (current) current.lastAlertAt = Math.max(current.lastAlertAt, now);
   await rt.say(state, message);
 }
 
@@ -225,9 +236,15 @@ export async function handleChannelEvent(
     case 'stream.online': {
       state.live = true;
       state.stream = null;
+      // Helix won't list the stream for another 30–90 s; the event's id is the
+      // same stream id it will report, so check-ins can start right away.
+      state.liveStream = { id: str('id') || null, at: Date.now() };
       state.thanked.clear();
       const startedAt = Date.parse(str('started_at')) || Date.now();
-      await redis.del(streamKey(state.broadcasterId)).catch(() => undefined);
+      // An ad break never carries over into a new stream.
+      await redis
+        .del(streamKey(state.broadcasterId), adBreakEndKey(state.broadcasterId))
+        .catch(() => undefined);
       const info = await rt.channel(state);
       if (info?.game_name) await trackGame(state.broadcasterId, info.game_name, startedAt);
       await announce(rt, state, 'live', { title: info?.title ?? '', game: info?.game_name ?? '' });
@@ -237,9 +254,12 @@ export async function handleChannelEvent(
       const record = await readStreamRecord(state.broadcasterId);
       state.live = false;
       state.stream = null;
+      state.liveStream = null;
       await redis
         .set(lastOfflineKey(state.broadcasterId), String(Date.now()))
         .catch(() => undefined);
+      // A break cut short by the stream ending gets no "ads are over".
+      await redis.del(adBreakEndKey(state.broadcasterId)).catch(() => undefined);
       await announce(rt, state, 'offline', {
         uptime: record ? formatUptime(Date.now() - record.startedAt) : '',
       });
@@ -318,11 +338,25 @@ export async function handleChannelEvent(
       );
       return;
     }
-    case 'channel.ad_break.begin':
+    case 'channel.ad_break.begin': {
+      // Twitch never says when a break ends: remember when it will, for the
+      // "Ad break over" alert (posted by the ad tick). A new break replaces it.
+      const end = adBreakEnd(event.started_at, event.duration_seconds, Date.now());
+      if (end) {
+        const ttlSeconds = Math.ceil((end.endsAt - Date.now() + AD_BREAK_END_STALE_MS) / 1000) + 60;
+        await redis
+          .set(adBreakEndKey(state.broadcasterId), JSON.stringify(end), 'EX', Math.max(60, ttlSeconds))
+          .catch((err: unknown) =>
+            rt.ctx.logger.warn({ err, channel: state.login }, 'Could not save the ad break end'),
+          );
+      }
       await announce(rt, state, 'adBreak', { duration: num('duration_seconds') });
       return;
+    }
     case 'channel.channel_points_custom_reward_redemption.add': {
       const reward = event.reward as { title?: string } | undefined;
+      // The TTS reward queues its message (in the background); the alert still runs.
+      ttsOnRedemption(rt, state, event);
       await announce(
         rt,
         state,

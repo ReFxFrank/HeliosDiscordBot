@@ -40,6 +40,8 @@ import { syncStayVoice } from '../modules/stayVoice';
 import { baselineSubscription, cancelSocialPoll, scheduleSocialPoll } from '../modules/social';
 import { brandedEmbed } from '../lib/embeds';
 import { buildEmbedFromSpec } from '../lib/embedSpec';
+import { allowedMentionsForAuthor } from '../lib/authoredMentions';
+import { configuredTextChannel, guildTextChannel } from '../lib/guildChannel';
 import { refreshStatsCounters } from '../modules/statsCounters';
 import { checkJobRolesSetup, resyncGuildJobRoles } from '../modules/jobRoles';
 import { scheduledMessageJobId, type JobService } from './jobs';
@@ -289,10 +291,8 @@ export class LiveCommandService {
     if (!row || row.guildId !== guildId || !row.channelId) return;
 
     const guild = this.client.guilds.cache.get(guildId);
-    const channel =
-      guild?.channels.cache.get(row.channelId) ??
-      (await guild?.channels.fetch(row.channelId).catch(() => null));
-    if (!channel || !channel.isTextBased() || channel.isDMBased()) return;
+    const channel = guild ? await guildTextChannel(guild, row.channelId) : null;
+    if (!guild || !channel) return;
 
     const parsed = embedSpecSchema.safeParse(row.spec);
     if (!parsed.success) {
@@ -302,16 +302,25 @@ export class LiveCommandService {
     const embed = buildEmbedFromSpec(parsed.data);
     const content = row.content?.trim() ? row.content : undefined;
     if (!embed && !content) return; // nothing renderable
+    // The text above the embed is written on the dashboard: it pings roles or
+    // @everyone only as far as its last editor could (lib/authoredMentions).
+    const allowedMentions = content
+      ? await allowedMentionsForAuthor(guild, channel, content, row.updatedBy)
+      : { parse: [] };
 
     try {
       if (row.messageId) {
         const existing = await channel.messages.fetch(row.messageId).catch(() => null);
         if (existing) {
-          await existing.edit({ content: content ?? null, embeds: embed ? [embed] : [] });
+          await existing.edit({
+            content: content ?? null,
+            embeds: embed ? [embed] : [],
+            allowedMentions,
+          });
           return;
         }
       }
-      const sent = await channel.send({ content, embeds: embed ? [embed] : [] });
+      const sent = await channel.send({ content, embeds: embed ? [embed] : [], allowedMentions });
       await prisma.savedEmbed.update({ where: { id: row.id }, data: { messageId: sent.id } });
     } catch (err) {
       this.logger.warn({ err, embedId: row.id }, 'Deploy embed failed');
@@ -379,9 +388,12 @@ export class LiveCommandService {
     const config = await this.config.getConfig(guildId, 'MODERATION');
     const channelId = config.modLogChannelId;
     if (!channelId) return;
-    const channel = await this.client.channels.fetch(channelId).catch(() => null);
-    if (channel?.isTextBased() && !channel.isDMBased() && 'send' in channel) {
-      await channel.send({ embeds: [embed] }).catch(() => undefined);
+    // Only a channel of this server: a saved id from another server finds nothing.
+    const channel = await configuredTextChannel(this.client, guildId, channelId);
+    if (channel) {
+      await channel
+        .send({ embeds: [embed], allowedMentions: { parse: [] } })
+        .catch(() => undefined);
     }
   }
 

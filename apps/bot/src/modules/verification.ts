@@ -16,6 +16,8 @@ import {
 import { verificationGateError, type VerificationConfig } from '@refx/shared';
 import { brandedEmbed, errorEmbed } from '../lib/embeds';
 import { generateCaptchaCode, renderCaptcha } from '../lib/captcha';
+import { guildTextChannel } from '../lib/guildChannel';
+import { unsafeRoleReason } from '../lib/roleSafety';
 import { buildCustomId } from '../framework/customId';
 import type { BotContext } from '../framework/context';
 
@@ -84,6 +86,15 @@ export async function handleVerificationJoin(member: GuildMember, ctx: BotContex
   const role = member.guild.roles.cache.get(config.unverifiedRoleId);
   const me = member.guild.members.me;
   if (!role || !me || role.position >= me.roles.highest.position) return;
+  // Every newcomer gets the gate role, so it must never carry staff powers.
+  const unsafe = unsafeRoleReason(role);
+  if (unsafe) {
+    ctx.logger.warn(
+      { guildId: member.guild.id, roleId: role.id, reason: unsafe },
+      'Unverified role not given: it has staff permissions',
+    );
+    return;
+  }
 
   await member.roles
     .add(role.id, 'Verification gate')
@@ -102,10 +113,10 @@ async function logVerification(
 ): Promise<void> {
   if (!config.logChannelId) return;
   try {
-    const channel =
-      ctx.client.channels.cache.get(config.logChannelId) ??
-      (await ctx.client.channels.fetch(config.logChannelId));
-    if (channel?.isTextBased() && 'send' in channel) {
+    // Only a channel of this server: a saved id from another server finds nothing.
+    const guild = ctx.client.guilds.cache.get(guildId);
+    const channel = guild ? await guildTextChannel(guild, config.logChannelId) : null;
+    if (channel) {
       await channel.send({
         embeds: [brandedEmbed({ kind, description })],
         allowedMentions: { parse: [] },
@@ -135,6 +146,15 @@ async function grantVerifiedRole(
     role.position >= me.roles.highest.position
   ) {
     return 'I can’t assign the verified role — move my role above it and grant Manage Roles.';
+  }
+  // Anyone who passes verification gets this role, so it must never carry staff powers.
+  const unsafe = unsafeRoleReason(role);
+  if (unsafe) {
+    ctx.logger.warn(
+      { guildId: member.guild.id, roleId: role.id, reason: unsafe },
+      'Verified role not given: it has staff permissions',
+    );
+    return 'The verified role has staff permissions, so I won’t hand it out automatically — ask an admin to fix the config.';
   }
 
   try {

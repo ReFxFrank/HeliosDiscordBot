@@ -185,6 +185,34 @@ export interface ShardStatus {
 }
 
 /**
+ * Bot -> dashboard: which guilds the bot is in. Each shard keeps one Redis SET
+ * of its guild ids (rewritten whole on ready, guildCreate, guildDelete and
+ * every few minutes), and the shard count under its own key, so the dashboard
+ * can answer "is the bot in this server?" with SISMEMBER instead of asking
+ * Discord (asking Discord about a server the bot isn't in is a 403, and enough
+ * of those get the server's IP banned by Discord's edge).
+ *
+ * Both keys expire if the bot stops refreshing them; a missing key means "the
+ * bot hasn't said", never "the bot is in no servers". Every set also holds
+ * BOT_GUILDS_SENTINEL, so a shard in no guilds still has a key.
+ */
+export const BOT_GUILDS_PREFIX = 'helios:bot:guilds:';
+
+export function botGuildsKey(shardId: number): string {
+  return `${BOT_GUILDS_PREFIX}${shardId}`;
+}
+
+/** The shard count the bot's guild sets were written with. */
+export const BOT_SHARD_COUNT_KEY = 'helios:bot:shards';
+
+/** Never a guild id, so it can't make the dashboard think the bot is somewhere. */
+export const BOT_GUILDS_SENTINEL = '-';
+
+/** How often each shard rewrites its set, and how long a set lives without a rewrite. */
+export const BOT_GUILDS_REFRESH_MS = 5 * 60_000;
+export const BOT_GUILDS_TTL_SECONDS = 15 * 60;
+
+/**
  * Compute the shard that owns a guild, per Discord's sharding formula. The bot
  * defaults to broadcast-and-filter for live commands, but this is available for
  * targeted routing once the live shard count is known.

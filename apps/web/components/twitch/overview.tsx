@@ -29,6 +29,7 @@ export function TwitchOverview({
   enabled,
   channel,
   bot,
+  canChangeBot,
   broadcaster,
   twitchReady,
   notice,
@@ -38,6 +39,8 @@ export function TwitchOverview({
   enabled: boolean;
   channel: string | null;
   bot: Account;
+  /** Only the instance owner may connect/replace/disconnect the shared bot account. */
+  canChangeBot: boolean;
   broadcaster: Account;
   twitchReady: boolean;
   notice: { ok: boolean; text: string } | null;
@@ -47,6 +50,7 @@ export function TwitchOverview({
   const [status, setStatus] = useState<TwitchChatStatus | null>(null);
   const [channelText, setChannelText] = useState(channel ?? '');
   const [channelMessage, setChannelMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -65,7 +69,18 @@ export function TwitchOverview({
 
   const toggle = (next: boolean) =>
     startTransition(async () => {
-      await setModuleEnabled(guildId, 'TWITCH_CHAT', next);
+      setActionError(null);
+      try {
+        const result = await setModuleEnabled(guildId, 'TWITCH_CHAT', next);
+        if (!result.ok) {
+          // e.g. the saved channel now belongs to another server.
+          setActionError(result.error ?? 'Twitch couldn’t be switched on.');
+          return;
+        }
+      } catch {
+        setActionError('That didn’t work. Refresh the page and try again.');
+        return;
+      }
       router.refresh();
     });
 
@@ -80,7 +95,17 @@ export function TwitchOverview({
     startTransition(async () => {
       if (!window.confirm(`Disconnect the ${role === 'bot' ? 'bot' : 'broadcaster'} account?`))
         return;
-      await disconnectTwitchAccount(guildId, role);
+      setActionError(null);
+      try {
+        const result = await disconnectTwitchAccount(guildId, role);
+        if (!result.ok) {
+          setActionError(result.error ?? 'That account couldn’t be disconnected.');
+          return;
+        }
+      } catch {
+        setActionError('That didn’t work. Refresh the page and try again.');
+        return;
+      }
       router.refresh();
     });
 
@@ -118,6 +143,14 @@ export function TwitchOverview({
           {notice.text}
         </p>
       )}
+      {actionError && (
+        <p
+          role="alert"
+          className="rounded-lg border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10 px-3 py-2 text-sm text-white/80"
+        >
+          {actionError}
+        </p>
+      )}
 
       <GlassCard className="flex flex-col gap-4 p-5">
         <div className="flex items-center justify-between gap-4">
@@ -129,7 +162,7 @@ export function TwitchOverview({
                 : 'Off: the bot stays out of chat.'}
             </p>
           </div>
-          <Switch checked={enabled} onChange={toggle} label="Twitch Chat Bot" />
+          <Switch checked={enabled} disabled={pending} onChange={toggle} label="Twitch Chat Bot" />
         </div>
         {enabled && status && (
           <ul className="flex flex-col gap-1.5 text-sm text-white/75">
@@ -165,34 +198,44 @@ export function TwitchOverview({
               {bot ? `Chatting as ${bot.displayName}.` : 'The Twitch account the bot chats as.'}
             </p>
           </div>
-          {status?.botNeedsReconnect && (
-            <p className="text-xs text-[var(--color-warning)]">
-              New features need extra permissions: press Reconnect while signed in to Twitch as{' '}
-              {bot?.login}.
+          {canChangeBot ? (
+            <>
+              {status?.botNeedsReconnect && (
+                <p className="text-xs text-[var(--color-warning)]">
+                  New features need extra permissions: press Reconnect while signed in to Twitch
+                  as {bot?.login}.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={connectUrl('bot')}
+                  className="rounded-lg bg-[#9146FF] px-3 py-2 text-sm font-medium text-white hover:opacity-90"
+                >
+                  {bot ? 'Reconnect' : 'Connect bot account'}
+                </a>
+                {bot && (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => disconnect('bot')}
+                    className="rounded-lg border border-white/10 px-3 py-2 text-sm text-white/70 hover:text-white disabled:opacity-50"
+                  >
+                    Disconnect
+                  </button>
+                )}
+              </div>
+              <p className="text-xs text-white/40">
+                Twitch signs in whoever is logged in on twitch.tv in this browser, so log in there
+                as the bot first (or use a private window).
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-white/45">
+              {bot
+                ? 'Every server on this bot shares this account, so only the bot’s owner can change it.'
+                : 'Not connected yet. Every server on this bot shares one account, so ask the bot’s owner to connect it.'}
             </p>
           )}
-          <div className="flex flex-wrap gap-2">
-            <a
-              href={connectUrl('bot')}
-              className="rounded-lg bg-[#9146FF] px-3 py-2 text-sm font-medium text-white hover:opacity-90"
-            >
-              {bot ? 'Reconnect' : 'Connect bot account'}
-            </a>
-            {bot && (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => disconnect('bot')}
-                className="rounded-lg border border-white/10 px-3 py-2 text-sm text-white/70 hover:text-white disabled:opacity-50"
-              >
-                Disconnect
-              </button>
-            )}
-          </div>
-          <p className="text-xs text-white/40">
-            Twitch signs in whoever is logged in on twitch.tv in this browser, so log in there as
-            the bot first (or use a private window).
-          </p>
         </GlassCard>
 
         <GlassCard className="flex flex-col gap-3 p-5">

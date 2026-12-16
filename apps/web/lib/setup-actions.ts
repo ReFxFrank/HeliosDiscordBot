@@ -5,6 +5,7 @@ import { prisma } from '@refx/database';
 import { assertCanManage, requireSession } from './auth-guards';
 import { applyModuleEnabled, triggerTicketsAutoSetupIfNeeded } from './config-core';
 import { setupPreset } from './setup-presets';
+import { twitchEnableProblem } from './twitch-channel-claim';
 
 /**
  * Apply a quick-setup preset (first-run wizard): enable the preset's modules
@@ -32,6 +33,9 @@ export async function applySetupPreset(guildId: string, presetKey: string): Prom
   for (const module of preset.modules) {
     if (globallyOff.has(module)) continue; // operator-disabled — leave off
     if (alreadyOn.has(module)) continue; // already enabled — no-op
+    // Same rule as the module toggles: Twitch stays off while its saved
+    // channel belongs to another server; the rest of the preset still applies.
+    if (module === 'TWITCH_CHAT' && (await twitchEnableProblem(guildId))) continue;
     await applyModuleEnabled(guildId, module, true, session.user.id);
     await triggerTicketsAutoSetupIfNeeded(guildId, module, true);
   }

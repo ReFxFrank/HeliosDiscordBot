@@ -12,6 +12,9 @@ name: refx-bot
 #
 # `restart: unless-stopped` on every service (base file) gives you the keep-alive:
 # the stack comes back on VPS reboot / crash without any systemd unit.
+#
+# Container hardening lives in the base file; docs/HARDENING.md has the
+# post-deploy checks and the one-line rollbacks (e.g. `user: '0:0'` on bot/web).
 
 services:
   # The base file hardcodes REDIS_URL=redis://redis:6379 (no auth) in each app's
@@ -37,28 +40,56 @@ services:
 
   # Data stores must NEVER be publicly reachable. A published Docker port binds
   # 0.0.0.0 and inserts iptables rules in the DOCKER chain that bypass a host
-  # ufw/firewall, so the base file's `5432:5432` / `6379:6379` would expose them
-  # to the internet on a public VPS. Bind to loopback only (the app containers
-  # still reach them over the compose network by service name, unaffected).
+  # ufw/firewall. The base file already binds them to loopback; this keeps that
+  # pinned for production even if the base file changes (the app containers
+  # reach them over the compose network by service name, unaffected).
   postgres:
     ports: !override
       - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    # Refuse to start production on the base file's `refx` fallback password.
+    # Only read when the data directory is first created, but checked on every
+    # `docker compose` run, so a missing value fails loudly.
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a strong POSTGRES_PASSWORD in .env for production}
 
   redis:
     ports: !override
       - '127.0.0.1:${REDIS_PORT:-6379}:6379'
     # Require a password in production. Set REDIS_PASSWORD in .env; the app
     # services read it via REDIS_URL (see .env.example).
-    command:
-      [
-        'redis-server',
-        '--appendonly',
-        'yes',
-        '--requirepass',
-        '${REDIS_PASSWORD:?set REDIS_PASSWORD in .env for production}',
-      ]
-    # The base healthcheck is `redis-cli ping`, which returns NOAUTH once a
-    # password is set — override it to authenticate, or Redis never goes
-    # healthy and dependents (condition: service_healthy) never start.
+    #
+    # The password never goes on a command line: `--requirepass <pw>` shows up
+    # in `docker inspect`, and the old healthcheck's `redis-cli -a <pw>` showed
+    # up in the host's `ps` every 5 seconds. Instead:
+    # - redis-cli (the healthcheck, `docker compose exec redis redis-cli`) reads
+    #   it from REDISCLI_AUTH;
+    # - the entrypoint below writes `requirepass` into a root-created, mode-600
+    #   config file owned by the redis user, drops REDISCLI_AUTH from its own
+    #   environment, and hands over to the image's normal entrypoint (which
+    #   switches to the redis user). Quotes and backslashes in the password are
+    #   escaped for redis.conf.
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env for production}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        umask 077
+        # Not /tmp: it's sticky and world-writable, and the kernel's
+        # protected_regular stops even root re-creating the redis-owned file
+        # there on a container restart (Redis then restart-loops). /run is
+        # root's own, and the old file is removed first.
+        mkdir -p /run/redis-auth
+        chmod 755 /run/redis-auth
+        rm -f /run/redis-auth/redis.conf
+        printf 'requirepass "%s"\n' "$$(printf '%s' "$$REDISCLI_AUTH" | sed 's/[\\"]/\\&/g')" > /run/redis-auth/redis.conf
+        chown redis:redis /run/redis-auth/redis.conf
+        unset REDISCLI_AUTH
+        exec docker-entrypoint.sh "$$@"
+      - redis-entrypoint
+    command: ['redis-server', '/run/redis-auth/redis.conf', '--appendonly', 'yes']
+    # The base healthcheck is `redis-cli ping`; with REDISCLI_AUTH set above it
+    # authenticates without the password ever appearing in argv.
     healthcheck:
-      test: ['CMD', 'redis-cli', '--no-auth-warning', '-a', '${REDIS_PASSWORD}', 'ping']
+      test: ['CMD', 'redis-cli', 'ping']

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="pillow-fill" cx="0.4" cy="0.35" r="0.8">
+      <stop offset="0" stop-color="#f4f0ff"/>
+      <stop offset="0.6" stop-color="#cbc0ff"/>
+      <stop offset="1" stop-color="#9f8cf2"/>
+    </radialGradient>
+  </defs>
+  <g transform="rotate(-8 128 128)">
+    <!-- Puffy pillow with pointed corners -->
+    <path d="M34 46 C80 64 176 64 222 46 C206 96 206 160 222 210 C176 192 80 192 34 210 C50 160 50 96 34 46 Z" fill="url(#pillow-fill)" stroke="#231a2e" stroke-width="8" stroke-linejoin="round"/>
+    <!-- Stitching -->
+    <path d="M52 64 C92 78 164 78 204 64 C192 104 192 152 204 192 C164 178 92 178 52 192 C64 152 64 104 52 64 Z" fill="none" stroke="#7d6ad8" stroke-width="4" stroke-dasharray="9 8" stroke-linecap="round" opacity="0.8"/>
+    <!-- Creases from the corners -->
+    <g stroke="#8a77e0" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.7">
+      <path d="M42 54 Q58 70 66 84"/>
+      <path d="M214 54 Q198 70 190 84"/>
+      <path d="M42 202 Q58 186 66 172"/>
+      <path d="M214 202 Q198 186 190 172"/>
+    </g>
+    <!-- Sleepy face -->
+    <g stroke="#231a2e" stroke-width="6" stroke-linecap="round" fill="none">
+      <path d="M92 122 Q104 132 116 122"/>
+      <path d="M140 122 Q152 132 164 122"/>
+      <path d="M120 150 Q128 156 136 150"/>
+    </g>
+    <ellipse cx="86" cy="142" rx="11" ry="7" fill="#ff9ec4" opacity="0.8"/>
+    <ellipse cx="170" cy="142" rx="11" ry="7" fill="#ff9ec4" opacity="0.8"/>
+    <!-- Shine -->
+    <path d="M70 90 Q84 78 104 76" stroke="#ffffff" stroke-width="7" stroke-linecap="round" fill="none" opacity="0.75"/>
+  </g>
+</svg>

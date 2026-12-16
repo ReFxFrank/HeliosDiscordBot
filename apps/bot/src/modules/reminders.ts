@@ -1,6 +1,7 @@
 import type { Client } from 'discord.js';
 import { prisma } from '@refx/database';
 import { brandedEmbed } from '../lib/embeds';
+import { memberCanPostIn } from '../framework/channelAccess';
 import type { Logger } from '../logger';
 
 export interface ReminderDeps {
@@ -25,7 +26,20 @@ export async function fireReminder(reminderId: string, deps: ReminderDeps): Prom
   const channel =
     guild?.channels.cache.get(reminder.channelId) ??
     (await guild?.channels.fetch(reminder.channelId).catch(() => null));
-  if (channel && channel.isTextBased() && !channel.isDMBased()) {
+  // Only post in the channel if the member could post there themselves right
+  // now; /remind must not be a way to get text into #rules or #announcements.
+  // Anyone who can't (or who left) gets the reminder by DM instead.
+  const member =
+    guild && channel
+      ? (guild.members.cache.get(reminder.userId) ??
+        (await guild.members.fetch(reminder.userId).catch(() => null)))
+      : null;
+  if (
+    channel &&
+    channel.isTextBased() &&
+    !channel.isDMBased() &&
+    memberCanPostIn(channel, member)
+  ) {
     const sent = await channel
       .send({
         content: `<@${reminder.userId}>`,

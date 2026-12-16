@@ -15,7 +15,7 @@
     "@refx/database": "workspace:*",
     "@refx/jobs": "workspace:*",
     "@refx/shared": "workspace:*",
-    "@sentry/node": "^10.63.0",
+    "@sentry/node": "^10.75.2",
     "bullmq": "^5.34.6",
     "discord.js": "^14.26.4",
     "dotenv": "^16.4.7",

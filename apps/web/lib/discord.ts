@@ -11,12 +11,28 @@ export interface DiscordGuildSummary {
   permissions: string; // bitfield as a string
 }
 
+/**
+ * Discord DEFINITIVELY refused the user's access token (401/403): the grant was
+ * revoked or the token is dead. Unlike a network blip, 429 or 5xx, this must
+ * never fall back to an older guild list — a user who deauthorized the app
+ * after losing Manage Server would otherwise keep their old access.
+ */
+export class DiscordAuthError extends Error {
+  constructor(readonly status: number) {
+    super(`Discord rejected the access token (${status})`);
+    this.name = 'DiscordAuthError';
+  }
+}
+
 /** Fetch the guilds the signed-in user belongs to. */
 export async function fetchUserGuilds(accessToken: string): Promise<DiscordGuildSummary[]> {
   const response = await fetch('https://discord.com/api/v10/users/@me/guilds', {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: 'no-store',
   });
+  if (response.status === 401 || response.status === 403) {
+    throw new DiscordAuthError(response.status);
+  }
   if (!response.ok) {
     throw new Error(`Discord guild fetch failed (${response.status})`);
   }

@@ -7,6 +7,7 @@ import type { HelixChannel, HelixStream, TwitchHelix } from '../lib/twitchChat/h
 import type { VariableContext } from '../lib/twitchChat/variables';
 import type { ModLogEntry } from './twitchChatData';
 import type { TwitchPoints } from './twitchPoints';
+import type { TwitchTts } from './twitchTts';
 
 /** Types shared by the Twitch chat service and its handlers. */
 
@@ -47,6 +48,8 @@ export interface ChannelState {
   timerMode: 'live' | 'offline' | null;
   /** When any timer last posted here. */
   timerLastAny: number;
+  /** When a chat alert last posted here (timers keep their distance from it). */
+  lastAlertAt: number;
   cooldowns: Map<string, number>;
   /** login → permit expiry. */
   permits: Map<string, number>;
@@ -60,6 +63,12 @@ export interface ChannelState {
   /** Followers already thanked this session. */
   thanked: Set<string>;
   stream: { at: number; value: HelixStream | null } | null;
+  /**
+   * The stream the last stream.online event announced (cleared on
+   * stream.offline). Helix's GET /streams lags going live by 30–90 s, so this
+   * covers that gap. Its id is the same Twitch stream id Helix reports.
+   */
+  liveStream: { id: string | null; at: number } | null;
   channelInfo: { at: number; value: HelixChannel | null } | null;
 }
 
@@ -81,12 +90,19 @@ export interface ChatRuntime {
   startedAt: number;
   /** Loyalty points: earning, game state, refunds. */
   points: TwitchPoints;
+  /** Text to speech: the queue the OBS overlay plays, refunds, mod controls. */
+  tts: TwitchTts;
   say(state: ChannelState, message: string, replyTo?: string): Promise<void>;
+  /**
+   * Answer a chatter the way a command is set to. A whisper that can't be
+   * delivered falls back to a chat reply unless `publicFallback` is false.
+   */
   respond(
     state: ChannelState,
     chatter: Chatter | null,
     message: string,
     type: TwitchResponseType,
+    options?: { publicFallback?: boolean },
   ): Promise<void>;
   variables(
     state: ChannelState,

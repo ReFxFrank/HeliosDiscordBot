@@ -36,10 +36,28 @@ export async function dispatchInteraction(
 ): Promise<void> {
   // Buttons/selects AND modal submits route through the same custom-id scheme
   // (`module:action:arg...`) so a module's modal lands in its component handler.
+  // The module-enabled gate for these lives on the handler itself
+  // (`requiresModule`, applied by the loader via gateComponent).
   if (interaction.isMessageComponent() || interaction.isModalSubmit()) {
     const parsed = parseCustomId(interaction.customId);
     const handler = componentHandlers.get(parsed.module);
     if (!handler) return;
+
+    // Same blacklist gate as slash commands: a barred guild or user can't open
+    // tickets, vote, enter giveaways or use panels either (owners exempt).
+    if (!isBotOwner(interaction.user.id)) {
+      const guildId = interaction.inGuild() ? interaction.guildId : null;
+      if (await isBlacklisted(guildId, interaction.user.id)) {
+        await interaction
+          .reply({
+            content: t(interaction.locale, 'blacklisted'),
+            flags: MessageFlags.Ephemeral,
+          })
+          .catch(() => undefined);
+        return;
+      }
+    }
+
     try {
       await handler(interaction, parsed, ctx);
     } catch (err) {

@@ -6,15 +6,31 @@ import { prisma } from '@refx/database';
 import { guildIconUrl } from '../../../lib/discord';
 import { LeaderboardList, type LeaderboardRow } from '../../../components/leaderboard-list';
 import { BrandMark } from '../../../components/ui/brand-mark';
+import { publicPageAllowed } from '../../../lib/public-rate-limit';
+import { SlowDown } from '../slow-down';
 
 export const dynamic = 'force-dynamic';
 
-async function loadGuild(guildId: string) {
+/**
+ * The server, only when its leaderboard is public. A private (or unknown)
+ * one is a plain 404 that names nothing, so this page can't be used to find
+ * out which servers use the bot or what a private server is called.
+ */
+async function loadPublicGuild(guildId: string) {
   if (!/^\d{5,25}$/.test(guildId)) return null;
-  return prisma.guild.findUnique({
-    where: { id: guildId },
-    select: { id: true, name: true, icon: true },
-  });
+  const [guild, configRow] = await Promise.all([
+    prisma.guild.findUnique({
+      where: { id: guildId },
+      select: { id: true, name: true, icon: true },
+    }),
+    prisma.guildModuleConfig.findUnique({
+      where: { guildId_module: { guildId, module: 'LEVELING' } },
+      select: { config: true },
+    }),
+  ]);
+  if (!guild) return null;
+  const parsed = levelingConfigSchema.safeParse(configRow?.config ?? {});
+  return parsed.success && parsed.data.publicLeaderboard ? guild : null;
 }
 
 export async function generateMetadata({
@@ -23,8 +39,11 @@ export async function generateMetadata({
   params: Promise<{ guildId: string }>;
 }): Promise<Metadata> {
   const { guildId } = await params;
-  const guild = await loadGuild(guildId);
-  const name = guild?.name ?? 'Server';
+  if (!(await publicPageAllowed('leaderboard')))
+    return { title: 'Leaderboard', robots: { index: false } };
+  const guild = await loadPublicGuild(guildId);
+  if (!guild) return { title: 'Leaderboard', robots: { index: false } };
+  const name = guild.name ?? 'Server';
   return {
     title: `${name} Leaderboard`,
     description: `The XP leaderboard for ${name}, powered by ${BRAND.name}.`,
@@ -37,31 +56,24 @@ export default async function PublicLeaderboardPage({
   params: Promise<{ guildId: string }>;
 }) {
   const { guildId } = await params;
-  const guild = await loadGuild(guildId);
+  if (!(await publicPageAllowed('leaderboard'))) return <SlowDown />;
+  const guild = await loadPublicGuild(guildId);
   if (!guild) notFound();
 
-  const configRow = await prisma.guildModuleConfig.findUnique({
-    where: { guildId_module: { guildId, module: 'LEVELING' } },
-    select: { config: true },
-  });
-  const isPublic = levelingConfigSchema.parse(configRow?.config ?? {}).publicLeaderboard;
-
-  const rows: LeaderboardRow[] = isPublic
-    ? ((await prisma.userLevel.findMany({
-        where: { guildId },
-        orderBy: { xp: 'desc' },
-        take: 100,
-        select: {
-          userId: true,
-          xp: true,
-          username: true,
-          avatar: true,
-          messages: true,
-          voiceMinutes: true,
-        },
-        // Cast: the generated client gains username/avatar after `prisma generate`.
-      })) as unknown as LeaderboardRow[])
-    : [];
+  const rows = (await prisma.userLevel.findMany({
+    where: { guildId },
+    orderBy: { xp: 'desc' },
+    take: 100,
+    select: {
+      userId: true,
+      xp: true,
+      username: true,
+      avatar: true,
+      messages: true,
+      voiceMinutes: true,
+    },
+    // Cast: the generated client gains username/avatar after `prisma generate`.
+  })) as unknown as LeaderboardRow[];
 
   const iconUrl = guildIconUrl(guild.id, guild.icon, 128);
 
@@ -100,13 +112,7 @@ export default async function PublicLeaderboardPage({
           </div>
         </div>
 
-        {isPublic ? (
-          <LeaderboardList rows={rows} />
-        ) : (
-          <div className="glass rounded-2xl p-10 text-center text-sm text-white/50">
-            This server&apos;s leaderboard is private.
-          </div>
-        )}
+        <LeaderboardList rows={rows} />
 
         <footer className="pt-2 text-center text-xs text-white/30">
           Powered by <span className="text-white/50">{BRAND.name}</span>

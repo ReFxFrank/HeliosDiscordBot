@@ -25,6 +25,11 @@ interface TwitchEnv {
 
 const USER_AGENT = `${BRAND.name.replace(/[^A-Za-z0-9]/g, '')}/1.0 (Discord bot)`;
 const MAX_ITEMS = 15;
+const FETCH_TIMEOUT_MS = 10_000;
+/** Real feeds are well under this; anything bigger is refused while it streams. */
+const MAX_FEED_BYTES = 2 * 1024 * 1024;
+/** Stop reading a feed after this many entries, even ones we skip. */
+const MAX_BLOCKS = MAX_ITEMS * 4;
 
 export function isSocialPlatform(value: string): value is SocialPlatform {
   return (SOCIAL_PLATFORMS as readonly string[]).includes(value);
@@ -40,7 +45,12 @@ async function fetchText(
   headers: Record<string, string> = {},
 ): Promise<string | null> {
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, ...headers } });
+    // These hosts are fixed (Reddit, Bluesky, Twitch), but a hung answer would
+    // still stall the poll queue, so the deadline covers the body as well.
+    const res = await fetch(url, {
+      headers: { 'User-Agent': USER_AGENT, ...headers },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
     if (!res.ok) return null;
     return await res.text();
   } catch {
@@ -58,11 +68,88 @@ async function fetchJson<T>(url: string, headers: Record<string, string> = {}): 
   }
 }
 
-// ── RSS / Atom (regex-parsed — no XML dependency) ───────────────────────────
+// ── RSS / Atom (hand-scanned — no XML dependency) ───────────────────────────
+//
+// Feeds come from whatever server a manager points us at, so the parser only
+// ever scans forward with indexOf. Lazy regexes like /<entry>([\s\S]*?)<\/entry>/
+// rescan to the end of the document for every unclosed tag, which turned a feed
+// of "<entry <entry <entry…" into minutes of frozen event loop.
+
+/** Lowercase ASCII only, so every index still lines up with the original. */
+function asciiLower(value: string): string {
+  return value.replace(/[A-Z]+/g, (run) => run.toLowerCase());
+}
+
+/** The next `<name …>` at or after `from` in an already-lowercased string. */
+function findOpenTag(
+  lower: string,
+  name: string,
+  from: number,
+): { start: number; end: number } | null {
+  const needle = `<${name}`;
+  for (let at = lower.indexOf(needle, from); at !== -1; at = lower.indexOf(needle, at + 1)) {
+    const next = lower.charAt(at + needle.length);
+    if (next === '>' || next === '/' || /\s/.test(next)) {
+      const close = lower.indexOf('>', at + needle.length);
+      return close === -1 ? null : { start: at, end: close + 1 };
+    }
+  }
+  return null;
+}
+
+interface TagBlock {
+  /** What sits between the tag name and its closing `>`. */
+  attrs: string;
+  inner: string;
+}
+
+/** Every `<name …>…</name>` in order. Linear: each search starts where the last ended. */
+function* tagBlocks(xml: string, name: string, lower = asciiLower(xml)): Generator<TagBlock> {
+  const tag = name.toLowerCase();
+  const closing = `</${tag}>`;
+  let pos = 0;
+  for (;;) {
+    const open = findOpenTag(lower, tag, pos);
+    if (!open) return;
+    const closeAt = lower.indexOf(closing, open.end);
+    if (closeAt === -1) return; // no closing tag anywhere after this: nothing more to find
+    yield {
+      attrs: xml.slice(open.start + tag.length + 1, open.end - 1),
+      inner: xml.slice(open.end, closeAt),
+    };
+    pos = closeAt + closing.length;
+  }
+}
+
+/** Every `<name …>` opening tag's attributes, in order (for self-closing tags). */
+function* openTagAttrs(xml: string, name: string): Generator<string> {
+  const lower = asciiLower(xml);
+  const tag = name.toLowerCase();
+  let pos = 0;
+  for (;;) {
+    const open = findOpenTag(lower, tag, pos);
+    if (!open) return;
+    yield xml.slice(open.start + tag.length + 1, open.end - 1);
+    pos = open.end;
+  }
+}
+
+function stripCdata(value: string): string {
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    const start = value.indexOf('<![CDATA[', pos);
+    if (start === -1) break;
+    const end = value.indexOf(']]>', start + 9);
+    if (end === -1) break;
+    out += value.slice(pos, start) + value.slice(start + 9, end);
+    pos = end + 3;
+  }
+  return out + value.slice(pos);
+}
 
 function decodeEntities(value: string): string {
-  return value
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  return stripCdata(value)
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
@@ -73,8 +160,7 @@ function decodeEntities(value: string): string {
 }
 
 function firstTag(block: string, name: string): string | null {
-  const match = block.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, 'i'));
-  const inner = match?.[1];
+  const inner = tagBlocks(block, name).next().value?.inner;
   if (inner === undefined) return null;
   const decoded = decodeEntities(inner);
   // Treat an empty/whitespace tag as missing so `??` fallbacks kick in.
@@ -83,7 +169,7 @@ function firstTag(block: string, name: string): string | null {
 
 /** Atom entries have multiple <link> tags; prefer the human page (rel="alternate"). */
 function atomLink(block: string): string {
-  const links = [...block.matchAll(/<link\b([^>]*)>/gi)].map((m) => m[1] ?? '');
+  const links = [...openTagAttrs(block, 'link')].slice(0, 20);
   const href = (attrs: string): string | undefined => attrs.match(/href="([^"]+)"/i)?.[1];
   const alternate = links.find((a) => /rel="alternate"/i.test(a));
   const noRel = links.find((a) => !/\brel=/i.test(a));
@@ -119,13 +205,14 @@ export function isSafePublicUrl(raw: string): boolean {
   return true;
 }
 
-function parseFeed(xml: string): SocialItem[] {
+export function parseFeed(xml: string): SocialItem[] {
   const items: SocialItem[] = [];
+  const lower = asciiLower(xml);
 
   // Atom (<entry>) — used by YouTube and many blogs.
-  const entryRe = /<entry[\s>]([\s\S]*?)<\/entry>/gi;
-  for (let m = entryRe.exec(xml); m && items.length < MAX_ITEMS; m = entryRe.exec(xml)) {
-    const block = m[1];
+  let seen = 0;
+  for (const { inner: block } of tagBlocks(xml, 'entry', lower)) {
+    if (items.length >= MAX_ITEMS || ++seen > MAX_BLOCKS) break;
     if (!block) continue;
     const id = firstTag(block, 'yt:videoId') ?? firstTag(block, 'id');
     if (!id) continue;
@@ -139,9 +226,9 @@ function parseFeed(xml: string): SocialItem[] {
   if (items.length > 0) return items;
 
   // RSS (<item>).
-  const itemRe = /<item[\s>]([\s\S]*?)<\/item>/gi;
-  for (let m = itemRe.exec(xml); m && items.length < MAX_ITEMS; m = itemRe.exec(xml)) {
-    const block = m[1];
+  seen = 0;
+  for (const { inner: block } of tagBlocks(xml, 'item', lower)) {
+    if (items.length >= MAX_ITEMS || ++seen > MAX_BLOCKS) break;
     if (!block) continue;
     const id = firstTag(block, 'guid') ?? firstTag(block, 'link');
     if (!id) continue;
@@ -156,12 +243,19 @@ function parseFeed(xml: string): SocialItem[] {
 
 async function fetchRss(feedUrl: string): Promise<SocialItem[]> {
   // RSS feed URLs are user-supplied, so fetch through the SSRF-guarded fetcher:
-  // it resolves DNS and rejects private/reserved addresses (defeating a hostname
-  // that resolves to an internal IP) and disables redirects (defeating a 302 to
-  // an internal host) — neither of which the string-only isSafePublicUrl catches.
+  // it resolves DNS once, rejects private/reserved addresses and connects to the
+  // address it checked (defeating a hostname that resolves, or later rebinds,
+  // to an internal IP), re-checks every redirect hop, and caps the size and
+  // time of the whole download — none of which the string-only
+  // isSafePublicUrl catches.
   if (!isSafePublicUrl(feedUrl)) return []; // cheap first-pass reject
   try {
-    const xml = await safeFetchText(feedUrl, { headers: { 'User-Agent': USER_AGENT } });
+    const xml = await safeFetchText(feedUrl, {
+      headers: { 'User-Agent': USER_AGENT },
+      maxBytes: MAX_FEED_BYTES,
+      timeoutMs: FETCH_TIMEOUT_MS,
+      maxRedirects: 3,
+    });
     return parseFeed(xml);
   } catch {
     return [];
@@ -258,10 +352,18 @@ async function twitchAppToken(env: TwitchEnv): Promise<string | null> {
   if (!env.TWITCH_CLIENT_ID || !env.TWITCH_CLIENT_SECRET) return null;
   if (twitchToken && twitchToken.expiresAt > Date.now() + 60_000) return twitchToken.token;
   try {
-    const res = await fetch(
-      `https://id.twitch.tv/oauth2/token?client_id=${env.TWITCH_CLIENT_ID}&client_secret=${env.TWITCH_CLIENT_SECRET}&grant_type=client_credentials`,
-      { method: 'POST' },
-    );
+    // Credentials go in the form body, never the URL: URLs end up in proxy
+    // logs and in Sentry's outgoing-request breadcrumbs (query string included).
+    const res = await fetch('https://id.twitch.tv/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: env.TWITCH_CLIENT_ID,
+        client_secret: env.TWITCH_CLIENT_SECRET,
+        grant_type: 'client_credentials',
+      }),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
     if (!res.ok) return null;
     const json = (await res.json()) as { access_token: string; expires_in: number };
     twitchToken = { token: json.access_token, expiresAt: Date.now() + json.expires_in * 1000 };

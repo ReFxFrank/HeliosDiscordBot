@@ -12,13 +12,21 @@ export interface TimerSchedule {
   mode: 'live' | 'offline' | null;
   /** When any timer last posted in this channel. */
   lastAny: number;
+  /** When the bot last posted a chat alert here (0 = not since starting). */
+  lastAlert?: number;
+  /**
+   * How long a timer waits after the bot's last timer or alert (the channel's
+   * "space out bot messages" setting); never less than TIMER_GAP_MS.
+   */
+  gapMs?: number;
 }
 
 /**
  * The one timer to post now, or null. Clocks restart whenever the channel
  * goes live or offline (and for timers seen for the first time), so going
  * live doesn't fire every timer at once; then the most overdue timer goes
- * first and the rest wait at least TIMER_GAP_MS each.
+ * first, once the gap since the bot's last timer (and, for up to one more
+ * gap, its last alert) has passed.
  */
 export function pickDueTimer(
   timers: TwitchTimer[],
@@ -47,7 +55,12 @@ export function pickDueTimer(
     if ((schedule.lines.get(timer.id) ?? 0) < timer.minLines) continue;
     if (!best || overdue > best.overdue) best = { timer, overdue };
   }
-  if (!best || now - schedule.lastAny < TIMER_GAP_MS) return null;
+  if (!best) return null;
+  const gap = Math.max(TIMER_GAP_MS, schedule.gapMs ?? 0);
+  if (now - schedule.lastAny < gap) return null;
+  // Alerts hold a timer back by up to one more gap: after that it posts anyway,
+  // so a steady trickle of follows can't silence timers for a whole stream.
+  if (best.overdue < gap && now - (schedule.lastAlert ?? 0) < gap) return null;
   return best.timer;
 }
 

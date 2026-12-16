@@ -5,7 +5,7 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 import { brandedEmbed, errorEmbed, successEmbed } from '../../lib/embeds';
-import { RequireGuild, RequireUserPermissions } from '../../lib/permissions';
+import { canManageChannel, RequireGuild, RequireUserPermissions } from '../../lib/permissions';
 import { postModLog } from '../../lib/moderation';
 import { botCanLockdown, lockChannel } from '../../modules/lockdown';
 import type { Command } from '../../framework/command';
@@ -39,6 +39,16 @@ const command: Command = {
     if (!target) {
       await interaction.reply({
         embeds: [errorEmbed('Pick a channel to lock.')],
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    // The command-level check only covers the channel the command was typed
+    // in. Someone with Manage Channels on just their own channel must not be
+    // able to lock (or, with /unlock, reopen) #general from there.
+    if (!canManageChannel(target, interaction.member)) {
+      await interaction.reply({
+        embeds: [errorEmbed(`You need Manage Channels in <#${target.id}> to lock it.`)],
         flags: MessageFlags.Ephemeral,
       });
       return;

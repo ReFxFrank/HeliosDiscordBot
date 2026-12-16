@@ -1,4 +1,4 @@
-import { prisma, twitchSongKey } from '@refx/database';
+import { overlayLinkKey, prisma, twitchSongKey } from '@refx/database';
 import { headers } from 'next/headers';
 import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { getRedis } from '../../../../../lib/redis';
@@ -53,7 +53,7 @@ export default async function TwitchSongsPage({ params }: { params: Promise<{ id
         playing={playing ? pick(playing) : null}
         queue={queue.map(pick)}
         volume={Number(storedVolume ?? config.songs.volume)}
-        playerUrl={`${base}/overlay/songs/${twitchSongKey(id, 'player')}`}
+        playerUrl={`${base}/overlay/songs/${await overlayLinkKey(id, 'player')}`}
         queueUrl={`${base}/songs/${twitchSongKey(id, 'queue')}`}
       />
     </div>

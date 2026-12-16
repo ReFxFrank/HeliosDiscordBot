@@ -1,6 +1,7 @@
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import type { Session } from 'next-auth';
 import { auth } from '../auth';
+import { isBotInGuild } from './bot-presence';
 import type { ManageableGuild } from './discord';
 import { enforceMutationRateLimit } from './rate-limit';
 
@@ -62,12 +63,47 @@ export async function guardOwnerPage(): Promise<Session> {
  * Assert the session can manage the guild. Re-checked on every mutation — and
  * because every guild-scoped server action calls this, it doubles as the
  * per-user mutation rate-limit choke point.
+ *
+ * Manage Server alone isn't enough: the bot must actually be in the guild.
+ * Otherwise anyone could make an empty server and use every action that
+ * doesn't need the bot there (see lib/bot-presence.ts). The rate limit runs
+ * first so a scripted client can't use this check to hammer Discord.
  */
 export async function assertCanManage(session: Session, guildId: string): Promise<void> {
   if (!getManageableGuilds(session).some((guild) => guild.id === guildId)) {
     throw new Error('Forbidden: you do not have Manage Server on this guild.');
   }
   await enforceMutationRateLimit(session.user?.id ?? 'anonymous');
+  if (!(await isBotInGuild(guildId))) {
+    throw new Error('Forbidden: the bot isn’t in this server. Invite it first.');
+  }
+}
+
+/**
+ * Who may connect, replace or disconnect a Twitch account from this guild's
+ * dashboard. The streamer's (broadcaster) account belongs to the guild, so
+ * Manage Server is enough. The bot's own Twitch account is ONE row shared by
+ * every server on this instance, so only the instance owner may change it —
+ * a manager of one server must never be able to swap or unplug the account
+ * the bot chats as everywhere else.
+ */
+export async function assertCanManageTwitchAccount(
+  session: Session,
+  guildId: string,
+  role: 'bot' | 'broadcaster',
+): Promise<void> {
+  if (role === 'bot' && !isOwner(session)) {
+    throw new TwitchBotOwnerOnlyError();
+  }
+  await assertCanManage(session, guildId);
+}
+
+/** Thrown when a non-owner tries to change the shared Twitch bot account. */
+export class TwitchBotOwnerOnlyError extends Error {
+  constructor() {
+    super('Forbidden: only the bot’s owner can change the Twitch account it chats as.');
+    this.name = 'TwitchBotOwnerOnlyError';
+  }
 }
 
 /**
@@ -92,5 +128,10 @@ export async function guardGuildAccess(
     );
     redirect(unverifiable ? '/servers?stale=1' : '/servers');
   }
+  // Same rule as assertCanManage: no dashboard for a server the bot isn't in.
+  // A 404 (like the layout's "not installed" case), not a redirect, so the
+  // /servers auto-open can never bounce back and forth with this page; the
+  // server still shows under "Add" on /servers with its invite button.
+  if (!(await isBotInGuild(guildId))) notFound();
   return { session, guilds };
 }

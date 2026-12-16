@@ -7,13 +7,31 @@
  *   !nuke /some.+regex/ 2m ban -r=5m → look back 2 minutes, ban, keep going 5m
  */
 
+import { NUKE_REGEX_OPTIONS } from '@refx/shared';
+import { logger } from '../../logger';
+import { compileUserRegex, type UserRegex } from '../userRegex';
+
+/**
+ * Regex time one nuke may spend per second. The history sweep tests up to
+ * 20,000 lines in one go, each with its own per-message budget, so this caps
+ * the sweep (and radiation) as a whole. Over it, the rest count as no match
+ * for this nuke only; other nukes, channels and moderation aren't affected.
+ * Everyday patterns sweep 20,000 lines in about 100 ms.
+ */
+export const NUKE_BUDGET_MS_PER_SECOND = 250;
+
 export type NukeAction =
   { kind: 'delete' } | { kind: 'ban' } | { kind: 'timeout'; seconds: number };
+
+/** What a nuke matches chat lines with: a plain phrase, or a user regex run safely. */
+export interface NukePattern {
+  test(text: string): boolean;
+}
 
 export interface NukeSpec {
   /** The phrase or regex source, for logs. */
   label: string;
-  pattern: RegExp;
+  pattern: NukePattern;
   /** Seconds of chat history to sweep. */
   scrollback: number;
   action: NukeAction;
@@ -32,6 +50,37 @@ export function parseDuration(value: string): number | null {
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** A nuke's regex, held to NUKE_BUDGET_MS_PER_SECOND. */
+function nukeBudgeted(regex: UserRegex, label: string): NukePattern {
+  let windowStart = -Infinity;
+  let spent = 0;
+  let warned = false;
+  return {
+    test(text) {
+      const now = performance.now();
+      if (now - windowStart >= 1000) {
+        windowStart = now;
+        spent = 0;
+      }
+      if (spent >= NUKE_BUDGET_MS_PER_SECOND) {
+        if (!warned) {
+          warned = true;
+          logger.warn(
+            { pattern: label.slice(0, 200) },
+            'A nuke regex used up its time budget: lines past it this second were not matched',
+          );
+        }
+        return false;
+      }
+      try {
+        return regex.test(text);
+      } finally {
+        spent += performance.now() - now;
+      }
+    },
+  };
 }
 
 export function parseNuke(args: string[]): NukeSpec | { error: string } {
@@ -68,11 +117,19 @@ export function parseNuke(args: string[]): NukeSpec | { error: string } {
   if (!phrase)
     return { error: 'Usage: !nuke <phrase|/regex/> [scrollback] [timeout|delete|ban] [-r=length]' };
   const regex = phrase.match(/^\/(.+)\/([a-z]*)$/i);
-  let pattern: RegExp;
+  let pattern: NukePattern;
   try {
-    pattern = regex?.[1]
-      ? new RegExp(regex[1], (regex[2] ?? '').replace(/[gy]/g, '') || 'i')
-      : new RegExp(escapeRegex(phrase), 'i');
+    if (regex?.[1]) {
+      const flags = (regex[2] ?? '').replace(/[gy]/g, '') || 'i';
+      // A nuke runs over up to 20,000 history lines and then every new message
+      // for up to an hour, on the one thread every server shares: only on the
+      // linear-time engine, and within its own time budget.
+      const compiled = compileUserRegex(regex[1], flags, NUKE_REGEX_OPTIONS);
+      if (!compiled.ok) return { error: `That regex can’t be used for a nuke. ${compiled.reason}` };
+      pattern = nukeBudgeted(compiled.regex, phrase);
+    } else {
+      pattern = new RegExp(escapeRegex(phrase), 'i');
+    }
   } catch {
     return { error: 'That regex doesn’t work.' };
   }

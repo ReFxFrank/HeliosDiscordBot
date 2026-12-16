@@ -1,0 +1,396 @@
+/**
+ * Bonk: viewers throw things at the streamer's VTube Studio model. The bot (and
+ * the dashboard's test buttons) push events into a short Redis list; the OBS
+ * overlay (/overlay/bonk/<key>) polls for them, animates the throws and makes
+ * the model flinch through the VTube Studio API on the streamer's own PC.
+ *
+ * This file is the contract between the three: keys, event shapes and the
+ * item helpers. Nothing here imports the config schema (it imports this).
+ */
+
+// ── Items and sounds ────────────────────────────────────────────────────────
+
+/** Items drawn for the overlay, served from /bonk/<id>.svg. */
+export const TWITCH_BONK_BUILTIN_ITEMS = [
+  { id: 'hammer', name: 'Squeaky hammer', sound: 'squeak' },
+  { id: 'pillow', name: 'Pillow', sound: 'thud' },
+  { id: 'duck', name: 'Rubber duck', sound: 'squeak' },
+  { id: 'frog', name: 'Frog', sound: 'boing' },
+  { id: 'boot', name: 'Boot', sound: 'bonk' },
+  { id: 'fish', name: 'Fish', sound: 'splat' },
+  { id: 'tomato', name: 'Tomato', sound: 'splat' },
+  { id: 'lilypad', name: 'Lily pad', sound: 'thud' },
+  { id: 'baguette', name: 'Baguette', sound: 'bonk' },
+  { id: 'newspaper', name: 'Rolled newspaper', sound: 'thud' },
+] as const;
+export type TwitchBonkBuiltinItem = (typeof TWITCH_BONK_BUILTIN_ITEMS)[number]['id'];
+
+/** Sounds the overlay makes itself (Web Audio), so there are no sound files to host. */
+export const TWITCH_BONK_SOUNDS = [
+  'bonk',
+  'thud',
+  'squeak',
+  'boing',
+  'splat',
+  'ribbit',
+  'none',
+] as const;
+export type TwitchBonkSound = (typeof TWITCH_BONK_SOUNDS)[number];
+
+export const TWITCH_BONK_SOUND_LABELS: Record<TwitchBonkSound, string> = {
+  bonk: 'Bonk',
+  thud: 'Thud',
+  squeak: 'Squeak',
+  boing: 'Boing',
+  splat: 'Splat',
+  ribbit: 'Ribbit',
+  none: 'No sound',
+};
+
+/** Most sounds a channel can upload for Bonk. */
+export const TWITCH_BONK_MAX_SOUNDS = 20;
+
+const SOUND_PATH = /^\/media\/[a-z0-9]{20,40}\.(mp3|ogg|wav)$/;
+const CUSTOM_SOUND = /^custom:[a-z0-9-]{1,40}$/;
+
+/**
+ * Which sound a hit makes:
+ * - a built-in sound ("bonk", "thud", … or "none"),
+ * - "default": the channel's default hit sound (bonk.defaultSound),
+ * - "random": one of the channel's uploaded sounds, picked at random,
+ * - "custom:<id>": one uploaded sound (an entry in bonk.sounds).
+ */
+export type TwitchBonkSoundRef = TwitchBonkSound | 'default' | 'random' | `custom:${string}`;
+
+/** Whether a value has the shape of a sound choice (custom ids are checked against the list separately). */
+export function isBonkSoundRef(value: unknown): value is TwitchBonkSoundRef {
+  if (typeof value !== 'string') return false;
+  return (
+    (TWITCH_BONK_SOUNDS as readonly string[]).includes(value) ||
+    value === 'default' ||
+    value === 'random' ||
+    CUSTOM_SOUND.test(value)
+  );
+}
+
+/** The uploaded sound's id from "custom:<id>", or null. */
+export function bonkCustomSoundId(ref: string): string | null {
+  return CUSTOM_SOUND.test(ref) ? ref.slice('custom:'.length) : null;
+}
+
+/**
+ * Where an uploaded sound is served on the dashboard, or null when it isn't a
+ * sound uploaded here (its /media/<id>.mp3|ogg|wav address, with or without the host).
+ */
+export function bonkSoundPath(url: string): string | null {
+  let path = url.trim();
+  if (/^https?:\/\//i.test(path)) {
+    try {
+      path = new URL(path).pathname;
+    } catch {
+      return null;
+    }
+  }
+  return SOUND_PATH.test(path) ? path : null;
+}
+
+/** Bit gem tiers thrown for cheers (largest first), served from /bonk/bits-<tier>.svg. */
+export const TWITCH_BONK_BIT_TIERS = [10000, 5000, 1000, 100, 1] as const;
+
+/** Most custom items a channel can list. */
+export const TWITCH_BONK_MAX_ITEMS = 40;
+/** Most items one bonk can throw (a barrage, a gift bomb, a big raid). */
+export const TWITCH_BONK_MAX_COUNT = 100;
+/** Most channel point rewards that can bonk. */
+export const TWITCH_BONK_MAX_REWARDS = 10;
+
+const BUILTIN_PREFIX = 'builtin:';
+const MEDIA_PATH = /^\/media\/[a-z0-9]{20,40}\.(png|jpg|gif|webp)$/;
+
+/**
+ * Where an item's image is served on the dashboard, or null when it isn't one
+ * the overlay may load: a built-in item ("builtin:frog") or an image uploaded
+ * to this dashboard (its /media/<id>.<ext> address, with or without the host).
+ * Anything else would be blocked by the overlay's Content-Security-Policy.
+ */
+export function bonkImagePath(image: string): string | null {
+  const value = image.trim();
+  if (value.startsWith(BUILTIN_PREFIX)) {
+    const id = value.slice(BUILTIN_PREFIX.length);
+    return TWITCH_BONK_BUILTIN_ITEMS.some((item) => item.id === id) ? `/bonk/${id}.svg` : null;
+  }
+  let path = value;
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      path = new URL(value).pathname;
+    } catch {
+      return null;
+    }
+  }
+  return MEDIA_PATH.test(path) ? path : null;
+}
+
+export const bonkBuiltinImage = (id: TwitchBonkBuiltinItem) => `${BUILTIN_PREFIX}${id}`;
+
+/**
+ * Bit gems for a cheer: the biggest tiers first, at most `max` gems, each
+ * worth at least `perItem` bits. 1,250 bits with perItem 100 → 1000, 100, 100;
+ * small cheers still throw one gem.
+ */
+export function bonkBitGems(bits: number, perItem: number, max: number): number[] {
+  const total = Math.max(0, Math.floor(bits));
+  const step = Math.max(1, Math.floor(perItem));
+  const limit = Math.max(0, Math.floor(max));
+  if (total <= 0 || limit <= 0) return [];
+  // Each gem is worth one of the tiers, but never less than perItem bits.
+  const units = [...new Set([...TWITCH_BONK_BIT_TIERS.filter((tier) => tier >= step), step])].sort(
+    (a, b) => b - a,
+  );
+  const gems: number[] = [];
+  let left = total;
+  for (const unit of units) {
+    while (left >= unit && gems.length < limit) {
+      gems.push(bonkGemTier(unit));
+      left -= unit;
+    }
+  }
+  if (gems.length === 0) gems.push(bonkGemTier(total));
+  return gems;
+}
+
+/** The gem picture for this many bits (the tier it falls in). */
+export function bonkGemTier(bits: number): number {
+  return TWITCH_BONK_BIT_TIERS.find((tier) => bits >= tier) ?? 1;
+}
+
+// ── Events ──────────────────────────────────────────────────────────────────
+
+/** What set a bonk off. */
+export const TWITCH_BONK_SOURCES = [
+  'command',
+  'barrage',
+  'reward',
+  'bits',
+  'sub',
+  'giftsub',
+  'follow',
+  'raid',
+  'test',
+] as const;
+export type TwitchBonkSource = (typeof TWITCH_BONK_SOURCES)[number];
+
+export type TwitchBonkKind = 'single' | 'barrage';
+
+/** Throw items at the model. */
+export interface TwitchBonkThrow {
+  type: 'bonk';
+  /** "single" throws all `count` items at once-ish; "barrage" one after another. */
+  kind: TwitchBonkKind;
+  count: number;
+  source: TwitchBonkSource;
+  /** Who it's from (display name), for the dashboard. */
+  by: string;
+  /** Bit gems to throw instead of items (a cheer). */
+  gems?: number[];
+  /** Throw this channel's emotes instead of items (a raid; filled in by the overlay API). */
+  raiderId?: string;
+}
+
+/** Dashboard calibration steps, carried out by the overlay. */
+export interface TwitchBonkCalibrate {
+  type: 'calibrate';
+  step: 'start' | 'next' | 'cancel';
+}
+
+/** Settings changed: the overlay reloads them now instead of on its next refresh. */
+export interface TwitchBonkReload {
+  type: 'reload';
+}
+
+/**
+ * Play one sound on the overlay, nothing thrown: a viewer's !ribbit check-in
+ * (or the dashboard's test button). Plays even while Bonk itself is off, since
+ * check-ins are their own feature that only borrows the overlay.
+ */
+export interface TwitchBonkSoundEvent {
+  type: 'sound';
+  /** "default" means the channel's default hit sound (bonk.defaultSound). */
+  sound: TwitchBonkSoundRef;
+  /** 0–100, used instead of the overlay's Bonk volume. */
+  volume: number;
+  source: 'checkin' | 'test';
+  /** Who it's from (display name), for the dashboard. */
+  by: string;
+}
+
+export type TwitchBonkEventBody =
+  | TwitchBonkThrow
+  | TwitchBonkCalibrate
+  | TwitchBonkReload
+  | TwitchBonkSoundEvent;
+export type TwitchBonkEvent = TwitchBonkEventBody & {
+  /** Increasing per channel; overlays ask for events after the last one they saw. */
+  seq: number;
+  /** When it was pushed (ms). */
+  at: number;
+};
+
+/** Events older than this are skipped by the overlay (it was closed, or reconnecting). */
+export const BONK_EVENT_MAX_AGE_MS = 20_000;
+/** Events kept per channel. */
+export const BONK_EVENTS_KEPT = 50;
+
+export const bonkEventsKey = (guildId: string) => `twitchbonk:events:${guildId}`;
+export const bonkSeqKey = (guildId: string) => `twitchbonk:seq:${guildId}`;
+/** The overlay's heartbeat: a TwitchBonkOverlayStatus, for 30 seconds. */
+export const bonkOverlayKey = (guildId: string) => `twitchbonk:overlay:${guildId}`;
+/** Seconds the heartbeat lasts. */
+export const BONK_OVERLAY_TTL_SECONDS = 30;
+/**
+ * A paid !bonk needs a heartbeat at least this fresh: an overlay that closed
+ * or reloaded stops counting quickly (the overlay polls every second; this
+ * leaves room for one slow poll).
+ */
+export const BONK_OVERLAY_FRESH_MS = 10_000;
+/**
+ * Set by the dashboard while a calibration it started is running: the overlay
+ * API only saves a calibration while it exists (a leaked overlay link can't
+ * overwrite them), and removes it once saved.
+ */
+export const bonkCalibratingKey = (guildId: string) => `twitchbonk:calibrating:${guildId}`;
+/** How long a started calibration may take (the overlay gives up after 5 minutes). */
+export const BONK_CALIBRATING_TTL_SECONDS = 6 * 60;
+
+/**
+ * Push one event atomically: take the next sequence number and append the
+ * event with it (so two pushers can't land out of order), keep the last
+ * BONK_EVENTS_KEPT, and let an idle channel's list expire.
+ * KEYS: events, seq. ARGV: event JSON object (no seq), kept, ttl seconds.
+ */
+export const BONK_PUSH_LUA = `
+local seq = redis.call('INCR', KEYS[2])
+local body = ARGV[1]
+local event = '{"seq":' .. seq .. ',' .. string.sub(body, 2)
+redis.call('RPUSH', KEYS[1], event)
+redis.call('LTRIM', KEYS[1], -tonumber(ARGV[2]), -1)
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
+redis.call('EXPIRE', KEYS[2], 7 * 86400)
+return seq
+`;
+
+/** The part of a Redis client pushBonkEvent needs (ioredis fits). */
+export interface BonkRedis {
+  eval(script: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
+}
+
+/** Push an event for the channel's overlays. Returns its sequence number. */
+export async function pushBonkEvent(
+  redis: BonkRedis,
+  guildId: string,
+  event: TwitchBonkEventBody,
+  now = Date.now(),
+): Promise<number> {
+  const body = JSON.stringify({ at: now, ...event });
+  const seq = await redis.eval(
+    BONK_PUSH_LUA,
+    2,
+    bonkEventsKey(guildId),
+    bonkSeqKey(guildId),
+    body,
+    BONK_EVENTS_KEPT,
+    600,
+  );
+  return Number(seq);
+}
+
+/** Read the events after `after` that are still fresh, oldest first. */
+export function bonkEventsAfter(
+  raw: readonly string[],
+  after: number,
+  now = Date.now(),
+): TwitchBonkEvent[] {
+  const events: TwitchBonkEvent[] = [];
+  for (const line of raw) {
+    let event: TwitchBonkEvent;
+    try {
+      event = JSON.parse(line) as TwitchBonkEvent;
+    } catch {
+      continue;
+    }
+    if (!event || typeof event.seq !== 'number' || typeof event.at !== 'number') continue;
+    if (event.seq <= after || now - event.at > BONK_EVENT_MAX_AGE_MS) continue;
+    events.push(event);
+  }
+  return events.sort((a, b) => a.seq - b.seq);
+}
+
+// ── Overlay status ──────────────────────────────────────────────────────────
+
+export const BONK_VTS_STATES = [
+  /** Trying to reach VTube Studio. */
+  'connecting',
+  /** Connected, waiting for the streamer to click Allow in VTube Studio. */
+  'authorizing',
+  'connected',
+  /** The streamer clicked Deny in VTube Studio. */
+  'denied',
+  /** VTube Studio isn't running, or its API is off. */
+  'offline',
+] as const;
+export type TwitchBonkVtsState = (typeof BONK_VTS_STATES)[number];
+
+export type TwitchBonkCalibrationStep = 'idle' | 'step1' | 'step2' | 'saving' | 'done' | 'failed';
+
+/** What the overlay reports on every poll (kept in Redis for the dashboard and the bot). */
+export interface TwitchBonkOverlayStatus {
+  at: number;
+  vts: TwitchBonkVtsState;
+  model: { id: string; name: string } | null;
+  /** Calibrated for the loaded model. */
+  calibrated: boolean;
+  /**
+   * The calibration step and message. `rev` goes up whenever the overlay
+   * handles a step, so the dashboard can tell a repeated answer from no answer.
+   */
+  calibration: { step: TwitchBonkCalibrationStep; message: string | null; rev?: number };
+  /** Which copy of the overlay sent this (a random id per page load). */
+  instance?: string;
+}
+
+export function parseBonkOverlayStatus(raw: string | null): TwitchBonkOverlayStatus | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<TwitchBonkOverlayStatus>;
+    if (!value || typeof value.at !== 'number') return null;
+    const vts = (BONK_VTS_STATES as readonly string[]).includes(value.vts ?? '')
+      ? (value.vts as TwitchBonkVtsState)
+      : 'offline';
+    const model =
+      value.model && typeof value.model.id === 'string' && typeof value.model.name === 'string'
+        ? { id: value.model.id, name: value.model.name }
+        : null;
+    const step = value.calibration?.step;
+    return {
+      at: value.at,
+      vts,
+      model,
+      calibrated: value.calibrated === true,
+      calibration: {
+        step:
+          step && ['idle', 'step1', 'step2', 'saving', 'done', 'failed'].includes(step)
+            ? step
+            : 'idle',
+        message:
+          typeof value.calibration?.message === 'string'
+            ? value.calibration.message.slice(0, 300)
+            : null,
+        ...(typeof value.calibration?.rev === 'number' && Number.isFinite(value.calibration.rev)
+          ? { rev: value.calibration.rev }
+          : {}),
+      },
+      ...(typeof value.instance === 'string' ? { instance: value.instance.slice(0, 64) } : {}),
+    };
+  } catch {
+    return null;
+  }
+}

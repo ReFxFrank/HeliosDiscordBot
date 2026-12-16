@@ -2,7 +2,12 @@
 
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
-import { TWITCH_BOT_ACCOUNT_ID, prisma } from '@refx/database';
+import {
+  TWITCH_BOT_ACCOUNT_ID,
+  TWITCH_BROADCASTER_ID_PREFIX,
+  bindUnboundTwitchBroadcaster,
+  prisma,
+} from '@refx/database';
 import {
   TWITCH_SECTIONS,
   twitchChatConfigProblems,
@@ -10,10 +15,17 @@ import {
   type TwitchChatConfig,
   type TwitchSection,
 } from '@refx/shared';
-import { assertCanManage, getManageableGuilds, requireSession } from './auth-guards';
+import {
+  TwitchBotOwnerOnlyError,
+  assertCanManage,
+  assertCanManageTwitchAccount,
+  getManageableGuilds,
+  requireSession,
+} from './auth-guards';
 import { writeAuditLog } from './audit';
-import { applyModuleConfig, type ActionResult } from './config-core';
+import type { ActionResult } from './config-core';
 import { getRedis, publishConfigUpdate } from './redis';
+import { applyTwitchChatConfig } from './twitch-channel-claim';
 
 export interface TwitchChatStatus {
   checkedAt: string;
@@ -44,26 +56,74 @@ export async function getTwitchChatStatus(guildId: string): Promise<TwitchChatSt
   }
 }
 
+export type TwitchSectionValues = Partial<{ [S in TwitchSection]: TwitchChatConfig[S] }>;
+
 /** Save one settings section (commands, timers…) without touching the others. */
 export async function saveTwitchSection<S extends TwitchSection>(
   guildId: string,
   section: S,
   value: TwitchChatConfig[S],
 ): Promise<ActionResult> {
+  return saveTwitchSections(guildId, { [section]: value } as TwitchSectionValues);
+}
+
+/**
+ * Save several sections in one write, checked together: a page with more than
+ * one section (Points + check-in) has one Save button, and either both save
+ * or neither does.
+ */
+export async function saveTwitchSections(
+  guildId: string,
+  values: TwitchSectionValues,
+): Promise<ActionResult> {
   const session = await requireSession();
   await assertCanManage(session, guildId);
-  if (!(TWITCH_SECTIONS as readonly string[]).includes(section)) {
+  const sections = Object.keys(values);
+  if (
+    sections.length === 0 ||
+    sections.some((section) => !(TWITCH_SECTIONS as readonly string[]).includes(section))
+  ) {
     return { ok: false, error: 'Unknown section.' };
   }
-  const row = await prisma.guildModuleConfig.findUnique({
-    where: { guildId_module: { guildId, module: 'TWITCH_CHAT' } },
-    select: { config: true },
-  });
-  const current = twitchChatConfigSchema.parse(row?.config ?? {});
-  const next = { ...current, [section]: value };
+  const current = await loadConfig(guildId);
+  return writeTwitchConfig(guildId, session.user.id, { ...current, ...values });
+}
+
+/**
+ * Switch off (not delete) every enabled custom command named or aliased
+ * `name`. Reads the saved commands fresh, so edits made on the Custom Commands
+ * page in another tab aren't overwritten. The Points page uses it to free
+ * !ribbit for check-ins; the command can be switched back on (and renamed)
+ * under Custom Commands.
+ */
+export async function switchOffTwitchCommands(
+  guildId: string,
+  name: string,
+): Promise<ActionResult & { commands?: TwitchChatConfig['commands'] }> {
+  const session = await requireSession();
+  await assertCanManage(session, guildId);
+  const current = await loadConfig(guildId);
+  const matches = (c: TwitchChatConfig['commands'][number]) =>
+    c.enabled && (c.name === name || c.aliases.includes(name));
+  if (!current.commands.some(matches)) return { ok: true, commands: current.commands };
+  const commands = current.commands.map((c) => (matches(c) ? { ...c, enabled: false } : c));
+  const result = await writeTwitchConfig(guildId, session.user.id, { ...current, commands });
+  return result.ok ? { ...result, commands } : result;
+}
+
+/** The one place a whole Twitch config is checked and written. */
+async function writeTwitchConfig(
+  guildId: string,
+  userId: string,
+  next: TwitchChatConfig,
+): Promise<ActionResult> {
   const problems = twitchChatConfigProblems(next);
   if (problems.length > 0) return { ok: false, error: problems[0] };
-  const result = await applyModuleConfig(guildId, 'TWITCH_CHAT', next, session.user.id);
+  // A Twitch channel belongs to one server (see twitch-channel-claim.ts):
+  // naming one another server has is refused, checked under the channel's
+  // lock. Keeping the saved channel is never checked, so a server can always
+  // edit its other settings.
+  const result = await applyTwitchChatConfig(guildId, next, userId);
   if (result.ok) revalidatePath(`/servers/${guildId}/twitch`, 'layout');
   return result;
 }
@@ -74,27 +134,64 @@ export async function disconnectTwitchAccount(
   role: 'bot' | 'broadcaster',
 ): Promise<ActionResult> {
   const session = await requireSession();
-  await assertCanManage(session, guildId);
-  let id: string = TWITCH_BOT_ACCOUNT_ID;
-  if (role === 'broadcaster') {
-    const config = await loadConfig(guildId);
-    const owner = config.channel
-      ? await prisma.twitchAccount.findFirst({
-          where: { id: { startsWith: 'broadcaster:' }, login: config.channel },
-        })
-      : null;
-    if (!owner) return { ok: true };
-    id = owner.id;
+  try {
+    // The bot account is shared by every server on this instance: owner only.
+    await assertCanManageTwitchAccount(session, guildId, role);
+  } catch (error) {
+    if (error instanceof TwitchBotOwnerOnlyError) {
+      return {
+        ok: false,
+        error:
+          'The bot’s Twitch account is shared by every server, so only the bot’s owner can disconnect it.',
+      };
+    }
+    throw error;
   }
-  const existing = await prisma.twitchAccount.findUnique({ where: { id } });
-  if (existing) {
-    await prisma.twitchAccount.delete({ where: { id } });
+  const accounts: { id: string; login: string }[] = [];
+  if (role === 'bot') {
+    const bot = await prisma.twitchAccount.findUnique({
+      where: { id: TWITCH_BOT_ACCOUNT_ID },
+      select: { id: true, login: true },
+    });
+    if (bot) accounts.push(bot);
+  } else {
+    // Only broadcaster accounts bound to this server, found by that binding
+    // and never by the channel name the server typed. An account connected
+    // before accounts were bound is bound here first, which only happens
+    // while this server is the only one holding a claim on its channel.
+    const { channel } = await loadConfig(guildId);
+    if (channel) {
+      const legacy = await prisma.twitchAccount.findMany({
+        where: {
+          id: { startsWith: TWITCH_BROADCASTER_ID_PREFIX },
+          guildId: null,
+          login: { equals: channel, mode: 'insensitive' },
+        },
+        select: { id: true, login: true },
+      });
+      for (const account of legacy) await bindUnboundTwitchBroadcaster(prisma, account, guildId);
+    }
+    // Including any this server connected for a channel it has since changed.
+    accounts.push(
+      ...(await prisma.twitchAccount.findMany({
+        where: { id: { startsWith: TWITCH_BROADCASTER_ID_PREFIX }, guildId },
+        select: { id: true, login: true },
+      })),
+    );
+  }
+  for (const account of accounts) {
+    // deleteMany: a no-op, not an error, if it went in the meantime. Never a
+    // broadcaster account bound to another server.
+    const { count } = await prisma.twitchAccount.deleteMany({
+      where: role === 'bot' ? { id: account.id } : { id: account.id, guildId },
+    });
+    if (count === 0) continue;
     await writeAuditLog({
       guildId,
       userId: session.user.id,
       action: `twitch.${role}.disconnect`,
       module: 'TWITCH_CHAT',
-      before: { login: existing.login },
+      before: { login: account.login },
     }).catch(() => undefined);
   }
   await publishConfigUpdate(guildId, 'TWITCH_CHAT').catch(() => undefined);
@@ -110,12 +207,22 @@ async function loadConfig(guildId: string): Promise<TwitchChatConfig> {
   return twitchChatConfigSchema.parse(row?.config ?? {});
 }
 
+export type TwitchBotCommandType =
+  'nuke' | 'rollback' | 'say' | 'shoutout' | 'ttsTest' | 'ttsReward' | 'ttsControl';
+
+export interface TwitchBotCommandResult {
+  ok: boolean;
+  message: string;
+  /** ttsReward: the channel point reward the bot created or updated. */
+  rewardId?: string;
+}
+
 /** Ask the running bot to do something in chat and wait for its answer. */
 export async function runTwitchBotCommand(
   guildId: string,
-  type: 'nuke' | 'rollback' | 'say' | 'shoutout',
+  type: TwitchBotCommandType,
   payload: Record<string, unknown>,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<TwitchBotCommandResult> {
   const session = await requireSession();
   await assertCanManage(session, guildId);
   const requestId = randomUUID();
@@ -124,13 +231,14 @@ export async function runTwitchBotCommand(
     'twitchchat:command',
     JSON.stringify({ guildId, type, payload: { ...payload, actor: session.user.id }, requestId }),
   );
-  const deadline = Date.now() + 20_000;
+  // A TTS test waits for the voice engine (up to 15s, plus anything ahead of it).
+  const deadline = Date.now() + (type === 'ttsTest' ? 45_000 : 20_000);
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     const raw = await redis.get(`twitchchat:result:${requestId}`).catch(() => null);
     if (!raw) continue;
     try {
-      const result = JSON.parse(raw) as { ok: boolean; message: string };
+      const result = JSON.parse(raw) as TwitchBotCommandResult;
       revalidatePath(`/servers/${guildId}/twitch/controls`);
       revalidatePath(`/servers/${guildId}/twitch/logs`);
       return result;

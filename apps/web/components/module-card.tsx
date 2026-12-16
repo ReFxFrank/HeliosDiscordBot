@@ -65,6 +65,7 @@ export function ModuleCard({
 
         {meta.configSlug ? (
           <Link
+            prefetch={false}
             href={`/servers/${guildId}/${meta.configSlug}`}
             className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-brand-bright)] transition-transform hover:translate-x-0.5"
           >

@@ -95,6 +95,34 @@ FiveM City page.
 4. Restart, then turn **Whitelist** on in FiveM City. Until it's on, the API
    lets everyone in, so installing the resource first is safe.
 
+The convars, and how the resource (v1.1.0) behaves when they're wrong:
+
+| Convar | Default | What it does |
+| --- | --- | --- |
+| `refx_whitelist_url` | none | The bot's whitelist API. Must start with `https://`; plain `http://` is only accepted for `localhost` / `127.0.0.1`. |
+| `refx_whitelist_key` | none | The same value as `FIVEM_API_KEY` in the bot's `.env`. |
+| `refx_whitelist_failopen` | `false` | `true` lets new players in while the bot can't be reached. Keep it `false`. |
+| `refx_whitelist_recheck_minutes` | `5` | Re-checks everyone online and drops players who lost the role. `0` turns it off. |
+| `refx_whitelist_disabled` | `false` | `true` turns the whitelist off on purpose (it logs that it's off). |
+
+- **It fails closed.** If the URL or key is missing, or the URL isn't
+  `https://`, every new connection is refused with a "whitelist is
+  misconfigured" message and the console says why. Players already in the city
+  are left alone. Check `server.cfg` before copying a new version of the
+  resource onto the game server.
+- **To run the city without the whitelist**, set `refx_whitelist_disabled
+  "true"` (or remove `ensure refx_whitelist`). Blanking the URL or key doesn't
+  open the city; it closes it.
+- **The bot needs `REFX_GUILD_ID`.** With `FIVEM_API_KEY` set, the bot won't
+  start unless `REFX_GUILD_ID` in `/opt/refx-bot/.env` is the ReFx server's id
+  (17–20 digits). The whitelist only checks roles in that server.
+- The bot answers `503` when it can't give a clear answer (Discord down, the
+  server not found). The resource treats that like "unreachable": new joins
+  are refused (with `failopen` off) and nobody online is dropped.
+- Repeated wrong keys from one address are refused (`429`) for up to 10
+  minutes. When rotating `FIVEM_API_KEY`, update `server.cfg` and the bot's
+  `.env` together, then restart both.
+
 It works alongside the framework's own `queue` whitelist: a player has to pass
 both. Players need the Discord desktop app running, so FiveM can see their
 `discord:` identifier.
@@ -181,6 +209,14 @@ changing a `BRAND_*` value. To set an instance up:
    `/community-setup twitch:<username>` in the server. It links the modules to
    the channels and roles it finds by name and adds the go-live alert. More
    alerts (YouTube, TikTok, Reddit, Bluesky, RSS) are on the dashboard's Social Alerts page.
+4. For the Twitch chat bot, connect two Twitch accounts on the dashboard's
+   Twitch page: the streamer's (**broadcaster**), which any manager of the
+   server can connect, and the account the bot chats as (**bot account**).
+   The bot account is one account shared by every server on the instance, so
+   only the people in `OWNER_IDS` see its Connect, Reconnect and Disconnect
+   buttons. Check that your own Discord id is in `OWNER_IDS` in that
+   instance's `.env` before deploying, or nobody can reconnect it (for example
+   when the bot needs new Twitch scopes).
 
 When redeploying, ship the tarball into each instance folder and rebuild each.
 

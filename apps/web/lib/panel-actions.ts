@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { type Prisma, prisma } from '@refx/database';
 import { rolePanelInputSchema, rolePanelProblems, type RolePanelInput } from '@refx/shared';
 import { assertCanManage, requireSession } from './auth-guards';
+import { ensureGuildRow } from './guild-row';
 import { writeAuditLog } from './audit';
 import { publishLiveCommand, runLiveCommand } from './redis';
 
@@ -20,7 +21,7 @@ const NO_ANSWER =
   'The panel is saved and listed as "not deployed"; press its Deploy button to try again.';
 
 async function ensureGuild(guildId: string): Promise<void> {
-  await prisma.guild.upsert({ where: { id: guildId }, update: {}, create: { id: guildId } });
+  await ensureGuildRow(guildId);
 }
 
 /**

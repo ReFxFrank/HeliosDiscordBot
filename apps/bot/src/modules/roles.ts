@@ -9,6 +9,7 @@ import {
 } from 'discord.js';
 import type { RolePanelMode, RolePanelOption, RolePanelType } from '@refx/shared';
 import { brandedEmbed } from '../lib/embeds';
+import { isSafeAssignableRole, type RoleLike } from '../lib/roleSafety';
 import { buildCustomId } from '../framework/customId';
 
 export interface RoleChange {
@@ -60,6 +61,18 @@ export function selectRoleChange(
     add: chosen.filter((id) => !current.has(id)),
     remove: panelRoleIds.filter((id) => !chosen.includes(id) && current.has(id)),
   };
+}
+
+/**
+ * Split roles a panel is about to give into the ones it may, and the ones it
+ * must refuse (managed, or carrying staff permissions like Administrator or
+ * Ban Members). See lib/roleSafety for why.
+ */
+export function splitSafeRoles<R extends RoleLike>(roles: R[]): { safe: R[]; refused: R[] } {
+  const safe: R[] = [];
+  const refused: R[] = [];
+  for (const role of roles) (isSafeAssignableRole(role) ? safe : refused).push(role);
+  return { safe, refused };
 }
 
 export interface PanelData {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DiscordAPIError } from 'discord.js';
+import { DiscordAPIError, PermissionFlagsBits, PermissionsBitField, type Guild } from 'discord.js';
 import type { RolePanelOption } from '@refx/shared';
-import { explainPanelError } from './rolePanelDeploy';
+import { explainPanelError, unsafePanelError } from './rolePanelDeploy';
 
 const options: RolePanelOption[] = [
   { roleId: '1', label: 'Twitch', emoji: '💜' },
@@ -64,5 +64,54 @@ describe('explainPanelError', () => {
     expect(explainPanelError(new Error('socket hang up'), options, 'roles')).toContain(
       'socket hang up',
     );
+  });
+});
+
+describe('unsafePanelError', () => {
+  const guildWith = (
+    roles: { id: string; name: string; permissions: bigint; managed?: boolean }[],
+  ) =>
+    ({
+      roles: {
+        cache: new Map(
+          roles.map((r) => [
+            r.id,
+            {
+              ...r,
+              managed: r.managed ?? false,
+              permissions: new PermissionsBitField(r.permissions),
+            },
+          ]),
+        ),
+      },
+    }) as unknown as Pick<Guild, 'roles'>;
+
+  it('allows a panel of ordinary roles', () => {
+    const guild = guildWith([
+      { id: '1', name: 'Twitch', permissions: PermissionFlagsBits.MentionEveryone },
+      { id: '2', name: 'TikTok', permissions: 0n },
+      // An event-host style role: Manage Messages alone is fine on a panel.
+      { id: '3', name: 'Youtube', permissions: PermissionFlagsBits.ManageMessages },
+    ]);
+    expect(unsafePanelError(guild, options)).toBeNull();
+  });
+
+  it('refuses to post a panel that would give out staff permissions, naming the role', () => {
+    const guild = guildWith([
+      { id: '1', name: 'Twitch', permissions: 0n },
+      { id: '2', name: 'Admin', permissions: PermissionFlagsBits.Administrator },
+      { id: '3', name: 'Helper', permissions: PermissionFlagsBits.KickMembers },
+    ]);
+    const error = unsafePanelError(guild, options);
+    expect(error).toContain('@Admin (it has Administrator)');
+    expect(error).toContain('@Helper (it has Kick Members)');
+    expect(error).not.toContain('Twitch');
+  });
+
+  it('leaves deleted and managed roles to the existing warnings', () => {
+    const guild = guildWith([
+      { id: '2', name: 'Bot', permissions: PermissionFlagsBits.Administrator, managed: true },
+    ]);
+    expect(unsafePanelError(guild, options)).toBeNull();
   });
 });

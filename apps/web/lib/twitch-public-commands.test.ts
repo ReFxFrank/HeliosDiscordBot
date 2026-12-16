@@ -1,0 +1,144 @@
+import { twitchChatConfigSchema } from '@refx/shared';
+import { describe, expect, it } from 'vitest';
+import { buildSections } from './twitch-public-commands';
+
+const command = (over: Record<string, unknown>) => ({
+  id: `cmd-${String(over.name)}`,
+  response: 'Hello $(user)',
+  ...over,
+});
+
+const config = (raw: Record<string, unknown> = {}) =>
+  twitchChatConfigSchema.parse({ channel: 'somechannel', ...raw });
+
+describe('buildSections', () => {
+  it('lists the channel’s own commands first, sorted, without hidden or disabled ones', () => {
+    const sections = buildSections(
+      config({
+        commands: [
+          command({ name: 'zeta' }),
+          command({ name: 'alpha', aliases: ['a'] }),
+          command({ name: 'secret', hidden: true }),
+          command({ name: 'off', enabled: false }),
+        ],
+      }),
+    );
+    expect(sections[0]?.id).toBe('channel');
+    expect(sections[0]?.commands.map((c) => c.name)).toEqual(['alpha', 'zeta']);
+    expect(sections[0]?.commands[0]).toMatchObject({
+      aliases: ['a'],
+      permission: null,
+      staff: false,
+      parts: [
+        { kind: 'text', text: 'Hello ' },
+        { kind: 'var', label: 'user' },
+      ],
+    });
+  });
+
+  it('leaves out the channel section when there are no custom commands', () => {
+    const sections = buildSections(config());
+    expect(sections[0]?.id).not.toBe('channel');
+    expect(sections.some((s) => s.commands.some((c) => c.name === 'commands'))).toBe(true);
+  });
+
+  it('marks staff commands and notes live-only and long cooldowns', () => {
+    const [channel] = buildSections(
+      config({
+        commands: [
+          command({ name: 'modonly', permission: 'moderator' }),
+          command({ name: 'subs', permission: 'subscriber', whenOffline: false, cooldown: 90 }),
+          command({ name: 'quick', cooldown: 5, userCooldown: 60 }),
+        ],
+      }),
+    );
+    const byName = new Map(channel?.commands.map((c) => [c.name, c]));
+    expect(byName.get('modonly')).toMatchObject({ permission: 'Moderators', staff: true });
+    expect(byName.get('subs')).toMatchObject({
+      permission: 'Subscribers',
+      staff: false,
+      notes: ['Live only', '90s cooldown'],
+    });
+    // Only the shared cooldown is shown; per-viewer ones are noise.
+    expect(byName.get('quick')?.notes).toEqual([]);
+  });
+
+  it('only lists built-ins that are switched on and available', () => {
+    const names = (raw: Record<string, unknown>) =>
+      buildSections(config(raw)).flatMap((s) => s.commands.map((c) => c.name));
+    expect(names({ defaults: { uptime: { enabled: false } } })).not.toContain('uptime');
+    // Points commands exist only while points are on.
+    expect(names({ points: { enabled: false } })).not.toContain('gamble');
+    expect(names({ points: { enabled: true } })).toContain('gamble');
+  });
+
+  it('never puts a variable’s arguments on the page', () => {
+    const sections = buildSections(
+      config({
+        commands: [command({ name: 'w', response: '$(customapi https://x.test/?key=SECRET)' })],
+      }),
+    );
+    expect(JSON.stringify(sections)).not.toContain('SECRET');
+  });
+});
+
+describe('buildSections: commands that don’t work right now', () => {
+  const names = (raw: Record<string, unknown>, now?: number) =>
+    buildSections(config(raw), now).flatMap((s) => s.commands.map((c) => c.name));
+
+  it('leaves out an expired command', () => {
+    const now = Date.parse('2026-11-28T12:00:00Z');
+    const commands = [
+      command({ name: 'old', expiresAt: '2026-11-28T11:00:00Z' }),
+      command({ name: 'soon', expiresAt: '2026-11-28T13:00:00Z' }),
+    ];
+    expect(names({ commands }, now)).toContain('soon');
+    expect(names({ commands }, now)).not.toContain('old');
+  });
+
+  it('hides song commands while song requests are off', () => {
+    expect(names({ songs: { enabled: false } })).not.toContain('sr');
+    expect(names({ songs: { enabled: true } })).toContain('sr');
+  });
+
+  it('lists !bonk and !barrage under Bonk only while Bonk and that command are on', () => {
+    const points = { enabled: true };
+    expect(names({ points })).not.toContain('bonk');
+    expect(names({ points, bonk: { enabled: true } })).toEqual(
+      expect.arrayContaining(['bonk', 'barrage']),
+    );
+    expect(names({ points, bonk: { enabled: true, barrageCommand: { enabled: false } } })).toEqual(
+      expect.not.arrayContaining(['barrage']),
+    );
+    const section = buildSections(config({ points, bonk: { enabled: true } })).find(
+      (s) => s.id === 'bonk',
+    );
+    expect(section?.title).toBe('Bonk');
+    expect(section?.commands.map((c) => c.name)).toEqual(['bonk', 'barrage']);
+  });
+
+  it('lists the !ribbit check-in under Points while check-ins are on, even with points off', () => {
+    expect(names({ points: { enabled: true } })).not.toContain('ribbit');
+    const section = buildSections(
+      config({ points: { enabled: false }, checkIn: { enabled: true } }),
+    ).find((s) => s.id === 'points');
+    expect(section?.commands.map((c) => c.name)).toEqual(['ribbit']);
+    expect(section?.commands[0]).toMatchObject({ permission: null, notes: [] });
+    expect(
+      names({ checkIn: { enabled: true }, defaults: { checkin: { enabled: false } } }),
+    ).not.toContain('ribbit');
+  });
+
+  it('badges !sr with the stricter of its two permission settings', () => {
+    const sr = (raw: Record<string, unknown>) =>
+      buildSections(config(raw))
+        .flatMap((s) => s.commands)
+        .find((c) => c.name === 'sr');
+    expect(sr({ songs: { enabled: true, permission: 'subscriber' } })?.permission).toBe(
+      'Subscribers',
+    );
+    expect(
+      sr({ songs: { enabled: true }, defaults: { sr: { permission: 'vip' } } })?.permission,
+    ).toBe('VIPs');
+  });
+});

@@ -6,7 +6,24 @@ node_modules
 **/dist
 **/.next
 **/coverage
+# Secrets never go into an image, wherever they sit in the tree.
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
+!**/.env.example
+*.pem
+**/*.pem
+# Database dumps copied out of the backup volume (docs/BACKUPS.md), and
+# age identities used to decrypt offsite copies.
+backups
+*.sql.gz
+**/*.sql.gz
+*.age
+**/*.age
+age-key*.txt
+# Local tooling state.
+.claude
+**/.claude
 *.log

@@ -5,10 +5,16 @@ import {
   TWITCH_BOT_ACCOUNT_ID,
   prisma,
   saveTwitchAccount,
+  twitchChannelTaken,
   twitchTokenRequest,
+  withTwitchChannelLock,
 } from '@refx/database';
 import { TWITCH_BOT_SCOPES, TWITCH_BROADCASTER_SCOPES, twitchChatConfigSchema } from '@refx/shared';
-import { assertCanManage, requireSession } from '../../../../lib/auth-guards';
+import {
+  TwitchBotOwnerOnlyError,
+  assertCanManageTwitchAccount,
+  requireSession,
+} from '../../../../lib/auth-guards';
 import { writeAuditLog } from '../../../../lib/audit';
 import { publishConfigUpdate } from '../../../../lib/redis';
 import {
@@ -29,9 +35,12 @@ function sameState(a: string, b: string): boolean {
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const jar = await cookies();
-  const [expected = '', guildId = '', rawRole = 'bot'] = (
+  const [expected = '', rawGuildId = '', rawRole = 'bot'] = (
     jar.get(TWITCH_OAUTH_COOKIE)?.value ?? ''
   ).split('.');
+  // The cookie is ours, but its value can be edited in the browser: only a
+  // real server id may end up in the redirect path below.
+  const guildId = /^\d{17,20}$/.test(rawGuildId) ? rawGuildId : '';
   const role = rawRole === 'broadcaster' ? 'broadcaster' : 'bot';
   const base = dashboardBase(request);
   const back = (result: string) => {
@@ -49,10 +58,13 @@ export async function GET(request: Request): Promise<Response> {
   let userId: string;
   try {
     const session = await requireSession();
-    await assertCanManage(session, guildId);
+    // Checked again here, not just in /connect: the role comes from a cookie,
+    // and a cookie can be edited in the browser. The bot account is shared by
+    // every server on this instance, so only the owner may replace it.
+    await assertCanManageTwitchAccount(session, guildId, role);
     userId = session.user.id;
-  } catch {
-    return back('forbidden');
+  } catch (error) {
+    return back(error instanceof TwitchBotOwnerOnlyError ? 'owner-only' : 'forbidden');
   }
 
   const code = url.searchParams.get('code') ?? '';
@@ -83,17 +95,7 @@ export async function GET(request: Request): Promise<Response> {
   }
   if (!user) return back('failed');
 
-  if (role === 'broadcaster') {
-    // Only the channel the bot serves may connect as its broadcaster.
-    const row = await prisma.guildModuleConfig.findUnique({
-      where: { guildId_module: { guildId, module: 'TWITCH_CHAT' } },
-      select: { config: true },
-    });
-    const channel = twitchChatConfigSchema.parse(row?.config ?? {}).channel;
-    if (!channel || channel !== user.login.toLowerCase()) return back('wrong-account');
-  }
-
-  await saveTwitchAccount(prisma, {
+  const account = {
     id: role === 'bot' ? TWITCH_BOT_ACCOUNT_ID : `broadcaster:${user.id}`,
     twitchUserId: user.id,
     login: user.login,
@@ -103,7 +105,32 @@ export async function GET(request: Request): Promise<Response> {
     scopes: [...granted],
     expiresAt: new Date(Date.now() + tokens.expires_in * 1000),
     connectedBy: userId,
-  });
+  };
+
+  if (role === 'broadcaster') {
+    // Only the channel the bot serves may connect as its broadcaster.
+    const row = await prisma.guildModuleConfig.findUnique({
+      where: { guildId_module: { guildId, module: 'TWITCH_CHAT' } },
+      select: { config: true },
+    });
+    const parsed = twitchChatConfigSchema.safeParse(row?.config ?? {});
+    const channel = parsed.success ? parsed.data.channel : null;
+    const login = user.login.toLowerCase();
+    if (!channel || channel !== login) return back('wrong-account');
+    // The account is bound to this server: only this server's channel may use
+    // or disconnect it. Refused while the channel belongs to another server
+    // (connected from there, or named there first), checked and saved under
+    // the channel's lock so two servers can't both get it.
+    const saved = await withTwitchChannelLock(prisma, login, async () => {
+      if (await twitchChannelTaken(prisma, guildId, login)) return false;
+      await saveTwitchAccount(prisma, { ...account, guildId });
+      return true;
+    });
+    if (!saved) return back('taken');
+  } else {
+    // The bot's own account is instance-wide, never bound to one server.
+    await saveTwitchAccount(prisma, { ...account, guildId: null });
+  }
   await writeAuditLog({
     guildId,
     userId,

@@ -8,6 +8,7 @@ import {
   type MessageCreateOptions,
 } from 'discord.js';
 import { formatUptime } from '../lib/twitchChat/variables';
+import { configuredTextChannel } from '../lib/guildChannel';
 import { redis } from '../services/redis';
 import type { ChannelState, ChatEvent, ChatRuntime } from './twitchChatRuntime';
 import { resetStreamCounters, type ModLogEntry } from './twitchChatData';
@@ -809,7 +810,8 @@ export class TwitchAnalytics {
   ): Promise<void> {
     const channelId = state.config.analytics.recapChannelId;
     if (!channelId || stream.recapPosted || !stream.endedAt) return;
-    const channel = await this.rt.ctx.client.channels.fetch(channelId).catch(() => null);
+    // Only a channel of the linked server: a saved id from another server finds nothing.
+    const channel = await configuredTextChannel(this.rt.ctx.client, state.guildId, channelId);
     if (!channel || !channel.isSendable()) {
       this.logger.warn({ channelId }, 'Twitch analytics: recap channel missing or not sendable');
       return;

@@ -5,6 +5,7 @@ import { voteSuggestion } from '../modules/suggestions';
 
 export default defineComponent({
   module: 'suggestion',
+  requiresModule: 'SUGGESTIONS',
   async handle(interaction, parsed, ctx) {
     // Modals route through this registry too; this module only owns components.
     if (interaction.isModalSubmit()) return;
@@ -13,8 +14,12 @@ export default defineComponent({
     const value = parsed.action === 'up' ? 1 : parsed.action === 'down' ? -1 : 0;
     if (!id || value === 0) return;
 
-    const suggestion = await prisma.suggestion.findUnique({ where: { id }, select: { id: true } });
-    if (!suggestion) {
+    const suggestion = await prisma.suggestion.findUnique({
+      where: { id },
+      select: { id: true, guildId: true },
+    });
+    // The button came from a message in this guild, but never trust the id alone.
+    if (!suggestion || suggestion.guildId !== interaction.guildId) {
       await interaction.reply({
         content: 'This suggestion no longer exists.',
         flags: MessageFlags.Ephemeral,

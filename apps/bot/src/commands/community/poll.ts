@@ -1,14 +1,42 @@
-import { MessageFlags, SlashCommandBuilder } from 'discord.js';
+import {
+  MessageFlags,
+  PermissionFlagsBits,
+  SlashCommandBuilder,
+  type ChatInputCommandInteraction,
+} from 'discord.js';
 import { QUEUE_NAMES } from '@refx/jobs';
 import { prisma, type Prisma } from '@refx/database';
 import { brandedEmbed, errorEmbed } from '../../lib/embeds';
-import { RequireGuild } from '../../lib/permissions';
+import { atLeast, Cooldown, RequireGuild, resolveMemberLevel } from '../../lib/permissions';
 import { parseDuration, formatDuration } from '../../lib/parsing';
 import { pollJobId } from '../../services/jobs';
-import { MAX_POLL_OPTIONS, buildPollMessage, endPoll } from '../../modules/polls';
+import {
+  MAX_OPEN_POLLS_PER_MEMBER,
+  MAX_POLL_OPTIONS,
+  buildPollMessage,
+  canManagePoll,
+  endPoll,
+} from '../../modules/polls';
+import { CANT_POST_HERE, memberCanPostIn } from '../../framework/channelAccess';
+import type { BotContext } from '../../framework/context';
 import type { Command } from '../../framework/command';
 
 const MAX_SECONDS = 60 * 60 * 24 * 14; // 14 days
+
+/**
+ * Moderators (Manage Messages / Manage Server, or the configured mod and admin
+ * roles) can close any poll and aren't held to the open-poll limit.
+ */
+async function isPollStaff(
+  interaction: ChatInputCommandInteraction<'cached'>,
+  ctx: BotContext,
+): Promise<boolean> {
+  const perms = interaction.memberPermissions;
+  if (perms.has(PermissionFlagsBits.ManageMessages) || perms.has(PermissionFlagsBits.ManageGuild)) {
+    return true;
+  }
+  return atLeast(await resolveMemberLevel(interaction, ctx), 'mod');
+}
 
 const command: Command = {
   data: new SlashCommandBuilder()
@@ -37,7 +65,7 @@ const command: Command = {
         ),
     ),
   module: 'POLLS',
-  preconditions: [RequireGuild],
+  preconditions: [RequireGuild, Cooldown(10)],
   async execute(interaction, ctx) {
     if (!interaction.inCachedGuild()) return;
     const sub = interaction.options.getSubcommand();
@@ -50,6 +78,16 @@ const command: Command = {
       if (!poll) {
         await interaction.reply({
           embeds: [errorEmbed('No poll found with that ID.')],
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      // Only the poll's creator or staff can close it early.
+      if (
+        !canManagePoll(poll.createdBy, interaction.user.id, await isPollStaff(interaction, ctx))
+      ) {
+        await interaction.reply({
+          embeds: [errorEmbed('Only the person who made this poll or a moderator can close it.')],
           flags: MessageFlags.Ephemeral,
         });
         return;
@@ -70,6 +108,31 @@ const command: Command = {
         flags: MessageFlags.Ephemeral,
       });
       return;
+    }
+    // The bot posts the poll here, so the member must be able to post here too.
+    if (!memberCanPostIn(channel, interaction.member)) {
+      await interaction.reply({
+        embeds: [errorEmbed(CANT_POST_HERE)],
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    const staff = await isPollStaff(interaction, ctx);
+    if (!staff) {
+      const open = await prisma.poll.count({
+        where: { guildId: interaction.guildId, createdBy: interaction.user.id, ended: false },
+      });
+      if (open >= MAX_OPEN_POLLS_PER_MEMBER) {
+        await interaction.reply({
+          embeds: [
+            errorEmbed(
+              `You already have ${MAX_OPEN_POLLS_PER_MEMBER} polls open. Close one with \`/poll end\` first.`,
+            ),
+          ],
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
     }
     const question = interaction.options.getString('question', true);
     const options = interaction.options
@@ -131,6 +194,8 @@ const command: Command = {
       )
       .catch(() => null);
     if (!sent) {
+      // Don't leave a poll nobody can see counting towards the member's limit.
+      await prisma.poll.delete({ where: { id: poll.id } }).catch(() => undefined);
       await interaction.editReply({ embeds: [errorEmbed('I couldn’t post the poll message.')] });
       return;
     }

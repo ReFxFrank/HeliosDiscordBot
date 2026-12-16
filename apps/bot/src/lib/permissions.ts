@@ -1,7 +1,9 @@
 import {
   PermissionFlagsBits,
   type ChatInputCommandInteraction,
+  type GuildMember,
   type PermissionResolvable,
+  type PermissionsBitField,
 } from 'discord.js';
 import { env } from '../env';
 import type { BotContext } from '../framework/context';
@@ -65,6 +67,20 @@ export function RequireUserPermissions(perms: PermissionResolvable): Preconditio
       ? OK
       : deny('You do not have permission to use this command.');
   };
+}
+
+/**
+ * Whether `member` has Manage Channels in `channel` itself (overwrites
+ * applied). RequireUserPermissions only sees the channel the command was run
+ * in, so commands that take a channel option must check the target with this.
+ */
+export function canManageChannel(
+  channel: {
+    permissionsFor(member: GuildMember): Readonly<PermissionsBitField> | null;
+  },
+  member: GuildMember,
+): boolean {
+  return channel.permissionsFor(member)?.has(PermissionFlagsBits.ManageChannels) ?? false;
 }
 
 export function RequireBotPermissions(perms: PermissionResolvable): Precondition {

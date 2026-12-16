@@ -1,0 +1,331 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  BONK_EVENTS_KEPT,
+  BONK_EVENT_MAX_AGE_MS,
+  BONK_PUSH_LUA,
+  TWITCH_BONK_BUILTIN_ITEMS,
+  TWITCH_BONK_MAX_SOUNDS,
+  TWITCH_BONK_SOUND_LABELS,
+  TWITCH_BONK_SOUNDS,
+  bonkBitGems,
+  bonkBuiltinImage,
+  bonkCustomSoundId,
+  bonkEventsAfter,
+  bonkEventsKey,
+  bonkGemTier,
+  bonkImagePath,
+  bonkOverlayKey,
+  bonkSeqKey,
+  bonkSoundPath,
+  isBonkSoundRef,
+  parseBonkOverlayStatus,
+  pushBonkEvent,
+} from './twitchBonk';
+
+describe('bonkImagePath', () => {
+  it('serves built-in items from /bonk', () => {
+    expect(bonkImagePath('builtin:frog')).toBe('/bonk/frog.svg');
+    expect(bonkImagePath(' builtin:hammer ')).toBe('/bonk/hammer.svg');
+    for (const item of TWITCH_BONK_BUILTIN_ITEMS) {
+      expect(bonkImagePath(bonkBuiltinImage(item.id))).toBe(`/bonk/${item.id}.svg`);
+    }
+    expect(bonkImagePath('builtin:rocket')).toBeNull();
+    expect(bonkImagePath('builtin:../secret')).toBeNull();
+  });
+
+  it('accepts this dashboard’s uploads, with or without the host', () => {
+    const id = 'abcdefghij0123456789';
+    expect(bonkImagePath(`/media/${id}.png`)).toBe(`/media/${id}.png`);
+    expect(bonkImagePath(`https://dash.example.com/media/${id}.webp`)).toBe(`/media/${id}.webp`);
+    expect(bonkImagePath(`http://localhost:3000/media/${id}.gif?x=1`)).toBe(`/media/${id}.gif`);
+  });
+
+  it('refuses anything else', () => {
+    expect(bonkImagePath('')).toBeNull();
+    expect(bonkImagePath('https://evil.example.com/frog.png')).toBeNull();
+    expect(bonkImagePath('/media/short.png')).toBeNull();
+    expect(bonkImagePath('/media/abcdefghij0123456789.svg')).toBeNull();
+    expect(bonkImagePath('/media/ABCDEFGHIJ0123456789.png')).toBeNull();
+    expect(bonkImagePath('/media/abcdefghij0123456789.png/../x')).toBeNull();
+    expect(bonkImagePath('javascript:alert(1)')).toBeNull();
+    expect(bonkImagePath('https://[bad')).toBeNull();
+    // A sound is never thrown as a picture.
+    expect(bonkImagePath('/media/abcdefghij0123456789.mp3')).toBeNull();
+  });
+});
+
+describe('bonk sound choices', () => {
+  it('knows the shapes a sound choice can take', () => {
+    for (const sound of TWITCH_BONK_SOUNDS) expect(isBonkSoundRef(sound)).toBe(true);
+    expect(isBonkSoundRef('default')).toBe(true);
+    expect(isBonkSoundRef('random')).toBe(true);
+    expect(isBonkSoundRef('custom:boop-2')).toBe(true);
+    expect(isBonkSoundRef('custom:' + 'a'.repeat(40))).toBe(true);
+  });
+
+  it('refuses anything else', () => {
+    for (const value of [
+      '',
+      'Bonk',
+      'custom:',
+      'custom:Boop',
+      'custom:a b',
+      'custom:../x',
+      'custom:' + 'a'.repeat(41),
+      'https://evil.example/x.mp3',
+      null,
+      undefined,
+      3,
+      { sound: 'bonk' },
+    ]) {
+      expect(isBonkSoundRef(value)).toBe(false);
+    }
+  });
+
+  it('reads the uploaded sound’s id out of a custom choice', () => {
+    expect(bonkCustomSoundId('custom:boop')).toBe('boop');
+    expect(bonkCustomSoundId('custom:a-1')).toBe('a-1');
+    expect(bonkCustomSoundId('bonk')).toBeNull();
+    expect(bonkCustomSoundId('random')).toBeNull();
+    expect(bonkCustomSoundId('default')).toBeNull();
+    expect(bonkCustomSoundId('custom:')).toBeNull();
+    expect(bonkCustomSoundId('custom:Nope')).toBeNull();
+  });
+
+  it('labels every built-in sound and allows a sensible number of uploads', () => {
+    for (const sound of TWITCH_BONK_SOUNDS) expect(TWITCH_BONK_SOUND_LABELS[sound]).toBeTruthy();
+    expect(TWITCH_BONK_MAX_SOUNDS).toBe(20);
+    // The !ribbit check-in's default sound, also usable for items.
+    expect(TWITCH_BONK_SOUND_LABELS.ribbit).toBe('Ribbit');
+    expect(isBonkSoundRef('ribbit')).toBe(true);
+    // "No sound" stays last in the pickers.
+    expect(TWITCH_BONK_SOUNDS.at(-1)).toBe('none');
+  });
+});
+
+describe('bonkSoundPath', () => {
+  const id = 'abcdefghij0123456789';
+
+  it('accepts this dashboard’s sound uploads, with or without the host', () => {
+    expect(bonkSoundPath(`/media/${id}.mp3`)).toBe(`/media/${id}.mp3`);
+    expect(bonkSoundPath(` /media/${id}.ogg `)).toBe(`/media/${id}.ogg`);
+    expect(bonkSoundPath(`https://dash.example.com/media/${id}.wav`)).toBe(`/media/${id}.wav`);
+    expect(bonkSoundPath(`http://localhost:3000/media/${id}.mp3?x=1`)).toBe(`/media/${id}.mp3`);
+  });
+
+  it('refuses images and anything else', () => {
+    expect(bonkSoundPath('')).toBeNull();
+    expect(bonkSoundPath(`/media/${id}.png`)).toBeNull();
+    expect(bonkSoundPath(`/media/${id}.m4a`)).toBeNull();
+    expect(bonkSoundPath('/media/short.mp3')).toBeNull();
+    expect(bonkSoundPath('/media/ABCDEFGHIJ0123456789.mp3')).toBeNull();
+    expect(bonkSoundPath(`/media/${id}.mp3/../x`)).toBeNull();
+    expect(bonkSoundPath('https://evil.example.com/boop.mp3')).toBeNull();
+    expect(bonkSoundPath('javascript:alert(1)')).toBeNull();
+    expect(bonkSoundPath('data:audio/mpeg;base64,AAAA')).toBeNull();
+    expect(bonkSoundPath('https://[bad')).toBeNull();
+  });
+});
+
+describe('bonkBitGems', () => {
+  it('throws the biggest tiers first, each worth at least perItem', () => {
+    expect(bonkBitGems(1250, 100, 30)).toEqual([1000, 100, 100]);
+    expect(bonkBitGems(16_100, 100, 30)).toEqual([10000, 5000, 1000, 100]);
+    expect(bonkBitGems(500, 100, 30)).toEqual([100, 100, 100, 100, 100]);
+  });
+
+  it('caps the number of gems', () => {
+    expect(bonkBitGems(1000, 1, 3)).toEqual([1000]);
+    expect(bonkBitGems(999, 1, 3)).toEqual([100, 100, 100]);
+    expect(bonkBitGems(100_000, 100, 4)).toEqual([10000, 10000, 10000, 10000]);
+  });
+
+  it('still throws one gem for a small cheer', () => {
+    expect(bonkBitGems(50, 100, 30)).toEqual([1]);
+    expect(bonkBitGems(1, 100, 30)).toEqual([1]);
+    expect(bonkBitGems(150, 100, 30)).toEqual([100]);
+  });
+
+  it('pictures a perItem between tiers as its tier', () => {
+    // 250-bit units shown as the 100 gem.
+    expect(bonkBitGems(600, 250, 30)).toEqual([100, 100]);
+  });
+
+  it('throws nothing for nothing', () => {
+    expect(bonkBitGems(0, 100, 30)).toEqual([]);
+    expect(bonkBitGems(-5, 100, 30)).toEqual([]);
+    expect(bonkBitGems(500, 100, 0)).toEqual([]);
+  });
+
+  it('maps bits to the tier they fall in', () => {
+    expect(bonkGemTier(1)).toBe(1);
+    expect(bonkGemTier(99)).toBe(1);
+    expect(bonkGemTier(100)).toBe(100);
+    expect(bonkGemTier(4999)).toBe(1000);
+    expect(bonkGemTier(50_000)).toBe(10000);
+    expect(bonkGemTier(0)).toBe(1);
+  });
+});
+
+describe('pushBonkEvent', () => {
+  it('runs the push script with the channel’s keys and the event body', async () => {
+    const redis = { eval: vi.fn(async () => 7) };
+    const seq = await pushBonkEvent(
+      redis,
+      'g1',
+      { type: 'bonk', kind: 'single', count: 1, source: 'command', by: 'A' },
+      1234,
+    );
+    expect(seq).toBe(7);
+    expect(redis.eval).toHaveBeenCalledWith(
+      BONK_PUSH_LUA,
+      2,
+      bonkEventsKey('g1'),
+      bonkSeqKey('g1'),
+      JSON.stringify({
+        at: 1234,
+        type: 'bonk',
+        kind: 'single',
+        count: 1,
+        source: 'command',
+        by: 'A',
+      }),
+      BONK_EVENTS_KEPT,
+      600,
+    );
+  });
+
+  it('builds a body the script can prefix with the sequence number', async () => {
+    const redis = { eval: vi.fn(async (..._args: unknown[]) => '3') };
+    expect(await pushBonkEvent(redis, 'g1', { type: 'calibrate', step: 'next' }, 5)).toBe(3);
+    const body = redis.eval.mock.calls[0]?.[4] as string;
+    // What the Lua does: '{"seq":N,' .. body without its opening brace.
+    const event = JSON.parse(`{"seq":3,${body.slice(1)}`) as Record<string, unknown>;
+    expect(event).toEqual({ seq: 3, at: 5, type: 'calibrate', step: 'next' });
+  });
+
+  it('carries a check-in sound with its own volume', async () => {
+    const redis = { eval: vi.fn(async (..._args: unknown[]) => 4) };
+    await pushBonkEvent(
+      redis,
+      'g1',
+      { type: 'sound', sound: 'ribbit', volume: 80, source: 'checkin', by: 'Hopper' },
+      9,
+    );
+    const body = JSON.parse(redis.eval.mock.calls[0]?.[4] as string) as Record<string, unknown>;
+    expect(body).toEqual({
+      at: 9,
+      type: 'sound',
+      sound: 'ribbit',
+      volume: 80,
+      source: 'checkin',
+      by: 'Hopper',
+    });
+  });
+
+  it('keeps the keys per channel', () => {
+    expect(bonkEventsKey('g1')).toBe('twitchbonk:events:g1');
+    expect(bonkSeqKey('g1')).toBe('twitchbonk:seq:g1');
+    expect(bonkOverlayKey('g1')).toBe('twitchbonk:overlay:g1');
+  });
+});
+
+describe('bonkEventsAfter', () => {
+  const NOW = 1_000_000;
+  const line = (seq: number, at = NOW, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ seq, at, type: 'reload', ...extra });
+
+  it('returns fresh events after the given one, oldest first', () => {
+    const raw = [line(5), line(3), line(4), line(6)];
+    expect(bonkEventsAfter(raw, 3, NOW).map((e) => e.seq)).toEqual([4, 5, 6]);
+    expect(bonkEventsAfter(raw, 6, NOW)).toEqual([]);
+  });
+
+  it('skips stale and broken lines', () => {
+    const raw = [
+      line(1, NOW - BONK_EVENT_MAX_AGE_MS - 1),
+      line(2, NOW - BONK_EVENT_MAX_AGE_MS),
+      'not json',
+      'null',
+      JSON.stringify({ at: NOW, type: 'reload' }),
+      JSON.stringify({ seq: '9', at: NOW }),
+      line(3),
+    ];
+    expect(bonkEventsAfter(raw, 0, NOW).map((e) => e.seq)).toEqual([2, 3]);
+  });
+
+  it('keeps the event’s fields', () => {
+    const [event] = bonkEventsAfter(
+      [
+        line(1, NOW, {
+          type: 'bonk',
+          kind: 'barrage',
+          count: 4,
+          source: 'raid',
+          by: 'R',
+          raiderId: 'r1',
+        }),
+      ],
+      0,
+      NOW,
+    );
+    expect(event).toEqual({
+      seq: 1,
+      at: NOW,
+      type: 'bonk',
+      kind: 'barrage',
+      count: 4,
+      source: 'raid',
+      by: 'R',
+      raiderId: 'r1',
+    });
+  });
+});
+
+describe('parseBonkOverlayStatus', () => {
+  it('reads a heartbeat', () => {
+    const status = {
+      at: 42,
+      vts: 'connected',
+      model: { id: 'm1', name: 'Frog' },
+      calibrated: true,
+      calibration: { step: 'step2', message: 'Drag your model' },
+    };
+    expect(parseBonkOverlayStatus(JSON.stringify(status))).toEqual(status);
+  });
+
+  it('fills in or cleans unknown parts', () => {
+    expect(
+      parseBonkOverlayStatus(
+        JSON.stringify({
+          at: 1,
+          vts: 'hacked',
+          model: { id: 3 },
+          calibrated: 'yes',
+          calibration: { step: 'whatever', message: 'x'.repeat(400) },
+        }),
+      ),
+    ).toEqual({
+      at: 1,
+      vts: 'offline',
+      model: null,
+      calibrated: false,
+      calibration: { step: 'idle', message: 'x'.repeat(300) },
+    });
+    expect(parseBonkOverlayStatus(JSON.stringify({ at: 1 }))).toEqual({
+      at: 1,
+      vts: 'offline',
+      model: null,
+      calibrated: false,
+      calibration: { step: 'idle', message: null },
+    });
+  });
+
+  it('returns null for nothing or garbage', () => {
+    expect(parseBonkOverlayStatus(null)).toBeNull();
+    expect(parseBonkOverlayStatus('')).toBeNull();
+    expect(parseBonkOverlayStatus('{')).toBeNull();
+    expect(parseBonkOverlayStatus('null')).toBeNull();
+    expect(parseBonkOverlayStatus(JSON.stringify({ vts: 'connected' }))).toBeNull();
+  });
+});

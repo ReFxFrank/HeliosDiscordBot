@@ -7,6 +7,7 @@ import type { TwitchChatConfig } from '@refx/shared';
 import { songQueueAction } from '../../lib/twitch-chat-actions';
 import { GlassCard } from '../ui/glass-card';
 import { Field } from '../ui/form';
+import { OverlayLinkField } from './overlay-link-field';
 import { CopyField, NumberInput, PermissionSelect, ToggleRow, useSection } from './ui';
 
 export interface SongItem {
@@ -124,7 +125,9 @@ export function SongsEditor({
       </GlassCard>
 
       <GlassCard className="flex flex-col gap-3 p-5">
-        <CopyField
+        <OverlayLinkField
+          guildId={guildId}
+          purpose="player"
           label="OBS player"
           value={playerUrl}
           hint="Add a Browser Source in OBS with this address (any size; it can sit off-screen). Keep it secret: anyone with it controls the player."

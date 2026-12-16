@@ -5,6 +5,7 @@ import { Plus, X } from 'lucide-react';
 import {
   TWITCH_KEYWORDS_MAX,
   twitchChatConfigProblems,
+  userRegexWarning,
   type TwitchChatConfig,
   type TwitchKeyword,
 } from '@refx/shared';
@@ -19,6 +20,24 @@ import {
   newId,
   useSection,
 } from './ui';
+
+/**
+ * Why the bot will ignore a `regex:` phrase (and which part to remove), or
+ * null when it runs it (or isn't a regex). Reads the flags the way the bot
+ * does.
+ */
+function phraseRegexWarning(raw: string): string | null {
+  let rest = raw.trim();
+  const flags = new Set<string>();
+  for (;;) {
+    const match = rest.match(/^(regex|sensitive|negative):/i);
+    if (!match?.[1]) break;
+    flags.add(match[1].toLowerCase());
+    rest = rest.slice(match[0].length);
+  }
+  if (!flags.has('regex') || !rest) return null;
+  return userRegexWarning(rest, flags.has('sensitive') ? 'u' : 'iu');
+}
 
 function blankKeyword(index: number): TwitchKeyword {
   return {
@@ -140,6 +159,14 @@ export function KeywordsEditor({ guildId, config }: { guildId: string; config: T
                     })
                   }
                 />
+                {group.map((phrase, pi) => {
+                  const warning = phraseRegexWarning(phrase);
+                  return warning ? (
+                    <p key={pi} className="text-xs text-[var(--color-warning)]">
+                      Line {pi + 1}: {warning}
+                    </p>
+                  ) : null;
+                })}
               </div>
             ))}
             {keyword.groups.length < 10 && (

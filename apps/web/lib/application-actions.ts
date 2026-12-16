@@ -9,6 +9,7 @@ import {
   type ApplicationQuestionStyle,
 } from '@refx/shared';
 import { assertCanManage, requireSession } from './auth-guards';
+import { ensureGuildRow } from './guild-row';
 import { applyModuleConfig } from './config-core';
 import { publishLiveCommand } from './redis';
 
@@ -93,7 +94,7 @@ export async function createForm(guildId: string, input: FormInput): Promise<Act
   if (!data) return { ok: false, error: 'Give the form a name and valid questions.' };
 
   // FK: the guild row must exist before a form can reference it.
-  await prisma.guild.upsert({ where: { id: guildId }, update: {}, create: { id: guildId } });
+  await ensureGuildRow(guildId);
   const form = await prisma.applicationForm.create({
     data: { guildId, ...data, questions: data.questions as object },
   });

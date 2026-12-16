@@ -1,10 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import type { GuildMember } from 'discord.js';
 import type { EscalationRung } from '@refx/shared';
-import { isImmuneMember, matchEscalation, moderationTargetError } from './moderation';
+import { isImmuneMember, matchEscalation, moderationTargetError, outranks } from './moderation';
 
-const fakeMember = (roleIds: string[]): GuildMember =>
-  ({ roles: { cache: new Set(roleIds) } }) as unknown as GuildMember;
+interface FakeRole {
+  position: number;
+  comparePositionTo(other: FakeRole): number;
+}
+
+const role = (position: number): FakeRole => ({
+  position,
+  comparePositionTo(other) {
+    return position - other.position;
+  },
+});
+
+/** A member with these role ids, whose highest role sits at `position`. */
+const fakeMember = (
+  roleIds: string[],
+  position = 1,
+  can: Partial<Pick<GuildMember, 'bannable' | 'kickable' | 'moderatable'>> = {},
+): GuildMember =>
+  ({
+    roles: { cache: new Set(roleIds), highest: role(position) },
+    bannable: true,
+    kickable: true,
+    moderatable: true,
+    ...can,
+  }) as unknown as GuildMember;
 
 const ladder: EscalationRung[] = [
   { threshold: 3, action: 'timeout', durationMinutes: 60 },
@@ -32,9 +55,18 @@ describe('isImmuneMember', () => {
   });
 });
 
+describe('outranks', () => {
+  it('needs a strictly higher top role', () => {
+    expect(outranks(fakeMember([], 5), fakeMember([], 3))).toBe(true);
+    expect(outranks(fakeMember([], 3), fakeMember([], 3))).toBe(false);
+    expect(outranks(fakeMember([], 2), fakeMember([], 3))).toBe(false);
+  });
+});
+
 describe('moderationTargetError', () => {
   const base = {
     actorId: 'mod',
+    actorMember: fakeMember(['modrole'], 10),
     botId: 'bot',
     guildOwnerId: 'owner',
     immuneRoleIds: ['imm'],
@@ -56,9 +88,52 @@ describe('moderationTargetError', () => {
     ).toMatch(/immune/);
   });
 
-  it('allows a normal target', () => {
+  it('allows a normal target below the moderator', () => {
     expect(
-      moderationTargetError({ ...base, targetId: 't', targetMember: fakeMember(['other']) }),
+      moderationTargetError({ ...base, targetId: 't', targetMember: fakeMember(['other'], 3) }),
     ).toBeNull();
+  });
+
+  it('refuses a target whose top role is the same as or above the moderator’s', () => {
+    for (const position of [10, 15]) {
+      expect(
+        moderationTargetError({
+          ...base,
+          targetId: 'senior',
+          targetMember: fakeMember(['admin'], position),
+        }),
+      ).toMatch(/same as or above yours/);
+    }
+  });
+
+  it('lets the server owner act on anyone below the bot', () => {
+    expect(
+      moderationTargetError({
+        ...base,
+        actorId: 'owner',
+        actorMember: fakeMember([], 1),
+        targetId: 'senior',
+        targetMember: fakeMember(['admin'], 15),
+      }),
+    ).toBeNull();
+  });
+
+  it('allows a user who isn’t in the server (nothing to compare)', () => {
+    expect(moderationTargetError({ ...base, targetId: 'gone', targetMember: null })).toBeNull();
+  });
+
+  it('says so up front when the bot’s own role can’t reach the target', () => {
+    const target = fakeMember([], 3, { bannable: false, kickable: false, moderatable: false });
+    expect(
+      moderationTargetError({ ...base, targetId: 't', targetMember: target, botAction: 'ban' }),
+    ).toMatch(/My role needs to be above theirs/);
+    expect(
+      moderationTargetError({ ...base, targetId: 't', targetMember: target, botAction: 'kick' }),
+    ).toMatch(/My role needs to be above theirs/);
+    expect(
+      moderationTargetError({ ...base, targetId: 't', targetMember: target, botAction: 'timeout' }),
+    ).toMatch(/admins can’t be timed out/);
+    // A warn doesn't need the bot to outrank anyone.
+    expect(moderationTargetError({ ...base, targetId: 't', targetMember: target })).toBeNull();
   });
 });

@@ -143,7 +143,13 @@ export default defineComponent({
       const note = modalFieldValue(interaction, 'note') || null;
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const result = await decideApplication(
-        { submissionId, reviewerId: interaction.user.id, status, note },
+        {
+          guildId: interaction.guildId,
+          submissionId,
+          reviewerId: interaction.user.id,
+          status,
+          note,
+        },
         deps,
       );
       await interaction.editReply(

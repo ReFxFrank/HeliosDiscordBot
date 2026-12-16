@@ -1,6 +1,7 @@
 import { type Prisma, prisma } from '@refx/database';
 import { parseModuleConfig, type Module, type ModuleWithSchema } from '@refx/shared';
 import { writeAuditLog } from './audit';
+import { ensureGuildRow } from './guild-row';
 import { publishConfigUpdate, publishLiveCommand } from './redis';
 
 export interface ActionResult {
@@ -18,7 +19,7 @@ export interface GuildSettingsInput {
 
 /** Ensure the guild row exists before writing a config row (FK requirement). */
 async function ensureGuild(guildId: string): Promise<void> {
-  await prisma.guild.upsert({ where: { id: guildId }, update: {}, create: { id: guildId } });
+  await ensureGuildRow(guildId);
 }
 
 const asJson = (value: unknown): Prisma.InputJsonValue => value as Prisma.InputJsonValue;

@@ -1,4 +1,4 @@
-import { prisma, verifyTwitchSongKey } from '@refx/database';
+import { prisma, verifyOverlayLinkKey } from '@refx/database';
 import { twitchChatConfigSchema } from '@refx/shared';
 import { getRedis } from '../../../../lib/redis';
 
@@ -37,13 +37,13 @@ async function state(guildId: string) {
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ key: string }> }) {
-  const guildId = verifyTwitchSongKey((await params).key, 'player');
+  const guildId = await verifyOverlayLinkKey((await params).key, 'player');
   if (!guildId) return Response.json({ error: 'Not found' }, { status: 404 });
   return Response.json(await state(guildId), { headers: { 'Cache-Control': 'no-store' } });
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ key: string }> }) {
-  const guildId = verifyTwitchSongKey((await params).key, 'player');
+  const guildId = await verifyOverlayLinkKey((await params).key, 'player');
   if (!guildId) return Response.json({ error: 'Not found' }, { status: 404 });
   const body = (await request.json().catch(() => ({}))) as { action?: string; id?: string };
 

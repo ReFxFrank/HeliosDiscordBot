@@ -1,0 +1,467 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as SoundsModule from '../../../../lib/bonk-sounds';
+import { BonkEngine, describeBonkEvent, readBonkSettings, readBonkSoundEvent } from './bonker';
+
+const sounds = vi.hoisted(() => ({ playBonkHit: vi.fn() }));
+vi.mock('../../../../lib/bonk-sounds', async (importOriginal) => ({
+  ...(await importOriginal<typeof SoundsModule>()),
+  playBonkHit: sounds.playBonkHit,
+}));
+
+/**
+ * The overlay engine against a fake dashboard (fetch) and a fake VTube Studio
+ * (WebSocket), on fake timers. Covers what has to survive the page closing:
+ * the kept calibration pose, the goodbye heartbeat, and what each poll reports.
+ */
+
+type Message = { messageType: string; requestID: string; data?: Record<string, unknown> };
+type Pose = { positionX: number; positionY: number; rotation: number; size: number };
+
+const KEPT_POSE_KEY = 'refx-bonk:calibration-pose';
+const URL = '/api/bonk/key';
+
+function memoryStorage() {
+  const map = new Map<string, string>();
+  return {
+    map,
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => void map.set(key, value),
+    removeItem: (key: string) => void map.delete(key),
+  };
+}
+
+/** A fake VTube Studio with one model, which really moves when asked. */
+class FakeVts {
+  model: Pose = { positionX: 0, positionY: 0, rotation: 0, size: 0 };
+  moves: Record<string, unknown>[] = [];
+  sockets: { close: () => void }[] = [];
+  /** Refuse new connections (VTube Studio closed). */
+  down = false;
+
+  impl(): typeof WebSocket {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const vts = this;
+    return class {
+      readonly OPEN = 1;
+      readyState = 0;
+      onopen: ((event: Event) => void) | null = null;
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onclose: ((event: CloseEvent) => void) | null = null;
+      onerror: ((event: Event) => void) | null = null;
+
+      constructor(readonly url: string) {
+        vts.sockets.push(this);
+        setTimeout(() => {
+          if (vts.down) {
+            this.readyState = 3;
+            this.onclose?.({} as CloseEvent);
+          } else {
+            this.readyState = 1;
+            this.onopen?.({} as Event);
+          }
+        }, 1);
+      }
+
+      send(raw: string) {
+        const message = JSON.parse(raw) as Message;
+        const reply = vts.answer(message);
+        if (reply === undefined) return;
+        setTimeout(
+          () =>
+            this.onmessage?.({
+              data: JSON.stringify({ requestID: message.requestID, messageType: reply[0], data: reply[1] }),
+            } as MessageEvent),
+          1,
+        );
+      }
+
+      close() {
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        setTimeout(() => this.onclose?.({} as CloseEvent), 1);
+      }
+    } as unknown as typeof WebSocket;
+  }
+
+  answer(message: Message): [string, Record<string, unknown>] | undefined {
+    switch (message.messageType) {
+      case 'AuthenticationRequest':
+        return ['AuthenticationResponse', { authenticated: true }];
+      case 'CurrentModelRequest':
+        return [
+          'CurrentModelResponse',
+          { modelLoaded: true, modelID: 'abc123', modelName: 'Hopps', modelPosition: { ...this.model } },
+        ];
+      case 'MoveModelRequest': {
+        this.moves.push(message.data ?? {});
+        const data = message.data ?? {};
+        for (const key of ['positionX', 'positionY', 'rotation', 'size'] as const) {
+          if (typeof data[key] === 'number') this.model[key] = data[key] as number;
+        }
+        return ['MoveModelResponse', {}];
+      }
+      case 'InjectParameterDataRequest':
+        return undefined;
+      default:
+        return [`${message.messageType.replace(/Request$/, '')}Response`, {}];
+    }
+  }
+}
+
+/** A fake dashboard API: hand out queued events, record every poll. */
+class FakeApi {
+  seq = 1;
+  /** Bonk switched on (the poll's `on`). */
+  on = true;
+  /** Uploaded sounds in the settings. */
+  sounds: Record<string, unknown>[] = [];
+  queue: Record<string, unknown>[] = [];
+  polls: Record<string, unknown>[] = [];
+  saved: Record<string, unknown>[] = [];
+
+  push(event: Record<string, unknown>) {
+    this.seq += 1;
+    this.queue.push({ ...event, seq: this.seq, at: Date.now() });
+  }
+
+  fetch = async (_url: string, init: { body: string }) => {
+    const body = JSON.parse(init.body) as Record<string, unknown>;
+    let reply: unknown = {};
+    if (body.action === 'poll') {
+      this.polls.push(body);
+      const events = body.after === null ? [] : this.queue.splice(0);
+      reply = { on: this.on, seq: this.seq, events, settingsVersion: 'v1' };
+    } else if (body.action === 'settings') {
+      reply = {
+        version: 'v1',
+        on: this.on,
+        vtsPort: 8001,
+        items: [],
+        sounds: this.sounds,
+        defaultSound: 'thud',
+        calibrations: {},
+      };
+    } else if (body.action === 'calibration') {
+      this.saved.push(body);
+      reply = { ok: true };
+    }
+    return { ok: true, status: 200, json: async () => reply } as Response;
+  };
+
+  lastStatus() {
+    return this.polls.at(-1)?.status as
+      | { vts: string; instance?: string; calibration: { step: string; message: string | null; rev?: number } }
+      | undefined;
+  }
+}
+
+let storage: ReturnType<typeof memoryStorage>;
+let vts: FakeVts;
+let api: FakeApi;
+let beacons: { url: string; body: string }[];
+let windowListeners: Map<string, (event: unknown) => void>;
+let engine: BonkEngine | null;
+
+function makeEngine(): BonkEngine {
+  const layer = { clientWidth: 1920, clientHeight: 1080, appendChild: () => {} } as unknown as HTMLDivElement;
+  engine = new BonkEngine({ layer, url: URL, debug: false, onView: () => {} });
+  return engine;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  storage = memoryStorage();
+  // A token from an earlier Allow, so the engine logs straight in.
+  storage.setItem('refx-bonk:vts-token', 'tok');
+  vts = new FakeVts();
+  api = new FakeApi();
+  beacons = [];
+  windowListeners = new Map();
+  engine = null;
+  vi.stubGlobal('window', {
+    localStorage: storage,
+    innerWidth: 1920,
+    innerHeight: 1080,
+    addEventListener: (type: string, listener: (event: unknown) => void) => windowListeners.set(type, listener),
+    removeEventListener: (type: string) => windowListeners.delete(type),
+  });
+  vi.stubGlobal('document', { addEventListener: () => {}, removeEventListener: () => {} });
+  vi.stubGlobal('navigator', {
+    sendBeacon: (url: string, body: string) => {
+      beacons.push({ url, body });
+      return true;
+    },
+  });
+  vi.stubGlobal('fetch', api.fetch);
+  vi.stubGlobal('WebSocket', vts.impl());
+  vi.stubGlobal(
+    'Image',
+    class {
+      decoding = '';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_url: string) {
+        setTimeout(() => this.onload?.(), 1);
+      }
+    },
+  );
+  vi.stubGlobal('requestAnimationFrame', () => 0);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+});
+
+afterEach(() => {
+  engine?.stop();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const ORIGINAL: Pose = { positionX: 0.4, positionY: -0.5, rotation: 5, size: -20 };
+
+describe('BonkEngine calibration pose', () => {
+  it('keeps the pose in storage while calibrating, and puts it back after the connection returns', async () => {
+    vts.model = { ...ORIGINAL };
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.lastStatus()?.vts).toBe('connected');
+
+    api.push({ type: 'calibrate', step: 'start' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.lastStatus()?.calibration.step).toBe('step1');
+    expect(vts.model.size).toBe(-100);
+    expect(JSON.parse(storage.map.get(KEPT_POSE_KEY)!)).toEqual({ modelId: 'abc123', pose: ORIGINAL });
+
+    // VTube Studio's API drops mid-calibration.
+    vts.down = true;
+    for (const socket of vts.sockets) socket.close();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.lastStatus()?.calibration.step).toBe('failed');
+    expect(vts.model.size).toBe(-100);
+    expect(storage.map.has(KEPT_POSE_KEY)).toBe(true);
+
+    // It comes back: the model goes back where it was.
+    vts.down = false;
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(vts.model).toEqual(ORIGINAL);
+    expect(storage.map.has(KEPT_POSE_KEY)).toBe(false);
+  });
+
+  it('puts the model back after a reload mid-calibration', async () => {
+    storage.setItem(KEPT_POSE_KEY, JSON.stringify({ modelId: 'abc123', pose: ORIGINAL }));
+    vts.model = { positionX: 0.1, positionY: 0.2, rotation: 0, size: 100 };
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(vts.model).toEqual(ORIGINAL);
+    expect(storage.map.has(KEPT_POSE_KEY)).toBe(false);
+  });
+
+  it('leaves a model alone that has already been put back', async () => {
+    storage.setItem(KEPT_POSE_KEY, JSON.stringify({ modelId: 'abc123', pose: ORIGINAL }));
+    vts.model = { positionX: 0.3, positionY: 0.3, rotation: 0, size: 10 };
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(vts.moves).toHaveLength(0);
+    expect(storage.map.has(KEPT_POSE_KEY)).toBe(false);
+  });
+
+  it('keeps the pose for another model until that one is loaded', async () => {
+    storage.setItem(KEPT_POSE_KEY, JSON.stringify({ modelId: 'other', pose: ORIGINAL }));
+    vts.model = { positionX: 0, positionY: 0, rotation: 0, size: -100 };
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(vts.moves).toHaveLength(0);
+    expect(storage.map.has(KEPT_POSE_KEY)).toBe(true);
+  });
+
+  it('cancelling puts the model back and forgets the pose', async () => {
+    vts.model = { ...ORIGINAL };
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push({ type: 'calibrate', step: 'start' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push({ type: 'calibrate', step: 'cancel' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(vts.model).toEqual(ORIGINAL);
+    expect(storage.map.has(KEPT_POSE_KEY)).toBe(false);
+    expect(api.lastStatus()?.calibration.step).toBe('idle');
+  });
+});
+
+describe('BonkEngine polls', () => {
+  it('reports the same instance id on every poll, and a fresh one per page', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(3_500);
+    const ids = new Set(api.polls.map((poll) => (poll.status as { instance?: string }).instance));
+    expect(ids.size).toBe(1);
+    const [id] = [...ids];
+    expect(typeof id).toBe('string');
+    expect(id!.length).toBeGreaterThan(8);
+
+    engine!.stop();
+    const before = api.polls.length;
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    const next = (api.polls[before]!.status as { instance?: string }).instance;
+    expect(next).not.toBe(id);
+  });
+
+  it('bumps calibration.rev for every handled step, even a repeated answer', async () => {
+    vts.model = { ...ORIGINAL };
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.lastStatus()?.calibration.rev).toBe(0);
+
+    // "Next" while idle has nothing to do, but still counts as handled.
+    api.push({ type: 'calibrate', step: 'next' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.lastStatus()?.calibration).toMatchObject({ step: 'idle', rev: 1 });
+
+    api.push({ type: 'calibrate', step: 'start' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.lastStatus()?.calibration).toMatchObject({ step: 'step1', rev: 2 });
+
+    // Resized in VTube Studio, twice: the same step and message both times.
+    vts.model.size = -50;
+    api.push({ type: 'calibrate', step: 'next' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    const first = api.lastStatus()!.calibration;
+    vts.model.size = -50;
+    api.push({ type: 'calibrate', step: 'next' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    const second = api.lastStatus()!.calibration;
+    expect(second.step).toBe(first.step);
+    expect(second.message).toBe(first.message);
+    expect(second.rev).toBe(first.rev! + 1);
+  });
+});
+
+describe('BonkEngine goodbye', () => {
+  it('sends an offline heartbeat for this instance when the page is hidden', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    const instance = api.lastStatus()?.instance;
+    windowListeners.get('pagehide')?.({ persisted: false });
+    expect(beacons).toHaveLength(1);
+    expect(beacons[0]!.url).toBe(URL);
+    const body = JSON.parse(beacons[0]!.body) as { action: string; status: { vts: string; instance?: string } };
+    expect(body.action).toBe('poll');
+    expect(body.status.vts).toBe('offline');
+    expect(body.status.instance).toBe(instance);
+  });
+
+  it('sends one on stop too', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    engine!.stop();
+    expect(beacons).toHaveLength(1);
+    expect(JSON.parse(beacons[0]!.body).status.vts).toBe('offline');
+    expect(windowListeners.has('pagehide')).toBe(false);
+  });
+
+  it('closing mid-calibration sends the model back and keeps the pose in case that got lost', async () => {
+    vts.model = { ...ORIGINAL };
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push({ type: 'calibrate', step: 'start' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(vts.model.size).toBe(-100);
+    windowListeners.get('pagehide')?.({ persisted: false });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(vts.model).toEqual(ORIGINAL);
+    expect(storage.map.has(KEPT_POSE_KEY)).toBe(true);
+  });
+});
+
+describe('readBonkSettings sounds', () => {
+  const ID = 'a'.repeat(24);
+  const base = { version: 'v1', on: true, items: [], calibrations: {} };
+
+  it('keeps uploaded sounds served here, with their volume', () => {
+    const settings = readBonkSettings({
+      ...base,
+      items: [
+        { id: 'duck', name: 'Duck', url: '/bonk/duck.svg', weight: 1, scale: 1, sound: 'custom:yay' },
+        { id: 'boot', name: 'Boot', url: '/bonk/boot.svg', weight: 1, scale: 1, sound: 'default' },
+        { id: 'fish', name: 'Fish', url: '/bonk/fish.svg', weight: 1, scale: 1, sound: 'loud!' },
+      ],
+      sounds: [
+        { id: 'yay', url: `/media/${ID}.mp3`, volume: 70 },
+        { id: 'abs', url: `https://dash.example/media/${ID}.ogg`, volume: 500 },
+        { id: 'yay', url: `/media/${ID}.wav`, volume: 10 },
+        { id: 'evil', url: 'https://evil.example/x.mp3', volume: 100 },
+        { id: 'img', url: `/media/${ID}.png`, volume: 100 },
+        'junk',
+      ],
+      defaultSound: 'custom:yay',
+      varyPitch: false,
+    });
+    expect(settings?.items.map((item) => item.sound)).toEqual(['custom:yay', 'default', 'bonk']);
+    expect(settings?.sounds).toEqual([
+      { id: 'yay', url: `/media/${ID}.mp3`, volume: 70 },
+      { id: 'abs', url: `/media/${ID}.ogg`, volume: 100 },
+    ]);
+    expect(settings?.defaultSound).toBe('custom:yay');
+    expect(settings?.varyPitch).toBe(false);
+  });
+
+  it('defaults to the built-in bonk with pitch variation, from older settings', () => {
+    const settings = readBonkSettings(base);
+    expect(settings?.sounds).toEqual([]);
+    expect(settings?.defaultSound).toBe('bonk');
+    expect(settings?.varyPitch).toBe(true);
+    expect(readBonkSettings({ ...base, defaultSound: 'default' })?.defaultSound).toBe('bonk');
+  });
+});
+
+describe('BonkEngine sound events (!ribbit check-ins)', () => {
+  const ID = 'c'.repeat(24);
+
+  beforeEach(() => {
+    sounds.playBonkHit.mockClear();
+  });
+
+  it('plays the sound at its own volume, without pitch changes, even while Bonk is off', async () => {
+    api.on = false;
+    api.sounds = [{ id: 'croak', url: `/media/${ID}.mp3`, volume: 90 }];
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push({ type: 'sound', sound: 'custom:croak', volume: 55, source: 'checkin', by: 'Hopper' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(sounds.playBonkHit).toHaveBeenCalledTimes(1);
+    const [ref, library, options] = sounds.playBonkHit.mock.calls[0]!;
+    expect(ref).toBe('custom:croak');
+    expect(library).toMatchObject({
+      sounds: [{ id: 'croak', url: `/media/${ID}.mp3`, volume: 90 }],
+      defaultSound: 'thud',
+    });
+    expect(options).toEqual({ volume: 55, varyPitch: false });
+  });
+
+  it('skips junk, silent and muted sound events', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push({ type: 'sound', sound: 'loud!', volume: 80, source: 'checkin', by: 'x' });
+    api.push({ type: 'sound', sound: 'none', volume: 80, source: 'checkin', by: 'x' });
+    api.push({ type: 'sound', sound: 'ribbit', volume: 0, source: 'test', by: 'Test' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(sounds.playBonkHit).not.toHaveBeenCalled();
+  });
+});
+
+describe('readBonkSoundEvent and describeBonkEvent', () => {
+  it('reads a sound event defensively', () => {
+    expect(readBonkSoundEvent({ sound: 'ribbit', volume: 80 })).toEqual({ sound: 'ribbit', volume: 80 });
+    expect(readBonkSoundEvent({ sound: 'default', volume: 500 })).toEqual({ sound: 'default', volume: 100 });
+    expect(readBonkSoundEvent({ sound: 'ribbit' })).toEqual({ sound: 'ribbit', volume: 80 });
+    expect(readBonkSoundEvent({ sound: 'none', volume: 80 })).toBeNull();
+    expect(readBonkSoundEvent({ sound: 'https://evil.example/x.mp3', volume: 80 })).toBeNull();
+    expect(readBonkSoundEvent(null)).toBeNull();
+  });
+
+  it('describes sound events for the debug chip', () => {
+    expect(
+      describeBonkEvent({ type: 'sound', sound: 'ribbit', volume: 80, source: 'checkin', by: 'Hopper', seq: 7, at: 0 }),
+    ).toBe('#7 sound ribbit at 80% (checkin, Hopper)');
+    expect(describeBonkEvent({ type: 'calibrate', step: 'next', seq: 8, at: 0 })).toBe('#8 calibrate next');
+    expect(describeBonkEvent({ type: 'reload', seq: 9, at: 0 })).toBe('#9 reload');
+  });
+});

@@ -1,4 +1,4 @@
-import type { TwitchTimer } from '@refx/shared';
+import { twitchChatConfigSchema, type TwitchTimer } from '@refx/shared';
 import { describe, expect, it } from 'vitest';
 import { TIMER_GAP_MS, markTimerSent, pickDueTimer, type TimerSchedule } from './timers';
 
@@ -106,5 +106,61 @@ describe('pickDueTimer', () => {
     const s = schedule();
     pickDueTimer([off, timer('liveOnly', 1)], false, 0, s);
     expect(pickDueTimer([off, timer('liveOnly', 1)], false, 10 * MIN, s)).toBeNull();
+  });
+});
+
+describe('spacing timers from the bot’s other messages', () => {
+  it('waits the channel’s gap after the last timer', () => {
+    const s = { ...schedule(), gapMs: 5 * MIN };
+    const timers = [timer('a', 3), timer('b', 3)];
+    const posts = simulate(timers, s, 0, 20, () => true);
+    for (let i = 1; i < posts.length; i++) {
+      expect((posts[i]?.[0] ?? 0) - (posts[i - 1]?.[0] ?? 0)).toBeGreaterThanOrEqual(5);
+    }
+    // Both still get their turns, most overdue first.
+    expect(new Set(posts.map(([, id]) => id))).toEqual(new Set(['a', 'b']));
+  });
+
+  it('holds a due timer back until the gap after an alert has passed', () => {
+    const s = { ...schedule(), gapMs: 5 * MIN };
+    const timers = [timer('a', 10)];
+    expect(pickDueTimer(timers, true, 0, s)).toBeNull(); // starts the clocks
+    s.lastAlert = 9 * MIN; // a follow alert a minute before the timer is due
+    expect(pickDueTimer(timers, true, 10 * MIN, s)).toBeNull();
+    expect(pickDueTimer(timers, true, 13 * MIN, s)).toBeNull();
+    expect(pickDueTimer(timers, true, 14 * MIN, s)?.id).toBe('a');
+  });
+
+  it('still posts when alerts keep coming, at most one gap late', () => {
+    const s = { ...schedule(), gapMs: 5 * MIN };
+    const timers = [timer('a', 10)];
+    const posts: number[] = [];
+    for (let at = 0; at <= 60 * MIN; at += 30_000) {
+      if (at % (3 * MIN) === 0) s.lastAlert = at; // a follow every 3 minutes
+      const due = pickDueTimer(timers, true, at, s);
+      if (due) {
+        markTimerSent(s, due.id, at);
+        posts.push(at / MIN);
+      }
+    }
+    expect(posts.length).toBeGreaterThanOrEqual(3);
+    for (let i = 1; i < posts.length; i++) {
+      expect((posts[i] ?? 0) - (posts[i - 1] ?? 0)).toBeLessThanOrEqual(10 + 5 + 0.5);
+    }
+  });
+
+  it('never goes below the one-minute floor', () => {
+    const s = { ...schedule(), gapMs: 0 };
+    const timers = [timer('a', 1), timer('b', 1)];
+    const posts = simulate(timers, s, 0, 10, () => true);
+    for (let i = 1; i < posts.length; i++) {
+      expect((posts[i]?.[0] ?? 0) - (posts[i - 1]?.[0] ?? 0)).toBeGreaterThanOrEqual(TIMER_GAP_MS / MIN);
+    }
+  });
+
+  it('defaults to five minutes', () => {
+    expect(twitchChatConfigSchema.parse({}).timerOptions.gapMinutes).toBe(5);
+    expect(twitchChatConfigSchema.safeParse({ timerOptions: { gapMinutes: 0 } }).success).toBe(false);
+    expect(twitchChatConfigSchema.safeParse({ timerOptions: { gapMinutes: 61 } }).success).toBe(false);
   });
 });

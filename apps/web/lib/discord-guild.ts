@@ -135,6 +135,19 @@ export async function getGuildChannels(guildId: string): Promise<ChannelOption[]
   return channels ?? [];
 }
 
+/**
+ * The ids of EVERY channel in the guild (all types, threads aside), fetched
+ * live with the bot token — never from the picker cache. Used to prove a
+ * channel belongs to a guild before anything destructive is done to it.
+ * Null when Discord couldn't answer, so callers can refuse instead of guessing.
+ */
+export async function fetchGuildChannelIds(guildId: string): Promise<Set<string> | null> {
+  if (!/^\d{17,20}$/.test(guildId)) return null;
+  const data = await botFetch(`/guilds/${guildId}/channels`);
+  if (!Array.isArray(data)) return null;
+  return new Set((data as RawChannel[]).map((channel) => channel.id));
+}
+
 /** Fetch roles + channels together (parallel) for a config page. */
 export async function getGuildEntities(
   guildId: string,

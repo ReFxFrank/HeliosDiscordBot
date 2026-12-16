@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="crust" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2b860"/>
+      <stop offset="0.55" stop-color="#d98b33"/>
+      <stop offset="1" stop-color="#a85f1c"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-38 128 128)">
+    <!-- Loaf -->
+    <path d="M14 128 C14 104 40 96 70 96 L186 96 C216 96 242 104 242 128 C242 152 216 160 186 160 L70 160 C40 160 14 152 14 128 Z" fill="url(#crust)" stroke="#231a2e" stroke-width="8" stroke-linejoin="round"/>
+    <!-- Scored cuts -->
+    <g fill="#ffe3a8" stroke="#231a2e" stroke-width="5" stroke-linejoin="round">
+      <path d="M48 120 C58 106 80 102 94 108 C86 122 64 128 48 120 Z"/>
+      <path d="M94 120 C104 106 126 102 140 108 C132 122 110 128 94 120 Z"/>
+      <path d="M140 120 C150 106 172 102 186 108 C178 122 156 128 140 120 Z"/>
+      <path d="M186 120 C194 108 210 104 222 110 C216 122 200 126 186 120 Z"/>
+    </g>
+    <!-- Flour dust and shine -->
+    <path d="M34 112 Q60 102 90 102" stroke="#ffffff" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.55"/>
+    <g fill="#fff6e0" opacity="0.8">
+      <circle cx="66" cy="140" r="2.5"/>
+      <circle cx="120" cy="144" r="2"/>
+      <circle cx="168" cy="140" r="2.5"/>
+      <circle cx="206" cy="142" r="2"/>
+      <circle cx="40" cy="136" r="2"/>
+    </g>
+  </g>
+</svg>

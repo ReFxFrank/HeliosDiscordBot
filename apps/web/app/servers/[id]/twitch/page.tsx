@@ -1,4 +1,6 @@
-import { TWITCH_BOT_ACCOUNT_ID, prisma } from '@refx/database';
+import { TWITCH_BOT_ACCOUNT_ID, guildBroadcasterAccount, prisma } from '@refx/database';
+import { auth } from '../../../../auth';
+import { isOwner } from '../../../../lib/auth-guards';
 import { loadTwitchPage } from '../../../../lib/twitch-page';
 import { twitchConfigured } from '../../../../lib/twitch-oauth';
 import { TwitchOverview } from '../../../../components/twitch/overview';
@@ -16,6 +18,14 @@ const NOTICES: Record<string, { ok: boolean; text: string }> = {
     ok: false,
     text: 'That isn’t the channel the bot serves. Sign in to Twitch as the streamer and try again.',
   },
+  'broadcaster-taken': {
+    ok: false,
+    text: 'That Twitch channel belongs to another server on this bot (the streamer connected it there, or that server named it first). Remove it from the other server, then connect again here.',
+  },
+  'bot-owner-only': {
+    ok: false,
+    text: 'Only the bot’s owner can change the Twitch account it chats as, because every server on this bot shares it.',
+  },
 };
 
 function notice(code: string | undefined) {
@@ -29,6 +39,8 @@ function notice(code: string | undefined) {
     failed: 'Twitch didn’t accept the sign-in. Try again.',
     'missing-scopes': 'Some permissions weren’t granted. Connect again and approve everything.',
     'not-configured': 'This bot has no Twitch app set up on the server.',
+    'owner-only': 'Only the bot’s owner can change that Twitch account.',
+    taken: 'That Twitch channel belongs to another server on this bot.',
   };
   return { ok: false, text: text[reason] ?? 'Something went wrong connecting Twitch.' };
 }
@@ -43,17 +55,21 @@ export default async function TwitchOverviewPage({
   const { id } = await params;
   const { twitch } = await searchParams;
   const { config, enabled } = await loadTwitchPage(id);
+  // The bot's Twitch account is shared by every server on this instance, so
+  // only the owner sees its Connect / Disconnect buttons (the routes and
+  // actions check this again server-side).
+  const session = await auth();
+  const canChangeBot = Boolean(session && isOwner(session));
   const [bot, broadcaster] = await Promise.all([
     prisma.twitchAccount.findUnique({
       where: { id: TWITCH_BOT_ACCOUNT_ID },
       select: { login: true, displayName: true },
     }),
-    config.channel
-      ? prisma.twitchAccount.findFirst({
-          where: { id: { startsWith: 'broadcaster:' }, login: config.channel },
-          select: { login: true, displayName: true },
-        })
-      : null,
+    // Only the broadcaster account connected for THIS server, never one
+    // another server connected for the same channel name.
+    guildBroadcasterAccount(prisma, id, config.channel ?? null).then((row) =>
+      row ? { login: row.login, displayName: row.displayName } : null,
+    ),
   ]);
 
   return (
@@ -67,6 +83,7 @@ export default async function TwitchOverviewPage({
         enabled={enabled}
         channel={config.channel}
         bot={bot}
+        canChangeBot={canChangeBot}
         broadcaster={broadcaster}
         twitchReady={twitchConfigured()}
         notice={notice(twitch)}

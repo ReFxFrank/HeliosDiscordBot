@@ -86,101 +86,121 @@ model Blacklist {
 model GlobalModuleFlag {
   module    String   @id
   enabled   Boolean  @default(true)
-  updatedAt DateTime @updatedAt @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 }
 
 /// Guild metadata mirror (§4.4). The bot upserts these rows from gateway
 /// events so the dashboard never needs to hit the Discord API for basics.
 model Guild {
-  id           String      @id // Discord snowflake
-  name         String?
-  icon         String? // icon hash
-  ownerId      String?
-  memberCount  Int         @default(0)
-  joinedAt     DateTime    @default(now())
+  id                 String    @id // Discord snowflake
+  name               String?
+  icon               String? // icon hash
+  ownerId            String?
+  memberCount        Int       @default(0)
+  joinedAt           DateTime  @default(now())
   /// Set when the bot is kicked/leaves; cleared on rejoin. The row (config,
   /// cases, levels) is retained so settings survive a re-invite, but the
   /// dashboard treats a leftAt guild as "bot not installed".
-  leftAt       DateTime?
+  leftAt             DateTime?
   /// Set once when the bot posts its join/onboarding message, so reconnects or
   /// availability blips never re-post it.
-  onboardedAt  DateTime?
+  onboardedAt        DateTime?
   /// Set when an admin applies or skips the dashboard quick-setup wizard, so it
   /// only shows for freshly-added servers.
-  setupCompletedAt DateTime?
-  featureFlags Json        @default("{}")
-  locale       String      @default("en-US")
-  timezone     String      @default("UTC")
-  prefix       String      @default("!")
+  setupCompletedAt   DateTime?
+  featureFlags       Json      @default("{}")
+  locale             String    @default("en-US")
+  timezone           String    @default("UTC")
+  prefix             String    @default("!")
   /// Monotonic per-guild counter used to allocate ModerationCase numbers
   /// atomically (incremented in a single UPDATE — collision-safe under
   /// concurrency, unlike a global serial).
-  caseCounter  Int         @default(0)
+  caseCounter        Int       @default(0)
   /// Same atomic-increment scheme for per-guild ticket numbers.
-  ticketCounter Int        @default(0)
+  ticketCounter      Int       @default(0)
   /// Same atomic-increment scheme for per-guild suggestion numbers.
-  suggestionCounter Int    @default(0)
+  suggestionCounter  Int       @default(0)
   /// Same atomic-increment scheme for Twitch chat quote numbers.
-  twitchQuoteCounter Int   @default(0)
+  twitchQuoteCounter Int       @default(0)
   /// Slash commands the guild's admins have turned off (dispatch refuses them).
-  disabledCommands  String[] @default([])
+  disabledCommands   String[]  @default([])
   /// Voice channel the bot parks itself in 24/7 (null = don't join anything).
   stayVoiceChannelId String?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  moduleConfigs GuildModuleConfig[]
-  auditLogs     DashboardAuditLog[]
-  cases         ModerationCase[]
-  userLevels    UserLevel[]
-  rolePanels    ReactionRolePanel[]
-  starboard     StarboardMessage[]
-  giveaways     Giveaway[]
-  reminders         Reminder[]
-  scheduledMessages ScheduledMessage[]
-  tickets           Ticket[]
-  customCommands    CustomCommand[]
-  suggestions       Suggestion[]
-  polls             Poll[]
-  afkUsers          Afk[]
-  birthdays         Birthday[]
-  inviteUses        InviteUse[]
-  tempVoiceChannels TempVoiceChannel[]
-  socialSubscriptions SocialSubscription[]
-  userAchievements  UserAchievement[]
-  memberStats       MemberStat[]
-  insightsDays      GuildInsightsDay[]
-  applicationForms  ApplicationForm[]
-  channelLocks      ChannelLock[]
-  mediaAssets       MediaAsset[]
-  savedEmbeds       SavedEmbed[]
-  twitchQuotes       TwitchQuote[]
-  twitchCounters     TwitchCounter[]
-  twitchModLogs      TwitchModLog[]
-  twitchSongRequests TwitchSongRequest[]
-  twitchStreams      TwitchStream[]
-  twitchViewers      TwitchViewer[]
+  moduleConfigs          GuildModuleConfig[]
+  auditLogs              DashboardAuditLog[]
+  cases                  ModerationCase[]
+  userLevels             UserLevel[]
+  rolePanels             ReactionRolePanel[]
+  starboard              StarboardMessage[]
+  giveaways              Giveaway[]
+  reminders              Reminder[]
+  scheduledMessages      ScheduledMessage[]
+  tickets                Ticket[]
+  customCommands         CustomCommand[]
+  suggestions            Suggestion[]
+  polls                  Poll[]
+  afkUsers               Afk[]
+  birthdays              Birthday[]
+  inviteUses             InviteUse[]
+  tempVoiceChannels      TempVoiceChannel[]
+  socialSubscriptions    SocialSubscription[]
+  userAchievements       UserAchievement[]
+  memberStats            MemberStat[]
+  insightsDays           GuildInsightsDay[]
+  applicationForms       ApplicationForm[]
+  channelLocks           ChannelLock[]
+  mediaAssets            MediaAsset[]
+  savedEmbeds            SavedEmbed[]
+  twitchQuotes           TwitchQuote[]
+  twitchCounters         TwitchCounter[]
+  twitchBonkCalibrations TwitchBonkCalibration[]
+  twitchModLogs          TwitchModLog[]
+  twitchSongRequests     TwitchSongRequest[]
+  twitchStreams          TwitchStream[]
+  twitchViewers          TwitchViewer[]
+  twitchTtsMessages      TwitchTtsMessage[]
+  twitchCheckIns         TwitchCheckIn[]
+  overlayLinks           OverlayLink[]
 
   @@index([ownerId])
+}
+
+/// A reset OBS overlay link. Resetting one (song player, TTS, Bonk, counters)
+/// stores a new random salt that goes into the link's key, so the old link
+/// stops working. No row = the original link, derived from the server id
+/// alone, so links pasted into OBS before resets existed keep working.
+model OverlayLink {
+  guildId   String
+  /// What the link opens: player, tts, bonk, counters or points.
+  purpose   String
+  salt      String
+  updatedAt DateTime @updatedAt
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, purpose])
 }
 
 /// A channel currently locked by /lock or a server lockdown. Remembers the
 /// @everyone SendMessages overwrite that was in place before, so /unlock (or
 /// ending a lockdown) restores it exactly. One row per locked channel.
 model ChannelLock {
-  id          String   @id @default(cuid())
-  guildId     String
-  channelId   String
-  moderatorId String
-  reason      String?
+  id           String   @id @default(cuid())
+  guildId      String
+  channelId    String
+  moderatorId  String
+  reason       String?
   /// The @everyone SendMessages overwrite before locking: 'allow' | 'deny' | 'neutral'.
-  prevState   String
+  prevState    String
   /// Exempt roles granted Send Messages during the lock, with each role's prior
   /// SendMessages state so unlock restores it: [{ roleId, prevState }].
-  exemptStates Json    @default("[]")
+  exemptStates Json     @default("[]")
   /// True when created by a server-wide lockdown (vs a single /lock).
-  bulk        Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  bulk         Boolean  @default(false)
+  createdAt    DateTime @default(now())
 
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
 
@@ -488,14 +508,14 @@ model GiveawayEntry {
 /// Maps a starred source message to its posted starboard message (§8G), so the
 /// board entry can be updated/removed as the star count changes.
 model StarboardMessage {
-  id                String   @id @default(cuid())
-  guildId           String
-  sourceChannelId   String
-  sourceMessageId   String
+  id                 String   @id @default(cuid())
+  guildId            String
+  sourceChannelId    String
+  sourceMessageId    String
   starboardMessageId String?
-  count             Int      @default(0)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  count              Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
 
@@ -822,8 +842,14 @@ model TwitchAccount {
   expiresAt    DateTime
   /// Discord user id of who connected it on the dashboard.
   connectedBy  String
+  /// The server whose dashboard connected a broadcaster account: only that
+  /// server's channel may use or disconnect it. Null on accounts connected
+  /// before this was recorded (and on the bot account, which is instance-wide).
+  guildId      String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  @@index([guildId])
 }
 
 /// A Twitch chat quote (!quote). Numbers are per guild and never reused.
@@ -857,12 +883,28 @@ model TwitchCounter {
   @@id([guildId, name])
 }
 
+/// Where a VTube Studio model's head is, measured by the Bonk overlay's
+/// calibration (two samples at different model sizes). One row per model.
+model TwitchBonkCalibration {
+  guildId   String
+  /// VTube Studio's modelID.
+  modelId   String
+  modelName String
+  /// The samples, as the overlay sent them (checked when read).
+  data      Json
+  updatedAt DateTime @updatedAt
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, modelId])
+}
+
 /// What the Twitch bot did in chat: filter hits, blocked terms, nukes and
 /// commands changed from chat. Shown on the dashboard Logs page.
 model TwitchModLog {
   id        String   @id @default(cuid())
   guildId   String
-  /// filter | blocked_term | nuke | rollback | command | quote | counter | other
+  /// filter | blocked_term | nuke | rollback | command | quote | counter | points | tts | other
   kind      String
   /// The chatter acted on (or who acted, for chat management commands).
   userLogin String?
@@ -1043,4 +1085,57 @@ model TwitchViewer {
   @@index([guildId, points])
   @@index([guildId, watchSeconds])
   @@index([guildId, login])
+}
+
+/// A viewer text-to-speech message for the OBS overlay.
+/// status: pending (awaiting mod approval) | queued | playing | played | skipped | rejected | expired | failed
+/// source: command | reward | bits | resub | test
+model TwitchTtsMessage {
+  id           String    @id @default(cuid())
+  guildId      String
+  source       String
+  status       String    @default("queued")
+  userId       String
+  userLogin    String
+  userName     String
+  /// Cleaned text that is spoken (without the name prefix).
+  text         String
+  voice        String
+  durationMs   Int
+  /// Loyalty points to refund if it never plays (0 for bits/resub/reward).
+  cost         Int       @default(0)
+  redemptionId String?
+  rewardId     String?
+  attempts     Int       @default(0)
+  leaseUntil   DateTime?
+  /// Refunds / redemption updates done (outbox flag).
+  settled      Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  playedAt     DateTime?
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, status, createdAt])
+  @@index([settled, status])
+}
+
+/// A viewer's !ribbit check-in: at most one per viewer per stream.
+model TwitchCheckIn {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String
+  login     String
+  /// Twitch's stream id.
+  streamKey String
+  /// Streams in a row this viewer checked in on, including this one.
+  streak    Int
+  /// This viewer's check-ins so far, including this one.
+  total     Int
+  createdAt DateTime @default(now())
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, streamKey, userId])
+  @@index([guildId, userId, createdAt])
+  @@index([guildId, createdAt])
 }

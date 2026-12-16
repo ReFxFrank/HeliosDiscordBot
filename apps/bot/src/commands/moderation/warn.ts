@@ -13,12 +13,21 @@ import { RequireGuild, RequireUserPermissions } from '../../lib/permissions';
 import { brandedEmbed, errorEmbed } from '../../lib/embeds';
 import { createModerationCase } from '../../lib/cases';
 import {
+  ANTI_NUKE_BLOCKED,
   activeWarnCount,
   matchEscalation,
   moderationTargetError,
   postModLog,
 } from '../../lib/moderation';
 import { formatDuration } from '../../lib/parsing';
+import { recordProxiedAction } from '../../modules/antiNuke';
+
+/** The permission a moderator needs for the bot to apply each ladder rung for them. */
+const ESCALATION_PERMISSION: Record<EscalationRung['action'], { flag: bigint; name: string }> = {
+  timeout: { flag: PermissionFlagsBits.ModerateMembers, name: 'Timeout Members' },
+  kick: { flag: PermissionFlagsBits.KickMembers, name: 'Kick Members' },
+  ban: { flag: PermissionFlagsBits.BanMembers, name: 'Ban Members' },
+};
 
 /**
  * Apply an escalation rung's auto-punishment. Best-effort: returns a short note
@@ -33,6 +42,18 @@ async function applyEscalation(
   rung: EscalationRung,
 ): Promise<string | null> {
   const reason = `Auto-escalation at ${rung.threshold} warns`;
+  // /warn only needs Timeout Members, so a ladder rung must not let someone
+  // kick or ban by warning: they need the same permission the rung uses.
+  const needed = ESCALATION_PERMISSION[rung.action];
+  if (!interaction.memberPermissions.has(needed.flag)) {
+    return `Not applied: the ${rung.action} rung needs ${needed.name}, which you don’t have.`;
+  }
+  if (rung.action !== 'timeout') {
+    // Count it against the moderator like a /kick or /ban (anti-nuke can't
+    // see actions the bot carries out for someone).
+    const allowed = await recordProxiedAction(interaction.guild, interaction.user.id, 'banKick', ctx);
+    if (!allowed) return `Not applied: ${ANTI_NUKE_BLOCKED}`;
+  }
   try {
     if (rung.action === 'timeout') {
       if (!targetMember) return null;
@@ -95,6 +116,7 @@ const command: Command = {
     const guardError = moderationTargetError({
       targetId: target.id,
       actorId: interaction.user.id,
+      actorMember: interaction.member,
       botId: ctx.client.user?.id,
       guildOwnerId: interaction.guild.ownerId,
       targetMember,

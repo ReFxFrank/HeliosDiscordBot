@@ -8,12 +8,67 @@ import {
   type SocialSubscriptionInput,
 } from '@refx/shared';
 import { assertCanManage, requireSession } from './auth-guards';
+import { ensureGuildRow } from './guild-row';
 import { writeAuditLog } from './audit';
+import {
+  assignableRoleError,
+  channelError,
+  fetchActorInfo,
+  fetchGuildChannelIds,
+  fetchGuildRoleInfo,
+  mentionRoleError,
+} from './guild-targets';
 import { publishLiveCommand } from './redis';
+import { targetsToCheck, type AlertTargets } from './social-targets';
 
 export interface SocialActionResult {
   ok: boolean;
   error?: string;
+}
+
+/**
+ * Check the alert's channel and roles belong to THIS server, and that a live
+ * role is safe for the bot to give out. Without it, a manager of one server
+ * could point an alert at another server's channel (the bot is in both) or
+ * have the bot hand out an Admin role. Only new or changed targets are
+ * checked (see targetsToCheck).
+ */
+async function targetsError(
+  guildId: string,
+  userId: string,
+  input: AlertTargets,
+  saved: AlertTargets | null = null,
+): Promise<string | null> {
+  const check = targetsToCheck(input, saved);
+  if (!check.channel && !check.mentionRole && !check.liveRole) return null;
+  const [channels, roles] = await Promise.all([
+    check.channel ? fetchGuildChannelIds(guildId) : null,
+    check.mentionRole || check.liveRole ? fetchGuildRoleInfo(guildId) : null,
+  ]);
+  // Unreachable Discord skips a check rather than blocking the save; the bot
+  // resolves channels and roles inside the server and refuses staff roles.
+  if (channels) {
+    const error = channelError(input.channelId, channels);
+    if (error) return error;
+  }
+  if (!roles) return null;
+  if (check.mentionRole && input.mentionRoleId) {
+    const error = mentionRoleError(input.mentionRoleId, roles);
+    if (error) return error;
+  }
+  if (check.liveRole && input.liveRoleId) {
+    // Only a newly picked live role gets here, so the "above your own role"
+    // rule always applies to it.
+    const actor = await fetchActorInfo(guildId, userId);
+    return assignableRoleError({
+      guildId,
+      roleId: input.liveRoleId,
+      roles,
+      actor,
+      label: 'live role',
+    });
+  }
+  return null;
 }
 
 /** Twitch needs app credentials on the host; the other platforms need none. */
@@ -63,8 +118,14 @@ export async function createSocialSubscription(
   ) {
     return { ok: false, error: 'That alert already exists for this channel.' };
   }
+  const targetError = await targetsError(guildId, session.user.id, {
+    channelId,
+    mentionRoleId,
+    liveRoleId,
+  });
+  if (targetError) return { ok: false, error: targetError };
 
-  await prisma.guild.upsert({ where: { id: guildId }, update: {}, create: { id: guildId } });
+  await ensureGuildRow(guildId);
   const created = await prisma.socialSubscription.create({
     data: { guildId, platform, target, channelId, mentionRoleId, message, liveRoleId, liveUserId },
   });
@@ -126,6 +187,13 @@ export async function updateSocialSubscription(
     select: { id: true },
   });
   if (duplicate) return { ok: false, error: 'That alert already exists for this channel.' };
+  const targetError = await targetsError(
+    guildId,
+    session.user.id,
+    { channelId, mentionRoleId, liveRoleId },
+    { channelId: row.channelId, mentionRoleId: row.mentionRoleId, liveRoleId: row.liveRoleId },
+  );
+  if (targetError) return { ok: false, error: targetError };
 
   await prisma.socialSubscription.update({
     where: { id },

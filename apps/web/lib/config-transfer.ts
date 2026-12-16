@@ -12,6 +12,12 @@ import {
 } from '@refx/shared';
 import { assertCanManage, requireSession } from './auth-guards';
 import { applyModuleConfig, applyModuleEnabled } from './config-core';
+import { fivemHostChangeProblem } from './fivem-host-change';
+import {
+  applyTwitchChatConfig,
+  savedTwitchSettings,
+  twitchEnableProblem,
+} from './twitch-channel-claim';
 
 /**
  * Whole-server config backup + transfer. The export is a plain JSON snapshot
@@ -79,14 +85,49 @@ export async function importGuildConfig(guildId: string, raw: string): Promise<I
       continue;
     }
     if (entry.config !== undefined && module in MODULE_CONFIG_SCHEMAS) {
-      const result = await applyModuleConfig(
-        guildId,
-        module as ModuleWithSchema,
-        entry.config,
-        session.user.id,
-      );
+      // A FiveM host gets the same public-address check as a FiveM page save
+      // (only when it differs from the one already saved).
+      if (module === 'FIVEM') {
+        const hostProblem = await fivemHostChangeProblem(guildId, entry.config);
+        if (hostProblem) {
+          skipped.push({
+            module: name,
+            reason: `its FiveM server address was refused: ${hostProblem}`,
+          });
+          continue;
+        }
+      }
+      // Twitch settings go through the same one-server-per-channel check as
+      // a dashboard save, so a file can't claim another server's channel.
+      const result =
+        module === 'TWITCH_CHAT'
+          ? await applyTwitchChatConfig(guildId, entry.config, session.user.id)
+          : await applyModuleConfig(
+              guildId,
+              module as ModuleWithSchema,
+              entry.config,
+              session.user.id,
+            );
       if (!result.ok) {
-        skipped.push({ module: name, reason: 'invalid config' });
+        skipped.push({
+          module: name,
+          reason:
+            module === 'TWITCH_CHAT' && result.error?.startsWith('Another server')
+              ? 'its Twitch channel belongs to another server'
+              : 'invalid config',
+        });
+        continue;
+      }
+    }
+    if (module === 'TWITCH_CHAT') {
+      if (entry.enabled && (await twitchEnableProblem(guildId))) {
+        skipped.push({ module: name, reason: 'its Twitch channel belongs to another server' });
+        continue;
+      }
+      // Already off: don't write it again, which would refresh (and so revive)
+      // a lapsed claim on the channel, the same as setModuleEnabled.
+      if (!entry.enabled && !(await savedTwitchSettings(guildId))?.enabled) {
+        applied.push(name);
         continue;
       }
     }

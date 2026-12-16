@@ -22,6 +22,7 @@ import {
 } from '@refx/shared';
 import { buildCustomId } from '../framework/customId';
 import type { BotContext } from '../framework/context';
+import { fetchFivemJson } from '../lib/fivemHost';
 
 /**
  * FiveM city integration. One ticker per shard polls every guild with the
@@ -52,25 +53,33 @@ interface GuildState {
   onlineSince: string | null;
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    headers: { 'User-Agent': 'ReFx-Assistant' },
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
-  return (await res.json()) as T;
+/** dynamic.json is a few hundred bytes; anything near this is not a FiveM server. */
+const DYNAMIC_MAX_BYTES = 256 * 1024;
+/** players.json with identifiers runs ~1 KB a player; this fits a full 2048-slot city. */
+const PLAYERS_MAX_BYTES = 2 * 1024 * 1024;
+/** FiveM's hard slot limit; extra entries are ignored. */
+const MAX_PLAYERS = 2048;
+/** Never poll one guild's host more often than this, even on dashboard refreshes. */
+const MIN_FORCED_POLL_MS = 10_000;
+
+type JsonFetcher = (
+  host: string,
+  port: number,
+  path: '/dynamic.json' | '/players.json',
+  maxBytes: number,
+) => Promise<unknown>;
+
+/** Guarded fetch: public hosts only, pinned DNS, no redirects, deadline and body cap. */
+const defaultFetcher: JsonFetcher = (host, port, path, maxBytes) =>
+  fetchFivemJson(host, port, path, { timeoutMs: FETCH_TIMEOUT_MS, maxBytes });
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-interface DynamicJson {
-  hostname?: string;
-  clients?: number;
-  sv_maxclients?: number | string;
-}
-interface PlayerJson {
-  id?: number;
-  name?: string;
-  ping?: number;
-  identifiers?: string[];
+function finiteNumber(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
 }
 
 /** Strip FiveM colour codes (^1..^9) from a hostname. */
@@ -78,29 +87,45 @@ function stripColours(text: string): string {
   return text.replace(/\^\d/g, '').trim();
 }
 
-/** Poll the server's own endpoints. Throws when the server is unreachable. */
+/** Turn a players.json body into a bounded player list; a wrong shape is an empty list. */
+export function parsePlayers(body: unknown): FivemPlayer[] {
+  if (!Array.isArray(body)) return [];
+  const list: FivemPlayer[] = [];
+  for (const entry of body.slice(0, MAX_PLAYERS)) {
+    if (!isRecord(entry)) continue;
+    const identifiers = Array.isArray(entry.identifiers)
+      ? entry.identifiers
+          .slice(0, 32)
+          .filter((id): id is string => typeof id === 'string' && id.length <= 128)
+      : [];
+    list.push({
+      id: finiteNumber(entry.id),
+      name: String(typeof entry.name === 'string' ? entry.name : 'Unknown').slice(0, 64),
+      ping: finiteNumber(entry.ping),
+      discordId: discordIdFromIdentifiers(identifiers),
+    });
+  }
+  return list.sort((a, b) => a.id - b.id);
+}
+
+/** Poll the server's own endpoints. Throws when the server is unreachable or the host is refused. */
 export async function pollFivem(
   config: Pick<FivemConfig, 'host' | 'port'>,
+  fetcher: JsonFetcher = defaultFetcher,
 ): Promise<Omit<FivemSnapshot, 'onlineSince' | 'checkedAt'>> {
-  const base = `http://${config.host.trim()}:${config.port}`;
+  const host = config.host.trim();
   const [dynamic, players] = await Promise.all([
-    fetchJson<DynamicJson>(`${base}/dynamic.json`),
+    fetcher(host, config.port, '/dynamic.json', DYNAMIC_MAX_BYTES),
     // players.json can be locked down (sv_requestParanoia); the count still works.
-    fetchJson<PlayerJson[]>(`${base}/players.json`).catch(() => null),
+    fetcher(host, config.port, '/players.json', PLAYERS_MAX_BYTES).catch(() => null),
   ]);
-  const list: FivemPlayer[] = (players ?? [])
-    .map((p) => ({
-      id: Number(p.id ?? 0),
-      name: String(p.name ?? 'Unknown').slice(0, 64),
-      ping: Number(p.ping ?? 0),
-      discordId: discordIdFromIdentifiers(p.identifiers ?? []),
-    }))
-    .sort((a, b) => a.id - b.id);
+  if (!isRecord(dynamic)) throw new Error('dynamic.json is not an object');
+  const hostname = typeof dynamic.hostname === 'string' ? dynamic.hostname.slice(0, 256) : '';
   return {
     online: true,
-    players: list,
-    maxPlayers: Number(dynamic.sv_maxclients ?? 0) || 0,
-    hostname: stripColours(String(dynamic.hostname ?? '')),
+    players: parsePlayers(players),
+    maxPlayers: Math.max(0, Math.min(65_535, finiteNumber(dynamic.sv_maxclients))),
+    hostname: stripColours(hostname),
   };
 }
 
@@ -235,10 +260,29 @@ export async function readSnapshot(ctx: Pick<BotContext, 'redis'>, guildId: stri
 
 export class FivemService {
   private readonly state = new Map<string, GuildState>();
+  /**
+   * When each guild's last dashboard-forced poll started. Kept apart from
+   * `state` (which a guild only gets once its first poll gets going) so it can
+   * be stamped before the poll begins.
+   */
+  private readonly lastForcedAt = new Map<string, number>();
+  /** The poll currently running per guild; ticks and refreshes share it. */
+  private readonly inflight = new Map<string, Promise<FivemSnapshot | null>>();
+  /** When each guild last had a new panel posted ("Post panel"), stamped before it starts. */
+  private readonly lastRepostAt = new Map<string, number>();
+  /** Rate-limited refreshes waiting to re-render a guild's panel, folded into one. */
+  private readonly rerenders = new Map<
+    string,
+    { promise: Promise<void>; again: boolean; repost: boolean }
+  >();
   private timer: NodeJS.Timeout | null = null;
   private ticking = false;
 
-  constructor(private readonly ctx: Omit<BotContext, 'fivem'>) {}
+  constructor(
+    private readonly ctx: Omit<BotContext, 'fivem'>,
+    /** Test hook: what a poll fetches (defaults to the guarded game-server fetch). */
+    private readonly poll: typeof pollFivem = pollFivem,
+  ) {}
 
   start(): void {
     if (this.timer) return;
@@ -258,10 +302,82 @@ export class FivemService {
   async refresh(guildId: string, repost = false): Promise<void> {
     const guild = this.ctx.client.guilds.cache.get(guildId);
     if (!guild) return;
-    if (repost) await this.ctx.redis.del(FIVEM_REDIS_KEYS.panelMessage(guildId)).catch(() => 0);
+    const now = Date.now();
+    // A burst of "Post panel" clicks posts one panel: within MIN_FORCED_POLL_MS
+    // of the last repost, another only edits the panel that was just posted.
+    // Stamped before anything is awaited, so a concurrent burst all sees it.
+    if (repost) {
+      if (now - (this.lastRepostAt.get(guildId) ?? 0) < MIN_FORCED_POLL_MS) repost = false;
+      else this.lastRepostAt.set(guildId, now);
+    }
+    // Dashboard saves and refresh clicks can come in bursts, and each one is
+    // dispatched concurrently. Polling the host on every one would let a
+    // manager hammer any server through the bot (and pile up big players.json
+    // bodies in memory). So: at most one poll per guild at a time, and at most
+    // one forced poll per MIN_FORCED_POLL_MS, stamped *before* it starts so a
+    // concurrent burst all sees it. Anything over that waits for the running
+    // poll (if any) and re-renders from the last snapshot, folded into a
+    // single re-render per guild, and leaves new settings to the next tick
+    // (at most TICK_MS away).
+    if (
+      this.inflight.has(guildId) ||
+      now - (this.lastForcedAt.get(guildId) ?? 0) < MIN_FORCED_POLL_MS
+    ) {
+      return this.rerenderPanel(guild, repost);
+    }
+    this.lastForcedAt.set(guildId, now);
     const st = this.state.get(guildId);
     if (st) st.lastPollAt = 0;
-    await this.pollGuild(guild, true, repost);
+    await this.pollOnce(guild, true, repost);
+  }
+
+  /**
+   * Re-render a guild's panel from its last snapshot once the running poll (if
+   * any) is done. Calls that land while one is queued or running fold into a
+   * single re-run, so a burst makes at most two Discord edits, and at most one
+   * new panel (a repost is only ever let through once per window, above).
+   */
+  private rerenderPanel(guild: Guild, repost: boolean): Promise<void> {
+    const pending = this.rerenders.get(guild.id);
+    if (pending) {
+      pending.again = true;
+      pending.repost ||= repost;
+      return pending.promise;
+    }
+    const entry = { promise: Promise.resolve(), again: false, repost };
+    this.rerenders.set(guild.id, entry);
+    entry.promise = (async () => {
+      try {
+        do {
+          entry.again = false;
+          const post = entry.repost;
+          entry.repost = false;
+          await this.inflight.get(guild.id)?.catch(() => null);
+          const st = this.state.get(guild.id);
+          if (st) st.lastPollAt = 0;
+          if (!(await this.ctx.config.isEnabled(guild.id, 'FIVEM'))) return;
+          const config = await this.ctx.config.getConfig(guild.id, 'FIVEM');
+          const snapshot = await readSnapshot(this.ctx, guild.id);
+          if (snapshot) await this.updatePanel(guild, config, snapshot, post);
+        } while (entry.again);
+      } finally {
+        if (this.rerenders.get(guild.id) === entry) this.rerenders.delete(guild.id);
+      }
+    })();
+    return entry.promise;
+  }
+
+  /** Run pollGuild unless one is already running for this guild, in which case share it. */
+  private pollOnce(guild: Guild, force: boolean, postPanel = false): Promise<FivemSnapshot | null> {
+    const running = this.inflight.get(guild.id);
+    if (running) return running;
+    const poll: Promise<FivemSnapshot | null> = this.pollGuild(guild, force, postPanel).finally(
+      () => {
+        if (this.inflight.get(guild.id) === poll) this.inflight.delete(guild.id);
+      },
+    );
+    this.inflight.set(guild.id, poll);
+    return poll;
   }
 
   private async tick(): Promise<void> {
@@ -270,7 +386,7 @@ export class FivemService {
     try {
       let presenceSet = false;
       for (const guild of this.ctx.client.guilds.cache.values()) {
-        const snapshot = await this.pollGuild(guild, false).catch((err: unknown) => {
+        const snapshot = await this.pollOnce(guild, false).catch((err: unknown) => {
           this.ctx.logger.warn({ err, guildId: guild.id }, 'FiveM poll failed');
           return null;
         });
@@ -313,13 +429,20 @@ export class FivemService {
 
     let snapshot: FivemSnapshot;
     try {
-      const result = await pollFivem(config);
+      const result = await this.poll(config);
       st.failures = 0;
       if (!st.onlineSince) st.onlineSince = new Date(now).toISOString();
       snapshot = { ...result, onlineSince: st.onlineSince, checkedAt: new Date(now).toISOString() };
       if (st.online === false) await this.sendAlert(guild, config, 'up', snapshot);
       st.online = true;
     } catch (err) {
+      // A refused host (internal address, bad syntax) never fixes itself, so
+      // say why once instead of silently showing "offline".
+      const refused =
+        err instanceof Error && /^(Invalid FiveM host|Refusing to fetch)/.test(err.message);
+      if (refused && st.failures === 0) {
+        this.ctx.logger.warn({ guildId: guild.id, reason: err.message }, 'FiveM host refused');
+      }
       st.failures += 1;
       const previous = await readSnapshot(this.ctx, guild.id);
       if (st.failures < config.offlineAfterFailures && previous) {
@@ -375,7 +498,9 @@ export class FivemService {
   /**
    * Edit the panel message in place. A new message is only posted when
    * `allowPost` is set (the dashboard's "Post new panel"), so turning the module
-   * on or running /refx-setup never posts into a channel by itself.
+   * on or running /refx-setup never posts into a channel by itself. With
+   * `allowPost` the old panel is left alone and a new one is posted and
+   * remembered instead.
    */
   private async updatePanel(
     guild: Guild,
@@ -390,7 +515,7 @@ export class FivemService {
       components: buildStatusComponents(config),
     };
     const key = FIVEM_REDIS_KEYS.panelMessage(guild.id);
-    const stored = await this.ctx.redis.get(key).catch(() => null);
+    const stored = allowPost ? null : await this.ctx.redis.get(key).catch(() => null);
     let message: Message | null = null;
     if (stored) {
       const [channelId, messageId] = stored.split(':');

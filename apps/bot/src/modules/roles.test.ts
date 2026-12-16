@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buttonRoleChange, selectRoleChange } from './roles';
+import { PermissionFlagsBits, PermissionsBitField } from 'discord.js';
+import { buttonRoleChange, selectRoleChange, splitSafeRoles } from './roles';
 
 const panel = ['a', 'b', 'c'];
 
@@ -61,5 +62,26 @@ describe('selectRoleChange', () => {
       add: ['a'],
       remove: [],
     });
+  });
+});
+
+describe('splitSafeRoles', () => {
+  const role = (id: string, permissions: bigint, managed = false) => ({
+    id,
+    managed,
+    permissions: new PermissionsBitField(permissions),
+  });
+
+  it('keeps ordinary roles and refuses staff or managed ones', () => {
+    const { safe, refused } = splitSafeRoles([
+      role('pings', PermissionFlagsBits.MentionEveryone | PermissionFlagsBits.SendMessages),
+      role('admin', PermissionFlagsBits.Administrator),
+      role('mods', PermissionFlagsBits.KickMembers),
+      // Helper / event-host roles with only Manage Messages stay self-assignable.
+      role('helpers', PermissionFlagsBits.ManageMessages),
+      role('booster', 0n, true),
+    ]);
+    expect(safe.map((r) => r.id)).toEqual(['pings', 'helpers']);
+    expect(refused.map((r) => r.id)).toEqual(['admin', 'mods', 'booster']);
   });
 });

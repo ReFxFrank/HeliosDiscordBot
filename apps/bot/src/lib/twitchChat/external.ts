@@ -276,7 +276,12 @@ export function calculate(expression: string): string {
 
 // ── Custom API ──────────────────────────────────────────────────────────────
 
-/** The text a URL returns (SSRF-guarded, small, single line). */
+/**
+ * The text a URL returns (SSRF-guarded, small, single line). safeFetchText
+ * pins the connection to the address it checked, so a rebinding hostname
+ * can't turn this into a reader for internal services, and the size and time
+ * caps hold while the body streams.
+ */
 export async function customApi(url: string): Promise<string> {
   if (!/^https?:\/\//i.test(url)) return 'customapi needs a web address.';
   try {
@@ -351,22 +356,59 @@ export async function latestTikTok(user: string): Promise<string> {
   });
 }
 
+/**
+ * JSON from a host someone typed (the Mastodon instance can come from a chat
+ * argument), so it goes through the SSRF-guarded fetcher: public addresses
+ * only, pinned to the checked IP, no redirects, a small body and one deadline.
+ */
+async function getUserHostJson<T>(url: string): Promise<T | null> {
+  try {
+    const text = await safeFetchText(url, {
+      maxBytes: 64 * 1024,
+      timeoutMs: 8000,
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+    });
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** "name@instance.social" → its parts, or null (IP addresses aren't instances). */
+export function parseMastodonHandle(handle: string): { user: string; instance: string } | null {
+  const match = handle
+    .trim()
+    .replace(/^@/, '')
+    .match(/^([\w.]+)@([\w.-]+\.\w+)$/);
+  if (!match?.[1] || !match[2]) return null;
+  const instance = match[2].toLowerCase();
+  if (/^[\d.]+$/.test(instance)) return null;
+  return { user: match[1], instance };
+}
+
 export async function latestMastodon(handle: string): Promise<string> {
-  const match = handle.match(/^([\w.]+)@([\w.-]+\.\w+)$/);
-  if (!match?.[1] || !match[2]) return 'No Mastodon account is set in Integrations.';
-  const [, user, instance] = match;
-  return cached(`masto:${handle}`, 600_000, async () => {
-    const account = await getJson<{ id: string }>(
+  const parsed = parseMastodonHandle(handle);
+  if (!parsed) return 'No Mastodon account is set in Integrations.';
+  const { user, instance } = parsed;
+  return cached(`masto:${user}@${instance}`, 600_000, async () => {
+    const account = await getUserHostJson<{ id: string }>(
       `https://${instance}/api/v1/accounts/lookup?acct=${encodeURIComponent(user)}`,
     );
-    if (!account?.id) return 'That Mastodon account wasn’t found.';
-    const posts = await getJson<{ url: string; content: string }[]>(
+    if (!account?.id || !/^[\w-]{1,64}$/.test(String(account.id))) {
+      return 'That Mastodon account wasn’t found.';
+    }
+    const posts = await getUserHostJson<{ url: string; content: string }[]>(
       `https://${instance}/api/v1/accounts/${account.id}/statuses?limit=1&exclude_replies=true&exclude_reblogs=true`,
     );
     const post = posts?.[0];
     if (!post) return 'No Mastodon posts yet.';
-    const text = oneLine(post.content.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' '));
-    return clip(`${text} ${post.url}`);
+    // [^<>] keeps tag stripping linear on a body full of unclosed "<".
+    const text = oneLine(
+      String(post.content ?? '')
+        .replace(/<[^<>]*>/g, ' ')
+        .replace(/&[a-z#0-9]{1,10};/gi, ' '),
+    );
+    return clip(`${text} ${String(post.url ?? '')}`);
   });
 }
 

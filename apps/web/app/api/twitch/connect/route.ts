@@ -1,7 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { TWITCH_BOT_SCOPES, TWITCH_BROADCASTER_SCOPES } from '@refx/shared';
-import { assertCanManage, requireSession } from '../../../../lib/auth-guards';
+import {
+  TWITCH_BOT_SCOPES,
+  TWITCH_BROADCASTER_OPTIONAL_SCOPES,
+  TWITCH_BROADCASTER_SCOPES,
+} from '@refx/shared';
+import {
+  TwitchBotOwnerOnlyError,
+  assertCanManageTwitchAccount,
+  requireSession,
+} from '../../../../lib/auth-guards';
 import {
   TWITCH_OAUTH_COOKIE,
   dashboardBase,
@@ -24,8 +32,12 @@ export async function GET(request: Request): Promise<Response> {
   if (!/^\d{17,20}$/.test(guildId)) return new Response('Missing server', { status: 400 });
   try {
     const session = await requireSession();
-    await assertCanManage(session, guildId);
-  } catch {
+    // The bot account is shared by every server on this instance: owner only.
+    await assertCanManageTwitchAccount(session, guildId, role);
+  } catch (error) {
+    if (error instanceof TwitchBotOwnerOnlyError) {
+      return NextResponse.redirect(`${back}?twitch=bot-owner-only`);
+    }
     return NextResponse.redirect(`${dashboardBase(request)}/`);
   }
   if (!twitchConfigured()) return NextResponse.redirect(`${back}?twitch=${role}-not-configured`);
@@ -36,7 +48,12 @@ export async function GET(request: Request): Promise<Response> {
     client_id: process.env.TWITCH_CLIENT_ID ?? '',
     redirect_uri: twitchRedirectUri(request),
     response_type: 'code',
-    scope: (role === 'bot' ? TWITCH_BOT_SCOPES : TWITCH_BROADCASTER_SCOPES).join(' '),
+    // The optional broadcaster scopes are asked for but not required (the
+    // callback only checks the required list), so older connections keep working.
+    scope: (role === 'bot'
+      ? [...TWITCH_BOT_SCOPES]
+      : [...TWITCH_BROADCASTER_SCOPES, ...TWITCH_BROADCASTER_OPTIONAL_SCOPES]
+    ).join(' '),
     state,
     force_verify: 'true',
   }).toString();

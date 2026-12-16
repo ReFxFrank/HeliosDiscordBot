@@ -1,8 +1,10 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { successEmbed, errorEmbed } from '../../lib/embeds';
-import { RequireGuild } from '../../lib/permissions';
+import { Cooldown, RequireGuild } from '../../lib/permissions';
 import { createSuggestion, getSuggestionsConfig } from '../../modules/suggestions';
 import type { Command } from '../../framework/command';
+
+const SUGGEST_COOLDOWN_SECONDS = 60;
 
 const command: Command = {
   data: new SlashCommandBuilder()
@@ -12,7 +14,9 @@ const command: Command = {
       o.setName('text').setDescription('Your suggestion').setRequired(true).setMaxLength(1500),
     ),
   module: 'SUGGESTIONS',
-  preconditions: [RequireGuild],
+  // The suggestions channel is often read-only for members on purpose, so this
+  // can't require them to post there; a cooldown stops it being used to spam it.
+  preconditions: [RequireGuild, Cooldown(SUGGEST_COOLDOWN_SECONDS)],
   async execute(interaction, ctx) {
     if (!interaction.inCachedGuild()) return;
     const config = await getSuggestionsConfig(interaction.guildId);

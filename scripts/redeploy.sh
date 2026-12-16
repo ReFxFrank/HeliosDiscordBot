@@ -37,4 +37,10 @@ step "4/5  Rebuilding + restarting bot and web"
 step "5/5  Registering slash commands"
 pnpm deploy:commands
 
+# Every `--build` leaves cache layers behind (tens of GB over time on a shared
+# disk). Drop the ones unused for a week; the build that just ran stays cached.
+# Never fails the deploy.
+docker builder prune -af --filter until=168h >/dev/null 2>&1 ||
+  echo "note: build-cache prune failed (disk housekeeping only; the deploy is fine)" >&2
+
 printf '\n\033[1;32m✅ ReFx Assistant redeployed from %s.\033[0m\n' "$BRANCH"

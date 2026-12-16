@@ -2,7 +2,8 @@ import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.
 import { brandedEmbed, errorEmbed } from '../../lib/embeds';
 import { RequireBotPermissions, RequireGuild, RequireUserPermissions } from '../../lib/permissions';
 import { createModerationCase } from '../../lib/cases';
-import { isImmuneMember, postModLog } from '../../lib/moderation';
+import { ANTI_NUKE_BLOCKED, moderationTargetError, postModLog } from '../../lib/moderation';
+import { recordProxiedAction } from '../../modules/antiNuke';
 import { formatDuration, parseDuration } from '../../lib/parsing';
 import { tempBanJobId } from '../../services/jobs';
 import type { Command } from '../../framework/command';
@@ -40,35 +41,24 @@ const command: Command = {
     const durationInput = interaction.options.getString('duration');
     const deleteDays = interaction.options.getInteger('delete_days') ?? 0;
 
-    if (target.id === interaction.user.id) {
-      await interaction.reply({
-        embeds: [errorEmbed('You can’t ban yourself.')],
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
-    if (target.id === ctx.client.user?.id) {
-      await interaction.reply({
-        embeds: [errorEmbed('I can’t ban myself.')],
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
-    if (target.id === interaction.guild.ownerId) {
-      await interaction.reply({
-        embeds: [errorEmbed('You can’t ban the server owner.')],
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
-
     const config = await ctx.config.getConfig(interaction.guildId, 'MODERATION');
     const targetMember = await interaction.guild.members.fetch(target.id).catch(() => null);
-    if (targetMember && isImmuneMember(targetMember, config.immuneRoleIds)) {
-      await interaction.reply({
-        embeds: [errorEmbed('That member has a moderation-immune role and can’t be banned.')],
-        flags: MessageFlags.Ephemeral,
-      });
+    // Same guard as /kick and /timeout, including the moderator-vs-target role
+    // check: the ban runs with the bot's role, so Discord's own "you can't ban
+    // someone above you" rule has to be applied here.
+    const guardError = moderationTargetError({
+      targetId: target.id,
+      actorId: interaction.user.id,
+      actorMember: interaction.member,
+      botId: ctx.client.user?.id,
+      guildOwnerId: interaction.guild.ownerId,
+      targetMember,
+      immuneRoleIds: config.immuneRoleIds,
+      actionVerb: 'ban',
+      botAction: 'ban',
+    });
+    if (guardError) {
+      await interaction.reply({ embeds: [errorEmbed(guardError)], flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -93,6 +83,13 @@ const command: Command = {
     // Defer before any slow work (DM/ban/DB/queue) so we never miss Discord's
     // 3-second ack window; the result is delivered via editReply.
     await interaction.deferReply();
+
+    // Anti-nuke can't see bans made through the bot (the audit log names the
+    // bot), so count this one against the moderator before doing it.
+    if (!(await recordProxiedAction(interaction.guild, interaction.user.id, 'banKick', ctx))) {
+      await interaction.editReply({ embeds: [errorEmbed(ANTI_NUKE_BLOCKED)] });
+      return;
+    }
 
     try {
       await interaction.guild.members.ban(target.id, {

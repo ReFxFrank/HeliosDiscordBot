@@ -1,4 +1,5 @@
 import type { TwitchKeyword } from '@refx/shared';
+import { compileUserRegexOrSkip } from '../userRegex';
 
 /**
  * Keyword matching, Fossabot style. Each phrase may carry flags in front:
@@ -9,7 +10,8 @@ import type { TwitchKeyword } from '@refx/shared';
 
 interface CompiledPhrase {
   negative: boolean;
-  test: (text: string) => boolean;
+  /** `message`: the chat message this check is for, so its regexes share one time budget. */
+  test: (text: string, message?: string) => boolean;
 }
 
 export interface CompiledKeyword {
@@ -31,12 +33,14 @@ export function compilePhrase(raw: string): CompiledPhrase | null {
   if (!rest) return null;
   const sensitive = flags.has('sensitive');
   if (flags.has('regex')) {
-    try {
-      const pattern = new RegExp(rest, sensitive ? 'u' : 'iu');
-      return { negative: flags.has('negative'), test: (text) => pattern.test(text) };
-    } catch {
-      return null;
-    }
+    // Runs on every chat message on the thread all servers share: only on the
+    // linear-time engine, or skipped (like an invalid one) when that can't run it.
+    const pattern = compileUserRegexOrSkip(rest, sensitive ? 'u' : 'iu', 'keyword');
+    if (!pattern) return null;
+    return {
+      negative: flags.has('negative'),
+      test: (text, message) => pattern.test(text, message),
+    };
   }
   const needle = squash(sensitive ? rest : rest.toLowerCase());
   return {
@@ -61,6 +65,8 @@ export function keywordMatches(
   compiled: CompiledKeyword,
   message: string,
   username: string,
+  /** Names this chat message for the regex time budget; defaults to the text. */
+  messageKey: string = message,
 ): boolean {
   const targets =
     compiled.keyword.target === 'message'
@@ -70,7 +76,7 @@ export function keywordMatches(
         : [message, username];
   return compiled.groups.some((group) =>
     group.every((phrase) => {
-      const hit = targets.some((text) => phrase.test(text));
+      const hit = targets.some((text) => phrase.test(text, messageKey));
       return phrase.negative ? !hit : hit;
     }),
   );

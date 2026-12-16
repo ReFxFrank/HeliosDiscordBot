@@ -11,7 +11,7 @@ import { prisma } from '@refx/database';
 import { BRAND, FEATURES } from '@refx/shared';
 import { env } from './env';
 import { logger } from './logger';
-import { captureError, initSentry } from './services/sentry';
+import { captureError, flushSentry, initSentry } from './services/sentry';
 import { startHeartbeat } from './services/heartbeat';
 import { startInsightsFlush } from './lib/insights';
 import { syncAllStayVoice } from './modules/stayVoice';
@@ -74,6 +74,11 @@ async function bootstrap(): Promise<void> {
       Partials.Reaction,
       Partials.Channel,
     ],
+    // Nothing the bot sends pings @everyone, @here or a role unless that send
+    // opts in (social alerts, ticket support pings, FiveM alerts, and
+    // dashboard-written text via lib/authoredMentions). Users still ping, and
+    // so does the author of a message the bot replies to.
+    allowedMentions: { parse: ['users'], repliedUser: true },
   });
 
   const config = new ConfigCache();
@@ -214,8 +219,28 @@ async function bootstrap(): Promise<void> {
   await client.login(env.DISCORD_TOKEN);
 }
 
+/*
+ * Shard safety net (index.ts only covers the ShardingManager process). A stray
+ * rejection (a fetch, a REST call nobody awaited) is logged and the shard
+ * carries on: one failed send shouldn't drop the gateway, every module and the
+ * FiveM whitelist API. A synchronous throw that escapes everything leaves the
+ * process in an unknown state, so it's logged, Sentry is flushed (its own
+ * handlers already captured it when enabled) and the shard exits; the
+ * ShardingManager respawns it and Docker restarts the container if that fails.
+ */
+let crashing = false;
+process.on('unhandledRejection', (reason: unknown) => {
+  logger.error({ err: reason }, 'Unhandled promise rejection in shard');
+});
+process.on('uncaughtException', (err: Error) => {
+  logger.fatal({ err }, 'Uncaught exception in shard; exiting so it is restarted');
+  if (crashing) return;
+  crashing = true;
+  void flushSentry().finally(() => process.exit(1));
+});
+
 bootstrap().catch((err: unknown) => {
   logger.error({ err }, 'Fatal error during client bootstrap');
   captureError(err, { phase: 'bootstrap' });
-  process.exit(1);
+  void flushSentry().finally(() => process.exit(1));
 });

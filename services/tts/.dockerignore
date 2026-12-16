@@ -1,0 +1,3 @@
+# The image downloads everything it needs; nothing here is copied in.
+*
+!Dockerfile

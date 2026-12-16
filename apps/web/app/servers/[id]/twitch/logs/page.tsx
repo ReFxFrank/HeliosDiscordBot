@@ -15,6 +15,7 @@ const KINDS: Record<string, string> = {
   command: 'Commands',
   quote: 'Quotes',
   points: 'Points',
+  tts: 'Text to speech',
   dashboard: 'Dashboard changes',
 };
 
@@ -75,6 +76,7 @@ export default async function TwitchLogsPage({
       <div className="flex flex-wrap gap-1.5">
         {Object.entries(KINDS).map(([key, label]) => (
           <Link
+            prefetch={false}
             key={key}
             href={`/servers/${id}/twitch/logs${key === 'all' ? '' : `?kind=${key}`}`}
             className={`rounded-full border px-3 py-1 text-xs ${kind === key ? 'border-[#9146FF]/60 bg-[#9146FF]/20 text-white' : 'border-white/10 text-white/55 hover:text-white'}`}

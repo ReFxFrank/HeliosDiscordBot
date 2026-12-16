@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="pad-fill" cx="0.45" cy="0.4" r="0.75">
+      <stop offset="0" stop-color="#9be36e"/>
+      <stop offset="0.65" stop-color="#5cbf47"/>
+      <stop offset="1" stop-color="#3c9636"/>
+    </radialGradient>
+  </defs>
+  <!-- The pad, with its notch -->
+  <path d="M128 136 L160.8 45.8 A96 96 0 1 1 111.3 41.5 Z" fill="url(#pad-fill)" stroke="#231a2e" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Rim -->
+  <path d="M154 62 A78 78 0 1 1 114 59" fill="none" stroke="#3c9636" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+  <!-- Veins -->
+  <g stroke="#3c9636" stroke-width="4" stroke-linecap="round" opacity="0.75">
+    <path d="M128 136 L46 112"/>
+    <path d="M128 136 L40 168"/>
+    <path d="M128 136 L78 216"/>
+    <path d="M128 136 L140 230"/>
+    <path d="M128 136 L206 202"/>
+    <path d="M128 136 L222 142"/>
+    <path d="M128 136 L202 76"/>
+    <path d="M128 136 L68 62"/>
+  </g>
+  <!-- A little flower -->
+  <g transform="translate(176 176)">
+    <g fill="#ffb3d1" stroke="#231a2e" stroke-width="5" stroke-linejoin="round">
+      <ellipse cx="0" cy="-20" rx="11" ry="20"/>
+      <ellipse cx="0" cy="-20" rx="11" ry="20" transform="rotate(72)"/>
+      <ellipse cx="0" cy="-20" rx="11" ry="20" transform="rotate(144)"/>
+      <ellipse cx="0" cy="-20" rx="11" ry="20" transform="rotate(216)"/>
+      <ellipse cx="0" cy="-20" rx="11" ry="20" transform="rotate(288)"/>
+    </g>
+    <circle r="11" fill="#ffd23f" stroke="#231a2e" stroke-width="5"/>
+    <circle cx="-3" cy="-3" r="3" fill="#ffffff" opacity="0.8"/>
+  </g>
+  <!-- Water drops -->
+  <g fill="#e6fbff" stroke="#231a2e" stroke-width="3.5">
+    <path d="M84 92 C84 84 90 78 92 74 C94 78 100 84 100 92 C100 98 96 102 92 102 C88 102 84 98 84 92 Z"/>
+    <circle cx="70" cy="150" r="6"/>
+  </g>
+  <path d="M88 90 Q88 86 91 84" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+  <!-- Shine -->
+  <path d="M60 104 Q70 76 96 62" stroke="#ffffff" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.45"/>
+</svg>

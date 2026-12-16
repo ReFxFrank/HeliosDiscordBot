@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="duck-body" cx="0.4" cy="0.3" r="0.85">
+      <stop offset="0" stop-color="#fff27a"/>
+      <stop offset="0.55" stop-color="#ffd92e"/>
+      <stop offset="1" stop-color="#f2b200"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Body, tail and head as one outlined shape -->
+  <g stroke="#231a2e" stroke-width="16" stroke-linejoin="round">
+    <path d="M24 118 C40 132 56 140 76 138 C100 130 150 134 182 146 C214 158 224 186 206 206 C190 222 158 226 120 226 C70 226 34 210 28 176 C24 156 22 136 24 118 Z"/>
+    <circle cx="158" cy="92" r="50"/>
+  </g>
+  <g fill="url(#duck-body)">
+    <path d="M24 118 C40 132 56 140 76 138 C100 130 150 134 182 146 C214 158 224 186 206 206 C190 222 158 226 120 226 C70 226 34 210 28 176 C24 156 22 136 24 118 Z"/>
+    <circle cx="158" cy="92" r="50"/>
+  </g>
+
+  <!-- Beak -->
+  <path d="M196 96 C214 84 238 86 244 98 C246 106 236 112 222 114 C236 118 238 128 226 132 C212 136 196 128 192 118 Z" fill="#ff8c1a" stroke="#231a2e" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M200 114 Q218 116 230 114" stroke="#231a2e" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.6"/>
+  <path d="M206 94 Q220 90 232 94" stroke="#ffd0a0" stroke-width="4" stroke-linecap="round" fill="none"/>
+
+  <!-- Eye -->
+  <circle cx="170" cy="78" r="12" fill="#231a2e"/>
+  <circle cx="174" cy="73" r="4.5" fill="#ffffff"/>
+  <circle cx="166" cy="83" r="2" fill="#ffffff"/>
+  <path d="M154 60 Q166 52 180 58" stroke="#231a2e" stroke-width="4" stroke-linecap="round" fill="none"/>
+
+  <!-- Cheek -->
+  <ellipse cx="184" cy="108" rx="11" ry="7" fill="#ff8fa3" opacity="0.8"/>
+
+  <!-- Wing -->
+  <path d="M84 166 C104 146 146 148 164 168 C150 196 112 204 86 192 C96 186 100 180 96 176 C92 176 86 172 84 166 Z" fill="#ffc400" stroke="#231a2e" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M104 176 Q122 168 142 176" stroke="#e09a00" stroke-width="4" stroke-linecap="round" fill="none"/>
+
+  <!-- Shine -->
+  <path d="M130 66 Q136 52 152 48" stroke="#ffffff" stroke-width="7" stroke-linecap="round" fill="none" opacity="0.7"/>
+  <path d="M48 168 Q50 184 64 196" stroke="#ffffff" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.55"/>
+  <circle cx="122" cy="80" r="4" fill="#ffffff" opacity="0.7"/>
+</svg>

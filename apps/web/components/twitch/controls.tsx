@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { NUKE_REGEX_OPTIONS, userRegexWarning } from '@refx/shared';
 import { runTwitchBotCommand } from '../../lib/twitch-chat-actions';
 import { GlassCard } from '../ui/glass-card';
 import { Field, inputClass, monoInputClass } from '../ui/form';
@@ -57,6 +58,11 @@ export function BotControls({ guildId, nukes }: { guildId: string; nukes: NukeIt
   const [say, setSay] = useState('');
   const [shout, setShout] = useState('');
 
+  // The bot runs a nuke regex with the `i` flag and its 500-character limit.
+  const regexSource = phrase.trim().replace(/^\/|\/$/g, '');
+  const regexWarning =
+    regex && regexSource ? userRegexWarning(regexSource, 'i', NUKE_REGEX_OPTIONS) : null;
+
   const fire = () => {
     const text = phrase.trim();
     if (!text) return;
@@ -99,6 +105,7 @@ export function BotControls({ guildId, nukes }: { guildId: string; nukes: NukeIt
             regex
           </label>
         </div>
+        {regexWarning && <p className="text-xs text-[var(--color-warning)]">{regexWarning}</p>}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Look back (seconds)" hint="0–600. 0 = only new messages.">
             <NumberInput value={scrollback} min={0} max={600} onChange={setScrollback} />

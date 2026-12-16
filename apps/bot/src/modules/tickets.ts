@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -257,13 +258,58 @@ function resolveTicketChannel(guild: Guild, channelId: string): TextChannel | nu
   return channel?.type === ChannelType.GuildText ? channel : null;
 }
 
+/** Permissions that mark a role as real staff for the tickets auto-setup. */
+const STAFF_PERMISSIONS = [
+  PermissionFlagsBits.Administrator,
+  PermissionFlagsBits.ManageGuild,
+  PermissionFlagsBits.ManageMessages,
+  PermissionFlagsBits.ModerateMembers,
+  PermissionFlagsBits.KickMembers,
+  PermissionFlagsBits.BanMembers,
+] as const;
+
+const STAFF_NAME_RE = /\b(support|staff|mods?|moderators?|helpers?|admins?|administrators?)\b/i;
+
+/** The bits of a role pickSupportRoleIds looks at (kept small for tests). */
+export interface SupportRoleCandidate {
+  id: string;
+  name: string;
+  managed: boolean;
+  position: number;
+  permissions: { has(permission: bigint): boolean };
+}
+
+/**
+ * Pick up to 5 roles to be ticket staff. Every ticket (reports about other
+ * members included) is readable and deletable by these roles, so a role only
+ * qualifies if it can already moderate: a name alone isn't enough, because
+ * self-assignable roles like "Modern Warfare" or "Modpack Fans" contain "mod".
+ * Among the qualifying roles, staff-sounding names (whole words) come first,
+ * then the highest roles.
+ */
+export function pickSupportRoleIds(
+  roles: Iterable<SupportRoleCandidate>,
+  everyoneRoleId: string,
+): string[] {
+  const staff = [...roles].filter(
+    (role) =>
+      !role.managed &&
+      role.id !== everyoneRoleId &&
+      STAFF_PERMISSIONS.some((permission) => role.permissions.has(permission)),
+  );
+  const named = (role: SupportRoleCandidate) => (STAFF_NAME_RE.test(role.name) ? 1 : 0);
+  return staff
+    .sort((a, b) => named(b) - named(a) || b.position - a.position)
+    .slice(0, 5)
+    .map((role) => role.id);
+}
+
 /**
  * Zero-config bootstrap, run when the module is switched on with no category
  * configured (SETUP_TICKETS live command from the dashboard toggle). Builds a
  * working setup from what the guild already has:
  *
- *   - support roles: roles named like support/staff/mod/helper/admin, falling
- *     back to the top moderation-capable roles
+ *   - support roles: roles that can actually moderate (see pickSupportRoleIds)
  *   - a hidden "Tickets" category (reused if one already exists)
  *   - #ticket-transcripts under it (staff-only via the category)
  *   - a public read-only #open-a-ticket with the panel already deployed
@@ -285,28 +331,7 @@ export async function autoSetupTickets(guildId: string, deps: TicketDeps): Promi
     return;
   }
 
-  // Support roles — prefer obviously-named ones, highest first.
-  const assignable = guild.roles.cache.filter(
-    (role) => !role.managed && role.id !== guild.roles.everyone.id,
-  );
-  let supportRoles = [
-    ...assignable.filter((role) => /support|staff|mod|helper|admin/i.test(role.name)).values(),
-  ];
-  if (supportRoles.length === 0) {
-    supportRoles = [
-      ...assignable
-        .filter(
-          (role) =>
-            role.permissions.has(PermissionFlagsBits.ManageMessages) ||
-            role.permissions.has(PermissionFlagsBits.ModerateMembers),
-        )
-        .values(),
-    ];
-  }
-  const supportRoleIds = supportRoles
-    .sort((a, b) => b.position - a.position)
-    .slice(0, 5)
-    .map((role) => role.id);
+  const supportRoleIds = pickSupportRoleIds(guild.roles.cache.values(), guild.roles.everyone.id);
 
   const staffOverwrites: OverwriteResolvable[] = [
     { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
@@ -547,12 +572,112 @@ function buildClosedRow(): ActionRowBuilder<ButtonBuilder> {
   );
 }
 
+/** Members whose ticket is being opened right now, as `guildId:userId`. */
+const openingTickets = new Set<string>();
+const OPEN_LOCK_TTL_SECONDS = 30;
+/**
+ * How long to wait for Redis before opening under the in-process lock alone.
+ * The shared client never rejects while Redis is down (it queues commands
+ * until it reconnects), so without this a Redis outage would leave every
+ * ticket click 'thinking…' until the interaction expired.
+ */
+export const OPEN_LOCK_REDIS_TIMEOUT_MS = 1500;
+const REDIS_TIMED_OUT = Symbol('redis timed out');
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | typeof REDIS_TIMED_OUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<typeof REDIS_TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(REDIS_TIMED_OUT), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** Drop our lock key if it's still ours. Never awaited: Redis may be down. */
+function releaseRedisLock(redisKey: string, token: string): void {
+  void redis.eval(RELEASE_LOCK_LUA, 1, redisKey, token).catch(() => undefined);
+}
+/** Delete the Redis lock only if it's still ours (it may have expired and been retaken). */
+const RELEASE_LOCK_LUA =
+  "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+
+export const TICKET_ALREADY_OPENING =
+  'Your ticket is already being opened. Give it a moment, then check your channels.';
+
+/**
+ * Run `fn` holding the one-ticket-at-a-time lock for this member, or return
+ * `busy` straight away if another open for them is still in flight.
+ *
+ * The open-ticket limit is a count of OPEN rows, and the row is only written
+ * after the (slow) channel create, so without this a burst of clicks would all
+ * pass the count and each get a channel and a support ping. The in-process set
+ * is taken synchronously, so it can't race within this process (a guild's
+ * interactions always reach the same shard); the Redis lock covers any second
+ * process. If Redis is down or slow (no answer within
+ * OPEN_LOCK_REDIS_TIMEOUT_MS) the in-process lock still holds and the ticket
+ * opens anyway.
+ */
+export async function withTicketOpenLock<T>(
+  guildId: string,
+  userId: string,
+  busy: T,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const key = `${guildId}:${userId}`;
+  if (openingTickets.has(key)) return busy;
+  openingTickets.add(key);
+  const redisKey = `ticket:opening:${key}`;
+  const token = randomUUID();
+  let redisHeld = false;
+  try {
+    try {
+      const pending = redis.set(redisKey, token, 'EX', OPEN_LOCK_TTL_SECONDS, 'NX');
+      const taken = await withTimeout(pending, OPEN_LOCK_REDIS_TIMEOUT_MS);
+      if (taken === REDIS_TIMED_OUT) {
+        // Redis unavailable: carry on under the in-process lock alone. If the
+        // queued SET lands once Redis is back, drop it so it can't block this
+        // member's next ticket for the lock's TTL.
+        void pending
+          .then((late) => {
+            if (late === 'OK') releaseRedisLock(redisKey, token);
+          })
+          .catch(() => undefined);
+      } else if (taken !== 'OK') {
+        return busy;
+      } else {
+        redisHeld = true;
+      }
+    } catch {
+      // Redis refused the command: carry on under the in-process lock alone.
+    }
+    return await fn();
+  } finally {
+    openingTickets.delete(key);
+    if (redisHeld) releaseRedisLock(redisKey, token);
+  }
+}
+
 /**
  * Create a private ticket channel for `opener`. Returns the new channel id or
  * a user-facing error reason. Does not check the module-enabled flag — the
  * caller does (the component path checks the config cache).
  */
-export async function openTicket(
+export function openTicket(
+  guild: Guild,
+  opener: { id: string; username: string },
+  typeId: string | null | undefined,
+  answers: TicketAnswer[],
+  deps: TicketDeps,
+): Promise<{ channelId: string } | { error: string }> {
+  // The limit check runs inside the lock, so it sees every earlier open.
+  return withTicketOpenLock<{ channelId: string } | { error: string }>(
+    guild.id,
+    opener.id,
+    { error: TICKET_ALREADY_OPENING },
+    () => openTicketLocked(guild, opener, typeId, answers, deps),
+  );
+}
+
+async function openTicketLocked(
   guild: Guild,
   opener: { id: string; username: string },
   typeId: string | null | undefined,
@@ -671,15 +796,43 @@ export async function openTicket(
   }
 
   if (config.autoCloseHours > 0) {
-    await deps.jobs.schedule(
-      QUEUE_NAMES.ticketAutoClose,
-      'ticketAutoClose',
-      { ticketId: ticket.id },
-      { delayMs: config.autoCloseHours * HOUR_MS, jobId: ticketJobId(ticket.id) },
-    );
+    await scheduleOpenAutoClose(deps, ticket.id, config.autoCloseHours * HOUR_MS);
   }
 
   return { channelId: channel.id };
+}
+
+/**
+ * Arm a new ticket's auto-close without letting a Redis outage hold up the
+ * open. BullMQ shares the Redis client that queues commands while it's
+ * offline, so an unbounded await would leave the member's interaction
+ * 'thinking…' (and their open lock held) until Redis came back. After
+ * OPEN_LOCK_REDIS_TIMEOUT_MS the open goes ahead: the queued add still lands
+ * once Redis is back, and reconcileTickets re-arms every open ticket's timer
+ * on the next start anyway. Exported for tests.
+ */
+export async function scheduleOpenAutoClose(
+  deps: Pick<TicketDeps, 'jobs' | 'logger'>,
+  ticketId: string,
+  delayMs: number,
+): Promise<void> {
+  const pending = deps.jobs.schedule(
+    QUEUE_NAMES.ticketAutoClose,
+    'ticketAutoClose',
+    { ticketId },
+    { delayMs, jobId: ticketJobId(ticketId) },
+  );
+  try {
+    const done = await withTimeout(pending, OPEN_LOCK_REDIS_TIMEOUT_MS);
+    if (done === REDIS_TIMED_OUT) {
+      deps.logger.warn({ ticketId }, 'Ticket auto-close not armed yet: Redis is not answering');
+      pending.catch((err: unknown) =>
+        deps.logger.warn({ err, ticketId }, 'Ticket auto-close schedule failed'),
+      );
+    }
+  } catch (err) {
+    deps.logger.warn({ err, ticketId }, 'Ticket auto-close schedule failed');
+  }
 }
 
 /** Redraw the first message's title, "Handled by" line and buttons from the ticket's state. */

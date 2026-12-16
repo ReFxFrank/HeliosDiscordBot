@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- A squeaky toy hammer, tilted as if mid-swing -->
+  <g transform="translate(128 128) rotate(-32) scale(0.8) translate(-128 -137)">
+    <!-- Handle -->
+    <rect x="112" y="104" width="32" height="140" rx="15" fill="#3fa9f5" stroke="#231a2e" stroke-width="10"/>
+    <rect x="112" y="196" width="32" height="48" rx="15" fill="#ffd23f" stroke="#231a2e" stroke-width="10"/>
+    <path d="M120 114 L120 186" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.5"/>
+    <g stroke="#231a2e" stroke-width="4" stroke-linecap="round" opacity="0.55">
+      <path d="M118 210 L138 210"/>
+      <path d="M118 222 L138 222"/>
+    </g>
+
+    <!-- Head: a red bellows with yellow ends -->
+    <rect x="46" y="38" width="164" height="78" rx="18" fill="#ff4d5e" stroke="#231a2e" stroke-width="10"/>
+    <g stroke="#c92a3d" stroke-width="5" stroke-linecap="round">
+      <path d="M94 46 L94 108"/>
+      <path d="M116 46 L116 108"/>
+      <path d="M138 46 L138 108"/>
+      <path d="M160 46 L160 108"/>
+    </g>
+    <path d="M60 52 L196 52" stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity="0.45"/>
+    <rect x="24" y="30" width="40" height="94" rx="16" fill="#ffd23f" stroke="#231a2e" stroke-width="10"/>
+    <rect x="192" y="30" width="40" height="94" rx="16" fill="#ffd23f" stroke="#231a2e" stroke-width="10"/>
+    <path d="M36 44 L36 104" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.6"/>
+    <path d="M204 44 L204 104" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.6"/>
+    <path d="M54 42 L54 112" stroke="#e0a800" stroke-width="4" stroke-linecap="round"/>
+    <path d="M222 42 L222 112" stroke="#e0a800" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

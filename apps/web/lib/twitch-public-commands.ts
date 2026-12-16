@@ -1,0 +1,123 @@
+import {
+  TWITCH_DEFAULTS,
+  TWITCH_PERMISSION_LABELS,
+  twitchDefaultAvailable,
+  twitchPermissionRank,
+  type TwitchChatConfig,
+  type TwitchPermission,
+} from '@refx/shared';
+import { previewResponse, type PreviewPart } from './twitch-command-preview';
+
+/**
+ * What the public commands page (/commands/<guild>) lists: the channel's own
+ * commands, then the built-ins that are switched on, grouped. Hidden and
+ * disabled commands are left out; responses are previews (see previewResponse).
+ */
+
+export interface PublicCommand {
+  key: string;
+  name: string;
+  aliases: string[];
+  /** Arguments, e.g. "<title>" ('' when none). */
+  usage: string;
+  /** "Moderators", "Subscribers"…; null when everyone can use it. */
+  permission: string | null;
+  /** Moderators or the broadcaster only. */
+  staff: boolean;
+  /** What it does: a built-in's description, or a custom response preview. */
+  parts: PreviewPart[];
+  /** "Live only", "30s cooldown"… */
+  notes: string[];
+}
+
+export interface PublicSection {
+  id: string;
+  title: string;
+  commands: PublicCommand[];
+}
+
+/** Built-in groups in the order they're listed; staff tools go last. */
+const GROUPS: { group: (typeof TWITCH_DEFAULTS)[number]['group']; title: string }[] = [
+  { group: 'Information', title: 'Stream info' },
+  { group: 'Users', title: 'Viewers' },
+  { group: 'Fun', title: 'Fun' },
+  { group: 'Points', title: 'Points' },
+  { group: 'Songs', title: 'Song requests' },
+  { group: 'TTS', title: 'Text to speech' },
+  { group: 'Bonk', title: 'Bonk' },
+  { group: 'Management', title: 'Moderation' },
+];
+
+/** Shown on a command when it's worth knowing (the 5 s default isn't). */
+const COOLDOWN_NOTE_SECONDS = 10;
+
+function cooldownNote(seconds: number): string | null {
+  if (seconds < COOLDOWN_NOTE_SECONDS) return null;
+  if (seconds < 120) return `${seconds}s cooldown`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 120 ? `${minutes}m cooldown` : `${Math.round(minutes / 60)}h cooldown`;
+}
+
+function permission(level: TwitchPermission): Pick<PublicCommand, 'permission' | 'staff'> {
+  return {
+    permission: level === 'everyone' ? null : TWITCH_PERMISSION_LABELS[level],
+    staff: level === 'moderator' || level === 'broadcaster',
+  };
+}
+
+/** The stricter of two levels (a command gated twice needs both). */
+function stricter(a: TwitchPermission, b: TwitchPermission): TwitchPermission {
+  return twitchPermissionRank(a) >= twitchPermissionRank(b) ? a : b;
+}
+
+export function buildSections(config: TwitchChatConfig, now = Date.now()): PublicSection[] {
+  const custom: PublicCommand[] = config.commands
+    // An expired command stays "enabled" until someone runs it (the bot then
+    // disables or deletes it), but it no longer works: leave it off.
+    .filter((c) => c.enabled && !c.hidden && !(c.expiresAt && Date.parse(c.expiresAt) <= now))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((c) => ({
+      key: `custom:${c.id}`,
+      name: c.name,
+      aliases: c.aliases,
+      usage: '',
+      ...permission(c.permission),
+      parts: previewResponse(c.response),
+      notes: [
+        !c.whenLive ? 'Offline only' : !c.whenOffline ? 'Live only' : null,
+        // The shared cooldown; the per-viewer one (15 s by default) is noise here.
+        cooldownNote(c.cooldown),
+      ].filter((n): n is string => Boolean(n)),
+    }));
+
+  const sections: PublicSection[] = [];
+  if (custom.length > 0) {
+    sections.push({ id: 'channel', title: 'Channel commands', commands: custom });
+  }
+  for (const { group, title } of GROUPS) {
+    const commands: PublicCommand[] = TWITCH_DEFAULTS.filter(
+      (doc) =>
+        doc.group === group &&
+        config.defaults[doc.key].enabled &&
+        twitchDefaultAvailable(doc, config) &&
+        // Song commands do nothing while song requests are off.
+        (doc.group !== 'Songs' || config.songs.enabled),
+    ).map((doc) => {
+      const setting = config.defaults[doc.key];
+      // !sr also checks who may request songs (the Song Requests page).
+      const level =
+        doc.key === 'sr' ? stricter(setting.permission, config.songs.permission) : setting.permission;
+      return {
+        key: `default:${doc.key}`,
+        name: doc.name,
+        aliases: 'aliases' in doc ? [...doc.aliases] : [],
+        usage: 'usage' in doc ? doc.usage : '',
+        ...permission(level),
+        parts: [{ kind: 'text', text: doc.desc }],
+        notes: [cooldownNote(setting.cooldown)].filter((n): n is string => Boolean(n)),
+      };
+    });
+    if (commands.length > 0) sections.push({ id: group.toLowerCase(), title, commands });
+  }
+  return sections;
+}

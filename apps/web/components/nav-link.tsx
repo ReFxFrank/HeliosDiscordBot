@@ -29,6 +29,9 @@ export function NavLink({
   return (
     <Link
       href={href}
+      // The sidebar shows up to ~20 links: prefetching them all on every page
+      // load is a burst of requests that trips Cloudflare's rate limit (1015).
+      prefetch={false}
       title={disabledGlobally ? 'Temporarily disabled by the bot operator' : undefined}
       className={cn(
         'group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors',

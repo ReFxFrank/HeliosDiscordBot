@@ -54,9 +54,10 @@ export async function grantPoints(
   guildId: string,
   viewer: ViewerRef,
   delta: number,
+  tx: Prisma.TransactionClient = prisma,
 ): Promise<number> {
   const amount = Math.trunc(delta);
-  const rows = await prisma.$queryRaw<{ points: number }[]>`
+  const rows = await tx.$queryRaw<{ points: number }[]>`
     INSERT INTO "TwitchViewer" ("guildId", "userId", "login", "displayName", "points", "lastSeen", "updatedAt")
     VALUES (${guildId}, ${viewer.id}, ${viewer.login.toLowerCase()}, ${viewer.name},
             GREATEST(0, LEAST(${amount}::bigint, ${TWITCH_POINTS_MAX}::bigint))::int, NOW(), NOW())

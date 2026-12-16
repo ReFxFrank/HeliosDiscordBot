@@ -1,8 +1,10 @@
-import type { Client, Guild, GuildMember, GuildTextBasedChannel } from 'discord.js';
+import type { Client, Guild, GuildMember } from 'discord.js';
 import { prisma } from '@refx/database';
 import { parseModuleConfig, type BirthdaysConfig } from '@refx/shared';
 import { QUEUE_NAMES } from '@refx/jobs';
 import { applyPlaceholders, type PlaceholderMember } from '../lib/placeholders';
+import { guildTextChannel } from '../lib/guildChannel';
+import { isSafeAssignableRole } from '../lib/roleSafety';
 import { birthdayJobId, type JobService } from '../services/jobs';
 import type { Logger } from '../logger';
 
@@ -100,16 +102,18 @@ export async function runBirthdayAnnounce(guildId: string, deps: BirthdayDeps): 
       for (const entry of todays) {
         const member = await guild.members.fetch(entry.userId).catch(() => null);
         if (!member) continue;
-        if (role) await member.roles.add(role.id).catch(() => undefined);
+        // Removal of yesterday's role (above) works for any role; adding never
+        // hands out a role with staff powers (lib/roleSafety).
+        if (role && isSafeAssignableRole(role)) {
+          await member.roles.add(role.id).catch(() => undefined);
+        }
         lines.push(applyPlaceholders(config.message, memberPlaceholder(member, guild)));
         mentioned.push(member.id);
       }
       if (config.channelId && lines.length > 0) {
-        const channel =
-          guild.channels.cache.get(config.channelId) ??
-          (await guild.channels.fetch(config.channelId).catch(() => null));
-        if (channel && channel.isTextBased() && !channel.isDMBased()) {
-          await (channel as GuildTextBasedChannel)
+        const channel = await guildTextChannel(guild, config.channelId);
+        if (channel) {
+          await channel
             .send({
               content: lines.join('\n').slice(0, 2000),
               allowedMentions: { users: mentioned },

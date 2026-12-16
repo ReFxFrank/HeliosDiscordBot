@@ -19,7 +19,10 @@ set_var() {
   local name="$1" value="$2" tmp
   tmp="$(mktemp)"
   # Rewrite the one line; awk avoids sed's trouble with / and & in secrets.
-  awk -v n="$name" -v v="$value" 'BEGIN{done=0} index($0, n "=")==1 {print n "=" v; done=1; next} {print} END{if(!done) print n "=" v}' \
+  # The value travels in the environment, not in awk's arguments: argv is
+  # readable by every user on the host (ps, /proc/<pid>/cmdline), and `-v`
+  # would also mangle backslashes. Same approach as set-env-stdin.sh.
+  VALUE="$value" awk -v n="$name" 'BEGIN{done=0} index($0, n "=")==1 {print n "=" ENVIRON["VALUE"]; done=1; next} {print} END{if(!done) print n "=" ENVIRON["VALUE"]}' \
     "$ENV_FILE" > "$tmp"
   cat "$tmp" > "$ENV_FILE"
   rm -f "$tmp"

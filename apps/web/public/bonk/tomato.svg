@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="tomato-skin" cx="0.36" cy="0.34" r="0.8">
+      <stop offset="0" stop-color="#ff8a6b"/>
+      <stop offset="0.55" stop-color="#f23f2f"/>
+      <stop offset="1" stop-color="#b8231c"/>
+    </radialGradient>
+  </defs>
+  <!-- Fruit -->
+  <path d="M128 70 C110 58 72 60 50 86 C28 112 30 160 52 188 C74 216 104 228 128 228 C152 228 182 216 204 188 C226 160 228 112 206 86 C184 60 146 58 128 70 Z" fill="url(#tomato-skin)" stroke="#231a2e" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Lobe creases -->
+  <g stroke="#a91f18" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.6">
+    <path d="M100 82 Q84 120 92 160"/>
+    <path d="M156 82 Q172 120 164 160"/>
+  </g>
+  <!-- Leaves -->
+  <path d="M128 66 L110 52 C100 46 88 52 92 58 L112 70 L82 74 C74 76 74 86 84 88 L116 84 L104 104 C100 112 108 118 116 112 L128 92 L140 112 C148 118 156 112 152 104 L140 84 L172 88 C182 86 182 76 174 74 L144 70 L164 58 C168 52 156 46 146 52 Z" fill="#4cbb4f" stroke="#231a2e" stroke-width="7" stroke-linejoin="round"/>
+  <!-- Stem -->
+  <path d="M124 66 C122 52 124 40 132 32" stroke="#231a2e" stroke-width="16" stroke-linecap="round" fill="none"/>
+  <path d="M124 66 C122 52 124 40 132 32" stroke="#3a9a3d" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <!-- Shine -->
+  <ellipse cx="80" cy="122" rx="13" ry="24" fill="#ffffff" opacity="0.55" transform="rotate(20 80 122)"/>
+  <circle cx="92" cy="160" r="5" fill="#ffffff" opacity="0.5"/>
+</svg>

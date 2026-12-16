@@ -9,6 +9,8 @@ import {
   type JobSyncUser,
 } from '@refx/shared';
 import { brandedEmbed } from '../lib/embeds';
+import { guildChannel, guildTextChannel } from '../lib/guildChannel';
+import { unsafeRoleReason } from '../lib/roleSafety';
 import type { ConfigCache } from '../services/configCache';
 import type { Logger } from '../logger';
 
@@ -74,16 +76,16 @@ async function logChanges(
   removed: string[],
   skipped: string[],
   reason: string,
+  unsafe: string[] = [],
 ): Promise<void> {
   if (!config.logChannelId) return;
-  const channel =
-    member.guild.channels.cache.get(config.logChannelId) ??
-    (await member.guild.channels.fetch(config.logChannelId).catch(() => null));
-  if (!channel?.isTextBased()) return;
+  const channel = await guildTextChannel(member.guild, config.logChannelId);
+  if (!channel) return;
   const lines = [
     ...added.map((id) => `➕ <@&${id}>`),
     ...removed.map((id) => `➖ <@&${id}>`),
     ...skipped.map((id) => `⚠️ <@&${id}> is above the bot's highest role, so it can't be changed`),
+    ...unsafe.map((id) => `⛔ <@&${id}> has staff permissions, so the bot won't give it out`),
   ];
   await channel
     .send({
@@ -117,23 +119,37 @@ export async function applyJobRoles(
     const role = member.guild.roles.cache.get(roleId);
     return Boolean(role && me && !role.managed && me.roles.highest.comparePositionTo(role) > 0);
   };
+  // Staff-level roles (Administrator, Ban Members, Manage Roles…) are never
+  // ADDED: the mapping is set by anyone with Manage Server on the dashboard,
+  // so adding them would let that person hand Admin to every member. Removing
+  // a mapped role still works, so a demoted, fired or unlinked player loses a
+  // rank role that carries moderation powers, exactly as before.
+  const isUnsafe = (roleId: string) => {
+    const role = member.guild.roles.cache.get(roleId);
+    return Boolean(role && !role.managed && unsafeRoleReason(role));
+  };
 
   const toAdd = [...desired].filter(
     (id) => !member.roles.cache.has(id) && member.guild.roles.cache.has(id),
   );
   const toRemove = [...managed].filter((id) => member.roles.cache.has(id) && !desired.has(id));
-  const skipped = [...toAdd, ...toRemove].filter((id) => !canManage(id));
-  const add = toAdd.filter(canManage);
+  const unsafe = toAdd.filter(isUnsafe);
+  const skipped = [...toAdd.filter((id) => !isUnsafe(id)), ...toRemove].filter(
+    (id) => !canManage(id),
+  );
+  const add = toAdd.filter((id) => !isUnsafe(id) && canManage(id));
   const remove = toRemove.filter(canManage);
   if (add.length === 0 && remove.length === 0) {
-    if (skipped.length > 0) await logChanges(member, config, [], [], skipped, reason);
+    if (skipped.length > 0 || unsafe.length > 0) {
+      await logChanges(member, config, [], [], skipped, reason, unsafe);
+    }
     return { added: 0, removed: 0 };
   }
 
   const auditReason = `Game Job Roles: ${reason}`;
   if (remove.length > 0) await member.roles.remove(remove, auditReason);
   if (add.length > 0) await member.roles.add(add, auditReason);
-  await logChanges(member, config, add, remove, skipped, reason);
+  await logChanges(member, config, add, remove, skipped, reason, unsafe);
   return { added: add.length, removed: remove.length };
 }
 
@@ -204,9 +220,7 @@ export async function checkJobRolesSetup(guild: Guild, deps: JobRolesDeps): Prom
   }
 
   if (config.logChannelId) {
-    const channel =
-      guild.channels.cache.get(config.logChannelId) ??
-      (await guild.channels.fetch(config.logChannelId).catch(() => null));
+    const channel = await guildChannel(guild, config.logChannelId);
     if (!channel) {
       problems.push('The log channel no longer exists.');
     } else {
@@ -230,10 +244,20 @@ export async function checkJobRolesSetup(guild: Guild, deps: JobRolesDeps): Prom
 
   const deleted: string[] = [];
   const above: string[] = [];
+  const unsafe: string[] = [];
   for (const roleId of managedJobRoles(config)) {
     const role = guild.roles.cache.get(roleId);
     if (!role) deleted.push(roleId);
     else if (role.managed || me.roles.highest.comparePositionTo(role) <= 0) above.push(role.name);
+    else {
+      const why = unsafeRoleReason(role);
+      if (why) unsafe.push(`${role.name} (${why})`);
+    }
+  }
+  if (unsafe.length > 0) {
+    problems.push(
+      `${unsafe.length} mapped role${unsafe.length === 1 ? ' has' : 's have'} staff permissions, so the bot won’t give ${unsafe.length === 1 ? 'it' : 'them'} out (it still removes them when a player loses that job): ${unsafe.slice(0, 15).join(', ')}${unsafe.length > 15 ? '…' : ''}. Map a role without those permissions, or give staff roles by hand in Discord.`,
+    );
   }
   if (above.length > 0) {
     problems.push(

@@ -12,6 +12,8 @@ import {
   type AchievementsConfig,
 } from '@refx/shared';
 import { brandedEmbed } from '../lib/embeds';
+import { configuredTextChannel } from '../lib/guildChannel';
+import { isSafeAssignableRole } from '../lib/roleSafety';
 import type { Logger } from '../logger';
 
 export interface AchievementDeps {
@@ -100,8 +102,10 @@ async function grantRewards(
       create: { guildId, userId, xp: tier.rewardXp },
     });
   }
-  if (tier.rewardRoleId && member && member.guild.roles.cache.has(tier.rewardRoleId)) {
-    await member.roles.add(tier.rewardRoleId, 'Achievement reward').catch(() => undefined);
+  const role = tier.rewardRoleId ? member?.guild.roles.cache.get(tier.rewardRoleId) : undefined;
+  // Never hand out a role with staff powers as a reward (see lib/roleSafety).
+  if (member && role && isSafeAssignableRole(role)) {
+    await member.roles.add(role.id, 'Achievement reward').catch(() => undefined);
   }
 }
 
@@ -115,10 +119,8 @@ async function announce(
   deps: AchievementDeps,
 ): Promise<void> {
   if (!config.announce || !config.announceChannelId) return;
-  const channel =
-    deps.client.channels.cache.get(config.announceChannelId) ??
-    (await deps.client.channels.fetch(config.announceChannelId).catch(() => null));
-  if (!channel?.isTextBased() || channel.isDMBased()) return;
+  const channel = await configuredTextChannel(deps.client, guildId, config.announceChannelId);
+  if (!channel) return;
 
   const tiered = isTieredAchievement(ach);
   const tierName = tierAt(tierIndex);

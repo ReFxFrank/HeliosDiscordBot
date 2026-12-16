@@ -1,7 +1,13 @@
 'use client';
 
 import { useTransition, useState } from 'react';
-import { TWITCH_ALERTS, type TwitchAlertKey, type TwitchChatConfig } from '@refx/shared';
+import {
+  TWITCH_AD_WARNING_MAX_SECONDS,
+  TWITCH_AD_WARNING_MIN_SECONDS,
+  TWITCH_ALERTS,
+  type TwitchAlertKey,
+  type TwitchChatConfig,
+} from '@refx/shared';
 import { saveTwitchSection } from '../../lib/twitch-chat-actions';
 import { Field, SaveBar, type SaveStatus } from '../ui/form';
 import { Switch } from '../ui/switch';
@@ -100,13 +106,43 @@ export function AlertsEditor({
               />
             </div>
             {alert.enabled && (
-              <div className="border-t border-white/10 p-4">
+              <div className="flex flex-col gap-3 border-t border-white/10 p-4">
                 <TemplateInput
                   rows={2}
                   value={alert.message}
                   extraVariables={doc.vars}
                   onChange={(message) => patch(doc.key, { message })}
                 />
+                {doc.key === 'adWarning' && (
+                  <div className="flex flex-col gap-1.5 sm:max-w-xs">
+                    <Field
+                      label="Post it this long before the ads (seconds)"
+                      hint={`Between ${TWITCH_AD_WARNING_MIN_SECONDS} and ${TWITCH_AD_WARNING_MAX_SECONDS}. $(timeleft) reads it as “1 minute”, “45 seconds”…`}
+                    >
+                      <NumberInput
+                        value={options.adWarningSeconds}
+                        min={TWITCH_AD_WARNING_MIN_SECONDS}
+                        max={TWITCH_AD_WARNING_MAX_SECONDS}
+                        onChange={(adWarningSeconds) => {
+                          setOptions((o) => ({ ...o, adWarningSeconds }));
+                          touch();
+                        }}
+                      />
+                    </Field>
+                    <p className="text-xs text-white/45">
+                      Works for Twitch’s automatic, scheduled ad breaks (Ads Manager). Ads started
+                      by hand can’t be seen coming; the “Ad breaks” alert covers them when they
+                      begin.
+                    </p>
+                  </div>
+                )}
+                {doc.key === 'adBreakEnd' && (
+                  <p className="text-xs text-white/45">
+                    Posted when the break’s time is up, for every ad break (scheduled or started by
+                    hand). Twitch doesn’t announce the end, so it’s timed from the start and its
+                    length.
+                  </p>
+                )}
               </div>
             )}
           </div>

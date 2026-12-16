@@ -22,6 +22,8 @@ import {
   type ApplicationsConfig,
 } from '@refx/shared';
 import { brandedEmbed } from '../lib/embeds';
+import { guildTextChannel } from '../lib/guildChannel';
+import { memberCouldGrantRole, unsafeRoleReason } from '../lib/roleSafety';
 import { buildCustomId } from '../framework/customId';
 import type { Logger } from '../logger';
 
@@ -148,6 +150,8 @@ function buildReviewMessage(opts: {
   submissionId: string;
   reviewerId?: string | null;
   reviewNote?: string | null;
+  /** Shown to the reviewers when the approve-role was held back (see grantApproveRole). */
+  roleNotice?: string | null;
 }): BaseMessageOptions {
   const meta = STATUS_META[opts.status];
   const embed = brandedEmbed({
@@ -169,6 +173,9 @@ function buildReviewMessage(opts: {
         1024,
       ),
     });
+  }
+  if (opts.roleNotice) {
+    embed.addFields({ name: '⚠️ Role not given', value: opts.roleNotice.slice(0, 1024) });
   }
 
   // Buttons only while awaiting a decision; a decided message keeps the record
@@ -255,27 +262,89 @@ export async function recordSubmission(
   return { ok: true };
 }
 
-/** Grant the approve-role to the applicant (best-effort, with hierarchy checks). */
+/**
+ * Grant the approve-role to the applicant (best-effort, with hierarchy checks).
+ * Returns a note for the reviewers when the role was held back for safety, so
+ * the decision isn't silently half-done; null otherwise.
+ */
 async function grantApproveRole(
   guild: Guild,
   roleId: string,
   userId: string,
+  reviewerId: string | null,
   logger: Logger,
-): Promise<void> {
+): Promise<string | null> {
   const role = guild.roles.cache.get(roleId) ?? (await guild.roles.fetch(roleId).catch(() => null));
   const me = guild.members.me;
-  if (!role || !me) return;
+  if (!role || !me) return null;
   if (
     !me.permissions.has(PermissionFlagsBits.ManageRoles) ||
     role.position >= me.roles.highest.position
   ) {
-    return;
+    return null;
+  }
+  // A role with staff powers (lib/roleSafety) is given only when the reviewer
+  // who approved could give it by hand in Discord, so a staff application can
+  // still grant a mod role, but a Manage Server user can't approve themselves
+  // into Admin through a form.
+  const unsafe = unsafeRoleReason(role);
+  if (unsafe) {
+    const reviewer = reviewerId
+      ? (guild.members.cache.get(reviewerId) ??
+        (await guild.members.fetch(reviewerId).catch(() => null)))
+      : null;
+    if (!reviewer || !memberCouldGrantRole(reviewer, role)) {
+      logger.warn(
+        { guildId: guild.id, roleId: role.id, reviewerId, reason: unsafe },
+        'Approve-role not given: it has staff permissions the reviewer could not grant',
+      );
+      const who = reviewerId ? `<@${reviewerId}>` : 'The reviewer';
+      return (
+        `<@&${role.id}> was not given to <@${userId}>: ${unsafe}, and ${who} ` +
+        'can’t give that role by hand in Discord. Someone who can should add it ' +
+        'themselves if this approval stands.'
+      );
+    }
   }
   const member = await guild.members.fetch(userId).catch(() => null);
-  if (!member) return;
+  if (!member) return null;
   await member.roles
     .add(role.id, 'Application approved')
     .catch((err: unknown) => logger.warn({ err, guildId: guild.id }, 'Approve-role grant failed'));
+  return null;
+}
+
+/**
+ * Note a held-back approve-role in the mod log (Moderation's log channel), if
+ * the server has one. Best-effort, and resolved inside this guild only.
+ */
+async function logWithheldRole(
+  guild: Guild,
+  formName: string,
+  notice: string,
+  logger: Logger,
+): Promise<void> {
+  try {
+    const row = await prisma.guildModuleConfig.findUnique({
+      where: { guildId_module: { guildId: guild.id, module: 'MODERATION' } },
+      select: { config: true },
+    });
+    const { modLogChannelId } = parseModuleConfig('MODERATION', row?.config ?? {});
+    const channel = await guildTextChannel(guild, modLogChannelId);
+    if (!channel) return;
+    await channel.send({
+      embeds: [
+        brandedEmbed({
+          kind: 'danger',
+          title: `⚠️ ${formName} application: role not given`,
+          description: notice,
+        }),
+      ],
+      allowedMentions: { parse: [] },
+    });
+  } catch (err) {
+    logger.warn({ err, guildId: guild.id }, 'Failed to log a withheld approve-role');
+  }
 }
 
 async function dmApplicant(
@@ -309,20 +378,32 @@ async function dmApplicant(
  * place (dropping its buttons). Reads state from the DB so it can be triggered
  * either inline (Discord buttons) or by the dashboard over a live command.
  * A still-pending submission is a no-op.
+ *
+ * When the approve-role is held back for safety, the reviewers are told on the
+ * review message, the mod log gets an entry, and the note is returned so the
+ * Discord-button path can tell the reviewer directly.
  */
 export async function runDecisionSideEffects(
   submissionId: string,
   deps: ApplicationDeps,
-): Promise<void> {
+): Promise<{ roleNotice: string | null }> {
   const submission = await prisma.applicationSubmission.findUnique({
     where: { id: submissionId },
     include: { form: true },
   });
-  if (!submission || submission.status === 'PENDING') return;
+  if (!submission || submission.status === 'PENDING') return { roleNotice: null };
 
   const guild = deps.client.guilds.cache.get(submission.guildId);
+  let roleNotice: string | null = null;
   if (submission.status === 'APPROVED' && submission.form.approveRoleId && guild) {
-    await grantApproveRole(guild, submission.form.approveRoleId, submission.userId, deps.logger);
+    roleNotice = await grantApproveRole(
+      guild,
+      submission.form.approveRoleId,
+      submission.userId,
+      submission.reviewerId,
+      deps.logger,
+    );
+    if (roleNotice) await logWithheldRole(guild, submission.form.name, roleNotice, deps.logger);
   }
 
   await dmApplicant(
@@ -351,38 +432,58 @@ export async function runDecisionSideEffects(
             submissionId: submission.id,
             reviewerId: submission.reviewerId,
             reviewNote: submission.reviewNote,
+            roleNotice,
           }),
         )
         .catch(() => undefined);
     }
   }
+  return { roleNotice };
 }
 
 /**
  * Apply a staff decision (Discord-button path): persist it under a pending guard,
  * then run the side effects. Idempotent — an already-decided submission is left
  * untouched.
+ *
+ * The PENDING check and the write are one conditional update, so when two
+ * reviewers confirm at the same moment exactly one wins; the other is told it
+ * was already decided and runs no side effects (no role plus a "denied" DM).
+ * The guild is part of the match, so a submission can only be decided from
+ * the server it belongs to.
  */
 export async function decideApplication(
   opts: {
+    guildId: string;
     submissionId: string;
     reviewerId: string;
     status: ApplicationStatus;
     note: string | null;
   },
   deps: ApplicationDeps,
-): Promise<{ ok: true; formName: string; applicantId: string } | { error: string }> {
+): Promise<
+  | {
+      ok: true;
+      formName: string;
+      applicantId: string;
+      /** Set when the approve-role was held back: show it to the reviewer. */
+      roleNotice?: string;
+    }
+  | { error: string }
+> {
   const submission = await prisma.applicationSubmission.findUnique({
     where: { id: opts.submissionId },
     include: { form: true },
   });
-  if (!submission) return { error: 'That application no longer exists.' };
+  if (!submission || submission.guildId !== opts.guildId) {
+    return { error: 'That application no longer exists.' };
+  }
   if (submission.status !== 'PENDING') {
     return { error: `This application was already ${submission.status.toLowerCase()}.` };
   }
 
-  await prisma.applicationSubmission.update({
-    where: { id: submission.id },
+  const { count } = await prisma.applicationSubmission.updateMany({
+    where: { id: submission.id, guildId: opts.guildId, status: 'PENDING' },
     data: {
       status: opts.status,
       reviewerId: opts.reviewerId,
@@ -390,6 +491,20 @@ export async function decideApplication(
       decidedAt: new Date(),
     },
   });
-  await runDecisionSideEffects(submission.id, deps);
-  return { ok: true, formName: submission.form.name, applicantId: submission.userId };
+  if (count !== 1) {
+    // Someone else decided it between our read and our write.
+    const now = await prisma.applicationSubmission.findUnique({
+      where: { id: submission.id },
+      select: { status: true },
+    });
+    const status = now?.status && now.status !== 'PENDING' ? now.status.toLowerCase() : 'decided';
+    return { error: `This application was already ${status}.` };
+  }
+  const { roleNotice } = await runDecisionSideEffects(submission.id, deps);
+  return {
+    ok: true,
+    formName: submission.form.name,
+    applicantId: submission.userId,
+    ...(roleNotice ? { roleNotice } : {}),
+  };
 }

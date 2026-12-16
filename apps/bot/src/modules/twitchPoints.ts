@@ -27,11 +27,37 @@ export interface Heist {
 }
 
 export interface Raffle {
+  /** A ticket pot viewers pay into, or a free raffle for a made-up prize. */
+  kind: 'tickets' | 'free';
+  /**
+   * The guild whose points it uses: every ticket is paid, refunded and won
+   * there, even if another guild takes over the channel meanwhile.
+   */
+  guildId: string;
+  /** Ticket pot: the price of one ticket. Free raffle: the prize. */
   amount: number;
   startedBy: string;
+  /** Free raffle: who typed !join. */
   entrants: Map<string, ViewerRef>;
+  /** Ticket pot: who holds how many tickets (all paid for, refunded if it doesn't draw). */
+  tickets: Map<string, { viewer: ViewerRef; count: number }>;
+  /** Ticket pot: most tickets one viewer may hold (fixed when it starts). */
+  maxTickets: number;
+  /**
+   * Ticket pot: purchases not yet announced. Confirmations go out as one
+   * message every few seconds, not one per !join (chat's send budget).
+   */
+  recent: Map<string, { name: string; count: number }>;
+  noteTimer: NodeJS.Timeout | null;
   closesAt: number;
   timer: NodeJS.Timeout;
+}
+
+/** Points paid into a ticket pot so far. */
+export function rafflePot(raffle: Raffle): number {
+  let tickets = 0;
+  for (const holder of raffle.tickets.values()) tickets += holder.count;
+  return tickets * raffle.amount;
 }
 
 export interface PointsGames {
@@ -334,8 +360,8 @@ export class TwitchPoints {
   // ── Shutdown ──────────────────────────────────────────────────────────────
 
   /**
-   * Stop timers and hand back bets that were never settled (an open heist).
-   * Raffles are free to enter, so they just end.
+   * Stop timers and hand back bets that were never settled: an open heist's
+   * bets and an open ticket pot's tickets. A free raffle just ends.
    */
   async shutdown(timeoutMs = SHUTDOWN_TIMEOUT_MS): Promise<void> {
     this.stopping = true;
@@ -347,9 +373,24 @@ export class TwitchPoints {
     ]);
     const refunds: Promise<unknown>[] = [];
     for (const [broadcasterId, games] of this.gameState) {
-      if (games.raffle) clearTimeout(games.raffle.timer);
+      const raffle = games.raffle;
       games.raffle = null;
       games.duels.clear();
+      if (raffle) {
+        clearTimeout(raffle.timer);
+        if (raffle.noteTimer) clearTimeout(raffle.noteTimer);
+        for (const { viewer, count } of raffle.tickets.values()) {
+          const amount = count * raffle.amount;
+          refunds.push(
+            grantPoints(raffle.guildId, viewer, amount).catch((err: unknown) =>
+              this.logger.error(
+                { err, guildId: raffle.guildId, viewer: viewer.login, amount },
+                'Raffle refund at shutdown failed: give these points back by hand',
+              ),
+            ),
+          );
+        }
+      }
       const heist = games.heist;
       games.heist = null;
       if (!heist) continue;

@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { prisma, verifyTwitchSongKey } from '@refx/database';
+import { prisma, verifyOverlayLinkKey } from '@refx/database';
 import { twitchChatConfigSchema } from '@refx/shared';
 import { defaultCounterLabel, overlayCounterName } from '../../../../lib/counter-overlay';
 import { CounterDisplay } from './counter';
@@ -51,7 +51,7 @@ export default async function CounterOverlayPage({
   searchParams: Promise<Search>;
 }) {
   const { key } = await params;
-  const guildId = verifyTwitchSongKey(key, 'counters');
+  const guildId = await verifyOverlayLinkKey(key, 'counters');
   if (!guildId) notFound();
   const search = await searchParams;
   const name = overlayCounterName(one(search.name) ?? '');

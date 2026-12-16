@@ -4,8 +4,8 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
-import { brandedEmbed, successEmbed } from '../../lib/embeds';
-import { RequireGuild, RequireUserPermissions } from '../../lib/permissions';
+import { brandedEmbed, errorEmbed, successEmbed } from '../../lib/embeds';
+import { canManageChannel, RequireGuild, RequireUserPermissions } from '../../lib/permissions';
 import { postModLog } from '../../lib/moderation';
 import { unlockChannel } from '../../modules/lockdown';
 import type { Command } from '../../framework/command';
@@ -29,6 +29,16 @@ const command: Command = {
     if (!target) {
       await interaction.reply({
         embeds: [brandedEmbed({ kind: 'warning', description: 'Pick a channel to unlock.' })],
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    // Checked against the channel being unlocked, not the one the command was
+    // typed in: otherwise Manage Channels on one channel could undo a staff
+    // or raid lockdown anywhere.
+    if (!canManageChannel(target, interaction.member)) {
+      await interaction.reply({
+        embeds: [errorEmbed(`You need Manage Channels in <#${target.id}> to unlock it.`)],
         flags: MessageFlags.Ephemeral,
       });
       return;

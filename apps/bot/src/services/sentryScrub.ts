@@ -1,0 +1,103 @@
+/**
+ * Strips secrets from an error report before it leaves for Sentry: session
+ * cookies and Authorization headers (a dashboard session is a bearer
+ * credential), overlay link keys in paths (/overlay/tts/<key>,
+ * /api/tts/<key>…, which let anyone drive that overlay), and query strings
+ * (OAuth codes and states, tokens). A copy of the dashboard's
+ * apps/web/lib/sentry-scrub.ts (the bot can't import from the web app); keep
+ * the two alike.
+ */
+
+/** "<guildId>-<32 character token>", the secret part of every overlay link. */
+const OVERLAY_KEY = /\d{17,20}-[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/g;
+/** A query parameter's value: `?code=abc` → `?code=[filtered]`. */
+const QUERY_VALUE = /([?&][^=\s&#"'?]+)=[^&\s#"']*/g;
+const SENSITIVE_HEADER =
+  /^(cookie|set-cookie|authorization|proxy-authorization|x-[\w-]*(token|key|secret|signature)[\w-]*)$/i;
+
+const FILTERED = '[filtered]';
+
+/** Overlay keys and query values out of any text. */
+export function scrubText(text: string): string {
+  return text.replace(OVERLAY_KEY, '[key]').replace(QUERY_VALUE, `$1=${FILTERED}`);
+}
+
+/** A URL or path without its query string and with overlay keys hidden. */
+export function scrubUrl(url: string): string {
+  const cut = url.search(/[?#]/);
+  return scrubText(cut === -1 ? url : url.slice(0, cut));
+}
+
+type Loose = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is Loose =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function scrubHeaders(headers: unknown): void {
+  if (!isRecord(headers)) return;
+  for (const name of Object.keys(headers)) {
+    if (SENSITIVE_HEADER.test(name)) headers[name] = FILTERED;
+    else if (typeof headers[name] === 'string' && /^(referer|referrer)$/i.test(name)) {
+      headers[name] = scrubUrl(headers[name] as string);
+    }
+  }
+}
+
+/** Every string in a small object tree, scrubbed in place (depth-limited). */
+function scrubDeep(value: unknown, depth = 0): unknown {
+  if (typeof value === 'string') return scrubText(value);
+  if (depth > 6 || typeof value !== 'object' || value === null) return value;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) value[i] = scrubDeep(value[i], depth + 1);
+    return value;
+  }
+  for (const [k, v] of Object.entries(value)) (value as Loose)[k] = scrubDeep(v, depth + 1);
+  return value;
+}
+
+/** Scrubs one Sentry event (or transaction) in place and returns it. */
+export function scrubSentryEvent<T>(report: T): T {
+  if (!isRecord(report)) return report;
+  const event: Loose = report;
+  const request = event.request;
+  if (isRecord(request)) {
+    delete request.cookies;
+    delete request.query_string;
+    // Request bodies can hold anything a form sent.
+    delete request.data;
+    scrubHeaders(request.headers);
+    if (typeof request.url === 'string') request.url = scrubUrl(request.url);
+  }
+  if (typeof event.transaction === 'string') event.transaction = scrubUrl(event.transaction);
+  if (typeof event.message === 'string') event.message = scrubText(event.message);
+  if (isRecord(event.contexts)) scrubDeep(event.contexts);
+  if (isRecord(event.extra)) scrubDeep(event.extra);
+  if (isRecord(event.tags)) scrubDeep(event.tags);
+  const exception = event.exception;
+  if (isRecord(exception) && Array.isArray(exception.values)) {
+    for (const value of exception.values) {
+      if (isRecord(value) && typeof value.value === 'string') value.value = scrubText(value.value);
+    }
+  }
+  const breadcrumbs = event.breadcrumbs;
+  if (Array.isArray(breadcrumbs)) {
+    for (const crumb of breadcrumbs) scrubBreadcrumb(crumb);
+  }
+  return report;
+}
+
+/** Scrubs one breadcrumb (fetch/http ones carry URLs) in place and returns it. */
+export function scrubBreadcrumb<T>(breadcrumb: T): T {
+  if (!isRecord(breadcrumb)) return breadcrumb;
+  const crumb: Loose = breadcrumb;
+  if (typeof crumb.message === 'string') crumb.message = scrubText(crumb.message);
+  const data = crumb.data;
+  if (isRecord(data)) {
+    for (const field of ['url', 'from', 'to']) {
+      if (typeof data[field] === 'string') data[field] = scrubUrl(data[field] as string);
+    }
+    scrubHeaders(data.headers);
+    scrubDeep(data);
+  }
+  return breadcrumb;
+}

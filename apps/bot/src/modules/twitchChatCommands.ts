@@ -2,6 +2,7 @@ import {
   TWITCH_DEFAULTS,
   TWITCH_PERMISSIONS,
   twitchCanUse,
+  twitchDefaultAvailable,
   twitchLevelFromBadges,
   twitchPermissionRank,
   type TwitchChatConfig,
@@ -46,8 +47,12 @@ import {
   updateTwitchConfig,
 } from './twitchChatData';
 import type { ChannelState, ChatEvent, ChatRuntime, Chatter } from './twitchChatRuntime';
+import { handleBonkCommand } from './twitchBonk';
+import { handleCheckIn } from './twitchCheckIn';
 import { handlePointsCommand } from './twitchChatPoints';
 import { handleSongCommand } from './twitchChatSongs';
+import { handleTtsCommand, ttsCommandText } from './twitchChatTts';
+import { ttsControlWord } from './twitchTts';
 
 /**
  * Everything that happens when a chat message arrives: nuke radiation,
@@ -75,11 +80,12 @@ function plainText(event: ChatEvent): { text: string; emotes: number } {
   return { text, emotes };
 }
 
+/** Moderate, then run commands/keywords. True when moderation acted on the message. */
 export async function handleChatMessage(
   rt: ChatRuntime,
   state: ChannelState,
   event: ChatEvent,
-): Promise<void> {
+): Promise<boolean> {
   const level = twitchLevelFromBadges((event.badges ?? []).map((b) => b.set_id));
   const chatter: Chatter = {
     id: event.chatter_user_id,
@@ -102,9 +108,9 @@ export async function handleChatMessage(
   }
 
   if (!isStaff(level)) {
-    if (await applyRadiation(rt, state, chatter, event.message.text)) return;
-    if (await applyBlockedTerms(rt, state, chatter, event.message.text)) return;
-    if (await applyFilters(rt, state, chatter, event)) return;
+    if (await applyRadiation(rt, state, chatter, event.message.text)) return true;
+    if (await applyBlockedTerms(rt, state, chatter, event.message.text)) return true;
+    if (await applyFilters(rt, state, chatter, event)) return true;
   }
 
   let text = event.message.text.trim();
@@ -113,12 +119,22 @@ export async function handleChatMessage(
   if (text.startsWith('!')) {
     const [rawName = '', ...args] = text.slice(1).split(/\s+/);
     const name = rawName.toLowerCase();
-    if (name && (await runCommand(rt, state, chatter, name, args))) return;
+    if (name && (await runCommand(rt, state, chatter, name, args, event))) return false;
   }
   await runKeywords(rt, state, chatter, event.message.text);
+  return false;
 }
 
 // ── Moderation ──────────────────────────────────────────────────────────────
+
+/**
+ * Names one chat message for the user-regex time budget (lib/userRegex.ts):
+ * its channel and message id, so the same text sent in two channels (or twice)
+ * gets two budgets. Falls back to the text when Twitch gave no id.
+ */
+function regexBudgetKey(state: ChannelState, chatter: Chatter, text: string): string {
+  return `${state.broadcasterId}:${chatter.messageId ?? text}`;
+}
 
 async function applyRadiation(
   rt: ChatRuntime,
@@ -147,7 +163,7 @@ async function applyBlockedTerms(
   chatter: Chatter,
   text: string,
 ): Promise<boolean> {
-  const term = findBlockedTerm(state.blocked, text);
+  const term = findBlockedTerm(state.blocked, text, regexBudgetKey(state, chatter, text));
   if (!term) return false;
   const reason = term.reason || 'Blocked term';
   const done = await rt.punish(state, chatter, term.action, term.timeoutSeconds, reason);
@@ -272,16 +288,23 @@ async function runCommand(
   chatter: Chatter,
   name: string,
   args: string[],
+  event?: ChatEvent,
 ): Promise<boolean> {
   const doc = DEFAULT_BY_NAME.get(name);
   if (doc) {
     const setting = state.config.defaults[doc.key];
-    // Points commands only exist while points are switched on.
-    const available = doc.group !== 'Points' || state.config.points.enabled;
+    // Points and TTS commands only exist while those are switched on; mods
+    // can still skip/pause/clear TTS when only the paid !tts is off.
+    const available =
+      twitchDefaultAvailable(doc, state.config) ||
+      (doc.key === 'tts' &&
+        state.config.tts.enabled &&
+        isStaff(chatter.level) &&
+        ttsControlWord(args) !== null);
     if (setting.enabled && available) {
       if (!twitchCanUse(chatter.level, setting.permission)) return true;
       if (!cooledDown(state, chatter, `d:${doc.key}`, setting.cooldown, 0)) return true;
-      await runDefault(rt, state, chatter, doc.key, args);
+      await runDefault(rt, state, chatter, doc.key, args, event);
       return true;
     }
   }
@@ -312,23 +335,61 @@ async function runCustom(
   }
   if (!twitchCanUse(chatter.level, command.permission)) return;
   if (state.live ? !command.whenLive : !command.whenOffline) return;
-  const vars = rt.variables(state, chatter, args, { commandId: command.id });
   if (!cooledDown(state, chatter, `c:${command.id}`, command.cooldown, command.userCooldown)) {
-    if (command.whisperOnCooldown) {
-      await rt.respond(
-        state,
-        chatter,
-        await renderTwitchTemplate(command.response, vars),
-        'whisper',
-      );
-    }
+    if (command.whisperOnCooldown) await whisperOnCooldown(rt, state, chatter, command, args);
     return;
   }
+  const vars = rt.variables(state, chatter, args, { commandId: command.id });
   await rt.respond(
     state,
     chatter,
     await renderTwitchTemplate(command.response, vars),
     command.responseType,
+  );
+}
+
+/**
+ * "Whisper during cooldown": someone who hits the cooldown gets the response
+ * privately, at most once until they can use the command again, and never in
+ * chat (a whisper Twitch refuses is dropped). Only plain variables ($(user),
+ * $(1), $(random)…) are filled in. A response that needs Twitch, the
+ * database or the web ($(count), $(customapi)…) would otherwise run those on
+ * every hit, so it becomes a short "on cooldown" note instead.
+ */
+export async function whisperOnCooldown(
+  rt: ChatRuntime,
+  state: ChannelState,
+  chatter: Chatter,
+  command: TwitchCommand,
+  args: string[],
+): Promise<void> {
+  if (!chatter.id) return;
+  const now = Date.now();
+  const noticeKey = `cw:${command.id}:${chatter.id}`;
+  if ((state.cooldowns.get(noticeKey) ?? 0) > now) return;
+  const readyAt = Math.max(
+    state.cooldowns.get(`c:${command.id}`) ?? 0,
+    state.cooldowns.get(`c:${command.id}:${chatter.id}`) ?? 0,
+    now + 1000,
+  );
+  // Pruned with the cooldowns once it has passed (see cooledDown).
+  state.cooldowns.set(noticeKey, readyAt);
+
+  let needsService = false;
+  const message = await renderTwitchTemplate(command.response, {
+    ...rt.variables(state, chatter, args, { commandId: command.id }),
+    lookup: async () => {
+      needsService = true;
+      return null;
+    },
+  });
+  const seconds = Math.ceil((readyAt - now) / 1000);
+  await rt.respond(
+    state,
+    chatter,
+    needsService ? `!${command.name} is on cooldown. Try again in ${seconds}s.` : message,
+    'whisper',
+    { publicFallback: false },
   );
 }
 
@@ -342,7 +403,8 @@ async function runKeywords(
     const keyword = compiled.keyword;
     if (!twitchCanUse(chatter.level, keyword.permission)) continue;
     if (state.live ? !keyword.whenLive : !keyword.whenOffline) continue;
-    if (!keywordMatches(compiled, text, chatter.login)) continue;
+    if (!keywordMatches(compiled, text, chatter.login, regexBudgetKey(state, chatter, text)))
+      continue;
     if (!cooledDown(state, chatter, `k:${keyword.id}`, keyword.cooldown, keyword.userCooldown))
       return;
     const message = await renderTwitchTemplate(
@@ -585,6 +647,7 @@ async function runDefault(
   chatter: Chatter,
   key: TwitchDefaultKey,
   args: string[],
+  event?: ChatEvent,
 ): Promise<void> {
   const say = (message: string) => rt.say(state, message);
   const mention = (message: string) => rt.respond(state, chatter, message, 'mention');
@@ -593,14 +656,20 @@ async function runDefault(
 
   switch (key) {
     case 'commands': {
+      // A link to the public commands page, which lists everything with what
+      // it does; a list in chat only when there's no web address to give.
+      const url = rt.dashboardUrl(`/commands/${state.guildId}`);
+      if (url) {
+        await say(`Here are all of the chat commands and what they do: ${url}`);
+        return;
+      }
       const names = config.commands
         .filter((c) => c.enabled && !c.hidden && c.permission === 'everyone')
         .map((c) => `!${c.name}`);
-      const url = rt.dashboardUrl(`/commands/${state.guildId}`);
       await say(
         names.length
           ? `Commands: ${names.join(', ')}`.slice(0, 480)
-          : `There are no custom commands yet.${url ? ` ${url}` : ''}`,
+          : 'There are no custom commands yet.',
       );
       return;
     }
@@ -687,6 +756,13 @@ async function runDefault(
       await say(await urban(args.join(' ')));
       return;
     case 'emotes': {
+      // Twitch only shows a sub emote as a picture when the sender is subscribed,
+      // so a list from the bot reads as names: link the emotes page instead.
+      const url = rt.dashboardUrl(`/emotes/${state.guildId}`);
+      if (url) {
+        await say(`See all of the channel’s emotes here: ${url}`);
+        return;
+      }
       const [twitch, seven, bttv, ffz] = await Promise.all([
         rt.helix.channelEmotes(state.broadcasterId),
         sevenTvEmotes(state.broadcasterId),
@@ -796,6 +872,43 @@ async function runDefault(
     case 'raffle':
     case 'join':
       await handlePointsCommand(rt, state, chatter, key, args);
+      return;
+    case 'tts':
+      // Shared Chat: a partner channel's viewers can't have messages read on
+      // this stream (like cheers); this channel's mods can still use the controls.
+      if (
+        event?.source_broadcaster_user_id &&
+        event.source_broadcaster_user_id !== state.broadcasterId &&
+        !(isStaff(chatter.level) && ttsControlWord(args))
+      )
+        return;
+      // The message without emotes (Twitch sends them as separate fragments).
+      await handleTtsCommand(
+        rt,
+        state,
+        chatter,
+        args,
+        event ? ttsCommandText(event) : args.join(' ').trim(),
+      );
+      return;
+    case 'bonk':
+    case 'barrage':
+      // Shared Chat: a partner channel's viewers can't throw things at this stream.
+      if (
+        event?.source_broadcaster_user_id &&
+        event.source_broadcaster_user_id !== state.broadcasterId
+      )
+        return;
+      await handleBonkCommand(rt, state, chatter, key);
+      return;
+    case 'checkin':
+      // Shared Chat: a partner channel's viewers can't play sounds on this stream.
+      if (
+        event?.source_broadcaster_user_id &&
+        event.source_broadcaster_user_id !== state.broadcasterId
+      )
+        return;
+      await handleCheckIn(rt, state, chatter);
       return;
     case 'nuke':
       await nukeCommand(rt, state, chatter, args);

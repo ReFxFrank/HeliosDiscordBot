@@ -36,7 +36,13 @@ import {
   type ActionResult,
   type GuildSettingsInput,
 } from './config-core';
+import { fivemHostChangeProblem } from './fivem-host-change';
 import { publishLiveCommand, runLiveCommand } from './redis';
+import {
+  applyTwitchChatConfig,
+  savedTwitchSettings,
+  twitchEnableProblem,
+} from './twitch-channel-claim';
 
 export type { ActionResult, GuildSettingsInput } from './config-core';
 
@@ -44,35 +50,57 @@ export type { ActionResult, GuildSettingsInput } from './config-core';
  * Toggle a module on/off. Re-verifies Manage-Server server-side (§9/§10), then
  * writes Postgres + audit + publishes the cache invalidation so the live bot
  * reflects it in ~1s.
+ *
+ * A refusal the person should read (operator-disabled module, Twitch channel
+ * taken) comes back as { ok: false, error }, not a thrown Error: production
+ * Next.js builds replace thrown server-action messages with a generic one.
  */
 export async function setModuleEnabled(
   guildId: string,
   module: Module,
   enabled: boolean,
-): Promise<void> {
+): Promise<ActionResult> {
   const session = await requireSession();
   await assertCanManage(session, guildId);
   // Server-side check (the UI hides globally-disabled modules but the action is
   // a directly-invokable POST). Only gate ENABLING — disabling is always allowed.
-  if (enabled) await assertNotGloballyDisabled(module);
+  if (enabled) {
+    const disabled = await globallyDisabledProblem(module);
+    if (disabled) return { ok: false, error: disabled };
+  }
+  if (module === 'TWITCH_CHAT') {
+    if (enabled) {
+      // A Twitch channel belongs to one server: switching Twitch back on with
+      // a channel another server has since taken is refused.
+      const problem = await twitchEnableProblem(guildId);
+      if (problem) return { ok: false, error: problem };
+    } else if (!(await savedTwitchSettings(guildId))?.enabled) {
+      // Already off: nothing to write. Writing anyway would refresh the
+      // settings' last-changed time, which is what keeps a server's claim on
+      // its Twitch channel alive, so an idle server could revive a lapsed claim.
+      return { ok: true };
+    }
+  }
   await applyModuleEnabled(guildId, module, enabled, session.user.id);
   await triggerTicketsAutoSetupIfNeeded(guildId, module, enabled);
   revalidatePath(`/servers/${guildId}`);
+  return { ok: true };
 }
 
 /**
- * Reject enabling a module the bot owner has globally disabled. The bot's
- * runtime already refuses to RUN such modules; this closes the gap where the
- * enabled flag could still be flipped by calling the server action directly.
+ * Why a module can't be switched on: the bot owner has globally disabled it
+ * (null: it can). The bot's runtime already refuses to RUN such modules; this
+ * closes the gap where the enabled flag could still be flipped by calling the
+ * server action directly.
  */
-async function assertNotGloballyDisabled(module: Module): Promise<void> {
+async function globallyDisabledProblem(module: Module): Promise<string | null> {
   const globalFlag = await prisma.globalModuleFlag.findUnique({
     where: { module },
     select: { enabled: true },
   });
-  if (globalFlag && !globalFlag.enabled) {
-    throw new Error('This module is currently disabled by the bot operator.');
-  }
+  return globalFlag && !globalFlag.enabled
+    ? 'This module is currently disabled by the bot operator.'
+    : null;
 }
 
 /**
@@ -102,6 +130,9 @@ export async function setAllModulesEnabled(guildId: string, enabled: boolean): P
   // Sequential on purpose: each apply audits + publishes its own invalidation,
   // and the worst case (~30 modules) is well under a second.
   for (const meta of targets) {
+    // Same rule as setModuleEnabled: Twitch stays off while its channel belongs
+    // to another server; everything else still switches on.
+    if (enabled && meta.module === 'TWITCH_CHAT' && (await twitchEnableProblem(guildId))) continue;
     await applyModuleEnabled(guildId, meta.module, enabled, session.user.id);
     await triggerTicketsAutoSetupIfNeeded(guildId, meta.module, enabled);
   }
@@ -255,7 +286,12 @@ export async function saveTwitchChatConfig(
   guildId: string,
   input: TwitchChatConfig,
 ): Promise<ActionResult> {
-  return saveConfig(guildId, 'TWITCH_CHAT', input, 'twitch-chat');
+  const session = await requireSession();
+  await assertCanManage(session, guildId);
+  // Same channel claim check as the Twitch pages: one server per channel.
+  const result = await applyTwitchChatConfig(guildId, input, session.user.id);
+  if (result.ok) revalidatePath(`/servers/${guildId}/twitch-chat`);
+  return result;
 }
 
 export async function saveJobRolesConfig(
@@ -301,9 +337,16 @@ export async function resyncJobRoles(
 }
 
 export async function saveFivemConfig(guildId: string, input: FivemConfig): Promise<ActionResult> {
-  const result = await saveConfig(guildId, 'FIVEM', input, 'fivem');
+  // Only a public host may be saved (see fivemHostChangeProblem). Access is
+  // checked first, so the DNS lookup never runs for someone who can't save.
+  const session = await requireSession();
+  await assertCanManage(session, guildId);
+  const hostProblem = await fivemHostChangeProblem(guildId, input);
+  if (hostProblem) return { ok: false, error: hostProblem };
+  const result = await applyModuleConfig(guildId, 'FIVEM', input, session.user.id);
   // Re-render the status panel with the new settings (title, image, connect info).
   if (result.ok) {
+    revalidatePath(`/servers/${guildId}/fivem`);
     await publishLiveCommand(guildId, 'FIVEM_REFRESH', { repost: false }).catch(() => undefined);
   }
   return result;

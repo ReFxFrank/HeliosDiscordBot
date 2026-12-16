@@ -18,6 +18,8 @@ suite('applyModuleEnabled (integration)', () => {
   beforeAll(async () => {
     sub = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
     await prisma.guild.deleteMany({ where: { id: GUILD_ID } });
+    // Only the bot creates Guild rows now; stand in for it.
+    await prisma.guild.create({ data: { id: GUILD_ID } });
   });
   afterAll(async () => {
     await prisma.guild.deleteMany({ where: { id: GUILD_ID } });

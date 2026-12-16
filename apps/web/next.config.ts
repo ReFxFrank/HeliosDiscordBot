@@ -9,23 +9,73 @@ import { PrismaPlugin } from '@prisma/nextjs-monorepo-workaround-plugin';
 // pipeline yet; tightening to nonce-based CSP is tracked as a follow-up. The
 // hardened directives (frame-ancestors/object-src/base-uri/form-action) carry
 // the real clickjacking/injection protection and cost nothing in function.
-const CSP = [
-  "default-src 'self'",
-  "base-uri 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "form-action 'self'",
-  "img-src 'self' data: https://cdn.discordapp.com https://*.discordapp.com https://static-cdn.jtvnw.net",
-  "style-src 'self' 'unsafe-inline'",
-  "script-src 'self' 'unsafe-inline'",
-  "connect-src 'self'",
-  "font-src 'self'",
-  'upgrade-insecure-requests',
-].join('; ');
+function contentSecurityPolicy({
+  connect = ["'self'"],
+  upgradeInsecure = true,
+  scripts = [],
+  frames = [],
+  images = [],
+}: {
+  connect?: string[];
+  upgradeInsecure?: boolean;
+  /** Extra script sources, for one route only (never the whole dashboard). */
+  scripts?: string[];
+  /** Pages this route may embed; without any, frames fall back to default-src 'self'. */
+  frames?: string[];
+  images?: string[];
+} = {}): string {
+  return [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "form-action 'self'",
+    // Emote CDNs for the public /emotes page (7TV, BTTV, FFZ).
+    [
+      "img-src 'self' data: https://cdn.discordapp.com https://*.discordapp.com https://static-cdn.jtvnw.net https://cdn.7tv.app https://cdn.betterttv.net https://cdn.frankerfacez.com",
+      ...images,
+    ].join(' '),
+    "style-src 'self' 'unsafe-inline'",
+    ["script-src 'self' 'unsafe-inline'", ...scripts].join(' '),
+    ...(frames.length ? [`frame-src ${frames.join(' ')}`] : []),
+    `connect-src ${connect.join(' ')}`,
+    "font-src 'self'",
+    // The TTS voice preview downloads its clip first (to read whether the
+    // built-in voice stood in) and plays it from a blob: URL.
+    "media-src 'self' blob:",
+    ...(upgradeInsecure ? ['upgrade-insecure-requests'] : []),
+  ].join('; ');
+}
+
+const CSP = contentSecurityPolicy();
+
+// The Bonk overlay (an OBS browser source) talks to VTube Studio's API on the
+// streamer's own PC over a plain WebSocket (ws://localhost:8001 by default,
+// the port is a setting). Browsers allow ws:// to loopback from an https
+// page, but upgrade-insecure-requests would turn it into wss://, which
+// VTube Studio doesn't serve, so this page goes without it (it loads nothing
+// over http anyway).
+const BONK_OVERLAY_CSP = contentSecurityPolicy({
+  connect: ["'self'", 'ws://localhost:*', 'ws://127.0.0.1:*'],
+  upgradeInsecure: false,
+});
+
+// The song request player (an OBS browser source) plays through YouTube's
+// iframe API: its script comes from www.youtube.com (which pulls more from
+// s.ytimg.com) and the video is an embedded YouTube frame. Allowed on this
+// route only, so YouTube's scripts never run on the dashboard's pages.
+const SONG_PLAYER_CSP = contentSecurityPolicy({
+  scripts: ['https://www.youtube.com', 'https://s.ytimg.com'],
+  frames: ['https://www.youtube.com', 'https://www.youtube-nocookie.com'],
+  images: ['https://i.ytimg.com'],
+});
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Nothing uses next/image, so switch its optimizer (/_next/image) off: it
+  // decodes untrusted images with sharp and has had serious advisories.
+  images: { unoptimized: true },
   // Workspace packages are shipped as TypeScript source, so Next must transpile them.
   transpilePackages: ['@refx/shared', '@refx/database', '@refx/jobs'],
   // We lint the repo with our own flat ESLint config (`pnpm lint`), so skip
@@ -44,9 +94,23 @@ const nextConfig: NextConfig = {
         { key: 'Content-Security-Policy', value: CSP },
         // Redundant with frame-ancestors but covers older browsers.
         { key: 'X-Frame-Options', value: 'DENY' },
-        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), browsing-topics=()' },
+        {
+          key: 'Permissions-Policy',
+          value: 'camera=(), microphone=(), geolocation=(), browsing-topics=()',
+        },
         { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
       ],
+    },
+    // Later entries win for the same header, so this replaces the CSP above
+    // on the Bonk overlay only (every other header stays).
+    {
+      source: '/overlay/bonk/:path*',
+      headers: [{ key: 'Content-Security-Policy', value: BONK_OVERLAY_CSP }],
+    },
+    // Likewise for the song player overlay only (not the public queue page).
+    {
+      source: '/overlay/songs/:path*',
+      headers: [{ key: 'Content-Security-Policy', value: SONG_PLAYER_CSP }],
     },
   ],
   webpack: (config, { isServer }) => {

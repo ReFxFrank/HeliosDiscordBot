@@ -1,0 +1,79 @@
+/*
+ * Public emotes page. Uses the leaderboard's .tlb shell and the commands
+ * page's toolbar/section styles; the grid is .temo-*.
+ */
+
+.temo-note {
+  margin: -4px 8px 10px;
+  color: var(--tlb-faint);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.temo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.temo-tile {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--tlb-row);
+  padding: 10px 6px 8px;
+  color: var(--tlb-muted);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 150ms ease;
+}
+.temo-tile:hover {
+  border-color: var(--tlb-accent-line);
+  background: var(--tlb-row-hover);
+  transform: translateY(-1px);
+}
+.temo-tile:focus-visible {
+  outline: 2px solid var(--tlb-accent);
+  outline-offset: 2px;
+}
+.temo-pic {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+}
+.temo-pic img {
+  max-width: 56px;
+  max-height: 56px;
+  object-fit: contain;
+}
+/* Long names wrap onto a second line (anywhere, they have no spaces). */
+.temo-name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.temo-tile:hover .temo-name {
+  color: var(--tlb-text);
+}
+@media (max-width: 639.98px) {
+  .temo-grid {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  }
+}

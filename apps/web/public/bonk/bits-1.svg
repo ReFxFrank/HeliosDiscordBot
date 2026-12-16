@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <polygon points="128,22 214,128 128,234 42,128" fill="#b3b3c4" stroke="#231a2e" stroke-width="16" stroke-linejoin="round"/>
+  <polygon points="128,22 214,128 166.7,124.7 128,77" fill="#d6d6e2"/>
+  <polygon points="214,128 128,234 128,172.4 166.7,124.7" fill="#80809a"/>
+  <polygon points="128,234 42,128 89.3,124.7 128,172.4" fill="#b3b3c4"/>
+  <polygon points="42,128 128,22 128,77 89.3,124.7" fill="#f4f4fa"/>
+  <polygon points="128,77 166.7,124.7 128,172.4 89.3,124.7" fill="#e6e6f0"/>
+  <g stroke="#231a2e" stroke-opacity="0.55" stroke-width="4" stroke-linejoin="round" fill="none">
+    <line x1="128" y1="22" x2="128" y2="77"/><line x1="214" y1="128" x2="166.7" y2="124.7"/><line x1="128" y1="234" x2="128" y2="172.4"/><line x1="42" y1="128" x2="89.3" y2="124.7"/>
+    <polygon points="128,77 166.7,124.7 128,172.4 89.3,124.7"/>
+  </g>
+  <polygon points="128,22 214,128 128,234 42,128" fill="none" stroke="#231a2e" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M128 71.3 Q131.1 85.2 145 88.3 Q131.1 91.3 128 105.3 Q124.9 91.3 111 88.3 Q124.9 85.2 128 71.3 Z" fill="#ffffff"/>
+  <path d="M120 50 Q121.3 55.7 127 57 Q121.3 58.3 120 64 Q118.7 58.3 113 57 Q118.7 55.7 120 50 Z" fill="#ffffff"/>
+  <circle cx="162" cy="152" r="4" fill="#ffffff" opacity="0.7"/>
+</svg>

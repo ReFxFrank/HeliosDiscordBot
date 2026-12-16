@@ -19,7 +19,9 @@ export const baseEnvSchema = z.object({
   REDIS_URL: z.string().url(),
 });
 
-export const botEnvSchema = baseEnvSchema.extend({
+const SNOWFLAKE = /^\d{17,20}$/;
+
+const botEnvObject = baseEnvSchema.extend({
   DISCORD_TOKEN: z.string().min(1),
   /** Sentry error tracking — leave unset to disable entirely. */
   SENTRY_DSN: z.string().url().optional(),
@@ -49,16 +51,34 @@ export const botEnvSchema = baseEnvSchema.extend({
   BRAND_PRESENCE: z.string().max(120).optional(),
   /** Public dashboard URL, for the bot's link buttons. Unset hides them. */
   DASHBOARD_URL: z.string().url().optional(),
+  /** Piper text-to-speech service for Twitch TTS (e.g. http://tts:5000). Unset turns TTS off. */
+  TTS_URL: z.string().url().optional(),
   /** FiveM whitelist API (refx_whitelist resource). Unset disables the API. */
   FIVEM_API_KEY: z.string().min(24).optional(),
   /** Port the whitelist API listens on. */
   FIVEM_API_PORT: z.coerce.number().int().positive().default(30125),
   /** Interface the whitelist API binds to. */
   FIVEM_API_HOST: z.string().default('0.0.0.0'),
-  /** The ReFx guild the whitelist checks roles in (defaults to the first guild with the whitelist on). */
+  /**
+   * The ReFx guild the whitelist checks roles in. Required (a Discord id)
+   * whenever FIVEM_API_KEY is set: without it the whitelist refuses every
+   * new join, so a missing value fails at startup instead.
+   */
   REFX_GUILD_ID: z.string().optional(),
   /** Invite URL of the official support server (adds a /help button when set). */
   SUPPORT_SERVER_INVITE: z.string().url().optional(),
+});
+
+export const botEnvSchema = botEnvObject.superRefine((env, ctx) => {
+  if (env.FIVEM_API_KEY !== undefined && !SNOWFLAKE.test(env.REFX_GUILD_ID?.trim() ?? '')) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['REFX_GUILD_ID'],
+      message:
+        'must be the city’s Discord server id (17–20 digits) when FIVEM_API_KEY is set ' +
+        '(the whitelist API checks roles in that server only)',
+    });
+  }
 });
 
 export const webEnvSchema = baseEnvSchema.extend({

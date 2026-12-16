@@ -3,7 +3,8 @@ import type { Command } from '../../framework/command';
 import { RequireBotPermissions, RequireGuild, RequireUserPermissions } from '../../lib/permissions';
 import { brandedEmbed, errorEmbed } from '../../lib/embeds';
 import { createModerationCase } from '../../lib/cases';
-import { moderationTargetError, postModLog } from '../../lib/moderation';
+import { ANTI_NUKE_BLOCKED, moderationTargetError, postModLog } from '../../lib/moderation';
+import { recordProxiedAction } from '../../modules/antiNuke';
 
 const command: Command = {
   data: new SlashCommandBuilder()
@@ -28,11 +29,13 @@ const command: Command = {
     const guardError = moderationTargetError({
       targetId: target.id,
       actorId: interaction.user.id,
+      actorMember: interaction.member,
       botId: ctx.client.user?.id,
       guildOwnerId: interaction.guild.ownerId,
       targetMember,
       immuneRoleIds: config.immuneRoleIds,
       actionVerb: 'kick',
+      botAction: 'kick',
     });
     if (guardError) {
       await interaction.reply({ embeds: [errorEmbed(guardError)], flags: MessageFlags.Ephemeral });
@@ -47,6 +50,13 @@ const command: Command = {
     }
 
     await interaction.deferReply();
+
+    // Anti-nuke can't see kicks made through the bot (the audit log names the
+    // bot), so count this one against the moderator before doing it.
+    if (!(await recordProxiedAction(interaction.guild, interaction.user.id, 'banKick', ctx))) {
+      await interaction.editReply({ embeds: [errorEmbed(ANTI_NUKE_BLOCKED)] });
+      return;
+    }
 
     // DM before the kick — afterwards the bot can no longer reach the member.
     if (config.dmOnAction) {

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatInputCommandInteraction } from 'discord.js';
-import { atLeast, Cooldown, isBotOwner, RequireGuild } from './permissions';
+import {
+  PermissionFlagsBits,
+  PermissionsBitField,
+  type ChatInputCommandInteraction,
+  type GuildMember,
+} from 'discord.js';
+import { atLeast, canManageChannel, Cooldown, isBotOwner, RequireGuild } from './permissions';
 
 describe('atLeast', () => {
   it('ranks levels correctly', () => {
@@ -53,5 +58,22 @@ describe('Cooldown', () => {
 
     expect((await cooldown(a, ctx)).ok).toBe(true);
     expect((await cooldown(b, ctx)).ok).toBe(true); // different user, not blocked
+  });
+});
+
+describe('canManageChannel', () => {
+  // Permissions resolved for the TARGET channel (overwrites included).
+  const channelWhere = (allowed: boolean) => ({
+    permissionsFor: () => new PermissionsBitField(allowed ? PermissionFlagsBits.ManageChannels : 0n),
+  });
+  const member = {} as GuildMember;
+
+  it('checks the target channel, not the one the command was run in', () => {
+    expect(canManageChannel(channelWhere(true), member)).toBe(true);
+    expect(canManageChannel(channelWhere(false), member)).toBe(false);
+  });
+
+  it('denies when Discord can’t resolve permissions there', () => {
+    expect(canManageChannel({ permissionsFor: () => null }, member)).toBe(false);
   });
 });

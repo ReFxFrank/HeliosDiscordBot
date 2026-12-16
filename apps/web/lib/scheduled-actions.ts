@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { prisma } from '@refx/database';
 import { scheduledMessageInputSchema, type ScheduledMessageInput } from '@refx/shared';
 import { assertCanManage, requireSession } from './auth-guards';
+import { ensureGuildRow } from './guild-row';
 import { writeAuditLog } from './audit';
 import { publishLiveCommand } from './redis';
 
@@ -13,7 +14,7 @@ export interface ScheduledActionResult {
 }
 
 async function ensureGuild(guildId: string): Promise<void> {
-  await prisma.guild.upsert({ where: { id: guildId }, update: {}, create: { id: guildId } });
+  await ensureGuildRow(guildId);
 }
 
 function revalidate(guildId: string): void {

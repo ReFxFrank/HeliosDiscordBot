@@ -1,4 +1,4 @@
-import { prisma, verifyTwitchSongKey } from '@refx/database';
+import { prisma, verifyOverlayLinkKey } from '@refx/database';
 import { overlayCounterName } from '../../../../lib/counter-overlay';
 
 export const dynamic = 'force-dynamic';
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
  * GET ?name=deaths → { name, value }.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ key: string }> }) {
-  const guildId = verifyTwitchSongKey((await params).key, 'counters');
+  const guildId = await verifyOverlayLinkKey((await params).key, 'counters');
   if (!guildId) return Response.json({ error: 'Not found' }, { status: 404 });
   const name = overlayCounterName(new URL(request.url).searchParams.get('name') ?? '');
   if (!name) return Response.json({ error: 'Add ?name=<counter>' }, { status: 400 });

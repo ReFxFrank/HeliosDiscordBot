@@ -98,6 +98,75 @@ export function pickOne<T>(items: readonly T[], random: () => number = Math.rand
   return items[Math.floor(random() * items.length)] ?? null;
 }
 
+/** One holder picked with odds by ticket count (one ticket = one chance). */
+export function pickWeighted<T extends { count: number }>(
+  holders: readonly T[],
+  random: () => number = Math.random,
+): T | null {
+  const total = holders.reduce((n, h) => n + Math.max(0, h.count), 0);
+  if (total <= 0) return null;
+  let ticket = Math.floor(random() * total);
+  for (const holder of holders) {
+    const count = Math.max(0, holder.count);
+    if (ticket < count) return holder;
+    ticket -= count;
+  }
+  return holders[holders.length - 1] ?? null;
+}
+
+/**
+ * Split `amount` between holders by ticket count (whole points; the odd
+ * points left by rounding go to the biggest holders first). Used to hand
+ * back the part of a raffle pot the winner can't hold.
+ */
+export function splitByTickets<T extends { count: number }>(
+  holders: readonly T[],
+  amount: number,
+): { holder: T; amount: number }[] {
+  const total = holders.reduce((n, h) => n + Math.max(0, h.count), 0);
+  if (total <= 0 || amount <= 0) return [];
+  const shares = holders.map((holder) => ({
+    holder,
+    amount: Math.floor((amount * Math.max(0, holder.count)) / total),
+  }));
+  let left = amount - shares.reduce((n, s) => n + s.amount, 0);
+  const byCount = [...shares].sort((a, b) => b.holder.count - a.holder.count);
+  for (let i = 0; left > 0 && byCount.length > 0; i = (i + 1) % byCount.length) {
+    const share = byCount[i];
+    if (!share || share.holder.count <= 0) continue;
+    share.amount++;
+    left--;
+  }
+  return shares.filter((s) => s.amount > 0);
+}
+
+export type TicketRequest =
+  | { ok: true; count: number }
+  | { ok: false; reason: 'usage' | 'limit' | 'afford' };
+
+/**
+ * How many raffle tickets `!join [n|max]` buys: one by default, `max`/`all`
+ * as many as the person may hold and afford. `left` is how many more they
+ * may hold; `affordable` how many their balance covers.
+ */
+export function ticketRequest(
+  raw: string | undefined,
+  left: number,
+  affordable: number,
+): TicketRequest {
+  const text = (raw ?? '').trim().toLowerCase();
+  if (left <= 0) return { ok: false, reason: 'limit' };
+  let count: number;
+  if (!text) count = 1;
+  else if (text === 'max' || text === 'all') count = Math.min(left, affordable);
+  else if (/^\d{1,4}$/.test(text)) count = Number(text);
+  else return { ok: false, reason: 'usage' };
+  if (count < 1) return { ok: false, reason: text === 'max' || text === 'all' ? 'afford' : 'usage' };
+  if (count > left) return { ok: false, reason: 'limit' };
+  if (count > affordable) return { ok: false, reason: 'afford' };
+  return { ok: true, count };
+}
+
 export interface HeistCrew {
   id: string;
   name: string;

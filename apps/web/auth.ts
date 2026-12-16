@@ -1,7 +1,7 @@
 import NextAuth from 'next-auth';
 import type { JWT } from 'next-auth/jwt';
 import Discord from 'next-auth/providers/discord';
-import { fetchManageableGuilds, type ManageableGuild } from './lib/discord';
+import { loadManageableGuilds } from './lib/session-guilds';
 
 /** Scopes: identify (who you are) + guilds (list servers for the selector). */
 const DISCORD_SCOPES = ['identify', 'guilds'].join(' ');
@@ -53,61 +53,6 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
   }
 }
 
-/**
- * Manageable guilds with a server-side Redis cache (per user, 60s TTL).
- *
- * Why: JWT updates made during an RSC render can't be persisted to the cookie,
- * so the cookie's guild list stays frozen at sign-in time while EVERY request
- * refetched from Discord. Under Discord's rate limit some refetches failed and
- * fell back to that frozen snapshot — servers added after sign-in flickered
- * out of the dashboard and their Configure clicks silently bounced. The Redis
- * copy gives every request the same fresh list with one Discord call per
- * minute, and an in-flight map dedupes the parallel renders of one navigation.
- */
-const guildsCacheKey = (userId: string): string => `web:guilds:${userId}`;
-const inFlightGuilds = new Map<string, Promise<ManageableGuild[]>>();
-
-async function safeManageableGuilds(
-  accessToken: string,
-  fallback: ManageableGuild[],
-  userId?: string,
-): Promise<ManageableGuild[]> {
-  if (!userId) {
-    try {
-      return await fetchManageableGuilds(accessToken);
-    } catch {
-      return fallback;
-    }
-  }
-
-  const { getRedis } = await import('./lib/redis');
-  try {
-    const cached = await getRedis().get(guildsCacheKey(userId));
-    if (cached) return JSON.parse(cached) as ManageableGuild[];
-  } catch {
-    // Redis down — fall through to a live fetch.
-  }
-
-  const existing = inFlightGuilds.get(userId);
-  if (existing) return existing;
-
-  const fetching = (async () => {
-    try {
-      const fresh = await fetchManageableGuilds(accessToken);
-      await getRedis()
-        .set(guildsCacheKey(userId), JSON.stringify(fresh), 'EX', 60)
-        .catch(() => undefined);
-      return fresh;
-    } catch {
-      return fallback;
-    } finally {
-      inFlightGuilds.delete(userId);
-    }
-  })();
-  inFlightGuilds.set(userId, fetching);
-  return fetching;
-}
-
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
   providers: [
@@ -138,12 +83,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.refreshToken = account.refresh_token;
         token.expiresAt = account.expires_at;
         token.discordId = account.providerAccountId;
-        token.guilds = await safeManageableGuilds(
+        const first = await loadManageableGuilds(
           account.access_token ?? '',
           [],
           account.providerAccountId,
         );
-        token.guildsFetchedAt = Date.now();
+        token.guilds = first.guilds;
+        if (first.verified) token.guildsFetchedAt = Date.now();
         return token;
       }
 
@@ -161,12 +107,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         next.error !== 'RefreshAccessTokenError' &&
         (!next.guildsFetchedAt || Date.now() - next.guildsFetchedAt > GUILD_REFRESH_MS)
       ) {
-        next.guilds = await safeManageableGuilds(
+        const result = await loadManageableGuilds(
           next.accessToken,
           next.guilds ?? [],
           next.discordId,
+          next.guildsFetchedAt,
         );
-        next.guildsFetchedAt = Date.now();
+        next.guilds = result.guilds;
+        // Only a list Discord confirmed counts as fresh; a fallback keeps the
+        // old timestamp so the next request tries Discord again.
+        if (result.verified) next.guildsFetchedAt = Date.now();
+        if (result.revoked) {
+          // Discord refused the access token itself (the user revoked the app,
+          // e.g. after losing Manage Server). Same as a failed refresh: no
+          // guilds until they sign in again — never the sign-in snapshot.
+          next = { ...next, error: 'RefreshAccessTokenError' };
+        }
       } else if (next.error === 'RefreshAccessTokenError') {
         // Discord DEFINITIVELY rejected the grant → we can no longer trust the
         // cached manageable-guild list (a user who lost Manage Server would

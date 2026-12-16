@@ -21,6 +21,14 @@ export interface PollDeps {
 export const POLL_LETTERS = ['🇦', '🇧', '🇨', '🇩', '🇪', '🇫', '🇬', '🇭', '🇮', '🇯'] as const;
 export const MAX_POLL_OPTIONS = POLL_LETTERS.length;
 
+/** Open polls one regular member may have at a time (staff aren't limited). */
+export const MAX_OPEN_POLLS_PER_MEMBER = 3;
+
+/** Whether someone may close a poll early: its creator, or staff. */
+export function canManagePoll(createdBy: string, userId: string, isStaff: boolean): boolean {
+  return isStaff || createdBy === userId;
+}
+
 export function buildPollMessage(params: {
   pollId: string;
   question: string;

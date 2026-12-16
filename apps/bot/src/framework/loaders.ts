@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { logger } from '../logger';
 import type { Command } from './command';
 import type { BotEvent } from './event';
-import type { ComponentHandler, ComponentModule } from './component';
+import { gateComponent, type ComponentHandler, type ComponentModule } from './component';
 
 const SOURCE_RE = /\.(ts|js|mjs)$/;
 const SKIP_RE = /\.(test|spec|d)\.(ts|js|mjs)$/;
@@ -71,7 +71,7 @@ export async function loadComponentHandlers(): Promise<Map<string, ComponentHand
       logger.warn({ file }, 'Skipping file without a valid component default export');
       continue;
     }
-    handlers.set(component.module, component.handle);
+    handlers.set(component.module, gateComponent(component));
   }
   return handlers;
 }

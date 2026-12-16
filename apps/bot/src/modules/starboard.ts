@@ -1,4 +1,12 @@
-import type { Message, MessageReaction, PartialMessageReaction } from 'discord.js';
+import {
+  ChannelType,
+  PermissionFlagsBits,
+  type Message,
+  type MessageReaction,
+  type PartialMessageReaction,
+  type PermissionsBitField,
+  type Role,
+} from 'discord.js';
 import { prisma } from '@refx/database';
 import { starboardAction, type StarboardConfig } from '@refx/shared';
 import { brandedEmbed } from '../lib/embeds';
@@ -24,6 +32,48 @@ function buildEmbed(message: Message) {
   const image = message.attachments.find((a) => a.contentType?.startsWith('image/'));
   if (image) embed.setImage(image.url);
   return embed;
+}
+
+/** The bits of a channel the board-safety check looks at (kept small for tests). */
+export interface StarChannel {
+  type: ChannelType;
+  nsfw?: boolean;
+  parent?: { nsfw?: boolean } | null;
+  permissionsFor(role: Role): Readonly<PermissionsBitField> | null;
+}
+
+function isNsfw(channel: StarChannel): boolean {
+  // Threads inherit NSFW from their parent channel.
+  return Boolean(channel.nsfw ?? channel.parent?.nsfw);
+}
+
+function canView(channel: StarChannel, role: Role): boolean {
+  return channel.permissionsFor(role)?.has(PermissionFlagsBits.ViewChannel) ?? false;
+}
+
+/**
+ * Whether a starred message may be copied onto the board. The bot can read
+ * private channels, so without this a starred message from #staff-only or
+ * #mod-logs (or an NSFW channel) would be reposted in full on the board.
+ *
+ * - NSFW sources only go on an NSFW board.
+ * - Private threads never do (only the people added can see them).
+ * - Every role that can see the board must also be able to see the source.
+ *   Comparing against the board's audience, rather than @everyone alone,
+ *   keeps verification-gated servers (where @everyone sees nothing and a
+ *   Members role sees everything) working.
+ */
+export function boardMayShowSource(
+  source: StarChannel,
+  board: StarChannel,
+  roles: Iterable<Role>,
+): boolean {
+  if (isNsfw(source) && !isNsfw(board)) return false;
+  if (source.type === ChannelType.PrivateThread) return false;
+  for (const role of roles) {
+    if (canView(board, role) && !canView(source, role)) return false;
+  }
+  return true;
 }
 
 /** Recompute a message's star count and create/update/remove its board entry. */
@@ -78,6 +128,19 @@ export async function handleStarReaction(
     }
     if (existing)
       await prisma.starboardMessage.delete({ where: { id: existing.id } }).catch(() => undefined);
+    return;
+  }
+
+  // Never copy a message onto a board that people who can't see its channel can read.
+  if (
+    !message.channel ||
+    message.channel.isDMBased() ||
+    !boardMayShowSource(
+      message.channel as unknown as StarChannel,
+      board as unknown as StarChannel,
+      message.guild.roles.cache.values(),
+    )
+  ) {
     return;
   }
 

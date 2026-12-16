@@ -2,7 +2,7 @@ import { MessageFlags } from 'discord.js';
 import { prisma } from '@refx/database';
 import type { RolePanelMode, RolePanelOption } from '@refx/shared';
 import { defineComponent } from '../framework/component';
-import { buttonRoleChange, selectRoleChange, type RoleChange } from '../modules/roles';
+import { buttonRoleChange, selectRoleChange, splitSafeRoles, type RoleChange } from '../modules/roles';
 
 export default defineComponent({
   module: 'roles',
@@ -46,11 +46,29 @@ export default defineComponent({
 
     const exists = (ids: string[]): string[] =>
       ids.filter((id) => interaction.guild.roles.cache.has(id));
+    // Never hand out a staff-level role from a panel, whatever was saved on
+    // it: the dashboard only needs Manage Server, so a panel holding an Admin
+    // role would let that person (and every member who clicks it) promote
+    // themselves. Removing is always allowed.
+    const { safe: toAdd, refused } = splitSafeRoles(
+      change.add.flatMap((id) => interaction.guild.roles.cache.get(id) ?? []),
+    );
+    change = {
+      add: toAdd.map((role) => role.id),
+      // A "pick one" panel swaps roles; if the new one is refused, keep the old.
+      remove: refused.length && panel.mode === 'UNIQUE' ? [] : change.remove,
+    };
+    if (refused.length) {
+      ctx.logger.warn(
+        { guildId: interaction.guildId, panelId, roleIds: refused.map((role) => role.id) },
+        'Role panel refused a role that isn’t safe to self-assign',
+      );
+    }
 
     try {
       if (change.remove.length)
         await interaction.member.roles.remove(exists(change.remove), 'Role panel');
-      if (change.add.length) await interaction.member.roles.add(exists(change.add), 'Role panel');
+      if (change.add.length) await interaction.member.roles.add(change.add, 'Role panel');
     } catch (err) {
       ctx.logger.warn({ err, guildId: interaction.guildId }, 'Role panel apply failed');
       await interaction.editReply({
@@ -63,6 +81,9 @@ export default defineComponent({
       [
         ...change.add.map((id) => `added <@&${id}>`),
         ...change.remove.map((id) => `removed <@&${id}>`),
+        ...refused.map(
+          (role) => `couldn’t give <@&${role.id}>: it can’t be self-assigned, so ask a server admin`,
+        ),
       ].join(', ') || 'No changes.';
     await interaction.editReply({ content: summary, allowedMentions: { parse: [] } });
   },

@@ -3,6 +3,7 @@
 import { prisma } from '@refx/database';
 import { fivemConfigSchema, type FivemRefreshPayload } from '@refx/shared';
 import { assertCanManage, requireSession } from './auth-guards';
+import { fivemHostProblem } from './fivem-host';
 import { publishLiveCommand } from './redis';
 
 export interface FivemActionResult {
@@ -37,6 +38,10 @@ export async function refreshFivemPanel(
   if (!config.host.trim()) {
     return { ok: false, error: 'Set the server host and save first.' };
   }
+  // The bot polls this host from inside the private network; never queue a
+  // poll of an internal or malformed address (the bot refuses it too).
+  const hostProblem = await fivemHostProblem(config.host);
+  if (hostProblem) return { ok: false, error: hostProblem };
 
   const payload: FivemRefreshPayload = { repost };
   await publishLiveCommand(guildId, 'FIVEM_REFRESH', payload);

@@ -6,8 +6,11 @@ import {
   intervalPoints,
   joinNames,
   parseAmount,
+  pickWeighted,
   runHeist,
   spinSlots,
+  splitByTickets,
+  ticketRequest,
 } from './points';
 
 const config = twitchChatConfigSchema.parse({}).points;
@@ -165,5 +168,63 @@ describe('points config', () => {
     expect(twitchChatConfigSchema.safeParse(custom).success).toBe(true);
     const on = twitchChatConfigSchema.safeParse({ ...custom, points: { enabled: true } });
     expect(on.success).toBe(false);
+  });
+});
+
+describe('pickWeighted', () => {
+  const holders = [
+    { name: 'a', count: 1 },
+    { name: 'b', count: 3 },
+  ];
+
+  it('gives each ticket one chance', () => {
+    // 4 tickets: index 0 is a's, 1-3 are b's.
+    expect(pickWeighted(holders, () => 0)?.name).toBe('a');
+    expect(pickWeighted(holders, () => 0.24)?.name).toBe('a');
+    expect(pickWeighted(holders, () => 0.25)?.name).toBe('b');
+    expect(pickWeighted(holders, () => 0.999)?.name).toBe('b');
+  });
+
+  it('is null with no tickets', () => {
+    expect(pickWeighted([])).toBeNull();
+    expect(pickWeighted([{ count: 0 }])).toBeNull();
+  });
+});
+
+describe('ticketRequest', () => {
+  it('buys one by default, n when asked, and max as many as allowed and affordable', () => {
+    expect(ticketRequest(undefined, 10, 5)).toEqual({ ok: true, count: 1 });
+    expect(ticketRequest('3', 10, 5)).toEqual({ ok: true, count: 3 });
+    expect(ticketRequest('max', 10, 5)).toEqual({ ok: true, count: 5 });
+    expect(ticketRequest('all', 2, 5)).toEqual({ ok: true, count: 2 });
+  });
+
+  it('says why it can’t', () => {
+    expect(ticketRequest('11', 10, 50)).toEqual({ ok: false, reason: 'limit' });
+    expect(ticketRequest(undefined, 0, 50)).toEqual({ ok: false, reason: 'limit' });
+    expect(ticketRequest('4', 10, 3)).toEqual({ ok: false, reason: 'afford' });
+    expect(ticketRequest('max', 10, 0)).toEqual({ ok: false, reason: 'afford' });
+    expect(ticketRequest('0', 10, 5)).toEqual({ ok: false, reason: 'usage' });
+    expect(ticketRequest('lots', 10, 5)).toEqual({ ok: false, reason: 'usage' });
+  });
+});
+
+describe('splitByTickets', () => {
+  it('shares by ticket count and hands out every point', () => {
+    const holders = [
+      { id: 'a', count: 1 },
+      { id: 'b', count: 2 },
+    ];
+    const split = splitByTickets(holders, 100);
+    expect(split.map((s) => [s.holder.id, s.amount])).toEqual([
+      ['a', 33],
+      ['b', 67],
+    ]);
+    expect(split.reduce((n, s) => n + s.amount, 0)).toBe(100);
+  });
+
+  it('is empty with nothing to split or nobody to split it between', () => {
+    expect(splitByTickets([{ count: 1 }], 0)).toEqual([]);
+    expect(splitByTickets([], 50)).toEqual([]);
   });
 });

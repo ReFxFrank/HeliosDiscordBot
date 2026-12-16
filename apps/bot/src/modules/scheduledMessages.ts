@@ -3,6 +3,8 @@ import { prisma } from '@refx/database';
 import { QUEUE_NAMES } from '@refx/jobs';
 import { computeNextRun, type ScheduleRepeat } from '@refx/shared';
 import type { Logger } from '../logger';
+import { allowedMentionsForAuthor, authoredAllowedMentions } from '../lib/authoredMentions';
+import { guildTextChannel } from '../lib/guildChannel';
 import { scheduledMessageJobId, type JobService } from '../services/jobs';
 
 export interface ScheduledMessageDeps {
@@ -11,19 +13,32 @@ export interface ScheduledMessageDeps {
   jobs: JobService;
 }
 
+/**
+ * Which pings a scheduled message may make: see lib/authoredMentions. Messages
+ * scheduled by someone who can mention everyone (admins, usually) keep pinging
+ * exactly as they did before; a manager without Mention @everyone can't ping
+ * @everyone or a locked role through the bot.
+ */
+export const scheduledAllowedMentions = authoredAllowedMentions;
+
 async function postToChannel(
   deps: ScheduledMessageDeps,
-  guildId: string,
-  channelId: string,
-  content: string,
+  message: { guildId: string; channelId: string; content: string; createdBy: string },
 ): Promise<void> {
+  const { guildId, channelId, content } = message;
   const guild = deps.client.guilds.cache.get(guildId);
-  const channel =
-    guild?.channels.cache.get(channelId) ??
-    (await guild?.channels.fetch(channelId).catch(() => null));
-  if (!channel || !channel.isTextBased() || channel.isDMBased()) return;
+  const channel = guild ? await guildTextChannel(guild, channelId) : null;
+  if (!guild || !channel) return;
+
+  // Judged by the author's own permissions in that channel, as of now.
+  const allowedMentions = await allowedMentionsForAuthor(
+    guild,
+    channel,
+    content,
+    message.createdBy,
+  );
   await channel
-    .send({ content })
+    .send({ content, allowedMentions })
     .catch((err: unknown) => deps.logger.warn({ err, channelId }, 'Scheduled message post failed'));
 }
 
@@ -35,7 +50,7 @@ export async function fireScheduledMessage(id: string, deps: ScheduledMessageDep
   const message = await prisma.scheduledMessage.findUnique({ where: { id } });
   if (!message || !message.enabled) return;
 
-  await postToChannel(deps, message.guildId, message.channelId, message.content);
+  await postToChannel(deps, message);
 
   const next = computeNextRun(message.nextRunAt, message.repeat as ScheduleRepeat, new Date());
   if (next) {

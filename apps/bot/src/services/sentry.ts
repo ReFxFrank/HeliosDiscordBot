@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/node';
 import { env } from '../env';
 import { logger } from '../logger';
+import { scrubBreadcrumb, scrubSentryEvent } from './sentryScrub';
 
 /**
  * Error tracking, dormant unless SENTRY_DSN is set in .env. Sentry's default
@@ -16,6 +17,11 @@ export function initSentry(): void {
     environment: env.NODE_ENV,
     // Errors only — no performance tracing volume on a busy bot.
     tracesSampleRate: 0,
+    // No cookies, Authorization headers, overlay link keys or query strings
+    // (tokens, OAuth codes) in reports or the HTTP breadcrumbs before them.
+    sendDefaultPii: false,
+    beforeSend: (event) => scrubSentryEvent(event),
+    beforeBreadcrumb: (crumb) => scrubBreadcrumb(crumb),
   });
   // A boot line so operators can confirm error reporting is live in the logs.
   logger.info({ environment: env.NODE_ENV }, 'Sentry error tracking enabled');

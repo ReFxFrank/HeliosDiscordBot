@@ -2,11 +2,13 @@ import type { ReactNode } from 'react';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import {
+  AudioLines,
   Ban,
   BarChart3,
   BellRing,
   Calculator,
   Coins,
+  Hammer,
   Hash,
   KeyRound,
   LayoutDashboard,
@@ -161,6 +163,8 @@ export default async function GuildLayout({
           { href: t('/quotes'), label: 'Quotes', icon: icon(Quote) },
           { href: t('/counters'), label: 'Counters', icon: icon(Calculator) },
           { href: t('/songs'), label: 'Song Requests', icon: icon(Music) },
+          { href: t('/tts'), label: 'Text to Speech', icon: icon(AudioLines) },
+          { href: t('/bonk'), label: 'Bonk', icon: icon(Hammer) },
         ],
       },
       {

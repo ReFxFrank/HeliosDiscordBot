@@ -12,9 +12,13 @@ import {
   joinNames,
   parseAmount,
   pickOne,
+  pickWeighted,
   runHeist,
   spinSlots,
+  splitByTickets,
+  ticketRequest,
 } from '../lib/twitchChat/points';
+import { rafflePot, type Raffle } from './twitchPoints';
 import { stripAt } from '../lib/twitchChat/variables';
 import type { ChannelState, Chatter, ChatRuntime } from './twitchChatRuntime';
 import {
@@ -34,7 +38,8 @@ import {
 /**
  * Loyalty point chat commands: !points, !watchtime, !top, !give and the
  * mini-games (!gamble, !slots, !duel/!accept/!deny, !heist) plus raffles
- * (!raffle, !join). Only reached while points are switched on.
+ * (!raffle, !join: a ticket pot or a free raffle). Only reached while points
+ * are switched on.
  *
  * Every balance change is atomic in SQL; anything that spends first and
  * pays later re-checks the game after the spend and refunds when it can't
@@ -325,6 +330,10 @@ async function runPointsCommand(
     case 'join': {
       const open = rt.points.games(state).raffle;
       if (!open || rt.points.ignored(state, chatter.login)) return;
+      if (open.kind === 'tickets') {
+        await buyTickets(rt, state, chatter, open, args, fail);
+        return;
+      }
       open.entrants.set(chatter.id, self(chatter));
       return;
     }
@@ -566,6 +575,26 @@ async function settleHeist(rt: ChatRuntime, started: ChannelState): Promise<void
 }
 
 // ── Raffles ─────────────────────────────────────────────────────────────────
+//
+// Two kinds. A ticket pot (the default): a mod sets a ticket price, viewers
+// buy tickets with !join [n|max] (paid up front, capped per person), one
+// ticket is one chance, and the winner takes everything paid in. Cancelling
+// or a restart refunds every ticket. A free raffle: a mod sets a prize,
+// !join is free, and the prize is made up by the bot.
+
+/** How often bought tickets are confirmed in chat (one message for everyone). */
+const TICKET_NOTE_MS = 5_000;
+
+const describeLength = (seconds: number) =>
+  seconds >= 120 && seconds % 60 === 0 ? `${seconds / 60} minutes` : `${seconds}s`;
+
+const ticketWord = (n: number) => (n === 1 ? 'ticket' : 'tickets');
+
+function stopRaffleTimers(open: Raffle): void {
+  clearTimeout(open.timer);
+  if (open.noteTimer) clearTimeout(open.noteTimer);
+  open.noteTimer = null;
+}
 
 async function raffle(
   rt: ChatRuntime,
@@ -574,7 +603,8 @@ async function raffle(
   args: string[],
   fail: (message: string) => Promise<void>,
 ): Promise<void> {
-  // Raffles create points, so they stay mod-only whatever the command's permission says.
+  // Mods only, whatever the command's permission says: free raffles create
+  // points, and ticket pots hold everyone's points until the draw.
   if (!twitchCanUse(chatter.level, 'moderator')) return;
   const name = state.config.points.name;
   const games = rt.points.games(state);
@@ -582,33 +612,58 @@ async function raffle(
 
   if (sub === 'end' || sub === 'draw') {
     if (!games.raffle) return void (await fail(`there’s no raffle running.`));
-    clearTimeout(games.raffle.timer);
+    stopRaffleTimers(games.raffle);
     await drawRaffle(rt, state, chatter.login);
     return;
   }
   if (sub === 'cancel' || sub === 'stop') {
-    if (!games.raffle) return void (await fail(`there’s no raffle running.`));
-    clearTimeout(games.raffle.timer);
+    const open = games.raffle;
+    if (!open) return void (await fail(`there’s no raffle running.`));
+    stopRaffleTimers(open);
     games.raffle = null;
-    await rt.say(state, `The raffle was cancelled.`);
+    const refunded = await refundTickets(rt, open);
+    await rt.say(
+      state,
+      refunded > 0
+        ? `The raffle was cancelled. Everyone got their ${name} back (${formatPoints(refunded)} in all).`
+        : `The raffle was cancelled.`,
+    );
     return;
   }
   if (games.raffle)
     return void (await fail(`a raffle is already running. !raffle end draws it now.`));
-  const amount = parseAmount(args[0], 0);
-  if (!amount)
+  if (rt.points.isStopping) return;
+
+  let kind = state.config.points.raffle.mode;
+  let rest = args;
+  if (sub === 'free' || sub === 'tickets' || sub === 'ticket') {
+    kind = sub === 'free' ? 'free' : 'tickets';
+    rest = args.slice(1);
+  }
+  const amount = parseAmount(rest[0], 0);
+  if (!amount) {
     return void (await fail(
-      `Usage: !raffle <amount> [time, e.g. 90 or 5m] · !raffle end · !raffle cancel`,
+      kind === 'tickets'
+        ? `Usage: !raffle <ticket price> [time, e.g. 90 or 5m] · !raffle free <prize> · !raffle end · !raffle cancel`
+        : `Usage: !raffle <prize> [time, e.g. 90 or 5m] · !raffle tickets <price> · !raffle end · !raffle cancel`,
     ));
-  const requested = args[1] ? parseDuration(args[1]) : null;
+  }
+  const requested = rest[1] ? parseDuration(rest[1]) : null;
   const seconds =
     requested !== null
       ? Math.min(Math.max(requested, 10), 1800)
       : state.config.points.raffle.seconds;
+  const maxTickets = state.config.points.raffle.maxTickets;
   games.raffle = {
+    kind,
+    guildId: state.guildId,
     amount,
     startedBy: chatter.login,
     entrants: new Map(),
+    tickets: new Map(),
+    maxTickets,
+    recent: new Map(),
+    noteTimer: null,
     closesAt: Date.now() + seconds * 1000,
     timer: setTimeout(() => {
       void rt.points
@@ -618,27 +673,209 @@ async function raffle(
         );
     }, seconds * 1000),
   };
-  const length = seconds >= 120 && seconds % 60 === 0 ? `${seconds / 60} minutes` : `${seconds}s`;
+  const length = describeLength(seconds);
+  const more =
+    maxTickets > 1
+      ? `, or !join 5 / !join max for more (up to ${formatPoints(maxTickets)})`
+      : '';
   await rt.say(
     state,
-    `🎟️ Raffle for ${formatPoints(amount)} ${name}! Type !join in the next ${length} to enter.`,
+    kind === 'tickets'
+      ? `🎟️ Raffle time! Tickets are ${formatPoints(amount)} ${name} each: type !join to buy one${more}. The winner takes the whole pot! Closes in ${length}.`
+      : `🎟️ Raffle for ${formatPoints(amount)} ${name}! Type !join in the next ${length} to enter.`,
   );
+}
+
+/** !join in a ticket pot: buy tickets (paid now; refunded if it never draws). */
+async function buyTickets(
+  rt: ChatRuntime,
+  state: ChannelState,
+  chatter: Chatter,
+  open: Raffle,
+  args: string[],
+  fail: (message: string) => Promise<void>,
+): Promise<void> {
+  // Another guild took over the channel since the raffle started: its
+  // tickets are paid in the guild that started it, so don't mix the two.
+  if (rt.points.isStopping || state.guildId !== open.guildId) return;
+  const name = state.config.points.name;
+  const games = rt.points.games(state);
+  const price = open.amount;
+  const held = () => open.tickets.get(chatter.id)?.count ?? 0;
+  const balance = await balanceOf(open.guildId, chatter.id);
+  const left = open.maxTickets - held();
+  const request = ticketRequest(args[0], left, Math.floor(balance / price));
+  if (!request.ok) {
+    if (request.reason === 'usage') return void (await fail(`Usage: !join [tickets|max]`));
+    if (request.reason === 'limit') {
+      return void (await fail(
+        left <= 0
+          ? `you already have the most tickets (${formatPoints(open.maxTickets)}).`
+          : `you can buy ${formatPoints(left)} more ${ticketWord(left)} (up to ${formatPoints(open.maxTickets)} each).`,
+      ));
+    }
+    return void (await fail(
+      `a ticket costs ${formatPoints(price)} ${name}; you have ${formatPoints(balance)}.`,
+    ));
+  }
+  const count = request.count;
+  const cost = count * price;
+  // Nobody may end up unable to hold the pot they could win.
+  if (rafflePot(open) + cost > TWITCH_POINTS_MAX) {
+    return void (await fail(`the pot is full.`));
+  }
+  if ((await spendPoints(open.guildId, chatter.id, cost)) === null) {
+    return void (await fail(`you don’t have that many ${name}.`));
+  }
+  const refund = async (message: string) => {
+    await grantPoints(open.guildId, self(chatter), cost);
+    await fail(message);
+  };
+  // The raffle may have been drawn or cancelled, others may have filled the
+  // pot, or this person may have bought more in another message, while we
+  // were spending.
+  if (rt.points.isStopping) {
+    return void (await refund(`the bot is restarting; your ${name} are back.`));
+  }
+  if (games.raffle !== open) {
+    return void (await refund(`too late, the raffle is over. Your ${name} are back.`));
+  }
+  if (rafflePot(open) + cost > TWITCH_POINTS_MAX) {
+    return void (await refund(`the pot is full; your ${name} are back.`));
+  }
+  if (held() + count > open.maxTickets) {
+    return void (await refund(
+      `that’s more than ${formatPoints(open.maxTickets)} tickets; your ${name} are back.`,
+    ));
+  }
+  const total = held() + count;
+  open.tickets.set(chatter.id, { viewer: self(chatter), count: total });
+  open.recent.set(chatter.id, { name: chatter.name, count: total });
+  open.noteTimer ??= setTimeout(() => {
+    void announceTickets(rt, state, open).catch((err: unknown) =>
+      rt.ctx.logger.warn({ err, channel: state.login }, 'Twitch raffle note failed'),
+    );
+  }, TICKET_NOTE_MS);
+}
+
+/** One chat message for the tickets bought in the last few seconds. */
+async function announceTickets(rt: ChatRuntime, started: ChannelState, open: Raffle): Promise<void> {
+  open.noteTimer = null;
+  const games = rt.points.games(started);
+  if (games.raffle !== open || open.recent.size === 0) return;
+  const state = rt.channelState(started.broadcasterId) ?? started;
+  const buyers = [...open.recent.values()].map(
+    (b) => `${b.name} (${formatPoints(b.count)} ${ticketWord(b.count)})`,
+  );
+  open.recent.clear();
+  await rt.say(
+    state,
+    `🎟️ ${joinNames(buyers, 300)} · the pot is ${formatPoints(rafflePot(open))} ${state.config.points.name}.`,
+  );
+}
+
+/**
+ * Hand every ticket holder their points back; returns how many in all. Each
+ * refund stands alone: one failing (logged, to fix by hand) doesn't stop
+ * the rest.
+ */
+async function refundTickets(rt: ChatRuntime, open: Raffle): Promise<number> {
+  let total = 0;
+  for (const { viewer, count } of open.tickets.values()) {
+    const amount = count * open.amount;
+    try {
+      await grantPoints(open.guildId, viewer, amount);
+      total += amount;
+    } catch (err) {
+      rt.ctx.logger.error(
+        { err, guildId: open.guildId, viewer: viewer.login, amount },
+        'Raffle refund failed: give these points back by hand',
+      );
+    }
+  }
+  return total;
 }
 
 async function drawRaffle(rt: ChatRuntime, started: ChannelState, actor: string): Promise<void> {
   const games = rt.points.games(started);
   const open = games.raffle;
+  // While stopping, shutdown refunds an open ticket pot.
   if (!open || rt.points.isStopping) return;
   games.raffle = null;
+  stopRaffleTimers(open);
   const state = rt.channelState(started.broadcasterId) ?? started;
   const name = state.config.points.name;
+
+  if (open.kind === 'tickets') {
+    const holders = [...open.tickets.values()];
+    const pot = rafflePot(open);
+    const winner = pickWeighted(holders);
+    if (!winner) {
+      await rt.say(state, `Nobody bought a raffle ticket.`);
+      return;
+    }
+    const tickets = holders.reduce((n, h) => n + h.count, 0);
+    // The winner can't hold past the points cap: whatever doesn't fit goes
+    // back to the other holders instead of vanishing.
+    const room = Math.max(0, TWITCH_POINTS_MAX - (await balanceOf(open.guildId, winner.viewer.id)));
+    const paid = Math.min(pot, room);
+    let now: number;
+    try {
+      now = await grantPoints(open.guildId, winner.viewer, paid);
+    } catch (err) {
+      // Paying out failed: refund everyone rather than lose the pot.
+      rt.ctx.logger.error(
+        { err, guildId: open.guildId, winner: winner.viewer.login, pot },
+        'Raffle payout failed: refunding the tickets',
+      );
+      await refundTickets(rt, open);
+      await rt.say(state, `The raffle draw went wrong, so everyone got their ${name} back.`);
+      return;
+    }
+    const others = holders.filter((h) => h !== winner);
+    for (const share of splitByTickets(others, pot - paid)) {
+      await grantPoints(open.guildId, share.holder.viewer, share.amount).catch((err: unknown) =>
+        rt.ctx.logger.error(
+          { err, guildId: open.guildId, viewer: share.holder.viewer.login, amount: share.amount },
+          'Raffle overflow refund failed: give these points back by hand',
+        ),
+      );
+    }
+    await rt.log(state, {
+      kind: 'points',
+      action: 'raffle',
+      detail: `Won a raffle pot of ${formatPoints(paid)} ${name} with ${winner.count} of ${tickets} tickets (${holders.length} entered)`,
+      userLogin: winner.viewer.login,
+      userId: winner.viewer.id,
+      actor,
+      data: {
+        pot,
+        paid,
+        price: open.amount,
+        tickets,
+        winnerTickets: winner.count,
+        entrants: holders.length,
+        balance: now,
+      },
+    });
+    const capped =
+      paid < pot ? ` (the most they can hold; the other ${formatPoints(pot - paid)} went back to the others)` : '';
+    await rt.say(
+      state,
+      holders.length === 1
+        ? `Only ${winner.viewer.name} bought tickets, so they get their ${formatPoints(paid)} ${name} back.`
+        : `🎉 ${winner.viewer.name} won the raffle pot of ${formatPoints(paid)} ${name} with ${formatPoints(winner.count)} of ${formatPoints(tickets)} tickets!${capped} (${formatPoints(holders.length)} entered)`,
+    );
+    return;
+  }
+
   const entrants = [...open.entrants.values()].filter((e) => !rt.points.ignored(state, e.login));
   const winner = pickOne(entrants);
   if (!winner) {
     await rt.say(state, `Nobody joined the raffle.`);
     return;
   }
-  const now = await grantPoints(started.guildId, winner, open.amount);
+  const now = await grantPoints(open.guildId, winner, open.amount);
   await rt.log(state, {
     kind: 'points',
     action: 'raffle',

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { Prisma, prisma } from '@refx/database';
 import { customCommandInputSchema, type CustomCommandInput } from '@refx/shared';
 import { assertCanManage, requireSession } from './auth-guards';
+import { ensureGuildRow } from './guild-row';
 import { writeAuditLog } from './audit';
 
 export interface CommandActionResult {
@@ -12,7 +13,7 @@ export interface CommandActionResult {
 }
 
 async function ensureGuild(guildId: string): Promise<void> {
-  await prisma.guild.upsert({ where: { id: guildId }, update: {}, create: { id: guildId } });
+  await ensureGuildRow(guildId);
 }
 
 /** Create or replace a tag (keyed on its lowercased name). */

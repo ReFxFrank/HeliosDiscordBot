@@ -5,6 +5,7 @@ import { brandedEmbed, errorEmbed, successEmbed } from '../../lib/embeds';
 import { Cooldown, RequireGuild } from '../../lib/permissions';
 import { parseDuration } from '../../lib/parsing';
 import { reminderJobId } from '../../services/jobs';
+import { memberCanPostIn } from '../../framework/channelAccess';
 import type { Command } from '../../framework/command';
 
 const MIN_SECONDS = 10;
@@ -79,8 +80,17 @@ const command: Command = {
         { delayMs: seconds * 1000, jobId: reminderJobId(reminder.id) },
       );
 
+      // Reminders are only posted back here if the member could post here
+      // themselves (checked again when it fires); otherwise they come by DM.
+      const when = `<t:${Math.floor(remindAt.getTime() / 1000)}:R>`;
       await interaction.reply({
-        embeds: [successEmbed(`I'll remind you <t:${Math.floor(remindAt.getTime() / 1000)}:R>.`)],
+        embeds: [
+          successEmbed(
+            memberCanPostIn(interaction.channel, interaction.member)
+              ? `I'll remind you ${when}.`
+              : `I'll remind you ${when}. You can’t send messages in this channel, so I’ll DM you instead.`,
+          ),
+        ],
         flags: MessageFlags.Ephemeral,
       });
       return;

@@ -2,6 +2,8 @@ import { DiscordAPIError, PermissionFlagsBits, type Client, type Guild } from 'd
 import { prisma } from '@refx/database';
 import type { LiveCommandResult, RolePanelOption } from '@refx/shared';
 import type { Logger } from '../logger';
+import { guildChannel } from '../lib/guildChannel';
+import { unsafeRoleReason } from '../lib/roleSafety';
 import { buildPanelMessage } from './roles';
 
 /**
@@ -72,6 +74,25 @@ export function explainPanelError(err: unknown, options: RolePanelOption[], chan
   return `Discord rejected the panel: ${err.message} (code ${err.code}).`;
 }
 
+/**
+ * Why this panel must not be posted at all, or null. A role panel lets ANY
+ * member give themselves its roles, so a role with staff powers on it would
+ * be a self-service promotion (and the dashboard only needs Manage Server).
+ * The click handler refuses these roles too; this says so up front, by name.
+ */
+export function unsafePanelError(guild: Pick<Guild, 'roles'>, options: RolePanelOption[]) {
+  const unsafe = options.flatMap((option) => {
+    const role = guild.roles.cache.get(option.roleId);
+    const reason = role && !role.managed ? unsafeRoleReason(role) : null;
+    return role && reason ? [`@${role.name} (${reason})`] : [];
+  });
+  if (unsafe.length === 0) return null;
+  return (
+    `I won’t post this panel: anyone could use it to give themselves ${unsafe.join(', ')}. ` +
+    'Take staff roles off the panel, or remove those permissions from the role in Server Settings → Roles.'
+  );
+}
+
 /** Roles on the panel the bot could not hand out if a member clicked them. */
 function unassignableRoles(guild: Guild, options: RolePanelOption[]): string[] {
   const me = guild.members.me;
@@ -84,6 +105,9 @@ function unassignableRoles(guild: Guild, options: RolePanelOption[]): string[] {
   const deleted: string[] = [];
   const tooHigh: string[] = [];
   const managed: string[] = [];
+  // No per-deploy note about Mention @everyone: Discord turns it on for every
+  // new role, so it would show on nearly every panel. Roles that really are
+  // dangerous are refused outright by unsafePanelError before posting.
   for (const option of options) {
     const role = guild.roles.cache.get(option.roleId);
     if (!role) deleted.push(option.label);
@@ -118,9 +142,10 @@ export async function deployRolePanel(
 
   const guild = client.guilds.cache.get(guildId);
   if (!guild) return fail('I’m not in that server any more.');
-  const channel =
-    guild.channels.cache.get(panel.channelId) ??
-    (await guild.channels.fetch(panel.channelId).catch(() => null));
+  const options = panel.options as RolePanelOption[];
+  const unsafe = unsafePanelError(guild, options);
+  if (unsafe) return fail(unsafe);
+  const channel = await guildChannel(guild, panel.channelId);
   if (!channel) {
     return fail('I can’t find that channel. It may have been deleted, or I can’t see it.');
   }
@@ -137,7 +162,6 @@ export async function deployRolePanel(
     );
   }
 
-  const options = panel.options as RolePanelOption[];
   const body = buildPanelMessage({
     id: panel.id,
     title: panel.title,

@@ -9,7 +9,14 @@
 #   bash scripts/verify-backup.sh refx-....sql.gz   # a specific local file
 #
 # Safe to run anytime — it never connects to the live database.
+# scripts/restore-db.sh runs it on the file before touching anything.
 set -euo pipefail
+
+# Resolve a relative dump path before changing directory.
+ARG="${1:-}"
+if [ -n "$ARG" ] && [ -f "$ARG" ]; then
+  ARG="$(cd "$(dirname "$ARG")" && pwd)/$(basename "$ARG")"
+fi
 
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 
@@ -24,8 +31,8 @@ cleanup() {
 trap cleanup EXIT
 
 # ── 1. Get a dump ────────────────────────────────────────────────────────────
-if [ "${1:-}" ]; then
-  DUMP="$1"
+if [ -n "$ARG" ]; then
+  DUMP="$ARG"
   [ -f "$DUMP" ] || { echo "No such file: $DUMP" >&2; exit 1; }
 else
   LATEST="$("${COMPOSE[@]}" exec -T backup sh -c "ls -t /backups/refx-*.sql.gz 2>/dev/null | head -1" | tr -d '\r')"
@@ -36,6 +43,12 @@ else
 fi
 echo "▸ Verifying $(du -h "$DUMP" | cut -f1) dump"
 
+# A dump cut short (or the tiny gzip a failed pg_dump used to leave behind)
+# lacks pg_dump's closing "dump complete" comment.
+gzip -t "$DUMP" 2>/dev/null || { echo "FAIL: not an intact gzip file" >&2; exit 1; }
+gunzip -c "$DUMP" | tail -n 20 | grep 'PostgreSQL database dump complete' >/dev/null ||
+  { echo "FAIL: dump is incomplete (no 'dump complete' trailer)" >&2; exit 1; }
+
 # ── 2. Throwaway Postgres (no ports published, no volumes) ──────────────────
 # The scratch superuser MUST be named like the live role: pg_dump embeds
 # `ALTER ... OWNER TO <role>` statements, and with ON_ERROR_STOP a missing
@@ -45,7 +58,8 @@ PG_USER="${PG_USER%\"}"; PG_USER="${PG_USER#\"}"
 PG_USER="${PG_USER:-refx}"
 
 echo "▸ Starting scratch Postgres container (role: $PG_USER)"
-docker run -d --name "$SCRATCH" \
+# No network: everything below talks to it over `docker exec` and its socket.
+docker run -d --name "$SCRATCH" --network none \
   -e POSTGRES_USER="$PG_USER" -e POSTGRES_PASSWORD=verify -e POSTGRES_DB=verify \
   postgres:16-alpine >/dev/null
 for _ in $(seq 1 30); do
@@ -54,6 +68,16 @@ for _ in $(seq 1 30); do
 done
 docker exec "$SCRATCH" pg_isready -U "$PG_USER" -d verify >/dev/null 2>&1 ||
   { echo "FAIL: scratch Postgres never became ready" >&2; exit 1; }
+
+# With the optional least-privilege app role (docs/HARDENING.md), dumps carry
+# `GRANT ... TO <app role>` lines, which abort the replay if that role doesn't
+# exist. Create it (no login) in the scratch database only.
+APP_USER="$(sed -n 's/^APP_DB_USER=//p' .env 2>/dev/null | tail -1 | tr -d '\r')"
+APP_USER="${APP_USER%\"}"; APP_USER="${APP_USER#\"}"
+if [ -n "$APP_USER" ] && [ "$APP_USER" != "$PG_USER" ]; then
+  [[ "$APP_USER" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "FAIL: odd APP_DB_USER in .env" >&2; exit 1; }
+  docker exec "$SCRATCH" psql -U "$PG_USER" -d verify -q -c "CREATE ROLE \"$APP_USER\" NOLOGIN" >/dev/null
+fi
 
 # ── 3. Replay the dump ───────────────────────────────────────────────────────
 echo "▸ Restoring dump into the scratch database"
