@@ -1,10 +1,11 @@
-import type { TwitchBonkVtsState } from '@refx/shared';
+import type { TwitchBonkModelHotkey, TwitchBonkVtsState } from '@refx/shared';
 import {
   BONK_FLINCH_PARAMS,
   defaultParamRange,
   type BonkParamRanges,
   type ModelPose,
 } from './bonk-aim';
+import { parseVtsHotkeys } from './bonk-hotkeys';
 
 /**
  * A small client for the VTube Studio API (a WebSocket on the streamer's own
@@ -167,6 +168,9 @@ export class VtsClient {
   private _state: TwitchBonkVtsState = 'connecting';
   private _model: VtsModel | null = null;
   private _ranges: BonkParamRanges = parseVtsRanges({});
+  /** The loaded model's hotkeys; null until they've been read (or with no model). */
+  private _hotkeys: TwitchBonkModelHotkey[] | null = null;
+  private hotkeySeq = 0;
 
   constructor(options: VtsClientOptions) {
     this.port = options.port;
@@ -193,6 +197,11 @@ export class VtsClient {
 
   get connected(): boolean {
     return this._state === 'connected';
+  }
+
+  /** The loaded model's hotkeys, while connected (null until read). */
+  get hotkeys(): TwitchBonkModelHotkey[] | null {
+    return this.connected && this._model ? this._hotkeys : null;
   }
 
   get currentPort(): number {
@@ -295,6 +304,50 @@ export class VtsClient {
     await this.request('MoveModelRequest', data);
   }
 
+  /** Press one of the loaded model's hotkeys (by its id; the keybind doesn't matter). */
+  async triggerHotkey(hotkeyID: string): Promise<void> {
+    await this.request('HotkeyTriggerRequest', { hotkeyID });
+  }
+
+  /** Switch an expression on or off by its file ("Hair OFF.exp3.json"). */
+  async setExpression(expressionFile: string, active: boolean): Promise<void> {
+    await this.request('ExpressionActivationRequest', { expressionFile, active });
+  }
+
+  /**
+   * Read the loaded model's hotkeys again (they're read once per model; the
+   * streamer may have added one since). Null when that didn't work.
+   */
+  async refreshHotkeys(): Promise<TwitchBonkModelHotkey[] | null> {
+    if (!this.connected || !this._model) return null;
+    const gen = this.generation;
+    const modelId = this._model.id;
+    const seq = ++this.hotkeySeq;
+    try {
+      const data = await this.request('HotkeysInCurrentModelRequest');
+      if (gen !== this.generation || seq !== this.hotkeySeq || this._model?.id !== modelId) {
+        return this.hotkeys;
+      }
+      // A model swapped in meanwhile answers for itself; its list comes with its own refresh.
+      if (typeof data.modelID === 'string' && data.modelID && data.modelID !== modelId) {
+        return this.hotkeys;
+      }
+      this.setHotkeys(parseVtsHotkeys(data));
+      return this._hotkeys;
+    } catch (error) {
+      if (gen === this.generation) {
+        this.log(`Couldn’t read the model’s hotkeys: ${error instanceof Error ? error.message : ''}`);
+      }
+      return null;
+    }
+  }
+
+  private setHotkeys(hotkeys: TwitchBonkModelHotkey[] | null): void {
+    const before = this._hotkeys;
+    this._hotkeys = hotkeys;
+    if (JSON.stringify(before) !== JSON.stringify(hotkeys)) this.onChange();
+  }
+
   /**
    * Add to the model's tracking parameters for this moment. Fire and forget:
    * it has to be sent again within a second or the values lapse.
@@ -337,10 +390,15 @@ export class VtsClient {
     this.onChange();
   }
 
-  private setModel(model: VtsModel | null): void {
+  /** `hotkeys`: the new model's hotkeys (left out: keep them, unless the model changed). */
+  private setModel(model: VtsModel | null, hotkeys?: TwitchBonkModelHotkey[] | null): void {
     const before = this._model;
     this._model = model;
-    if (before?.id !== model?.id || before?.name !== model?.name) this.onChange();
+    const swapped = before?.id !== model?.id;
+    if (!model) this._hotkeys = null;
+    else if (hotkeys !== undefined) this._hotkeys = hotkeys;
+    else if (swapped) this._hotkeys = null;
+    if (swapped || before?.name !== model?.name || hotkeys !== undefined) this.onChange();
   }
 
   private connect(): void {
@@ -626,6 +684,7 @@ export class VtsClient {
         return;
       }
       const changed = this._model?.id !== current.id;
+      let hotkeys: TwitchBonkModelHotkey[] | null | undefined;
       if (changed) {
         this._ranges = parseVtsRanges({});
         try {
@@ -636,8 +695,17 @@ export class VtsClient {
           // Keep the defaults.
         }
         if (gen !== this.generation || seq !== this.modelSeq) return;
+        // Its hotkeys too (for model actions and the dashboard's list).
+        hotkeys = null;
+        this.hotkeySeq += 1;
+        try {
+          hotkeys = parseVtsHotkeys(await this.request('HotkeysInCurrentModelRequest'));
+        } catch (error) {
+          this.log(`Couldn’t read the model’s hotkeys: ${error instanceof Error ? error.message : ''}`);
+        }
+        if (gen !== this.generation || seq !== this.modelSeq) return;
       }
-      this.setModel({ id: current.id, name: current.name, pose: current.pose });
+      this.setModel({ id: current.id, name: current.name, pose: current.pose }, hotkeys);
     } catch (error) {
       if (gen === this.generation) {
         this.log(`Couldn’t read the model: ${error instanceof Error ? error.message : ''}`);

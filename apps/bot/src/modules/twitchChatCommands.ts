@@ -1,6 +1,8 @@
 import {
   TWITCH_DEFAULTS,
   TWITCH_PERMISSIONS,
+  modelActionByCommand,
+  modelActionCommandActive,
   twitchCanUse,
   twitchDefaultAvailable,
   twitchLevelFromBadges,
@@ -48,6 +50,7 @@ import {
 } from './twitchChatData';
 import type { ChannelState, ChatEvent, ChatRuntime, Chatter } from './twitchChatRuntime';
 import { handleBonkCommand } from './twitchBonk';
+import { handleModelActionCommand } from './twitchModelActions';
 import { handleCheckIn } from './twitchCheckIn';
 import { handlePointsCommand } from './twitchChatPoints';
 import { handleSongCommand } from './twitchChatSongs';
@@ -307,6 +310,21 @@ async function runCommand(
       await runDefault(rt, state, chatter, doc.key, args, event);
       return true;
     }
+  }
+  // Model actions (VTube Studio hotkeys) before custom commands. The config
+  // refuses a switched-on custom command with the same name, so this only
+  // decides anything for a name a disabled custom command still has.
+  const action = modelActionByCommand(state.config, name);
+  if (action) {
+    // Shared Chat: a partner channel's viewers can't move this stream's model
+    // (like bonks and check-ins). The name is still taken, so nothing else runs.
+    if (
+      event?.source_broadcaster_user_id &&
+      event.source_broadcaster_user_id !== state.broadcasterId
+    )
+      return true;
+    await handleModelActionCommand(rt, state, chatter, action);
+    return true;
   }
   const command = state.config.commands.find(
     (c) => c.enabled && (c.name === name || c.aliases.includes(name)),
@@ -666,6 +684,12 @@ async function runDefault(
       const names = config.commands
         .filter((c) => c.enabled && !c.hidden && c.permission === 'everyone')
         .map((c) => `!${c.name}`);
+      for (const action of config.modelActions.actions) {
+        const open = action.command.permission === 'everyone';
+        if (open && modelActionCommandActive(config.modelActions, action)) {
+          names.push(`!${action.command.name}`);
+        }
+      }
       await say(
         names.length
           ? `Commands: ${names.join(', ')}`.slice(0, 480)

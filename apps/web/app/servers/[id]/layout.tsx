@@ -22,6 +22,7 @@ import {
   ScrollText,
   Settings2,
   ShieldAlert,
+  Sparkles,
   SquareSlash,
   TerminalSquare,
   Timer,
@@ -165,6 +166,7 @@ export default async function GuildLayout({
           { href: t('/songs'), label: 'Song Requests', icon: icon(Music) },
           { href: t('/tts'), label: 'Text to Speech', icon: icon(AudioLines) },
           { href: t('/bonk'), label: 'Bonk', icon: icon(Hammer) },
+          { href: t('/model'), label: 'Model', icon: icon(Sparkles) },
         ],
       },
       {

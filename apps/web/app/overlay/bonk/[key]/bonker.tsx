@@ -36,6 +36,13 @@ import {
   type ScreenSize,
   type ThrowPlan,
 } from '../../../../lib/bonk-aim';
+import {
+  BonkHotkeyRunner,
+  bonkHotkeyModelStep,
+  bonkHotkeysForReport,
+  planBonkHotkey,
+  readBonkHotkeyEvent,
+} from '../../../../lib/bonk-hotkeys';
 import { playBonkHit, preloadBonkSounds } from '../../../../lib/bonk-sounds';
 import { VtsClient, VtsError } from '../../../../lib/bonk-vts';
 import type {
@@ -79,6 +86,8 @@ const FALLBACK_IMAGE = '/bonk/hammer.svg';
 const GEM_SCALE: Record<number, number> = { 1: 0.7, 100: 0.8, 1000: 0.92, 5000: 1.02, 10000: 1.15 };
 /** Where the model was before calibration moved it, until it's been put back. */
 const KEPT_POSE_KEY = 'refx-bonk:calibration-pose';
+/** How often the overlay reads the model's hotkey list again. */
+const HOTKEYS_REREAD_MS = 60_000;
 /** A model put back with a 0.5 s move has finished moving by then. */
 const RESTORE_SETTLE_MS = 600;
 
@@ -151,7 +160,11 @@ interface Calibration {
 }
 
 export interface BonkView {
-  calibration: { step: TwitchBonkCalibrationStep; message: string | null; modelName: string | null };
+  calibration: {
+    step: TwitchBonkCalibrationStep;
+    message: string | null;
+    modelName: string | null;
+  };
   /** Only kept up to date with debug on. */
   debug: {
     vts: TwitchBonkVtsState;
@@ -165,6 +178,10 @@ export interface BonkView {
     lastEvent: string | null;
     problem: string | null;
     aim: (Point & { calibrated: boolean }) | null;
+    /** The loaded model's hotkey count (null until read). */
+    hotkeys: number | null;
+    /** What the last model action did (or why it was skipped). */
+    hotkeyNote: string | null;
   };
 }
 
@@ -182,18 +199,23 @@ const INITIAL_VIEW: BonkView = {
     lastEvent: null,
     problem: null,
     aim: null,
+    hotkeys: null,
+    hotkeyNote: null,
   },
 };
 
 // ── Settings from the API, read defensively ─────────────────────────────────
 
 const numberIn = (value: unknown, min: number, max: number, fallback: number) =>
-  typeof value === 'number' && Number.isFinite(value) ? Math.min(Math.max(value, min), max) : fallback;
-
+  typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(Math.max(value, min), max)
+    : fallback;
 
 /** Same-origin paths and https images only (the page's security policy limits the hosts). */
 const isImageUrl = (value: unknown): value is string =>
-  typeof value === 'string' && value.length < 1000 && (/^\/(?!\/)/.test(value) || /^https:\/\//.test(value));
+  typeof value === 'string' &&
+  value.length < 1000 &&
+  (/^\/(?!\/)/.test(value) || /^https:\/\//.test(value));
 
 function isCalibration(value: unknown): value is BonkCalibrationData {
   if (!value || typeof value !== 'object') return false;
@@ -232,8 +254,7 @@ export function readBonkSettings(raw: unknown): BonkOverlaySettings | null {
     sounds.push({ id: sound.id, url, volume: numberIn(sound.volume, 0, 100, 100) });
   }
   const rawDefault: unknown = s.defaultSound;
-  const defaultSound =
-    isBonkSoundRef(rawDefault) && rawDefault !== 'default' ? rawDefault : 'bonk';
+  const defaultSound = isBonkSoundRef(rawDefault) && rawDefault !== 'default' ? rawDefault : 'bonk';
   const emotes =
     s.emotes && typeof s.emotes === 'object' && Array.isArray(s.emotes.urls)
       ? {
@@ -296,6 +317,16 @@ export function describeBonkEvent(event: BonkDeliveredEvent): string {
       return `${head} ${event.step}`;
     case 'sound':
       return `${head} ${String(event.sound)} at ${String(event.volume)}% (${String(event.source)}${event.by ? `, ${String(event.by).slice(0, 40)}` : ''})`;
+    case 'hotkey': {
+      const request = readBonkHotkeyEvent(event);
+      if (!request) return `${head} (unreadable)`;
+      const how = request.expression
+        ? request.expression.mode === 'timed'
+          ? `expression for ${request.expression.seconds}s`
+          : `expression ${request.expression.mode}`
+        : request.kind;
+      return `${head} “${request.hotkey.name || request.hotkey.id}” ${how} (${request.source}${request.by ? `, ${request.by}` : ''})`;
+    }
     default:
       return head;
   }
@@ -410,6 +441,14 @@ export class BonkEngine {
   private lastEvent: string | null = null;
   private problem: string | null = null;
 
+  /** Presses the model's VTube Studio hotkeys for model actions. */
+  private readonly hotkeys: BonkHotkeyRunner;
+  private hotkeyNote: string | null = null;
+  /** The model the runner's timers belong to. */
+  private hotkeyModel: string | null = null;
+  /** When the hotkey list was last read again (it's read again for an unknown hotkey). */
+  private hotkeysReadAt = 0;
+
   constructor(options: {
     layer: HTMLDivElement;
     url: string;
@@ -424,6 +463,11 @@ export class BonkEngine {
       port: 8001,
       onChange: () => this.vtsChanged(),
       log: this.debug ? (message) => console.info(`[bonk] ${message}`) : undefined,
+    });
+    this.hotkeys = new BonkHotkeyRunner({
+      trigger: (id) => this.vts.triggerHotkey(id),
+      setExpression: (file, active) => this.vts.setExpression(file, active),
+      log: (message) => this.noteHotkey(message),
     });
     // A calibration the last page load didn't finish: put that model back once it's connected.
     const kept = readKeptPose();
@@ -455,6 +499,7 @@ export class BonkEngine {
     this.frame = null;
     this.stopFlinch(false);
     this.putBackNow();
+    this.hotkeys.switchOffNow();
     for (const flyer of this.flyers) flyer.el.remove();
     this.flyers = [];
     this.streams = [];
@@ -470,7 +515,11 @@ export class BonkEngine {
   private readonly onPageHide = (event: PageTransitionEvent) => {
     this.sayGoodbye();
     // A page kept for going back to may carry on calibrating when it comes back.
-    if (!event.persisted) this.putBackNow();
+    if (!event.persisted) {
+      this.putBackNow();
+      // Don't leave a timed expression (hair off…) on after a refresh.
+      this.hotkeys.switchOffNow();
+    }
   };
 
   /** A last heartbeat from this copy of the page: VTube Studio is offline. */
@@ -478,7 +527,13 @@ export class BonkEngine {
     const body = JSON.stringify({
       action: 'poll',
       after: this.after,
-      status: { ...this.report(), vts: 'offline', model: null, calibrated: false },
+      status: {
+        ...this.report(),
+        vts: 'offline',
+        model: null,
+        calibrated: false,
+        hotkeys: undefined,
+      },
     });
     try {
       // A string goes as text/plain, which a beacon may send without asking first.
@@ -543,12 +598,20 @@ export class BonkEngine {
 
   private report(): BonkOverlayReport {
     const model = this.vts.connected ? this.vts.model : null;
+    const listed = model && this.vts.hotkeys ? bonkHotkeysForReport(this.vts.hotkeys) : null;
     return {
       vts: this.vts.state,
       model: model ? { id: model.id.slice(0, 64), name: model.name.slice(0, 100) } : null,
       calibrated: !!(model && this.settings.value?.calibrations[model.id]),
       calibration: { step: this.cal.step, message: this.cal.message, rev: this.cal.rev },
       instance: this.instance,
+      // For the dashboard's Model page; left out until they've been read.
+      ...(listed
+        ? {
+            hotkeys: listed.hotkeys,
+            ...(listed.truncated ? { hotkeysTruncated: true as const } : {}),
+          }
+        : {}),
     };
   }
 
@@ -604,6 +667,16 @@ export class BonkEngine {
         if (!ok && this.settings.for === reply.settingsVersion) this.settings.for = null;
       });
     }
+    // Now and then, read the model's hotkeys again, so ones added in VTube
+    // Studio show up on the dashboard without reloading the model.
+    if (
+      this.vts.connected &&
+      this.vts.model &&
+      Date.now() - this.hotkeysReadAt > HOTKEYS_REREAD_MS
+    ) {
+      this.hotkeysReadAt = Date.now();
+      void this.vts.refreshHotkeys();
+    }
     if (this.debug) this.emit();
   }
 
@@ -652,6 +725,10 @@ export class BonkEngine {
       this.vts.retryAuth();
       return;
     }
+    if (event.type === 'hotkey') {
+      this.playHotkey(event);
+      return;
+    }
     if (event.type !== 'bonk') return;
     // Test throws from the dashboard work even while Bonk is switched off.
     if (!this.on && event.source !== 'test') return;
@@ -668,11 +745,75 @@ export class BonkEngine {
     const sound = readBonkSoundEvent(event);
     if (!sound) return;
     const settings = this.settings.value;
-    playBonkHit(
-      sound.sound,
-      settings ?? { sounds: [], defaultSound: 'bonk' },
-      { volume: sound.volume, varyPitch: false },
-    );
+    playBonkHit(sound.sound, settings ?? { sounds: [], defaultSound: 'bonk' }, {
+      volume: sound.volume,
+      varyPitch: false,
+    });
+  }
+
+  // ── Model actions (VTube Studio hotkeys) ──────────────────────────────────
+
+  private noteHotkey(message: string): void {
+    this.hotkeyNote = message.slice(0, 200);
+    if (this.debug) {
+      console.info(`[bonk] model action: ${message}`);
+      this.emit();
+    }
+  }
+
+  /**
+   * Press a hotkey on the model (a model action from chat, a channel event or
+   * the dashboard). Played whether Bonk throwing is on or not: model actions
+   * are their own feature that only borrows this overlay, and the bot only
+   * sends them while that feature is on. Skipped mid-calibration (the model
+   * is being moved around). Never throws.
+   */
+  private playHotkey(event: unknown): void {
+    try {
+      const request = readBonkHotkeyEvent(event);
+      if (!request) {
+        this.noteHotkey('Skipped a model action that named no hotkey.');
+        return;
+      }
+      if (this.calibrating()) {
+        this.noteHotkey(`Skipped “${request.hotkey.name}”: calibration is running.`);
+        return;
+      }
+      if (!this.vts.connected || !this.vts.model) {
+        this.noteHotkey(
+          `Skipped “${request.hotkey.name}”: VTube Studio isn’t connected with a model loaded.`,
+        );
+        return;
+      }
+      const plan = planBonkHotkey(request, this.vts.hotkeys ?? []);
+      if (plan.action !== 'skip') {
+        this.hotkeys.run(plan);
+        return;
+      }
+      // Not on the list (or the list isn't read yet): the streamer may have
+      // added the hotkey since it was read. Read it again, at most every few seconds.
+      const now = Date.now();
+      if (now - this.hotkeysReadAt < 3_000) {
+        this.noteHotkey(plan.reason);
+        return;
+      }
+      this.hotkeysReadAt = now;
+      void this.vts
+        .refreshHotkeys()
+        .then((fresh) => {
+          if (this.stopped) return;
+          if (this.calibrating()) {
+            this.noteHotkey(`Skipped “${request.hotkey.name}”: calibration is running.`);
+            return;
+          }
+          this.hotkeys.run(planBonkHotkey(request, fresh ?? []));
+        })
+        .catch(() => this.noteHotkey(plan.reason));
+    } catch (error) {
+      this.noteHotkey(
+        `Model action failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   // ── Throwing ──────────────────────────────────────────────────────────────
@@ -688,13 +829,20 @@ export class BonkEngine {
     const settings = this.settings.value;
     const model = this.vts.connected ? this.vts.model : null;
     const aim = settings?.aim ?? { x: 0.5, y: 0.35 };
-    return aimTarget(model?.pose ?? null, model ? settings?.calibrations[model.id] : null, aim, screen);
+    return aimTarget(
+      model?.pose ?? null,
+      model ? settings?.calibrations[model.id] : null,
+      aim,
+      screen,
+    );
   }
 
   /** A random item (or emote) by weight, from the ones whose images work. */
   private pick(): Shot {
     const settings = this.settings.value;
-    const items = (settings?.items ?? []).filter((item) => item.weight > 0 && this.images.usable(item.url));
+    const items = (settings?.items ?? []).filter(
+      (item) => item.weight > 0 && this.images.usable(item.url),
+    );
     const emotes = (settings?.emotes?.urls ?? []).filter((url) => this.images.usable(url));
     const emoteWeight = emotes.length > 0 ? (settings?.emotes?.weight ?? 0) : 0;
     const total = items.reduce((sum, item) => sum + item.weight, 0) + emoteWeight;
@@ -713,7 +861,10 @@ export class BonkEngine {
   private async enqueue(event: BonkDeliveredThrow): Promise<void> {
     const settings = this.settings.value;
     if (!settings || this.calibrating()) return;
-    const count = Math.min(Math.max(Math.floor(Number(event.count) || 1), 1), TWITCH_BONK_MAX_COUNT);
+    const count = Math.min(
+      Math.max(Math.floor(Number(event.count) || 1), 1),
+      TWITCH_BONK_MAX_COUNT,
+    );
     let shots: Shot[];
     if (Array.isArray(event.gems) && event.gems.length > 0) {
       shots = event.gems.slice(0, TWITCH_BONK_MAX_COUNT).map((bits) => {
@@ -775,7 +926,8 @@ export class BonkEngine {
       const shot = stream.shots.shift();
       if (!shot) continue;
       this.launch(shot, aim, screen, now);
-      stream.nextAt = now + stream.gapMs * (stream.gapMs <= VOLLEY_GAP_MS ? 0.5 + Math.random() : 1);
+      stream.nextAt =
+        now + stream.gapMs * (stream.gapMs <= VOLLEY_GAP_MS ? 0.5 + Math.random() : 1);
     }
     this.streams = this.streams.filter((stream) => stream.shots.length > 0);
 
@@ -917,7 +1069,28 @@ export class BonkEngine {
     if (this.stopped) return;
     if (!this.vts.connected) this.stopFlinch(false);
     const model = this.vts.connected ? this.vts.model : null;
-    if ((this.cal.step === 'step1' || this.cal.step === 'step2') && (!model || model.id !== this.cal.modelId)) {
+    // A short disconnect only pauses the model actions, so a timed “Hair off”
+    // is still switched back once the same model is there again (VTube Studio
+    // keeps the expression on across a reconnect). Only another model resets them.
+    const step = bonkHotkeyModelStep(
+      { modelId: this.hotkeyModel, paused: this.hotkeys.paused },
+      { connected: this.vts.connected, modelId: model?.id ?? null },
+    );
+    if (step === 'pause') {
+      this.hotkeys.pause();
+    } else if (step === 'resume') {
+      this.hotkeys.resume();
+    } else if (step === 'reset') {
+      // Another model (or it was unloaded): its timed expressions and queued presses go.
+      this.hotkeys.reset();
+      this.hotkeyModel = model?.id ?? null;
+      // The client reads a new model's hotkeys itself.
+      this.hotkeysReadAt = Date.now();
+    }
+    if (
+      (this.cal.step === 'step1' || this.cal.step === 'step2') &&
+      (!model || model.id !== this.cal.modelId)
+    ) {
       // The connection dropped or the model was swapped mid-way. VTube Studio keeps
       // the model where calibration put it, so the pose stays kept (restorePose
       // can't send it now) and goes back once that model is connected again.
@@ -1077,7 +1250,10 @@ export class BonkEngine {
       // A swapped model mustn't be moved to the old one's pose; that one is put
       // back when it's loaded again.
       const same = current.loaded && current.id === this.cal.modelId;
-      this.failCalibration('The model in VTube Studio changed during calibration. Start again.', same);
+      this.failCalibration(
+        'The model in VTube Studio changed during calibration. Start again.',
+        same,
+      );
       return;
     }
     const pose = current.pose;
@@ -1158,6 +1334,8 @@ export class BonkEngine {
         lastEvent: this.lastEvent,
         problem: this.problem,
         aim,
+        hotkeys: model ? (this.vts.hotkeys?.length ?? null) : null,
+        hotkeyNote: this.hotkeyNote,
       },
     });
   }
@@ -1285,14 +1463,30 @@ function CalibrationGuide({
           boxShadow: '0 1vh 4vh rgba(0,0,0,0.5)',
         }}
       >
-        <div style={{ fontSize: '2.4vh', fontWeight: 800, letterSpacing: '0.04em', color: '#c9a8ff', textTransform: 'uppercase' }}>
+        <div
+          style={{
+            fontSize: '2.4vh',
+            fontWeight: 800,
+            letterSpacing: '0.04em',
+            color: '#c9a8ff',
+            textTransform: 'uppercase',
+          }}
+        >
           {text.title}
         </div>
         <div style={{ marginTop: '1vh', fontSize: '3.6vh', fontWeight: 700, lineHeight: 1.3 }}>
           {text.body}
         </div>
         {message && (
-          <div style={{ marginTop: '1.4vh', fontSize: '3vh', fontWeight: 700, lineHeight: 1.3, color: '#ffd166' }}>
+          <div
+            style={{
+              marginTop: '1.4vh',
+              fontSize: '3vh',
+              fontWeight: 700,
+              lineHeight: 1.3,
+              color: '#ffd166',
+            }}
+          >
             {message}
           </div>
         )}
@@ -1317,8 +1511,15 @@ function DebugChip({ view }: { view: BonkView }) {
     ['Bonk', d.on === null ? 'checking…' : d.on ? 'on' : 'off'],
     ['Settings', d.settings ?? 'loading…'],
     ['Queue', `${d.queued} waiting · ${d.flying} on screen`],
-    ['Calibration', `${view.calibration.step}${view.calibration.message ? ` — ${view.calibration.message}` : ''}`],
+    [
+      'Calibration',
+      `${view.calibration.step}${view.calibration.message ? ` — ${view.calibration.message}` : ''}`,
+    ],
     ['Last event', d.lastEvent ?? '—'],
+    [
+      'Model actions',
+      `${d.hotkeys === null ? 'hotkeys not read' : `${d.hotkeys} hotkeys`}${d.hotkeyNote ? ` · ${d.hotkeyNote}` : ''}`,
+    ],
   ];
   if (d.problem) rows.push(['Problem', d.problem]);
   return (

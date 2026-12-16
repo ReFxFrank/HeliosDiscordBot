@@ -1,6 +1,7 @@
 import type {
   TwitchBonkCalibrationStep,
   TwitchBonkEvent,
+  TwitchBonkModelHotkey,
   TwitchBonkSoundRef,
   TwitchBonkThrow,
   TwitchBonkVtsState,
@@ -30,6 +31,10 @@ export interface BonkOverlayReport {
   calibration: { step: TwitchBonkCalibrationStep; message: string | null; rev?: number };
   /** A random id per page load, so two open copies don't fight over the heartbeat. */
   instance?: string;
+  /** The loaded model's hotkeys (for the Model page), once the overlay has read them. */
+  hotkeys?: TwitchBonkModelHotkey[];
+  /** Set when `hotkeys` is only part of the model's list (so a missing one isn't really missing). */
+  hotkeysTruncated?: boolean;
 }
 
 export type BonkOverlayRequest =
@@ -40,8 +45,7 @@ export type BonkOverlayRequest =
 /** A throw as the overlay gets it: raids come with the raider's emote images. */
 export type BonkDeliveredThrow = TwitchBonkThrow & { images?: string[] };
 export type BonkDeliveredEvent =
-  | (Exclude<TwitchBonkEvent, { type: 'bonk' }>)
-  | (BonkDeliveredThrow & { seq: number; at: number });
+  Exclude<TwitchBonkEvent, { type: 'bonk' }> | (BonkDeliveredThrow & { seq: number; at: number });
 
 export interface BonkPollResponse {
   /** The Twitch Chat module and Bonk are both on. */

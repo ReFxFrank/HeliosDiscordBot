@@ -1,6 +1,7 @@
 import {
   TWITCH_DEFAULTS,
   TWITCH_PERMISSION_LABELS,
+  modelActionCommandActive,
   twitchDefaultAvailable,
   twitchPermissionRank,
   type TwitchChatConfig,
@@ -106,7 +107,9 @@ export function buildSections(config: TwitchChatConfig, now = Date.now()): Publi
       const setting = config.defaults[doc.key];
       // !sr also checks who may request songs (the Song Requests page).
       const level =
-        doc.key === 'sr' ? stricter(setting.permission, config.songs.permission) : setting.permission;
+        doc.key === 'sr'
+          ? stricter(setting.permission, config.songs.permission)
+          : setting.permission;
       return {
         key: `default:${doc.key}`,
         name: doc.name,
@@ -118,6 +121,39 @@ export function buildSections(config: TwitchChatConfig, now = Date.now()): Publi
       };
     });
     if (commands.length > 0) sections.push({ id: group.toLowerCase(), title, commands });
+    // Model actions' commands go right after Bonk's (both play on the streamer's model).
+    if (group === 'Bonk') {
+      const model = modelCommands(config);
+      if (model.length > 0) sections.push({ id: 'model', title: 'Model', commands: model });
+    }
   }
   return sections;
+}
+
+/** The model actions' chat commands that answer right now, by name. */
+function modelCommands(config: TwitchChatConfig): PublicCommand[] {
+  const section = config.modelActions;
+  const currency = config.points.name.trim() || 'points';
+  return section.actions
+    .filter((action) => modelActionCommandActive(section, action))
+    .sort((a, b) => a.command.name.localeCompare(b.command.name))
+    .map((action) => {
+      const cooldown = cooldownNote(action.command.userCooldown);
+      return {
+        key: `model:${action.id}`,
+        name: action.command.name,
+        aliases: [],
+        usage: '',
+        ...permission(action.command.permission),
+        parts: [{ kind: 'text', text: `Plays “${action.label}” on the streamer’s model.` }],
+        notes: [
+          action.command.cost > 0 && config.points.enabled
+            ? `${action.command.cost.toLocaleString('en-US')} ${currency}`
+            : null,
+          section.liveOnly ? 'Live only' : null,
+          // Mods skip it, like Bonk's.
+          cooldown ? `${cooldown} per viewer` : null,
+        ].filter((n): n is string => Boolean(n)),
+      };
+    });
 }

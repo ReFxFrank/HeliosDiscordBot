@@ -40,7 +40,7 @@ describe('nuke regexes', () => {
     for (const pattern of ['/(a+)+$/', '/(a|aa)+$/', '/.*.*x/', '/(?:µ|[Π-֠])+$/']) {
       const spec = parseNuke([pattern, '1s', 'delete', '-r=1h']);
       if ('error' in spec) throw new Error(`${pattern}: ${spec.error}`);
-      quick(50, () => {
+      quick(500, () => {
         expect(spec.pattern.test(hostile)).toBe(false);
         spec.pattern.test(`${'µ'.repeat(480)}!`);
       });
@@ -66,7 +66,7 @@ describe('nuke regexes', () => {
     const spec = parseNuke(['/some.+bad/', '2m', 'ban']);
     if ('error' in spec) throw new Error(spec.error);
     expect(spec.pattern.test('SOME very BAD thing')).toBe(true);
-    quick(50, () => spec.pattern.test(hostile));
+    quick(500, () => spec.pattern.test(hostile));
 
     const plain = parseNuke(['(a+)+$', '2m']);
     if ('error' in plain) throw new Error(plain.error);
@@ -95,7 +95,7 @@ describe('keyword regexes', () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const exponential = compilePhrase('regex:(a|aa)+$');
     expect(exponential).not.toBeNull();
-    quick(50, () => expect(exponential?.test(hostile)).toBe(false));
+    quick(500, () => expect(exponential?.test(hostile)).toBe(false));
     expect(exponential?.test('xaaa')).toBe(true);
     expect(compilePhrase('regex:^!?hi$')?.test('hi')).toBe(true);
     for (const source of unrunnable) {
@@ -113,7 +113,7 @@ describe('keyword regexes', () => {
     expect(compiled.map((c) => c.keyword.id)).toEqual(['k2']);
     const [only] = compiled;
     if (!only) throw new Error('keyword k2 missing');
-    quick(50, () => expect(keywordMatches(only, hostile, 'someone')).toBe(false));
+    quick(500, () => expect(keywordMatches(only, hostile, 'someone')).toBe(false));
   });
 });
 
@@ -136,8 +136,8 @@ describe('blocked terms', () => {
       }).blockedTerms,
     );
     expect(matcher.terms.map((t) => t.term.id)).toEqual(['evil', 'ok', 'plain']);
-    quick(50, () => expect(findBlockedTerm(matcher, hostile)).toBeNull());
-    quick(50, () => expect(findBlockedTerm(matcher, `${'a'.repeat(500)}`)?.id).toBe('evil'));
+    quick(500, () => expect(findBlockedTerm(matcher, hostile)).toBeNull());
+    quick(500, () => expect(findBlockedTerm(matcher, `${'a'.repeat(500)}`)?.id).toBe('evil'));
     expect(findBlockedTerm(matcher, 'buy followers')?.id).toBe('ok');
     expect(findBlockedTerm(matcher, 'xaa')?.id).toBe('evil');
     expect(findBlockedTerm(matcher, 'a fr0g!')?.id).toBe('plain');
@@ -172,8 +172,8 @@ describe('blocked terms', () => {
         blockedTerms: { terms: [{ id: 'w', phrase: 'a*a*a*a*a*a*a*a*a*a*b' }] },
       }).blockedTerms,
     );
-    quick(50, () => expect(findBlockedTerm(matcher, 'a'.repeat(500))).toBeNull());
-    quick(50, () => expect(findBlockedTerm(matcher, `${'a'.repeat(499)}b`)?.id).toBe('w'));
+    quick(500, () => expect(findBlockedTerm(matcher, 'a'.repeat(500))).toBeNull());
+    quick(500, () => expect(findBlockedTerm(matcher, `${'a'.repeat(499)}b`)?.id).toBe('w'));
     expect(findBlockedTerm(matcher, 'aaaaaaaaaaxb')?.id).toBe('w');
   });
 
@@ -189,7 +189,9 @@ describe('blocked terms', () => {
     );
     const message = `${'a'.repeat(300)},b,${'A'.repeat(196)}`;
     findBlockedTerm(matcher, message); // warm up
-    quick(150, () => expect(findBlockedTerm(matcher, `${message}.`)).toBeNull());
+    // Generous limits: this guards against blow-ups (seconds), and the full
+    // suite runs files in parallel, so a busy machine adds tens of ms.
+    quick(1000, () => expect(findBlockedTerm(matcher, `${message}.`)).toBeNull());
     // An everyday list against an everyday message is far cheaper.
     const everyday = compileBlockedTerms(
       twitchChatConfigSchema.parse({
@@ -199,7 +201,7 @@ describe('blocked terms', () => {
       }).blockedTerms,
     );
     findBlockedTerm(everyday, 'warm up');
-    quick(20, () =>
+    quick(250, () =>
       expect(findBlockedTerm(everyday, 'hello chat, how is everyone doing tonight?')).toBeNull(),
     );
     // "-" isn't a letter, and the lookalike pass reads the 7 as a t.

@@ -69,6 +69,7 @@ import { handleChatMessage, runNuke, shoutout } from './twitchChatCommands';
 import { flushCheckIns } from './twitchCheckIn';
 import { ttsOnCheer, ttsOnNotification } from './twitchChatTts';
 import { bonkOnChannelEvent, bonkOnCheer, bonkOnNotification } from './twitchBonk';
+import { modelOnChannelEvent, modelOnCheer, modelOnNotification } from './twitchModelActions';
 import { TTS_CONTROLS, TwitchTts, type TtsCommandResult, type TtsControl } from './twitchTts';
 import {
   addCounter,
@@ -762,6 +763,7 @@ export class TwitchChatService implements ChatRuntime {
           if (chat.cheer?.bits && ours && !moderated) {
             ttsOnCheer(this, state, chat);
             bonkOnCheer(this, state, chat);
+            modelOnCheer(this, state, chat);
           }
         }
       } else if (type === 'channel.chat.notification') {
@@ -769,12 +771,15 @@ export class TwitchChatService implements ChatRuntime {
         this.points.onNotification(state, event as never);
         ttsOnNotification(this, state, event as never);
         bonkOnNotification(this, state, event as never);
+        modelOnNotification(this, state, event as never);
         await handleNotification(this, state, event as never);
       } else {
         this.analytics.onChannelEvent(state, type, event);
         this.points.onChannelEvent(state, type, event);
-        // Follows, raids and rewards throw things at the model (in the background).
+        // Follows, raids and rewards throw things at the model and play its
+        // animations (both in the background).
         bonkOnChannelEvent(this, state, type, event);
+        modelOnChannelEvent(this, state, type, event);
         await handleChannelEvent(this, state, type, event);
       }
     };

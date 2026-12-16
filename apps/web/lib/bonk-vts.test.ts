@@ -454,4 +454,55 @@ describe('VtsClient', () => {
     vts.setPort(8002);
     expect(sockets.at(-1)?.url).toBe('ws://localhost:8002');
   });
+
+  it('reads the model’s hotkeys with the model, presses them and switches expressions', async () => {
+    const sockets: FakeSocket[] = [];
+    const storage = memoryStorage();
+    storage.setItem('refx-bonk:vts-token', 'tok');
+    let hotkeys: Record<string, unknown>[] = [
+      { name: 'Anim Shake', type: 'TriggerAnimation', file: 'Anim Shake.motion3.json', hotkeyID: 'ffcf66d18fb44cefb50bc8dcd9fd2fa3' },
+    ];
+    const handler: Handler = (message) => {
+      switch (message.messageType) {
+        case 'AuthenticationRequest':
+          return answer(message, 'AuthenticationResponse', { authenticated: true });
+        case 'CurrentModelRequest':
+          return answer(message, 'CurrentModelResponse', { modelLoaded: true, modelName: 'Type-H4', modelID: 'daaff196af93411eaef012b378a11672' });
+        case 'HotkeysInCurrentModelRequest':
+          return answer(message, 'HotkeysInCurrentModelResponse', {
+            modelLoaded: true,
+            modelID: 'daaff196af93411eaef012b378a11672',
+            availableHotkeys: hotkeys,
+          });
+        default:
+          return answer(message, `${message.messageType.replace(/Request$/, '')}Response`, {});
+      }
+    };
+    const vts = new VtsClient({ port: 8001, storage, WebSocketImpl: fakeVts({ handler, sockets }) });
+    client = vts;
+    vts.start();
+    await until(() => vts.hotkeys !== null);
+    expect(vts.hotkeys).toEqual([
+      { id: 'ffcf66d18fb44cefb50bc8dcd9fd2fa3', name: 'Anim Shake', type: 'TriggerAnimation', file: 'Anim Shake.motion3.json' },
+    ]);
+
+    await vts.triggerHotkey('ffcf66d18fb44cefb50bc8dcd9fd2fa3');
+    await vts.setExpression('EXP - Hair OFF.exp3.json', true);
+    const live = sockets[0]!;
+    expect(live.sent.find((m) => m.messageType === 'HotkeyTriggerRequest')?.data).toEqual({
+      hotkeyID: 'ffcf66d18fb44cefb50bc8dcd9fd2fa3',
+    });
+    expect(live.sent.find((m) => m.messageType === 'ExpressionActivationRequest')?.data).toEqual({
+      expressionFile: 'EXP - Hair OFF.exp3.json',
+      active: true,
+    });
+
+    // A hotkey added in VTube Studio shows up when the list is read again.
+    hotkeys = [...hotkeys, { name: 'Anim Gift', type: 'TriggerAnimation', file: 'Anim Gift.motion3.json', hotkeyID: 'a13db8ebdabb419b96be82a9a9d3ad81' }];
+    expect((await vts.refreshHotkeys())?.map((h) => h.name)).toEqual(['Anim Shake', 'Anim Gift']);
+
+    // No model: no hotkeys.
+    live.emit('ModelLoadedEvent', { modelLoaded: false });
+    expect(vts.hotkeys).toBeNull();
+  });
 });

@@ -8,6 +8,7 @@ import {
   BONK_CALIBRATED_MODELS_ORDER,
   BONK_HEARTBEAT_LUA,
   BONK_HEARTBEAT_STALE_MS,
+  BONK_MAX_BODY_BYTES,
   BONK_MAX_RAIDER_EMOTES,
   BONK_RAIDER_RETRY_MS,
   BONK_RAIDER_TTL_MS,
@@ -37,6 +38,7 @@ import {
   raiderEmoteUrls,
   type BonkSettingsInput,
 } from './twitch-bonk';
+import { bonkHotkeysForReport } from './bonk-hotkeys';
 
 const MODEL = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 const CAL = { min: { x: 0.1, y: -0.4 }, max: { x: 0.3, y: -1.2 } };
@@ -153,6 +155,48 @@ describe('parseBonkOverlayReport', () => {
       expect(parsed).not.toBeNull();
       expect(parsed).not.toHaveProperty('instance');
     }
+  });
+
+  it('keeps the model’s hotkey list (cleaned), only alongside a model', () => {
+    const hotkeys = [
+      { id: 'ffcf66d18fb44cefb50bc8dcd9fd2fa3', name: 'Anim Shake', type: 'TriggerAnimation', file: 'Anim Shake.motion3.json' },
+      { id: '', name: 'No id' },
+      { name: 'Broken' },
+    ];
+    expect(parseBonkOverlayReport({ ...report, hotkeys })?.hotkeys).toEqual([hotkeys[0]]);
+    expect(parseBonkOverlayReport({ ...report, hotkeys: [] })?.hotkeys).toEqual([]);
+    expect(parseBonkOverlayReport(report)).not.toHaveProperty('hotkeys');
+    expect(parseBonkOverlayReport({ ...report, hotkeys: 'lots' })).not.toHaveProperty('hotkeys');
+    expect(parseBonkOverlayReport({ ...report, model: null, hotkeys })).not.toHaveProperty('hotkeys');
+  });
+
+  it('a poll with 200 hotkeys fits the body limit', () => {
+    const hotkeys = Array.from({ length: 200 }, (_, i) => ({
+      id: i.toString(16).padStart(32, '0'),
+      name: 'x'.repeat(64),
+      type: 'ToggleExpression',
+      file: `${'y'.repeat(60)}.exp3.json`,
+    }));
+    // The overlay keeps its list under 24 KB, whatever the model.
+    const { hotkeys: kept } = bonkHotkeysForReport(hotkeys);
+    const body = JSON.stringify({ action: 'poll', after: 1, status: { ...report, hotkeys: kept } });
+    expect(body.length).toBeLessThan(BONK_MAX_BODY_BYTES);
+  });
+
+  it('passes hotkeysTruncated through, only when true and alongside hotkeys', () => {
+    const hotkeys = [{ id: 'ffcf66d18fb44cefb50bc8dcd9fd2fa3', name: 'Anim Shake', type: '', file: '' }];
+    expect(parseBonkOverlayReport({ ...report, hotkeys, hotkeysTruncated: true })).toMatchObject({
+      hotkeys,
+      hotkeysTruncated: true,
+    });
+    for (const odd of [false, 'yes', 1, undefined]) {
+      expect(parseBonkOverlayReport({ ...report, hotkeys, hotkeysTruncated: odd })).not.toHaveProperty(
+        'hotkeysTruncated',
+      );
+    }
+    expect(parseBonkOverlayReport({ ...report, hotkeysTruncated: true })).not.toHaveProperty(
+      'hotkeysTruncated',
+    );
   });
 });
 

@@ -2,6 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as SoundsModule from '../../../../lib/bonk-sounds';
 import { BonkEngine, describeBonkEvent, readBonkSettings, readBonkSoundEvent } from './bonker';
 
+/** Type-H4's hotkeys as VTube Studio lists them (ids after a re-import differ from the .vtube.json). */
+const HEAD_PAT = {
+  name: 'Anim Head Pat',
+  type: 'TriggerAnimation',
+  file: 'Anim Head Pat.motion3.json',
+  hotkeyID: 'b'.repeat(32),
+};
+const HAIR_OFF = {
+  name: 'EXP - Hair OFF',
+  type: 'ToggleExpression',
+  file: 'EXP - Hair OFF.exp3.json',
+  hotkeyID: '59905eb600ae413b83355a62c5a0aa09',
+};
+
 const sounds = vi.hoisted(() => ({ playBonkHit: vi.fn() }));
 vi.mock('../../../../lib/bonk-sounds', async (importOriginal) => ({
   ...(await importOriginal<typeof SoundsModule>()),
@@ -37,6 +51,10 @@ class FakeVts {
   sockets: { close: () => void }[] = [];
   /** Refuse new connections (VTube Studio closed). */
   down = false;
+  /** The model's hotkeys, as HotkeysInCurrentModelRequest lists them. */
+  hotkeys: Record<string, unknown>[] = [];
+  /** Hotkey presses and expression switches, in order. */
+  presses: { type: string; data: Record<string, unknown> }[] = [];
 
   impl(): typeof WebSocket {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -102,6 +120,15 @@ class FakeVts {
       }
       case 'InjectParameterDataRequest':
         return undefined;
+      case 'HotkeysInCurrentModelRequest':
+        return [
+          'HotkeysInCurrentModelResponse',
+          { modelLoaded: true, modelID: 'abc123', availableHotkeys: this.hotkeys },
+        ];
+      case 'HotkeyTriggerRequest':
+      case 'ExpressionActivationRequest':
+        this.presses.push({ type: message.messageType, data: message.data ?? {} });
+        return [`${message.messageType.replace(/Request$/, '')}Response`, {}];
       default:
         return [`${message.messageType.replace(/Request$/, '')}Response`, {}];
     }
@@ -150,7 +177,13 @@ class FakeApi {
 
   lastStatus() {
     return this.polls.at(-1)?.status as
-      | { vts: string; instance?: string; calibration: { step: string; message: string | null; rev?: number } }
+      | {
+          vts: string;
+          instance?: string;
+          calibration: { step: string; message: string | null; rev?: number };
+          hotkeys?: Record<string, unknown>[];
+          hotkeysTruncated?: boolean;
+        }
       | undefined;
   }
 }
@@ -463,5 +496,126 @@ describe('readBonkSoundEvent and describeBonkEvent', () => {
     ).toBe('#7 sound ribbit at 80% (checkin, Hopper)');
     expect(describeBonkEvent({ type: 'calibrate', step: 'next', seq: 8, at: 0 })).toBe('#8 calibrate next');
     expect(describeBonkEvent({ type: 'reload', seq: 9, at: 0 })).toBe('#9 reload');
+  });
+});
+
+describe('BonkEngine model actions (hotkey events)', () => {
+  beforeEach(() => {
+    vts.hotkeys = [HEAD_PAT, HAIR_OFF];
+  });
+
+  const headPat = {
+    type: 'hotkey',
+    hotkey: { id: '95a039be1f72460c898e426fe7818a12', name: 'Anim Head Pat' },
+    kind: 'animation',
+    source: 'command',
+    by: 'Hopper',
+  };
+  const hairOff = {
+    type: 'hotkey',
+    hotkey: { id: HAIR_OFF.hotkeyID, name: 'EXP - Hair OFF' },
+    kind: 'expression',
+    expression: { mode: 'timed', seconds: 30 },
+    source: 'dashboard',
+    by: 'Dashboard',
+  };
+
+  it('reports the model’s hotkeys on each poll, and none in the goodbye', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.lastStatus()?.hotkeys).toEqual([
+      { id: HEAD_PAT.hotkeyID, name: 'Anim Head Pat', type: 'TriggerAnimation', file: HEAD_PAT.file },
+      { id: HAIR_OFF.hotkeyID, name: 'EXP - Hair OFF', type: 'ToggleExpression', file: HAIR_OFF.file },
+    ]);
+    windowListeners.get('pagehide')?.({ persisted: false });
+    expect(JSON.parse(beacons[0]!.body).status.hotkeys).toBeUndefined();
+  });
+
+  it('says when the reported hotkey list was cut short, and still presses the rest', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.lastStatus()).not.toHaveProperty('hotkeysTruncated');
+    engine?.stop();
+
+    vts.hotkeys = [
+      ...Array.from({ length: 250 }, (_, i) => ({
+        hotkeyID: (i + 1).toString(16).padStart(32, '1'),
+        name: `Filler ${i}`,
+        type: 'ToggleExpression',
+        file: '',
+      })),
+      HEAD_PAT,
+    ];
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.lastStatus()?.hotkeys).toHaveLength(200);
+    expect(api.lastStatus()?.hotkeysTruncated).toBe(true);
+  });
+
+  it('presses the hotkey even while Bonk is off, found by name after a re-import', async () => {
+    api.on = false;
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push(headPat);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(vts.presses).toEqual([{ type: 'HotkeyTriggerRequest', data: { hotkeyID: HEAD_PAT.hotkeyID } }]);
+  });
+
+  it('switches Hair off on, then back off after its seconds', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push(hairOff);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(vts.presses).toEqual([
+      { type: 'ExpressionActivationRequest', data: { expressionFile: HAIR_OFF.file, active: true } },
+    ]);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(vts.presses.at(-1)).toEqual({
+      type: 'ExpressionActivationRequest',
+      data: { expressionFile: HAIR_OFF.file, active: false },
+    });
+  });
+
+  it('switches a timed expression back off when the browser source closes', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push(hairOff);
+    await vi.advanceTimersByTimeAsync(1_500);
+    windowListeners.get('pagehide')?.({ persisted: false });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(vts.presses.map((press) => press.data.active)).toEqual([true, false]);
+  });
+
+  it('reads the list again for a hotkey added since, and skips unknown ones', async () => {
+    makeEngine().start();
+    // A list read moments ago (as the model loaded) isn't read again straight away.
+    await vi.advanceTimersByTimeAsync(4_000);
+    vts.hotkeys = [...vts.hotkeys, { name: 'Anim Gift', type: 'TriggerAnimation', file: 'Anim Gift.motion3.json', hotkeyID: 'c'.repeat(32) }];
+    api.push({ ...headPat, hotkey: { id: '', name: 'anim gift' } });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(vts.presses).toEqual([{ type: 'HotkeyTriggerRequest', data: { hotkeyID: 'c'.repeat(32) } }]);
+    api.push({ ...headPat, hotkey: { id: '', name: 'Anim Moonwalk' } });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(vts.presses).toHaveLength(1);
+  });
+
+  it('skips hotkeys while calibrating', async () => {
+    vts.model = { ...ORIGINAL };
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push({ type: 'calibrate', step: 'start' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push(headPat);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(vts.presses).toEqual([]);
+  });
+
+  it('describes hotkey events for the debug chip', () => {
+    expect(describeBonkEvent({ ...hairOff, seq: 4, at: 0 } as never)).toBe(
+      '#4 hotkey “EXP - Hair OFF” expression for 30s (dashboard, Dashboard)',
+    );
+    expect(describeBonkEvent({ ...headPat, seq: 5, at: 0 } as never)).toBe(
+      '#5 hotkey “Anim Head Pat” animation (command, Hopper)',
+    );
   });
 });

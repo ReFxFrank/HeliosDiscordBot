@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   BONK_EVENTS_KEPT,
+  BONK_HOTKEYS_MAX,
   BONK_EVENT_MAX_AGE_MS,
   BONK_PUSH_LUA,
   TWITCH_BONK_BUILTIN_ITEMS,
@@ -13,11 +14,15 @@ import {
   bonkEventsAfter,
   bonkEventsKey,
   bonkGemTier,
+  bonkHotkeyEvent,
+  bonkHotkeyMissing,
   bonkImagePath,
   bonkOverlayKey,
   bonkSeqKey,
   bonkSoundPath,
+  findBonkHotkey,
   isBonkSoundRef,
+  parseBonkHotkeyList,
   parseBonkOverlayStatus,
   pushBonkEvent,
 } from './twitchBonk';
@@ -327,5 +332,166 @@ describe('parseBonkOverlayStatus', () => {
     expect(parseBonkOverlayStatus('{')).toBeNull();
     expect(parseBonkOverlayStatus('null')).toBeNull();
     expect(parseBonkOverlayStatus(JSON.stringify({ vts: 'connected' }))).toBeNull();
+  });
+});
+
+describe('model action hotkeys', () => {
+  const model = [
+    {
+      id: 'a13db8ebdabb419b96be82a9a9d3ad81',
+      name: 'Anim Gift',
+      type: 'TriggerAnimation',
+      file: 'Anim Gift.motion3.json',
+    },
+    {
+      id: '59905eb600ae413b83355a62c5a0aa09',
+      name: 'EXP - Hair OFF',
+      type: 'ToggleExpression',
+      file: 'EXP - Hair OFF.exp3.json',
+    },
+    {
+      id: 'ffffffffffffffffffffffffffffffff',
+      name: 'anim gift',
+      type: 'TriggerAnimation',
+      file: '',
+    },
+  ];
+
+  it('finds a hotkey by id, then exact name, then name ignoring case', () => {
+    expect(
+      findBonkHotkey(model, { id: 'ffffffffffffffffffffffffffffffff', name: 'Anim Gift' })?.id,
+    ).toBe('ffffffffffffffffffffffffffffffff');
+    // A re-imported model has new ids: the name still finds it, exact match first.
+    expect(
+      findBonkHotkey(model, { id: '00000000000000000000000000000000', name: 'Anim Gift' })?.id,
+    ).toBe('a13db8ebdabb419b96be82a9a9d3ad81');
+    expect(findBonkHotkey(model, { id: '', name: ' exp - hair off ' })?.id).toBe(
+      '59905eb600ae413b83355a62c5a0aa09',
+    );
+    expect(findBonkHotkey(model, { id: '', name: 'Anim Shake' })).toBeNull();
+    expect(findBonkHotkey(model, { id: '', name: '  ' })).toBeNull();
+    expect(
+      findBonkHotkey([], { id: 'a13db8ebdabb419b96be82a9a9d3ad81', name: 'Anim Gift' }),
+    ).toBeNull();
+  });
+
+  it('only sends the expression part for expressions', () => {
+    const expression = { mode: 'timed' as const, seconds: 30 };
+    expect(
+      bonkHotkeyEvent(
+        { hotkey: { id: 'x', name: 'Anim Shake' }, kind: 'animation', expression },
+        'command',
+        'Froggo',
+      ),
+    ).toEqual({
+      type: 'hotkey',
+      hotkey: { id: 'x', name: 'Anim Shake' },
+      kind: 'animation',
+      source: 'command',
+      by: 'Froggo',
+    });
+    expect(
+      bonkHotkeyEvent(
+        { hotkey: { id: '', name: 'EXP - Hair OFF' }, kind: 'expression', expression },
+        'dashboard',
+        'Dashboard',
+      ),
+    ).toMatchObject({ kind: 'expression', expression: { mode: 'timed', seconds: 30 } });
+  });
+
+  it('pushes a hotkey event like any other', async () => {
+    const redis = { eval: vi.fn().mockResolvedValue(3) };
+    const event = bonkHotkeyEvent(
+      {
+        hotkey: { id: '', name: 'Anim Gift' },
+        kind: 'animation',
+        expression: { mode: 'toggle', seconds: 1 },
+      },
+      'giftsub',
+      'Froggo',
+    );
+    await pushBonkEvent(redis, 'g1', event, 1000);
+    const body = JSON.parse(redis.eval.mock.calls[0]?.[4] as string) as Record<string, unknown>;
+    expect(body).toEqual({ at: 1000, ...event });
+  });
+
+  it('cleans the hotkey list from a heartbeat', () => {
+    expect(parseBonkHotkeyList(undefined)).toBeNull();
+    expect(parseBonkHotkeyList('nope')).toBeNull();
+    expect(
+      parseBonkHotkeyList([
+        { id: ' a1 ', name: ' Anim Gift ', type: 'TriggerAnimation', file: 'gift.motion3.json' },
+        { id: 'a2', name: 'n'.repeat(100), type: 7 },
+        { id: '', name: 'no id' },
+        { id: 'a3' },
+        null,
+        'garbage',
+      ]),
+    ).toEqual([
+      { id: 'a1', name: 'Anim Gift', type: 'TriggerAnimation', file: 'gift.motion3.json' },
+      { id: 'a2', name: 'n'.repeat(64), type: '', file: '' },
+    ]);
+    const many = Array.from({ length: 500 }, (_, index) => ({
+      id: `h${index}`,
+      name: `Hotkey ${index}`,
+    }));
+    expect(parseBonkHotkeyList(many)).toHaveLength(BONK_HOTKEYS_MAX);
+    // The overlay's own working list can keep them all.
+    expect(parseBonkHotkeyList(many, Infinity)).toHaveLength(500);
+  });
+
+  it('says when the heartbeat’s hotkey list is only part of the model’s', () => {
+    const base = {
+      at: 5,
+      vts: 'connected',
+      model: { id: 'm1', name: 'Big' },
+      calibrated: false,
+      calibration: { step: 'idle', message: null },
+    };
+    const many = Array.from({ length: BONK_HOTKEYS_MAX + 1 }, (_, index) => ({
+      id: `h${index}`,
+      name: `Hotkey ${index}`,
+    }));
+    const cut = parseBonkOverlayStatus(JSON.stringify({ ...base, hotkeys: many }));
+    expect(cut?.hotkeys).toHaveLength(BONK_HOTKEYS_MAX);
+    expect(cut?.hotkeysTruncated).toBe(true);
+    // The overlay cut it itself (to fit the heartbeat).
+    expect(
+      parseBonkOverlayStatus(
+        JSON.stringify({ ...base, hotkeys: [model[0]], hotkeysTruncated: true }),
+      )?.hotkeysTruncated,
+    ).toBe(true);
+    const whole = parseBonkOverlayStatus(JSON.stringify({ ...base, hotkeys: [model[0]] }));
+    expect(whole).not.toHaveProperty('hotkeysTruncated');
+    // Without a list the flag means nothing.
+    expect(
+      parseBonkOverlayStatus(JSON.stringify({ ...base, hotkeysTruncated: true })),
+    ).not.toHaveProperty('hotkeysTruncated');
+    // Only a whole list can say a hotkey is missing.
+    const gift = { id: '', name: 'Anim Gift' };
+    const shake = { id: '', name: 'Anim Shake' };
+    expect(bonkHotkeyMissing(whole!, gift)).toBe(false);
+    expect(bonkHotkeyMissing(whole!, shake)).toBe(true);
+    expect(bonkHotkeyMissing({ ...whole!, hotkeysTruncated: true }, shake)).toBe(false);
+    expect(bonkHotkeyMissing({}, shake)).toBe(false);
+  });
+
+  it('keeps the hotkeys in the heartbeat, and leaves them out when the overlay sends none', () => {
+    const base = {
+      at: 5,
+      vts: 'connected',
+      model: { id: 'm1', name: 'Type-H4' },
+      calibrated: false,
+      calibration: { step: 'idle', message: null },
+    };
+    expect(parseBonkOverlayStatus(JSON.stringify({ ...base, hotkeys: [model[0]] }))).toEqual({
+      ...base,
+      hotkeys: [model[0]],
+    });
+    expect(parseBonkOverlayStatus(JSON.stringify({ ...base, hotkeys: [] }))?.hotkeys).toEqual([]);
+    expect(parseBonkOverlayStatus(JSON.stringify(base))).not.toHaveProperty('hotkeys');
+    expect(parseBonkOverlayStatus(JSON.stringify({ ...base, hotkeys: 'lots' }))).not.toHaveProperty(
+      'hotkeys',
+    );
   });
 });

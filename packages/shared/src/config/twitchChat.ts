@@ -10,6 +10,8 @@ import {
   bonkImagePath,
   bonkSoundPath,
   isBonkSoundRef,
+  TWITCH_MODEL_ACTION_KINDS,
+  TWITCH_MODEL_EXPRESSION_MODES,
   type TwitchBonkSoundRef,
 } from '../twitchBonk';
 
@@ -1916,6 +1918,201 @@ export function twitchCheckInReward(
 /** How long Twitch analytics are kept. */
 export const TWITCH_ANALYTICS_RETENTION_DAYS = 365;
 
+// ── Model actions ───────────────────────────────────────────────────────────
+
+/** Most model actions a channel can set up. */
+export const TWITCH_MODEL_ACTIONS_MAX = 30;
+
+/**
+ * A command name, or '' for "no command yet" (a saved action can keep an
+ * empty name while its command is switched off).
+ */
+const optionalCommandName = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .transform((name) => name.replace(/^!+/, ''))
+  .pipe(
+    z
+      .string()
+      .regex(/^([a-z0-9_]{1,30})?$/, 'Command names use letters, numbers and _ (up to 30).'),
+  );
+
+/**
+ * One model action: presses a VTube Studio hotkey through the Bonk overlay
+ * when a chat command, a channel point reward, a cheer, a sub, a gift, a
+ * follow or a raid comes in. The keybind in VTube Studio doesn't matter: the
+ * overlay presses the hotkey itself through the VTube Studio API.
+ */
+export const twitchModelActionSchema = z.object({
+  id,
+  enabled: z.boolean().default(true),
+  /** Shown on the dashboard and the public commands page. */
+  label: z.string().trim().min(1, 'Give the action a name.').max(40),
+  /**
+   * The hotkey in VTube Studio: its id when picked from the live model, and
+   * always its name, so it still works after the model is imported again
+   * (which gives every hotkey a new id).
+   */
+  hotkey: z.object({
+    id: z
+      .string()
+      .trim()
+      .regex(/^([0-9a-fA-F]{32})?$/, 'That isn’t a VTube Studio hotkey id.')
+      .default(''),
+    name: z.string().trim().min(1, 'Pick a hotkey from the model, or type its name.').max(64),
+  }),
+  kind: z.enum(TWITCH_MODEL_ACTION_KINDS).default('other'),
+  /** How an expression switches (only used when kind is "expression"). */
+  expression: z
+    .object({
+      mode: z.enum(TWITCH_MODEL_EXPRESSION_MODES).default('timed'),
+      /** For "timed": seconds before it switches back off. */
+      seconds: z.number().int().min(1).max(600).default(30),
+    })
+    .default({}),
+  /** A chat command that plays it (!name). */
+  command: z
+    .object({
+      enabled: z.boolean().default(false),
+      name: optionalCommandName.default(''),
+      permission: z.enum(TWITCH_PERMISSIONS).default('everyone'),
+      /** Loyalty points it costs (0 = free; needs Points on). */
+      cost: pointAmount(0),
+      /** Seconds before the same viewer can use it again (mods skip it). */
+      userCooldown: z.number().int().min(0).max(3600).default(30),
+    })
+    .default({}),
+  /** A channel point reward that plays it (its title on Twitch, matched ignoring case). */
+  reward: z
+    .object({
+      enabled: z.boolean().default(false),
+      title: z.string().trim().max(45).default(''),
+    })
+    .default({}),
+  /** Cheers of at least `min` bits. */
+  bits: z
+    .object({
+      enabled: z.boolean().default(false),
+      min: z.number().int().min(1).max(1_000_000).default(100),
+    })
+    .default({}),
+  /** New subs and resubs. */
+  subs: z.boolean().default(false),
+  /** Gift subs (a gift bomb plays it once). */
+  giftSubs: z.boolean().default(false),
+  /** New followers (once per viewer per 30 days). */
+  follows: z.boolean().default(false),
+  raids: z.boolean().default(false),
+});
+export type TwitchModelAction = z.infer<typeof twitchModelActionSchema>;
+export type TwitchModelActionInput = z.input<typeof twitchModelActionSchema>;
+
+const modelActionsSchema = z
+  .object({
+    /** Off until the streamer sets it up on the Model page. */
+    enabled: z.boolean().default(false),
+    /** Only while live (the dashboard's Play buttons always work). */
+    liveOnly: z.boolean().default(true),
+    /** Seconds between any two chat command actions, channel-wide. */
+    globalCooldown: z.number().int().min(0).max(600).default(3),
+    actions: z.array(twitchModelActionSchema).max(TWITCH_MODEL_ACTIONS_MAX).default([]),
+  })
+  .default({});
+export type TwitchModelActionsConfig = z.infer<typeof modelActionsSchema>;
+
+/** Whether an action's chat command answers right now (the feature, the action and its command are on). */
+export function modelActionCommandActive(
+  section: Pick<TwitchModelActionsConfig, 'enabled'>,
+  action: Pick<TwitchModelAction, 'enabled' | 'command'>,
+): boolean {
+  return section.enabled && action.enabled && action.command.enabled && action.command.name !== '';
+}
+
+/**
+ * The action whose chat command is `name` (with or without "!", any case), or
+ * null. Only while the feature, the action and its command are on; going live
+ * and cooldowns are the bot's job.
+ */
+export function modelActionByCommand(
+  config: { modelActions: TwitchModelActionsConfig },
+  name: string,
+): TwitchModelAction | null {
+  const wanted = name.trim().toLowerCase().replace(/^!+/, '');
+  if (!wanted) return null;
+  const section = config.modelActions;
+  return (
+    section.actions.find(
+      (action) => modelActionCommandActive(section, action) && action.command.name === wanted,
+    ) ?? null
+  );
+}
+
+/**
+ * The actions a channel point reward plays (matched by title ignoring case,
+ * like Bonk rewards). Several actions may share one reward. Empty while the
+ * feature is off.
+ */
+export function modelActionsForReward(
+  config: { modelActions: TwitchModelActionsConfig },
+  title: string,
+): TwitchModelAction[] {
+  const wanted = title.trim().toLowerCase();
+  const section = config.modelActions;
+  if (!wanted || !section.enabled) return [];
+  return section.actions.filter(
+    (action) =>
+      action.enabled &&
+      action.reward.enabled &&
+      action.reward.title.trim().toLowerCase() === wanted,
+  );
+}
+
+/**
+ * Actions offered for the Type-H4 model on the Model page (its hotkey ids and
+ * names from the model's .vtube.json). The streamer reviews them before
+ * saving; the dashboard gives each one an id.
+ */
+export const TWITCH_MODEL_ACTION_SUGGESTIONS: readonly Omit<TwitchModelAction, 'id'>[] = (
+  [
+    {
+      label: 'Gift',
+      hotkey: { id: 'a13db8ebdabb419b96be82a9a9d3ad81', name: 'Anim Gift' },
+      kind: 'animation',
+      giftSubs: true,
+    },
+    {
+      label: 'Shake',
+      hotkey: { id: 'ffcf66d18fb44cefb50bc8dcd9fd2fa3', name: 'Anim Shake' },
+      kind: 'animation',
+      command: { enabled: true, name: 'shake', permission: 'everyone', cost: 0 },
+    },
+    {
+      label: 'Head pat',
+      hotkey: { id: '95a039be1f72460c898e426fe7818a12', name: 'Anim Head Pat' },
+      kind: 'animation',
+      command: { enabled: true, name: 'headpat', permission: 'everyone', cost: 0 },
+    },
+    {
+      label: 'Bit drop',
+      hotkey: { id: '96fa2ef4e9a449f8860da35a48cfd61a', name: 'Anim Bit Drop' },
+      kind: 'animation',
+      bits: { enabled: true, min: 100 },
+    },
+    {
+      label: 'Hair off',
+      hotkey: { id: '59905eb600ae413b83355a62c5a0aa09', name: 'EXP - Hair OFF' },
+      kind: 'expression',
+      expression: { mode: 'timed', seconds: 30 },
+      command: { enabled: true, name: 'hairoff', permission: 'moderator', cost: 0 },
+    },
+  ] satisfies Omit<TwitchModelActionInput, 'id'>[]
+).map((input) => {
+  // Parsed so every suggestion has all its fields filled in, like a saved action.
+  const { id: _id, ...action } = twitchModelActionSchema.parse({ id: 'suggested', ...input });
+  return action;
+});
+
 // ── Whole config ────────────────────────────────────────────────────────────
 
 export const twitchChatConfigSchema = z.preprocess(
@@ -1983,6 +2180,7 @@ export const twitchChatConfigSchema = z.preprocess(
       tts: ttsSchema,
       bonk: bonkSchema,
       checkIn: checkInSchema,
+      modelActions: modelActionsSchema,
     })
     .superRefine((config, ctx) => {
       const defaultNames = new Map<string, TwitchDefaultKey>();
@@ -1994,10 +2192,30 @@ export const twitchChatConfigSchema = z.preprocess(
           defaultNames.set(name, doc.key);
         }
       }
+      // Model action commands that answer right now, by name (to their label),
+      // so a clash is also reported from the custom command's side: whoever
+      // adds or switches on a custom !shake (on the dashboard or with !addcmd,
+      // which shows the first problem as it is) is told what holds the name.
+      const modelActionNames = new Map<string, string>();
+      for (const action of config.modelActions.actions) {
+        if (!modelActionCommandActive(config.modelActions, action)) continue;
+        if (!modelActionNames.has(action.command.name)) {
+          modelActionNames.set(action.command.name, action.label);
+        }
+      }
       const customNames = new Map<string, string>();
       config.commands.forEach((command, index) => {
         for (const name of [command.name, ...command.aliases]) {
           const owner = defaultNames.get(name);
+          const actionLabel = modelActionNames.get(name);
+          // A default owning the name is already reported (for both sides).
+          if (actionLabel !== undefined && owner === undefined && command.enabled) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['commands', index, 'name'],
+              message: `!${name} is the “${actionLabel}” model action’s command (Model page). Pick another name, or switch that action’s command off first.`,
+            });
+          }
           // A switched-off custom command never answers (the bot skips it and
           // the default takes the name), so it can keep the name. That way
           // turning on check-ins doesn't break an old custom !ribbit.
@@ -2147,6 +2365,84 @@ export const twitchChatConfigSchema = z.preprocess(
           titles.add(title);
         });
       }
+      {
+        const section = config.modelActions;
+        const at = (index: number, ...path: (string | number)[]) => [
+          'modelActions',
+          'actions',
+          index,
+          ...path,
+        ];
+        // Only switched-on custom commands answer, so only they keep their name.
+        const liveCustomNames = new Set<string>();
+        for (const command of config.commands) {
+          if (!command.enabled) continue;
+          for (const name of [command.name, ...command.aliases]) liveCustomNames.add(name);
+        }
+        const ids = new Set<string>();
+        const actionNames = new Map<string, string>();
+        section.actions.forEach((action, index) => {
+          if (ids.has(action.id)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'id'),
+              message: 'Two model actions share an id.',
+            });
+          }
+          ids.add(action.id);
+          if (!action.enabled) return;
+          if (action.command.enabled && action.command.name === '') {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'command', 'name'),
+              message: 'Give the chat command a name, or switch it off.',
+            });
+          }
+          if (action.reward.enabled && action.reward.title === '') {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'reward', 'title'),
+              message: 'Type the channel point reward’s title, or switch it off.',
+            });
+          }
+          // The rest only matters while the command can actually answer.
+          if (!modelActionCommandActive(section, action)) return;
+          const name = action.command.name;
+          const owner = defaultNames.get(name);
+          if (owner !== undefined) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'command', 'name'),
+              message:
+                owner === 'checkin'
+                  ? `!${name} is the check-in command (Points page). Pick another name.`
+                  : `!${name} is a default command (turn that off first).`,
+            });
+          } else if (liveCustomNames.has(name)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'command', 'name'),
+              message: `!${name} is a custom command. Switch that command off or pick another name.`,
+            });
+          }
+          const other = actionNames.get(name);
+          if (other !== undefined && other !== action.id) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'command', 'name'),
+              message: `!${name} is used by two model actions.`,
+            });
+          }
+          actionNames.set(name, action.id);
+          if (action.command.cost > 0 && !points.enabled) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'command', 'cost'),
+              message: `Turn on Points to charge for !${name}, or set the cost to 0.`,
+            });
+          }
+        });
+      }
       config.blockedTerms.terms.forEach((term, index) => {
         if (term.regex && !isValidRegex(term.phrase)) {
           ctx.addIssue({
@@ -2181,6 +2477,7 @@ export const TWITCH_SECTIONS = [
   'tts',
   'bonk',
   'checkIn',
+  'modelActions',
 ] as const satisfies readonly (keyof TwitchChatConfig)[];
 export type TwitchSection = (typeof TWITCH_SECTIONS)[number];
 
@@ -2285,6 +2582,10 @@ export function twitchChatConfigProblems(config: unknown): string[] {
     }
     if (section === 'keywords' && typeof index === 'number') {
       return `Keyword “${data.keywords?.[index]?.name ?? index + 1}”: ${issue.message}`;
+    }
+    if (section === 'modelActions' && index === 'actions' && typeof issue.path[2] === 'number') {
+      const label = data.modelActions?.actions?.[issue.path[2]]?.label;
+      return `Model action “${label || issue.path[2] + 1}”: ${issue.message}`;
     }
     return issue.message;
   });

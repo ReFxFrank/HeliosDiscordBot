@@ -3,12 +3,15 @@ import {
   TWITCH_BONK_DEFAULT_ITEMS,
   TWITCH_CHECKIN_MAX_STREAK_CAP,
   TWITCH_DEFAULTS,
+  TWITCH_MODEL_ACTION_SUGGESTIONS,
   TWITCH_SECTIONS,
   TWITCH_TTS_MAX_CHARS,
   TTS_FALLBACK_VOICE,
   TWITCH_TTS_VOICES,
   ttsPiperVoice,
   ttsVoiceInfo,
+  modelActionByCommand,
+  modelActionsForReward,
   twitchCanUse,
   twitchChatConfigProblems,
   twitchChatConfigSchema,
@@ -482,8 +485,9 @@ describe('Twitch bonk settings', () => {
       }));
       expect(twitchChatConfigSchema.safeParse({ bonk: { sounds: many } }).success).toBe(false);
       expect(
-        twitchChatConfigSchema.safeParse({ bonk: { sounds: many.slice(0, TWITCH_BONK_MAX_SOUNDS) } })
-          .success,
+        twitchChatConfigSchema.safeParse({
+          bonk: { sounds: many.slice(0, TWITCH_BONK_MAX_SOUNDS) },
+        }).success,
       ).toBe(true);
     });
   });
@@ -532,9 +536,9 @@ describe('Twitch check-in settings', () => {
     ]) {
       expect(twitchChatConfigSchema.safeParse({ checkIn }).success).toBe(false);
     }
-    expect(twitchChatConfigSchema.safeParse({ checkIn: { reward: 0, streakBonus: 0 } }).success).toBe(
-      true,
-    );
+    expect(
+      twitchChatConfigSchema.safeParse({ checkIn: { reward: 0, streakBonus: 0 } }).success,
+    ).toBe(true);
   });
 
   it('accepts built-in, random and default sounds, and uploaded ones that still exist', () => {
@@ -646,5 +650,230 @@ describe('Twitch chat permissions', () => {
     expect(twitchCanUse('moderator', 'vip')).toBe(true);
     expect(twitchCanUse('vip', 'subscriber')).toBe(true);
     expect(twitchCanUse('subscriber', 'vip')).toBe(false);
+  });
+});
+
+describe('Twitch model actions', () => {
+  const action = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    label: 'Shake',
+    hotkey: { id: 'ffcf66d18fb44cefb50bc8dcd9fd2fa3', name: 'Anim Shake' },
+    kind: 'animation',
+    ...extra,
+  });
+  const withCommand = (id: string, name: string, extra: Record<string, unknown> = {}) =>
+    action(id, { command: { enabled: true, name, ...extra } });
+
+  it('is off by default and saves on its own', () => {
+    const { modelActions } = twitchChatConfigSchema.parse({});
+    expect(modelActions).toEqual({
+      enabled: false,
+      liveOnly: true,
+      globalCooldown: 3,
+      actions: [],
+    });
+    expect(TWITCH_SECTIONS).toContain('modelActions');
+  });
+
+  it('fills in an action’s defaults', () => {
+    const parsed = twitchChatConfigSchema.parse({
+      modelActions: { actions: [action('a1', { kind: undefined })] },
+    });
+    expect(parsed.modelActions.actions[0]).toEqual({
+      id: 'a1',
+      enabled: true,
+      label: 'Shake',
+      hotkey: { id: 'ffcf66d18fb44cefb50bc8dcd9fd2fa3', name: 'Anim Shake' },
+      kind: 'other',
+      expression: { mode: 'timed', seconds: 30 },
+      command: { enabled: false, name: '', permission: 'everyone', cost: 0, userCooldown: 30 },
+      reward: { enabled: false, title: '' },
+      bits: { enabled: false, min: 100 },
+      subs: false,
+      giftSubs: false,
+      follows: false,
+      raids: false,
+    });
+  });
+
+  it('checks hotkeys and command names', () => {
+    const ok = (extra: Record<string, unknown>) =>
+      twitchChatConfigSchema.safeParse({ modelActions: { actions: [action('a1', extra)] } })
+        .success;
+    expect(ok({ hotkey: { id: 'not-hex', name: 'Anim Shake' } })).toBe(false);
+    expect(ok({ hotkey: { id: '', name: '' } })).toBe(false);
+    expect(ok({ hotkey: { id: '', name: 'Anim Shake' } })).toBe(true);
+    expect(ok({ command: { name: 'has space' } })).toBe(false);
+    expect(ok({ label: '' })).toBe(false);
+    const parsed = twitchChatConfigSchema.parse({
+      modelActions: { actions: [action('a1', { command: { name: '!HeadPat' } })] },
+    });
+    expect(parsed.modelActions.actions[0]?.command.name).toBe('headpat');
+  });
+
+  it('needs a name for a switched-on command and a title for a switched-on reward', () => {
+    expect(
+      twitchChatConfigProblems({
+        modelActions: {
+          actions: [action('a1', { command: { enabled: true }, reward: { enabled: true } })],
+        },
+      }),
+    ).toEqual([
+      'Model action “Shake”: Give the chat command a name, or switch it off.',
+      'Model action “Shake”: Type the channel point reward’s title, or switch it off.',
+    ]);
+  });
+
+  it('keeps action commands clear of defaults, enabled custom commands and each other', () => {
+    const problems = (config: Record<string, unknown>) => twitchChatConfigProblems(config);
+    expect(
+      problems({ modelActions: { enabled: true, actions: [withCommand('a1', 'uptime')] } }),
+    ).toEqual(['Model action “Shake”: !uptime is a default command (turn that off first).']);
+    // A default that's switched off doesn't own its name.
+    expect(
+      problems({
+        defaults: { uptime: { enabled: false } },
+        modelActions: { enabled: true, actions: [withCommand('a1', 'uptime')] },
+      }),
+    ).toEqual([]);
+    expect(
+      problems({
+        commands: [command('c1', 'hi', { aliases: ['shake'] })],
+        modelActions: { enabled: true, actions: [withCommand('a1', 'shake')] },
+      }),
+    ).toEqual([
+      'Command !hi: !shake is the “Shake” model action’s command (Model page). Pick another name, or switch that action’s command off first.',
+      'Model action “Shake”: !shake is a custom command. Switch that command off or pick another name.',
+    ]);
+    expect(
+      problems({
+        commands: [command('c1', 'shake', { enabled: false })],
+        modelActions: { enabled: true, actions: [withCommand('a1', 'shake')] },
+      }),
+    ).toEqual([]);
+    expect(
+      problems({
+        modelActions: {
+          enabled: true,
+          actions: [withCommand('a1', 'shake'), withCommand('a2', 'shake')],
+        },
+      }),
+    ).toEqual(['Model action “Shake”: !shake is used by two model actions.']);
+    // While the feature, the action or its command is off, the name isn't taken.
+    for (const modelActions of [
+      { enabled: false, actions: [withCommand('a1', 'uptime')] },
+      { enabled: true, actions: [{ ...withCommand('a1', 'uptime'), enabled: false }] },
+      { enabled: true, actions: [action('a1', { command: { name: 'uptime' } })] },
+    ]) {
+      expect(problems({ modelActions })).toEqual([]);
+    }
+  });
+
+  it('tells whoever adds a clashing custom command (like !addcmd) that a model action has the name', () => {
+    const parsed = twitchChatConfigSchema.safeParse({
+      commands: [command('c1', 'shake')],
+      modelActions: { enabled: true, actions: [withCommand('a1', 'shake')] },
+    });
+    expect(parsed.success).toBe(false);
+    // The bot's !addcmd replies with the first problem, unprefixed.
+    if (!parsed.success) {
+      expect(parsed.error.issues[0]?.path).toEqual(['commands', 0, 'name']);
+      expect(parsed.error.issues[0]?.message).toBe(
+        '!shake is the “Shake” model action’s command (Model page). Pick another name, or switch that action’s command off first.',
+      );
+    }
+    // A switched-off action command doesn't hold the name.
+    expect(
+      twitchChatConfigProblems({
+        commands: [command('c1', 'shake')],
+        modelActions: { enabled: false, actions: [withCommand('a1', 'shake')] },
+      }),
+    ).toEqual([]);
+  });
+
+  it('needs Points on to charge for an action command', () => {
+    const modelActions = { enabled: true, actions: [withCommand('a1', 'shake', { cost: 50 })] };
+    expect(twitchChatConfigProblems({ modelActions })).toEqual([
+      'Model action “Shake”: Turn on Points to charge for !shake, or set the cost to 0.',
+    ]);
+    const parsed = twitchChatConfigSchema.safeParse({ modelActions });
+    if (!parsed.success) {
+      expect(parsed.error.issues[0]?.path).toEqual([
+        'modelActions',
+        'actions',
+        0,
+        'command',
+        'cost',
+      ]);
+    }
+    expect(twitchChatConfigProblems({ modelActions, points: { enabled: true } })).toEqual([]);
+  });
+
+  it('refuses two actions with one id', () => {
+    expect(
+      twitchChatConfigProblems({ modelActions: { actions: [action('a1'), action('a1')] } }),
+    ).toEqual(['Model action “Shake”: Two model actions share an id.']);
+  });
+
+  it('finds the action for a chat command or a reward', () => {
+    const config = twitchChatConfigSchema.parse({
+      modelActions: {
+        enabled: true,
+        actions: [
+          withCommand('a1', 'shake'),
+          action('a2', { label: 'Pat', reward: { enabled: true, title: 'Head Pat' } }),
+          action('a3', { label: 'Pat too', reward: { enabled: true, title: ' head pat ' } }),
+          action('a4', {
+            label: 'Off',
+            enabled: false,
+            reward: { enabled: true, title: 'Head pat' },
+          }),
+          action('a5', { label: 'Reward off', reward: { enabled: false, title: 'Head pat' } }),
+        ],
+      },
+    });
+    expect(modelActionByCommand(config, '!Shake')?.id).toBe('a1');
+    expect(modelActionByCommand(config, 'shake')?.id).toBe('a1');
+    expect(modelActionByCommand(config, 'headpat')).toBeNull();
+    expect(modelActionByCommand(config, '')).toBeNull();
+    expect(modelActionsForReward(config, 'HEAD PAT').map((entry) => entry.id)).toEqual([
+      'a2',
+      'a3',
+    ]);
+    expect(modelActionsForReward(config, '')).toEqual([]);
+    const off = { modelActions: { ...config.modelActions, enabled: false } };
+    expect(modelActionByCommand(off, 'shake')).toBeNull();
+    expect(modelActionsForReward(off, 'Head Pat')).toEqual([]);
+  });
+
+  it('suggests the Type-H4 model’s five actions, ready to save', () => {
+    expect(TWITCH_MODEL_ACTION_SUGGESTIONS.map((entry) => entry.hotkey.name)).toEqual([
+      'Anim Gift',
+      'Anim Shake',
+      'Anim Head Pat',
+      'Anim Bit Drop',
+      'EXP - Hair OFF',
+    ]);
+    const [gift, shake, headpat, bitDrop, hairOff] = TWITCH_MODEL_ACTION_SUGGESTIONS;
+    expect(gift).toMatchObject({ kind: 'animation', giftSubs: true, command: { enabled: false } });
+    expect(shake?.command).toMatchObject({
+      enabled: true,
+      name: 'shake',
+      permission: 'everyone',
+      cost: 0,
+    });
+    expect(headpat?.command).toMatchObject({ enabled: true, name: 'headpat', cost: 0 });
+    expect(bitDrop?.bits).toEqual({ enabled: true, min: 100 });
+    expect(hairOff).toMatchObject({
+      kind: 'expression',
+      expression: { mode: 'timed', seconds: 30 },
+      command: { enabled: true, name: 'hairoff', permission: 'moderator' },
+    });
+    // All five saved together (with ids, as the dashboard adds them) is a valid config.
+    const actions = TWITCH_MODEL_ACTION_SUGGESTIONS.map((entry, index) => ({
+      ...entry,
+      id: `s${index}`,
+    }));
+    expect(twitchChatConfigProblems({ modelActions: { enabled: true, actions } })).toEqual([]);
   });
 });

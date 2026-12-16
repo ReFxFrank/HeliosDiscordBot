@@ -1,4 +1,4 @@
-import { twitchChatConfigSchema } from '@refx/shared';
+import { TWITCH_MODEL_ACTION_SUGGESTIONS, twitchChatConfigSchema } from '@refx/shared';
 import { describe, expect, it } from 'vitest';
 import { buildSections } from './twitch-public-commands';
 
@@ -115,6 +115,42 @@ describe('buildSections: commands that don’t work right now', () => {
     );
     expect(section?.title).toBe('Bonk');
     expect(section?.commands.map((c) => c.name)).toEqual(['bonk', 'barrage']);
+  });
+
+  it('lists model action commands under Model, after Bonk, only while they answer', () => {
+    const suggested = TWITCH_MODEL_ACTION_SUGGESTIONS.map((action, i) => ({
+      ...action,
+      id: `act-${i}`,
+    }));
+    expect(
+      buildSections(config({ modelActions: { actions: suggested } })).some((s) => s.id === 'model'),
+    ).toBe(false);
+    const sections = buildSections(
+      config({
+        points: { enabled: true, name: 'flies' },
+        bonk: { enabled: true },
+        modelActions: {
+          enabled: true,
+          actions: suggested.map((action) =>
+            action.label === 'Shake'
+              ? { ...action, command: { ...action.command, cost: 50 } }
+              : action,
+          ),
+        },
+      }),
+    );
+    const ids = sections.map((s) => s.id);
+    expect(ids.indexOf('model')).toBe(ids.indexOf('bonk') + 1);
+    const model = sections.find((s) => s.id === 'model');
+    expect(model?.title).toBe('Model');
+    expect(model?.commands.map((c) => c.name)).toEqual(['hairoff', 'headpat', 'shake']);
+    expect(model?.commands[0]).toMatchObject({
+      permission: 'Moderators',
+      staff: true,
+      parts: [{ kind: 'text', text: 'Plays “Hair off” on the streamer’s model.' }],
+      notes: ['Live only', '30s cooldown per viewer'],
+    });
+    expect(model?.commands[2]?.notes).toEqual(['50 flies', 'Live only', '30s cooldown per viewer']);
   });
 
   it('lists the !ribbit check-in under Points while check-ins are on, even with points off', () => {

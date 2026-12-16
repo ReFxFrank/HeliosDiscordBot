@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TwitchCommand } from '@refx/shared';
-import { whisperOnCooldown } from './twitchChatCommands';
+import { twitchChatConfigSchema, type TwitchCommand } from '@refx/shared';
+import { handleChatMessage, whisperOnCooldown } from './twitchChatCommands';
+import { handleModelActionCommand } from './twitchModelActions';
 import type { ChannelState, ChatRuntime, Chatter } from './twitchChatRuntime';
 
 // Nothing here touches the database or Redis; these keep the imports offline.
@@ -9,6 +10,8 @@ vi.mock('../services/redis', () => ({
   redis: { get: vi.fn(), set: vi.fn(), del: vi.fn(), eval: vi.fn() },
   subscriber: { subscribe: vi.fn(async () => undefined), on: vi.fn() },
 }));
+
+vi.mock('./twitchModelActions', () => ({ handleModelActionCommand: vi.fn(async () => undefined) }));
 
 const chatter: Chatter = { id: 'u1', login: 'viewer', name: 'Viewer', level: 'everyone' };
 
@@ -84,5 +87,100 @@ describe('whisperOnCooldown', () => {
   it('does nothing for a chatter without an id', async () => {
     await whisperOnCooldown(rt, state, { ...chatter, id: '' }, command('hi'), []);
     expect(respond).not.toHaveBeenCalled();
+  });
+});
+
+describe('model action commands in chat', () => {
+  const shake = {
+    id: 'act-shake',
+    label: 'Shake',
+    hotkey: { id: '', name: 'Anim Shake' },
+    kind: 'animation',
+    command: { enabled: true, name: 'shake' },
+  };
+
+  /** A channel and a broadcaster's message (so moderation stays out of it). */
+  function chat(config: Record<string, unknown>, text: string, extra: Record<string, unknown> = {}) {
+    const respond = vi.fn(async () => undefined);
+    const state = {
+      guildId: 'g1',
+      login: 'chan',
+      broadcasterId: 'b1',
+      live: true,
+      cooldowns: new Map(),
+      timerLines: new Map(),
+      history: { add: vi.fn() },
+      config: twitchChatConfigSchema.parse({ channel: 'chan', ...config }),
+    } as unknown as ChannelState;
+    const rt = {
+      respond,
+      variables: () => ({ user: 'Chan', args: [], channel: 'chan' }),
+    } as unknown as ChatRuntime;
+    const event = {
+      broadcaster_user_id: 'b1',
+      broadcaster_user_login: 'chan',
+      chatter_user_id: 'b1',
+      chatter_user_login: 'chan',
+      chatter_user_name: 'Chan',
+      message_id: 'm1',
+      message: { text },
+      badges: [{ set_id: 'broadcaster', id: '1', info: '' }],
+      ...extra,
+    };
+    return { state, rt, respond, run: () => handleChatMessage(rt, state, event) };
+  }
+
+  beforeEach(() => vi.mocked(handleModelActionCommand).mockClear());
+
+  it('runs a switched-on action’s command, any case, before custom commands', async () => {
+    const { state, rt, respond, run } = chat(
+      {
+        modelActions: { enabled: true, actions: [shake] },
+        // A switched-off custom command doesn't clash with it.
+        commands: [{ id: 'c1', name: 'shake', response: 'custom shake', enabled: false }],
+      },
+      '!Shake please',
+    );
+    await expect(run()).resolves.toBe(false);
+    expect(handleModelActionCommand).toHaveBeenCalledWith(
+      rt,
+      state,
+      expect.objectContaining({ id: 'b1', level: 'broadcaster' }),
+      expect.objectContaining({ id: 'act-shake' }),
+    );
+    expect(respond).not.toHaveBeenCalled();
+  });
+
+  it('ignores Shared Chat messages from a partner channel, like bonks and check-ins', async () => {
+    const config = {
+      modelActions: { enabled: true, actions: [shake] },
+      commands: [{ id: 'c1', name: 'shake', response: 'custom shake', enabled: false }],
+    };
+    const partner = chat(config, '!shake', { source_broadcaster_user_id: 'p1' });
+    await expect(partner.run()).resolves.toBe(false);
+    expect(handleModelActionCommand).not.toHaveBeenCalled();
+    expect(partner.respond).not.toHaveBeenCalled();
+    // This channel's own messages in a Shared Chat session still play.
+    const own = chat(config, '!shake', { source_broadcaster_user_id: 'b1' });
+    await own.run();
+    expect(handleModelActionCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the name to a custom command while the feature is off', async () => {
+    const { respond, run } = chat(
+      {
+        modelActions: { enabled: false, actions: [shake] },
+        commands: [{ id: 'c1', name: 'shake', response: 'custom shake' }],
+      },
+      '!shake',
+    );
+    await run();
+    expect(handleModelActionCommand).not.toHaveBeenCalled();
+    expect(respond).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'custom shake',
+      'say',
+    );
   });
 });

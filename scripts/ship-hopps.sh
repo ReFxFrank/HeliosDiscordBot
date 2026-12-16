@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+#
+# Ship this working tree to the Professor Hopps stack on the VPS and redeploy
+# it, run from Frank's PC (Git Bash). Hopps only: ReFx Assistant is frozen
+# since 2026-12-15 and must never be redeployed (its final code is kept on
+# the server as /home/debian/refx-bot-final-20261215.tar.gz).
+#
+#   bash scripts/ship-hopps.sh            # ship + build + migrate + restart
+#   bash scripts/ship-hopps.sh --ship-only
+#
+# Needs the ssh alias `rallyforge-staging-admin` (user debian, sudo).
+# /opt/hopps-bot is wiped and re-extracted on every ship, except .env, so
+# never keep anything else in it.
+set -euo pipefail
+
+HOST=rallyforge-staging-admin
+DIR=/opt/hopps-bot
+PROJECT=hopps-bot
+cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "▸ Packing the working tree"
+git ls-files -co --exclude-standard -z |
+  xargs -0 -I{} sh -c '[ -f "{}" ] && printf "%s\0" "{}" || true' >"$TMP/files.lst"
+tar --force-local -czf "$TMP/hopps-bot.tgz" --null -T "$TMP/files.lst"
+scp -q "$TMP/hopps-bot.tgz" "$HOST:/home/debian/hopps-bot.tgz"
+
+echo "▸ Extracting into $DIR"
+ssh "$HOST" "bash -s" <<EOF
+set -e
+sudo mkdir -p "$DIR"; sudo chown debian:debian "$DIR"; cd "$DIR"
+find . -mindepth 1 -maxdepth 1 ! -name .env -exec rm -rf {} +
+tar -xzf /home/debian/hopps-bot.tgz
+find . -type f \( -name '*.sh' -o -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.mjs' \
+  -o -name '*.json' -o -name '*.yml' -o -name '*.yaml' -o -name '*.prisma' -o -name '*.sql' \
+  -o -name '*.lua' -o -name '*.md' -o -name '*.css' -o -name 'Dockerfile' -o -name '.env.example' \
+  -o -name '*.toml' -o -name '.npmrc' -o -name '.dockerignore' \) -exec sed -i 's/\r\$//' {} +
+chmod +x scripts/*.sh
+echo "extracted (\$(du -sh . | cut -f1))"
+EOF
+
+[ "${1:-}" = "--ship-only" ] && exit 0
+
+echo "▸ Building, migrating and restarting"
+ssh "$HOST" "bash -s" <<EOF
+set -e
+cd "$DIR"
+C="sudo docker compose -p $PROJECT -f docker-compose.yml -f docker-compose.prod.yml --profile apps --profile tts"
+\$C build bot web 2>&1 </dev/null | tail -n 3
+\$C run --rm --no-deps bot pnpm --filter @refx/database migrate:deploy 2>&1 </dev/null | grep -E "applied|Applying|No pending|Error" || true
+\$C up -d 2>&1 </dev/null | tail -n 3
+for i in \$(seq 1 30); do
+  s=\$(\$C ps --format '{{.Service}}={{.Status}}' web </dev/null)
+  case "\$s" in *"(healthy)"*) break;; esac
+  sleep 5
+done
+echo "web: \$s"
+sleep 8
+\$C exec -T bot pnpm --filter @refx/bot deploy:commands 2>&1 </dev/null | tail -n 1
+echo "errors in the last 2 min: \$(\$C logs --since 2m bot web </dev/null 2>&1 | grep -cE '\"level\":(50|60)|EACCES|Unhandled')"
+sudo docker builder prune -af --filter until=168h >/dev/null 2>&1 || true
+EOF
+echo "✅ Hopps deployed."

@@ -223,11 +223,160 @@ export interface TwitchBonkSoundEvent {
   by: string;
 }
 
+// ── Model actions (VTube Studio hotkeys) ─────────────────────────────────────
+
+/**
+ * What a model action does in VTube Studio: play an animation, switch an
+ * expression, or anything else a hotkey can do (just pressed).
+ */
+export const TWITCH_MODEL_ACTION_KINDS = ['animation', 'expression', 'other'] as const;
+export type TwitchModelActionKind = (typeof TWITCH_MODEL_ACTION_KINDS)[number];
+
+/**
+ * How an expression action switches the expression:
+ * - "toggle": press the hotkey (on if it was off, off if it was on),
+ * - "on" / "off": always switch it on, or always off,
+ * - "timed": switch it on, then back off after `seconds` (a newer trigger
+ *   restarts the clock).
+ */
+export const TWITCH_MODEL_EXPRESSION_MODES = ['toggle', 'on', 'off', 'timed'] as const;
+export type TwitchModelExpressionMode = (typeof TWITCH_MODEL_EXPRESSION_MODES)[number];
+
+/** What set a model action off. */
+export const TWITCH_MODEL_ACTION_SOURCES = [
+  'command',
+  'reward',
+  'bits',
+  'sub',
+  'giftsub',
+  'follow',
+  'raid',
+  'test',
+  'dashboard',
+] as const;
+export type TwitchModelActionSource = (typeof TWITCH_MODEL_ACTION_SOURCES)[number];
+
+/** Which VTube Studio hotkey to press: found by id first, then by its name. */
+export interface TwitchModelHotkeyRef {
+  /** VTube Studio's hotkey id (32 hex characters), or '' to go by the name alone. */
+  id: string;
+  name: string;
+}
+
+/**
+ * Press a hotkey on the streamer's VTube Studio model. The overlay finds the
+ * hotkey by id, then by its exact name, then by its name ignoring case, so it
+ * still works after the model is imported again (which gives hotkeys new ids).
+ * Played even while Bonk throwing is off: model actions only borrow the overlay.
+ */
+export interface TwitchBonkHotkeyEvent {
+  type: 'hotkey';
+  hotkey: TwitchModelHotkeyRef;
+  kind: TwitchModelActionKind;
+  /** Only for expressions. */
+  expression?: { mode: TwitchModelExpressionMode; seconds: number };
+  source: TwitchModelActionSource;
+  /** Who it's from (display name), for the dashboard. */
+  by: string;
+}
+
+/**
+ * The event for one model action. The expression part is only sent for
+ * expressions, so an animation can't be "switched off after 30 seconds".
+ */
+export function bonkHotkeyEvent(
+  action: {
+    hotkey: TwitchModelHotkeyRef;
+    kind: TwitchModelActionKind;
+    expression: { mode: TwitchModelExpressionMode; seconds: number };
+  },
+  source: TwitchModelActionSource,
+  by: string,
+): TwitchBonkHotkeyEvent {
+  return {
+    type: 'hotkey',
+    hotkey: { id: action.hotkey.id, name: action.hotkey.name },
+    kind: action.kind,
+    ...(action.kind === 'expression'
+      ? { expression: { mode: action.expression.mode, seconds: action.expression.seconds } }
+      : {}),
+    source,
+    by,
+  };
+}
+
+/** One hotkey of the model loaded in VTube Studio, as the overlay reports it. */
+export interface TwitchBonkModelHotkey {
+  id: string;
+  name: string;
+  /** VTube Studio's action type ("TriggerAnimation", "ToggleExpression", …). */
+  type: string;
+  /** The animation or expression file it uses ('' when none). */
+  file: string;
+}
+
+/** Most hotkeys a heartbeat carries. */
+export const BONK_HOTKEYS_MAX = 200;
+/** Longest hotkey name kept (longer ones are cut). */
+export const BONK_HOTKEY_NAME_MAX = 64;
+
+/**
+ * Find a hotkey in the model's list: by id, then by exact name, then by name
+ * ignoring case and spaces at the ends. Null when the model has no such hotkey.
+ */
+export function findBonkHotkey<T extends { id: string; name: string }>(
+  hotkeys: readonly T[],
+  ref: TwitchModelHotkeyRef,
+): T | null {
+  if (ref.id) {
+    const byId = hotkeys.find((hotkey) => hotkey.id === ref.id);
+    if (byId) return byId;
+  }
+  const name = ref.name.trim();
+  if (!name) return null;
+  const exact = hotkeys.find((hotkey) => hotkey.name === name);
+  if (exact) return exact;
+  const folded = name.toLowerCase();
+  return hotkeys.find((hotkey) => hotkey.name.trim().toLowerCase() === folded) ?? null;
+}
+
+/**
+ * A model's hotkey list from a heartbeat (or the overlay's report), cleaned:
+ * entries without a string id and name are dropped, ids, names and files are
+ * cut to a sensible length and the list to `max` (BONK_HOTKEYS_MAX unless
+ * told otherwise: the overlay's own working list can pass Infinity, so it can
+ * still press a hotkey past the reported cut). Null when it isn't a list at
+ * all (an overlay that doesn't report hotkeys).
+ */
+export function parseBonkHotkeyList(
+  value: unknown,
+  max: number = BONK_HOTKEYS_MAX,
+): TwitchBonkModelHotkey[] | null {
+  if (!Array.isArray(value)) return null;
+  const hotkeys: TwitchBonkModelHotkey[] = [];
+  for (const entry of value) {
+    if (hotkeys.length >= max) break;
+    if (!entry || typeof entry !== 'object') continue;
+    const { id, name, type, file } = entry as Record<string, unknown>;
+    if (typeof id !== 'string' || typeof name !== 'string') continue;
+    const cleanId = id.trim().slice(0, 64);
+    if (!cleanId) continue;
+    hotkeys.push({
+      id: cleanId,
+      name: name.trim().slice(0, BONK_HOTKEY_NAME_MAX),
+      type: typeof type === 'string' ? type.trim().slice(0, 40) : '',
+      file: typeof file === 'string' ? file.trim().slice(0, 200) : '',
+    });
+  }
+  return hotkeys;
+}
+
 export type TwitchBonkEventBody =
   | TwitchBonkThrow
   | TwitchBonkCalibrate
   | TwitchBonkReload
-  | TwitchBonkSoundEvent;
+  | TwitchBonkSoundEvent
+  | TwitchBonkHotkeyEvent;
 export type TwitchBonkEvent = TwitchBonkEventBody & {
   /** Increasing per channel; overlays ask for events after the last one they saw. */
   seq: number;
@@ -355,6 +504,27 @@ export interface TwitchBonkOverlayStatus {
   calibration: { step: TwitchBonkCalibrationStep; message: string | null; rev?: number };
   /** Which copy of the overlay sent this (a random id per page load). */
   instance?: string;
+  /**
+   * The loaded model’s hotkeys (for the dashboard’s Model page), at most
+   * BONK_HOTKEYS_MAX. Missing from overlays that don’t report them yet.
+   */
+  hotkeys?: TwitchBonkModelHotkey[];
+  /**
+   * True when `hotkeys` is only part of the model's list (the overlay cut it
+   * to fit the heartbeat, or it had more than BONK_HOTKEYS_MAX). A hotkey
+   * missing from a cut list may still be on the model, so nobody should be
+   * refused over it.
+   */
+  hotkeysTruncated?: boolean;
+}
+
+/** Whether a heartbeat's hotkey list says for sure the model has no such hotkey. */
+export function bonkHotkeyMissing(
+  status: Pick<TwitchBonkOverlayStatus, 'hotkeys' | 'hotkeysTruncated'>,
+  ref: TwitchModelHotkeyRef,
+): boolean {
+  if (!status.hotkeys || status.hotkeysTruncated) return false;
+  return !findBonkHotkey(status.hotkeys, ref);
 }
 
 export function parseBonkOverlayStatus(raw: string | null): TwitchBonkOverlayStatus | null {
@@ -370,6 +540,12 @@ export function parseBonkOverlayStatus(raw: string | null): TwitchBonkOverlaySta
         ? { id: value.model.id, name: value.model.name }
         : null;
     const step = value.calibration?.step;
+    const hotkeys = parseBonkHotkeyList(value.hotkeys);
+    // Cut here (too many entries) or already cut by the overlay.
+    const truncated =
+      hotkeys !== null &&
+      (value.hotkeysTruncated === true ||
+        (Array.isArray(value.hotkeys) && value.hotkeys.length > BONK_HOTKEYS_MAX));
     return {
       at: value.at,
       vts,
@@ -389,6 +565,8 @@ export function parseBonkOverlayStatus(raw: string | null): TwitchBonkOverlaySta
           : {}),
       },
       ...(typeof value.instance === 'string' ? { instance: value.instance.slice(0, 64) } : {}),
+      ...(hotkeys ? { hotkeys } : {}),
+      ...(truncated ? { hotkeysTruncated: true } : {}),
     };
   } catch {
     return null;

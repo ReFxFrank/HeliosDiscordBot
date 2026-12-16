@@ -4,6 +4,7 @@ import {
   bonkBitGems,
   bonkImagePath,
   bonkSoundPath,
+  parseBonkHotkeyList,
   type TwitchBonkCalibrationStep,
   type TwitchBonkConfig,
   type TwitchBonkOverlayStatus,
@@ -37,8 +38,11 @@ export const BONK_MODEL_NAME_MAX = 100;
 export const BONK_CALIBRATION_LIMIT = 10;
 /** Most calibrated models kept per channel (the oldest goes first). */
 export const BONK_MAX_CALIBRATIONS = 50;
-/** Biggest request body the overlay API reads. */
-export const BONK_MAX_BODY_BYTES = 16_384;
+/**
+ * Biggest request body the overlay API reads. Room for a poll carrying the
+ * model's hotkey list (the overlay keeps that under 24 KB).
+ */
+export const BONK_MAX_BODY_BYTES = 49_152;
 /** An overlay copy's id (a random UUID per page load). */
 export const BONK_INSTANCE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -117,6 +121,7 @@ export function parseBonkOverlayReport(value: unknown): BonkOverlayReport | null
   const message = calibration.message;
   const rev = calibration.rev;
   const instance = bonkInstanceId(value.instance);
+  const hotkeys = parseBonkHotkeyList(value.hotkeys);
   return {
     vts: vts as TwitchBonkVtsState,
     model,
@@ -130,6 +135,11 @@ export function parseBonkOverlayReport(value: unknown): BonkOverlayReport | null
       ...(typeof rev === 'number' && Number.isSafeInteger(rev) && rev >= 0 ? { rev } : {}),
     },
     ...(instance ? { instance } : {}),
+    // Only alongside a model (a goodbye or a lost connection has none to list).
+    ...(hotkeys && model ? { hotkeys } : {}),
+    ...(hotkeys && model && value.hotkeysTruncated === true
+      ? { hotkeysTruncated: true as const }
+      : {}),
   };
 }
 
