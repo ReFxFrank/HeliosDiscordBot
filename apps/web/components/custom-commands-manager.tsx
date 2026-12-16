@@ -13,6 +13,7 @@ import {
   specToDraft,
   type EmbedDraft,
 } from './ui/embed-builder';
+import { buttonClass } from './ui/button';
 
 export interface TagSummary {
   name: string;
@@ -102,8 +103,10 @@ export function CustomCommandsManager({ guildId, tags }: { guildId: string; tags
           </Field>
         </div>
         <div>
-          <p className="mb-2 text-sm font-medium text-white/80">Message builder</p>
-          <p className="mb-3 text-xs text-white/45">
+          <p className="mb-2 text-sm font-medium text-[var(--color-fg-secondary)]">
+            Message builder
+          </p>
+          <p className="mb-3 text-xs text-[var(--color-fg-muted)]">
             A plain message, a rich embed, or both. Supports {'{user}'} and {'{server}'}.
           </p>
           <EmbedBuilder
@@ -127,12 +130,12 @@ export function CustomCommandsManager({ guildId, tags }: { guildId: string; tags
       </GlassCard>
 
       {tags.length > 0 && (
-        <GlassCard className="divide-y divide-white/5 p-0">
+        <GlassCard className="divide-y divide-[var(--color-line-soft)] p-0">
           {tags.map((tag) => (
             <div key={tag.name} className="flex items-center gap-3 px-4 py-3 text-sm">
               <div className="min-w-0 flex-1">
-                <p className="truncate font-mono font-medium text-white/90">{tag.name}</p>
-                <p className="truncate text-xs text-white/40">
+                <p className="truncate font-mono font-medium text-[var(--color-fg)]">{tag.name}</p>
+                <p className="truncate text-xs text-[var(--color-fg-muted)]">
                   {tag.embed ? '[embed] ' : ''}
                   {tag.content ?? ''} · {tag.uses} uses
                 </p>
@@ -141,7 +144,11 @@ export function CustomCommandsManager({ guildId, tags }: { guildId: string; tags
                 type="button"
                 onClick={() => setForm(formFromTag(tag))}
                 title="Edit"
-                className="rounded-md border border-white/10 p-1.5 text-white/60 hover:text-white"
+                className={buttonClass(
+                  'secondary',
+                  'sm',
+                  'w-8 px-0 text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]',
+                )}
               >
                 <Pencil className="h-4 w-4" />
               </button>
@@ -150,7 +157,11 @@ export function CustomCommandsManager({ guildId, tags }: { guildId: string; tags
                 onClick={() => remove(tag.name)}
                 disabled={pending}
                 title="Delete"
-                className="rounded-md border border-white/10 p-1.5 text-white/60 hover:text-[var(--color-danger)] disabled:opacity-40"
+                className={buttonClass(
+                  'secondary',
+                  'sm',
+                  'w-8 px-0 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]',
+                )}
               >
                 <Trash2 className="h-4 w-4" />
               </button>

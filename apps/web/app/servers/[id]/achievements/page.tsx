@@ -3,6 +3,7 @@ import { achievementsConfigSchema } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { AchievementsForm } from '../../../../components/achievements-form';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,12 +22,10 @@ export default async function AchievementsPage({ params }: { params: Promise<{ i
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Achievements</h2>
-        <p className="text-sm text-white/50">
-          Milestone rewards for level, messages, and voice time.
-        </p>
-      </div>
+      <PageHeader
+        title="Achievements"
+        description="Milestone rewards for level, messages, and voice time."
+      />
       <AchievementsForm guildId={id} initial={initial} roles={roles} channels={channels} />
     </div>
   );

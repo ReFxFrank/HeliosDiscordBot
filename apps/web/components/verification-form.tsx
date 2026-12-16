@@ -12,6 +12,7 @@ import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { saveVerificationConfig } from '../lib/config-actions';
 import { deployVerificationPanel } from '../lib/verification-actions';
 import { SettingsSection } from './ui/settings-section';
+import { buttonClass } from './ui/button';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { cn } from '../lib/utils';
@@ -101,15 +102,15 @@ export function VerificationForm({
                 className={cn(
                   'flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-colors',
                   active
-                    ? 'border-[var(--color-brand)]/60 bg-[var(--color-brand)]/10'
-                    : 'border-white/10 bg-white/[0.02] hover:border-white/20',
+                    ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)]'
+                    : 'border-[var(--color-line)] bg-[var(--color-surface-sunken)] hover:border-[var(--color-line-strong)]',
                 )}
               >
                 <Icon
-                  className={cn('h-6 w-6', active ? 'text-[var(--color-brand-bright)]' : 'text-white/50')}
+                  className={cn('h-6 w-6', active ? 'text-[var(--color-accent)]' : 'text-[var(--color-fg-muted)]')}
                 />
-                <span className="font-semibold text-white/90">{method.label}</span>
-                <span className="text-xs text-white/50">{method.desc}</span>
+                <span className="font-semibold text-[var(--color-fg)]">{method.label}</span>
+                <span className="text-xs text-[var(--color-fg-muted)]">{method.desc}</span>
               </button>
             );
           })}
@@ -284,13 +285,13 @@ export function VerificationForm({
               type="button"
               onClick={deploy}
               disabled={pending || !config.panelChannelId}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+              className={buttonClass('secondary')}
             >
               <Send className="h-4 w-4" /> Deploy panel
             </button>
             {deployMsg && (
               <span
-                className={`text-sm ${deployFailed ? 'font-medium text-[var(--color-danger)]' : 'text-white/60'}`}
+                className={`text-sm ${deployFailed ? 'font-medium text-[var(--color-danger)]' : 'text-[var(--color-fg-muted)]'}`}
               >
                 {deployMsg}
               </span>
@@ -330,7 +331,7 @@ function SelectChevron() {
       aria-hidden
       viewBox="0 0 20 20"
       fill="none"
-      className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40"
+      className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-fg-muted)]"
     >
       <path
         d="M6 8l4 4 4-4"

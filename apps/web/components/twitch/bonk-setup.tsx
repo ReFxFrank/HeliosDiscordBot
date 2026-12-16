@@ -5,18 +5,18 @@ import { OverlayLinkField } from './overlay-link-field';
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
     <li className="flex gap-3">
-      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-white/15 text-xs font-semibold text-white/70">
+      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-[var(--color-line-strong)] text-xs font-semibold text-[var(--color-fg-secondary)]">
         {n}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <p className="text-sm font-medium text-white/85">{title}</p>
-        <div className="flex flex-col gap-1.5 text-sm text-white/60">{children}</div>
+        <p className="text-sm font-medium text-[var(--color-fg)]">{title}</p>
+        <div className="flex flex-col gap-1.5 text-sm text-[var(--color-fg-muted)]">{children}</div>
       </div>
     </li>
   );
 }
 
-const em = (text: string) => <span className="text-white/85">{text}</span>;
+const em = (text: string) => <span className="text-[var(--color-fg)]">{text}</span>;
 
 /** How to connect VTube Studio and OBS to the Bonk overlay, with its link. */
 export function BonkSetup({
@@ -31,8 +31,8 @@ export function BonkSetup({
   return (
     <GlassCard className="flex flex-col gap-4 p-5">
       <div>
-        <h3 className="text-sm font-semibold text-white/90">Setup</h3>
-        <p className="text-xs text-white/50">
+        <h3 className="text-sm font-semibold text-[var(--color-fg)]">Setup</h3>
+        <p className="text-xs text-[var(--color-fg-muted)]">
           Once, on the PC you stream from. OBS and VTube Studio must run on the same computer: the
           overlay talks to VTube Studio there, not through this server.
         </p>

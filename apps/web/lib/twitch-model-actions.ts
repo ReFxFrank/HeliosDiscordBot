@@ -4,6 +4,7 @@ import {
   bonkHotkeyEvent,
   bonkHotkeyMissing,
   bonkOverlayKey,
+  modelActionDefaultsForHotkey,
   parseBonkOverlayStatus,
   pushBonkEvent,
   twitchModelActionSchema,
@@ -28,7 +29,10 @@ export interface ModelActionResult extends ActionResult {
 }
 
 /** What "Play" presses: the hotkey and, for an expression, how it switches. */
-export type ModelActionPlayInput = Pick<TwitchModelActionInput, 'hotkey' | 'kind' | 'expression'>;
+export type ModelActionPlayInput = Pick<TwitchModelActionInput, 'hotkey' | 'kind' | 'expression'> & {
+  /** How long an animation or other hotkey runs (seconds); a known one is looked up when left out. */
+  length?: number;
+};
 
 async function readOverlayStatus(guildId: string): Promise<TwitchBonkOverlayStatus | null> {
   const raw = await getRedis()
@@ -48,13 +52,28 @@ export async function modelActionPlay(
 ): Promise<ModelActionResult> {
   const session = await requireSession();
   await assertCanManage(session, guildId);
+  // Raw hotkeys never play as a plain toggle (it would stay on): expressions
+  // switch back off after their seconds, INTERACT ones after 3.
+  const type =
+    input?.kind === 'animation'
+      ? 'TriggerAnimation'
+      : input?.kind === 'expression'
+        ? 'ToggleExpression'
+        : '';
+  const defaults = modelActionDefaultsForHotkey({ name: String(input?.hotkey?.name ?? ''), type });
+  const requested = input?.expression;
+  const expression =
+    !requested || requested.mode === 'toggle'
+      ? defaults.expression
+      : requested;
   // Checked with the same rules as a saved action (a placeholder id and label).
   const parsed = twitchModelActionSchema.safeParse({
     id: 'act-play',
     label: 'Play',
     hotkey: input?.hotkey,
     kind: input?.kind,
-    expression: input?.expression,
+    expression,
+    length: input?.length ?? defaults.length,
   });
   if (!parsed.success) {
     return { ok: false, error: 'Pick a hotkey from the model, or type its name.' };
@@ -86,6 +105,34 @@ export async function modelActionPlay(
     return {
       ok: true,
       note: `Sent, but ‘${status.model.name}’ doesn’t list a hotkey called “${action.hotkey.name}”, so it may not play.`,
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Switch every expression off on the loaded model and clear anything waiting
+ * in the overlay's queue. For when something's stuck.
+ */
+export async function modelReset(guildId: string): Promise<ModelActionResult> {
+  const session = await requireSession();
+  await assertCanManage(session, guildId);
+  try {
+    await pushBonkEvent(getRedis(), guildId, { type: 'model-reset', by: 'Dashboard' });
+  } catch {
+    return { ok: false, error: 'Couldn’t send it. Try again in a moment.' };
+  }
+  const status = await readOverlayStatus(guildId);
+  if (!status) {
+    return {
+      ok: true,
+      note: 'Sent, but the Bonk overlay isn’t open in OBS, so nothing will happen.',
+    };
+  }
+  if (status.vts !== 'connected') {
+    return {
+      ok: true,
+      note: 'Sent, but the overlay isn’t connected to VTube Studio, so nothing will happen.',
     };
   }
   return { ok: true };

@@ -3,6 +3,7 @@ import { verificationConfigSchema } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { VerificationForm } from '../../../../components/verification-form';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,13 +39,14 @@ export default async function VerificationConfigPage({
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Verification</h2>
-        <p className="text-sm text-white/50">
-          Gate new members behind a button or image captcha before they can see the server. Saved
-          changes reach the bot in ~1s.
-        </p>
-      </div>
+      <PageHeader
+        title="Verification"
+        description={
+          <>
+            Gate new members behind a button or image captcha before they can see the server. Saved changes reach the bot in ~1s.
+          </>
+        }
+      />
       <VerificationForm guildId={id} initial={initial} roles={roles} channels={channels} />
     </div>
   );

@@ -17,6 +17,8 @@ import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { GlassCard } from './ui/glass-card';
 import { SettingsSection } from './ui/settings-section';
 import { Field, SaveBar, type SaveStatus } from './ui/form';
+import { buttonClass } from './ui/button';
+import { EmptyState } from './ui/empty-state';
 
 export function JobRolesForm({
   guildId,
@@ -140,36 +142,36 @@ export function JobRolesForm({
   return (
     <div className="flex flex-col gap-4">
       {!enabled && (
-        <GlassCard className="border-[var(--color-warning)]/30 p-4 text-sm text-white/70">
+        <GlassCard className="border-[var(--color-warning)]/30 p-4 text-sm text-[var(--color-fg-secondary)]">
           The module is off, so nobody’s roles change yet. Map the roles below, save, then turn it
           on from the Overview page.
         </GlassCard>
       )}
 
-      <GlassCard className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm text-white/70">
+      <GlassCard className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm text-[var(--color-fg-secondary)]">
         <span>
           Game job list:{' '}
           {catalogUpdatedAt ? (
-            <b className="text-white/90">{catalog.length} departments</b>
+            <b className="text-[var(--color-fg)]">{catalog.length} departments</b>
           ) : (
             <b className="text-[var(--color-warning)]">not received yet</b>
           )}
           {catalogUpdatedAt && (
-            <span className="text-white/40">
+            <span className="text-[var(--color-fg-muted)]">
               {' '}
               · updated {new Date(catalogUpdatedAt).toLocaleString()}
             </span>
           )}
         </span>
         <span>
-          Players synced: <b className="text-white/90">{syncedUsers}</b>
+          Players synced: <b className="text-[var(--color-fg)]">{syncedUsers}</b>
         </span>
         <div className="ml-auto flex gap-2">
           <button
             type="button"
             disabled={pending || catalog.length === 0}
             onClick={autoMatch}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/80 hover:text-white disabled:opacity-40"
+            className={buttonClass('secondary', 'md')}
           >
             <Wand2 className="h-4 w-4" /> Auto-match by name
           </button>
@@ -177,24 +179,24 @@ export function JobRolesForm({
             type="button"
             disabled={pending || !enabled}
             onClick={resync}
-            className="rounded-lg border border-white/10 px-3 py-2 text-sm text-white/80 hover:text-white disabled:opacity-40"
+            className={buttonClass('secondary', 'md')}
           >
             Resync everyone
           </button>
         </div>
       </GlassCard>
-      {notice && <p className="text-sm text-white/70">{notice}</p>}
+      {notice && <p className="text-sm text-[var(--color-fg-secondary)]">{notice}</p>}
 
       <GlassCard
         className={`flex flex-col gap-2 p-4 text-sm ${setup.problems.length > 0 || setup.error ? 'border-[var(--color-warning)]/40' : ''}`}
       >
         <div className="flex items-center justify-between gap-3">
-          <p className="font-medium text-white/85">Setup check</p>
+          <p className="font-medium text-[var(--color-fg)]">Setup check</p>
           <button
             type="button"
             disabled={setup.checking}
             onClick={runCheck}
-            className="text-xs text-white/55 hover:text-white disabled:opacity-50"
+            className="text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] disabled:opacity-50"
           >
             {setup.checking ? 'Checking…' : 'Check again'}
           </button>
@@ -206,7 +208,7 @@ export function JobRolesForm({
           </p>
         )}
         {setup.problems.length > 0 && (
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-white/75">
+          <ul className="flex list-disc flex-col gap-1 pl-5 text-[var(--color-fg-secondary)]">
             {setup.problems.map((problem) => (
               <li key={problem}>{problem}</li>
             ))}
@@ -248,16 +250,19 @@ export function JobRolesForm({
             />
           </Field>
         </div>
-        <p className="mt-3 text-xs text-white/45">
+        <p className="mt-3 text-xs text-[var(--color-fg-muted)]">
           The bot’s own role must sit above every role here, or it can’t give or take them (it says
           so in the log channel).
         </p>
       </SettingsSection>
 
       {departments.length === 0 && (
-        <GlassCard className="p-4 text-sm text-white/60">
-          No departments yet. They appear once the city sends its job list (when the sync resource
-          starts).
+        <GlassCard>
+          <EmptyState
+            art="pad"
+            title="No departments yet"
+            description="They appear once the city sends its job list (when the sync resource starts)."
+          />
         </GlassCard>
       )}
 
@@ -291,8 +296,11 @@ export function JobRolesForm({
               </div>
               {grades.map((grade) => (
                 <div key={grade.id} className="grid items-center gap-3 md:grid-cols-[220px_1fr]">
-                  <span className="text-sm text-white/80">
-                    {grade.name} <span className="text-xs text-white/35">level {grade.level}</span>
+                  <span className="text-sm text-[var(--color-fg-secondary)]">
+                    {grade.name}{' '}
+                    <span className="text-xs text-[var(--color-fg-subtle)]">
+                      level {grade.level}
+                    </span>
                   </span>
                   <RoleSelect
                     roles={roles}

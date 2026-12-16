@@ -35,6 +35,8 @@ export interface BonkOverlayReport {
   hotkeys?: TwitchBonkModelHotkey[];
   /** Set when `hotkeys` is only part of the model's list (so a missing one isn't really missing). */
   hotkeysTruncated?: boolean;
+  /** Model actions waiting their turn, so the bot can refuse a paid one while the queue is full. */
+  queued?: number;
 }
 
 export type BonkOverlayRequest =

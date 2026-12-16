@@ -74,10 +74,10 @@ export function StarboardForm({
         />
       </Field>
 
-      <div className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
+      <div className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
         <div>
-          <p className="text-sm text-white/90">Count self-stars</p>
-          <p className="text-xs text-white/50">Let authors star their own messages.</p>
+          <p className="text-sm text-[var(--color-fg)]">Count self-stars</p>
+          <p className="text-xs text-[var(--color-fg-muted)]">Let authors star their own messages.</p>
         </div>
         <Switch
           checked={config.selfStar}

@@ -13,7 +13,9 @@ import {
   type TwitchChatConfig,
 } from '@refx/shared';
 import { GlassCard } from '../ui/glass-card';
+import { EmptyState } from '../ui/empty-state';
 import { Field, inputClass } from '../ui/form';
+import { buttonClass } from '../ui/button';
 import { Switch } from '../ui/switch';
 import { NumberInput, ToggleRow, newId, useSection } from './ui';
 import { BonkItems } from './bonk-items';
@@ -26,8 +28,8 @@ type Trigger = 'command' | 'barrageCommand' | 'bits' | 'subs' | 'giftSubs' | 'fo
 function CardTitle({ title, hint }: { title: string; hint?: ReactNode }) {
   return (
     <div>
-      <h3 className="text-sm font-semibold text-white/90">{title}</h3>
-      {hint && <p className="text-xs text-white/50">{hint}</p>}
+      <h3 className="text-sm font-semibold text-[var(--color-fg)]">{title}</h3>
+      {hint && <p className="text-xs text-[var(--color-fg-muted)]">{hint}</p>}
     </div>
   );
 }
@@ -45,9 +47,9 @@ function TriggerCard({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-white/10 bg-white/[0.02] p-4">
+    <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4">
       <div className="flex items-center justify-between gap-3">
-        <p className={`text-sm font-medium ${enabled ? 'text-white/90' : 'text-white/45'}`}>
+        <p className={`text-sm font-medium ${enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]'}`}>
           {title}
         </p>
         <Switch checked={enabled} onChange={onEnabled} label={`Enable ${title}`} />
@@ -79,14 +81,14 @@ function Slider({
       <input
         type="range"
         aria-label={label}
-        className="min-w-0 flex-1 accent-[var(--color-brand)]"
+        className="min-w-0 flex-1 accent-[var(--color-accent)]"
         min={min}
         max={max}
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
       />
-      <span className="w-14 shrink-0 text-right text-sm tabular-nums text-white/70">
+      <span className="w-14 shrink-0 text-right text-sm tabular-nums text-[var(--color-fg-secondary)]">
         {format(value)}
       </span>
     </div>
@@ -154,10 +156,10 @@ function AimPicker({
           const aim = bonkAimFromClick(e, e.currentTarget.getBoundingClientRect());
           if (aim) onChange(aim);
         }}
-        className="relative aspect-video w-48 shrink-0 cursor-crosshair overflow-hidden rounded-lg border border-white/15 bg-black/30"
+        className="relative aspect-video w-48 shrink-0 cursor-crosshair overflow-hidden rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface-sunken)]"
       >
         <span
-          className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--color-brand-bright)] bg-[var(--color-brand)]/40"
+          className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--color-accent)] bg-[var(--color-accent-soft)]"
           style={{ left: `${x}%`, top: `${y}%` }}
         />
       </button>
@@ -258,7 +260,7 @@ export function BonkEditor({
               VTube Studio. Mods and the broadcaster skip the cooldowns. Permissions are on{' '}
               <Link
                 href={`/servers/${guildId}/twitch/defaults`}
-                className="text-white/70 hover:underline"
+                className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Default Commands
               </Link>
@@ -272,7 +274,7 @@ export function BonkEditor({
             enabled={bonk.command.enabled}
             onEnabled={(enabled) => patch('command', { enabled })}
           >
-            <p className="text-xs text-white/50">Throws one item.</p>
+            <p className="text-xs text-[var(--color-fg-muted)]">Throws one item.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={`Cost (${currency})`} hint="0 = free.">
                 <NumberInput
@@ -299,7 +301,7 @@ export function BonkEditor({
             enabled={bonk.barrageCommand.enabled}
             onEnabled={(enabled) => patch('barrageCommand', { enabled })}
           >
-            <p className="text-xs text-white/50">Throws a stream of items one after another.</p>
+            <p className="text-xs text-[var(--color-fg-muted)]">Throws a stream of items one after another.</p>
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label={`Cost (${currency})`} hint="0 = free.">
                 <NumberInput
@@ -369,7 +371,7 @@ export function BonkEditor({
             enabled={bonk.bits.enabled}
             onEnabled={(enabled) => patch('bits', { enabled })}
           >
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-[var(--color-fg-muted)]">
               Throws bit gems, one per “bits per item” (bigger cheers throw bigger gems).
             </p>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -417,7 +419,7 @@ export function BonkEditor({
             enabled={bonk.giftSubs.enabled}
             onEnabled={(enabled) => patch('giftSubs', { enabled })}
           >
-            <p className="text-xs text-white/50">One item per gifted sub, as a barrage.</p>
+            <p className="text-xs text-[var(--color-fg-muted)]">One item per gifted sub, as a barrage.</p>
             <Field label="Most items per gift" hint="For big gift bombs.">
               <NumberInput
                 value={bonk.giftSubs.max}
@@ -433,7 +435,7 @@ export function BonkEditor({
             enabled={bonk.follows.enabled}
             onEnabled={(enabled) => patch('follows', { enabled })}
           >
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-[var(--color-fg-muted)]">
               Once per viewer a month, so re-follows don’t repeat it.
             </p>
             <KindCount
@@ -448,7 +450,7 @@ export function BonkEditor({
             enabled={bonk.raids.enabled}
             onEnabled={(enabled) => patch('raids', { enabled })}
           >
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-[var(--color-fg-muted)]">
               Throws one of the raider’s emotes per viewer (or your items, if they have none).
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -479,13 +481,13 @@ export function BonkEditor({
           hint="Make the reward on Twitch yourself (Creator Dashboard → Viewer Rewards → Channel Points), then enter its exact name here. Matched ignoring case. Channel points need Twitch Affiliate or Partner."
         />
         {bonk.rewards.length === 0 ? (
-          <p className="text-sm text-white/45">No rewards bonk yet.</p>
+          <EmptyState compact art="pad" title="No rewards bonk yet" />
         ) : (
           <div className="flex flex-col gap-2">
             {bonk.rewards.map((reward) => (
               <div
                 key={reward.id}
-                className="grid items-end gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5 md:grid-cols-[1fr_150px_120px_auto]"
+                className="grid items-end gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5 md:grid-cols-[1fr_150px_120px_auto]"
               >
                 <Field label="Reward name">
                   <input
@@ -535,7 +537,7 @@ export function BonkEditor({
                       )
                     }
                     aria-label={`Remove ${reward.title || 'this reward'}`}
-                    className="rounded-md p-1.5 text-white/40 hover:text-[var(--color-danger)]"
+                    className="rounded-md p-1.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -549,17 +551,17 @@ export function BonkEditor({
             type="button"
             onClick={addReward}
             disabled={rewardsFull}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white disabled:opacity-50"
+            className={buttonClass('secondary', 'sm')}
           >
             <Plus className="h-4 w-4" /> Add a reward
           </button>
           {rewardsFull && (
-            <span className="text-xs text-white/40">
+            <span className="text-xs text-[var(--color-fg-muted)]">
               {TWITCH_BONK_MAX_REWARDS} rewards at most.
             </span>
           )}
         </div>
-        <p className="text-xs text-white/45">
+        <p className="text-xs text-[var(--color-fg-muted)]">
           Twitch only lets the app that made a reward refund it, so if a throw doesn’t show (the
           overlay was closed), mods refund it by hand in the reward queue.
         </p>
@@ -594,7 +596,7 @@ export function BonkEditor({
           }}
           onChange={(change) => update((prev) => ({ ...prev, items: change(prev.items) }))}
         />
-        <div className="grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-[1fr_200px]">
+        <div className="grid gap-3 border-t border-[var(--color-line)] pt-4 sm:grid-cols-[1fr_200px]">
           <ToggleRow
             title="Mix in the channel’s emotes"
             description="Your Twitch emotes are thrown along with the items."
@@ -721,14 +723,14 @@ export function BonkEditor({
           checked={bonk.closeEyes}
           onChange={(closeEyes) => set('closeEyes', closeEyes)}
         />
-        <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
+        <div className="flex flex-col gap-2 border-t border-[var(--color-line)] pt-4">
           <CardTitle
             title="Fallback aim"
             hint="Used until you calibrate the loaded model (and when no model is loaded): throws aim at this spot on the screen. Click the little screen to move it."
           />
           <AimPicker x={bonk.aim.x} y={bonk.aim.y} onChange={(aim) => set('aim', aim)} />
         </div>
-        <div className="max-w-xs border-t border-white/10 pt-4">
+        <div className="max-w-xs border-t border-[var(--color-line)] pt-4">
           <Field
             label="VTube Studio port"
             hint="VTube Studio → Settings → Start API shows it. 8001 unless you changed it."

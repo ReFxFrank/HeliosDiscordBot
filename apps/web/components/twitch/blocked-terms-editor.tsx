@@ -11,6 +11,8 @@ import {
   type TwitchFilterAction,
 } from '@refx/shared';
 import { Field, inputClass, monoInputClass } from '../ui/form';
+import { EmptyState } from '../ui/empty-state';
+import { buttonClass } from '../ui/button';
 import { Switch } from '../ui/switch';
 import { NumberInput, ToggleRow, newId, useSection } from './ui';
 
@@ -49,7 +51,7 @@ export function BlockedTermsEditor({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 rounded-lg border border-white/10 bg-white/[0.03] p-4 md:grid-cols-2">
+      <div className="grid gap-4 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4 md:grid-cols-2">
         <div className="flex flex-col gap-2">
           <ToggleRow
             title="Match lookalikes"
@@ -82,13 +84,13 @@ export function BlockedTermsEditor({
       </div>
 
       <div className="flex flex-col gap-2">
-        {value.terms.length === 0 && <p className="text-sm text-white/45">No blocked terms yet.</p>}
+        {value.terms.length === 0 && <EmptyState compact art="pad" title="No blocked terms yet" />}
         {value.terms.map((term) => {
           const regexWarning = termRegexWarning(term);
           return (
             <div
               key={term.id}
-              className="grid items-center gap-2 rounded-lg border border-white/10 bg-white/[0.02] p-2.5 md:grid-cols-[1fr_auto_130px_110px_1fr_auto_auto]"
+              className="grid items-center gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-2.5 md:grid-cols-[1fr_auto_130px_110px_1fr_auto_auto]"
             >
               <input
                 className={monoInputClass}
@@ -96,7 +98,7 @@ export function BlockedTermsEditor({
                 placeholder={term.regex ? '/bad(word)?s?/' : 'bad phrase or bad*'}
                 onChange={(e) => patchTerm(term.id, { phrase: e.target.value })}
               />
-              <label className="flex items-center gap-1.5 text-xs text-white/60">
+              <label className="flex items-center gap-1.5 text-xs text-[var(--color-fg-muted)]">
                 <input
                   type="checkbox"
                   checked={term.regex}
@@ -143,7 +145,7 @@ export function BlockedTermsEditor({
                 onClick={() =>
                   update((prev) => ({ ...prev, terms: prev.terms.filter((t) => t.id !== term.id) }))
                 }
-                className="rounded-md p-1.5 text-white/40 hover:text-[var(--color-danger)]"
+                className="rounded-md p-1.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -173,7 +175,7 @@ export function BlockedTermsEditor({
                 ],
               }))
             }
-            className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/75 hover:text-white"
+            className={buttonClass('secondary', 'sm')}
           >
             <Plus className="h-4 w-4" /> Add term
           </button>

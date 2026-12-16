@@ -23,6 +23,9 @@ import {
   findBonkHotkey,
   isBonkSoundRef,
   parseBonkHotkeyList,
+  modelActionDefaultsForHotkey,
+  modelHotkeyLength,
+  TWITCH_MODEL_KNOWN_LENGTHS,
   parseBonkOverlayStatus,
   pushBonkEvent,
 } from './twitchBonk';
@@ -387,6 +390,7 @@ describe('model action hotkeys', () => {
       type: 'hotkey',
       hotkey: { id: 'x', name: 'Anim Shake' },
       kind: 'animation',
+      length: 5,
       source: 'command',
       by: 'Froggo',
     });
@@ -397,6 +401,45 @@ describe('model action hotkeys', () => {
         'Dashboard',
       ),
     ).toMatchObject({ kind: 'expression', expression: { mode: 'timed', seconds: 30 } });
+  });
+
+  it('carries the action’s length, 5 when it has none', () => {
+    const expression = { mode: 'timed' as const, seconds: 30 };
+    const base = { hotkey: { id: '', name: 'Anim Shake' }, kind: 'animation' as const, expression };
+    expect(bonkHotkeyEvent({ ...base, length: 8 }, 'command', 'x').length).toBe(8);
+    expect(bonkHotkeyEvent(base, 'command', 'x').length).toBe(5);
+  });
+
+  it('knows the Type-H4 animation lengths and picks defaults for a hotkey', () => {
+    expect(TWITCH_MODEL_KNOWN_LENGTHS['Anim Shake']).toBe(8);
+    expect(modelHotkeyLength('anim head pat ')).toBe(5);
+    expect(modelHotkeyLength('Anim Unknown')).toBe(5);
+    expect(modelActionDefaultsForHotkey({ name: 'Anim Gift', type: 'TriggerAnimation' })).toEqual({
+      kind: 'animation',
+      length: 4.5,
+      expression: { mode: 'timed', seconds: 30 },
+    });
+    expect(
+      modelActionDefaultsForHotkey({ name: 'INTERACT - Squeeze', type: 'ToggleExpression' }),
+    ).toEqual({ kind: 'expression', length: 5, expression: { mode: 'timed', seconds: 3 } });
+    expect(
+      modelActionDefaultsForHotkey({ name: 'interact - stop shake', type: 'ToggleExpression' })
+        .expression.seconds,
+    ).toBe(3);
+    expect(
+      modelActionDefaultsForHotkey({ name: 'EXP - Hair OFF', type: 'ToggleExpression' }),
+    ).toMatchObject({ kind: 'expression', expression: { mode: 'timed', seconds: 30 } });
+    expect(modelActionDefaultsForHotkey({ name: 'Foo', type: 'MoveModel' }).kind).toBe('other');
+  });
+
+  it('reads how many actions are waiting from a heartbeat', () => {
+    const base = { at: 1, vts: 'connected' };
+    expect(parseBonkOverlayStatus(JSON.stringify({ ...base, queued: 4.7 }))?.queued).toBe(4);
+    expect(parseBonkOverlayStatus(JSON.stringify({ ...base, queued: -3 }))?.queued).toBe(0);
+    expect(parseBonkOverlayStatus(JSON.stringify({ ...base, queued: 'x' }))).not.toHaveProperty(
+      'queued',
+    );
+    expect(parseBonkOverlayStatus(JSON.stringify(base))).not.toHaveProperty('queued');
   });
 
   it('pushes a hotkey event like any other', async () => {

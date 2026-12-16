@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { prisma, verifyTwitchSongKey } from '@refx/database';
 import { BRAND } from '@refx/shared';
+import { Card } from '../../../components/ui/glass-card';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,35 +31,35 @@ export default async function SongQueuePage({ params }: { params: Promise<{ key:
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-10">
       <meta httpEquiv="refresh" content="20" />
-      <h1 className="text-xl font-semibold text-white/90">Song queue</h1>
-      <div className="glass rounded-xl p-4">
-        <p className="text-xs uppercase tracking-wider text-white/40">Now playing</p>
+      <h1 className="text-xl font-semibold text-[var(--color-fg)]">Song queue</h1>
+      <Card className="rounded-xl p-4">
+        <p className="text-xs font-medium text-[var(--color-fg-subtle)]">Now playing</p>
         {playing ? (
-          <p className="mt-1 text-white/90">
-            {playing.title} <span className="text-sm text-white/45">· {playing.requestedBy}</span>
+          <p className="mt-1 text-[var(--color-fg)]">
+            {playing.title} <span className="text-sm text-[var(--color-fg-subtle)]">· {playing.requestedBy}</span>
           </p>
         ) : (
-          <p className="mt-1 text-white/50">Nothing right now.</p>
+          <p className="mt-1 text-[var(--color-fg-muted)]">Nothing right now.</p>
         )}
-      </div>
+      </Card>
       <ol className="flex flex-col gap-1.5">
         {queue.length === 0 && (
-          <p className="text-white/50">The queue is empty. Request a song with !sr in chat.</p>
+          <p className="text-[var(--color-fg-muted)]">The queue is empty. Request a song with !sr in chat.</p>
         )}
         {queue.map((song, index) => (
           <li
             key={song.id}
-            className="flex items-center gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2"
+            className="flex items-center gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2"
           >
-            <span className="w-6 text-sm text-white/40">{index + 1}</span>
-            <span className="min-w-0 flex-1 truncate text-white/85">{song.title}</span>
-            <span className="text-xs text-white/45">
+            <span className="w-6 text-sm text-[var(--color-fg-subtle)]">{index + 1}</span>
+            <span className="min-w-0 flex-1 truncate text-[var(--color-fg)]">{song.title}</span>
+            <span className="text-xs text-[var(--color-fg-subtle)]">
               {clock(song.durationSeconds)} · {song.requestedBy}
             </span>
           </li>
         ))}
       </ol>
-      <p className="text-center text-xs text-white/30">{BRAND.name}</p>
+      <p className="text-center text-xs text-[var(--color-fg-subtle)]">{BRAND.name}</p>
     </main>
   );
 }

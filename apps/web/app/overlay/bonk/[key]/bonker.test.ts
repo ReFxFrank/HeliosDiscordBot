@@ -55,6 +55,10 @@ class FakeVts {
   hotkeys: Record<string, unknown>[] = [];
   /** Hotkey presses and expression switches, in order. */
   presses: { type: string; data: Record<string, unknown> }[] = [];
+  /** The model's expressions, as ExpressionStateRequest lists them. */
+  expressions: Record<string, unknown>[] = [];
+  /** ExpressionStateRequests answered. */
+  stateReads = 0;
 
   impl(): typeof WebSocket {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -125,6 +129,9 @@ class FakeVts {
           'HotkeysInCurrentModelResponse',
           { modelLoaded: true, modelID: 'abc123', availableHotkeys: this.hotkeys },
         ];
+      case 'ExpressionStateRequest':
+        this.stateReads += 1;
+        return ['ExpressionStateResponse', { modelLoaded: true, modelID: 'abc123', expressions: this.expressions }];
       case 'HotkeyTriggerRequest':
       case 'ExpressionActivationRequest':
         this.presses.push({ type: message.messageType, data: message.data ?? {} });
@@ -183,6 +190,7 @@ class FakeApi {
           calibration: { step: string; message: string | null; rev?: number };
           hotkeys?: Record<string, unknown>[];
           hotkeysTruncated?: boolean;
+          queued?: number;
         }
       | undefined;
   }
@@ -617,5 +625,93 @@ describe('BonkEngine model actions (hotkey events)', () => {
     expect(describeBonkEvent({ ...headPat, seq: 5, at: 0 } as never)).toBe(
       '#5 hotkey “Anim Head Pat” animation (command, Hopper)',
     );
+  });
+});
+
+describe('BonkEngine model actions, one at a time', () => {
+  const SHAKE = { name: 'Anim Shake', type: 'TriggerAnimation', file: 'Anim Shake.motion3.json', hotkeyID: 'd'.repeat(32) };
+  const SQUEEZE = {
+    name: 'INTERACT - Squeeze',
+    type: 'ToggleExpression',
+    file: 'INTERACT - Squeeze.exp3.json',
+    hotkeyID: 'e'.repeat(32),
+  };
+
+  beforeEach(() => {
+    vts.hotkeys = [HEAD_PAT, HAIR_OFF, SHAKE, SQUEEZE];
+  });
+
+  const animation = (hotkey: { name: string; hotkeyID: string }, length: number) => ({
+    type: 'hotkey',
+    hotkey: { id: hotkey.hotkeyID, name: hotkey.name },
+    kind: 'animation',
+    length,
+    source: 'command',
+    by: 'Hopper',
+  });
+  const pressed = () => vts.presses.map((press) => (press.data.hotkeyID ?? `${String(press.data.expressionFile)} ${press.data.active ? 'on' : 'off'}`) as string);
+
+  it('plays animations one after another and reports how many wait', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push(animation(SHAKE, 8));
+    api.push(animation(HEAD_PAT, 5));
+    api.push(animation(SHAKE, 8));
+    await vi.advanceTimersByTimeAsync(1_000);
+    // Shake plays; Pat waits; the second Shake isn't queued while the first plays.
+    expect(pressed()).toEqual([SHAKE.hotkeyID]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(api.lastStatus()?.queued).toBe(1);
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(pressed()).toEqual([SHAKE.hotkeyID, HEAD_PAT.hotkeyID]);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.lastStatus()?.queued).toBe(0);
+    windowListeners.get('pagehide')?.({ persisted: false });
+    expect(JSON.parse(beacons[0]!.body).status.queued).toBe(0);
+  });
+
+  it('a squeeze pressed as a bare hotkey switches itself back off after 3 s', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push({ ...animation(SQUEEZE, 5), kind: 'other' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(pressed()).toEqual([`${SQUEEZE.file} on`]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(pressed()).toEqual([`${SQUEEZE.file} on`, `${SQUEEZE.file} off`]);
+  });
+
+  it('Reset model clears the queue and switches every expression off', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push(animation(SHAKE, 8));
+    api.push(animation(HEAD_PAT, 5));
+    api.push({
+      type: 'hotkey',
+      hotkey: { id: HAIR_OFF.hotkeyID, name: HAIR_OFF.name },
+      kind: 'expression',
+      expression: { mode: 'timed', seconds: 60 },
+      source: 'dashboard',
+      by: 'Dashboard',
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(pressed()).toEqual([SHAKE.hotkeyID]);
+    vts.expressions = [
+      { name: 'EXP - Hair OFF', file: HAIR_OFF.file, active: true },
+      { name: 'INTERACT - Squeeze', file: SQUEEZE.file, active: true },
+      { name: 'EXP - Blush', file: 'EXP - Blush.exp3.json', active: false },
+    ];
+    api.push({ type: 'model-reset', by: 'Dashboard' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(vts.stateReads).toBe(1);
+    expect(pressed()).toEqual([SHAKE.hotkeyID, `${HAIR_OFF.file} off`, `${SQUEEZE.file} off`]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(api.lastStatus()?.queued).toBe(0);
+    // Pat and Hair off were waiting: they never play.
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(pressed()).toHaveLength(3);
+  });
+
+  it('describes a reset for the debug chip', () => {
+    expect(describeBonkEvent({ type: 'model-reset', by: 'Dashboard', seq: 3, at: 0 })).toBe('#3 model-reset (Dashboard)');
   });
 });

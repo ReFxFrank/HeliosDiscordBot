@@ -16,6 +16,7 @@ import { Field, SaveBar, inputClass, type SaveStatus } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { CheckInEditor, checkInProblem } from './check-in-editor';
 import { CopyField, NumberInput, ToggleRow } from './ui';
+import { buttonClass } from '../ui/button';
 
 type Points = TwitchChatConfig['points'];
 type CheckIn = TwitchChatConfig['checkIn'];
@@ -59,8 +60,8 @@ function DecimalInput({
 function CardTitle({ title, hint }: { title: string; hint?: ReactNode }) {
   return (
     <div>
-      <h3 className="text-sm font-semibold text-white/90">{title}</h3>
-      {hint && <p className="text-xs text-white/50">{hint}</p>}
+      <h3 className="text-sm font-semibold text-[var(--color-fg)]">{title}</h3>
+      {hint && <p className="text-xs text-[var(--color-fg-muted)]">{hint}</p>}
     </div>
   );
 }
@@ -71,7 +72,7 @@ function Usage({ items }: { items: string[] }) {
       {items.map((item) => (
         <code
           key={item}
-          className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] text-white/65"
+          className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-1.5 py-0.5 font-mono text-2xs text-[var(--color-fg-secondary)]"
         >
           {item}
         </code>
@@ -255,9 +256,9 @@ export function PointsEditor({
   ) => {
     const game = points[key];
     return (
-      <div className="flex flex-col gap-3 rounded-lg border border-white/10 bg-white/[0.02] p-4">
+      <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4">
         <div className="flex items-center justify-between gap-3">
-          <p className={`text-sm font-medium ${game.enabled ? 'text-white/90' : 'text-white/45'}`}>
+          <p className={`text-sm font-medium ${game.enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]'}`}>
             {GAME_LABELS[key]}
           </p>
           <Switch
@@ -436,12 +437,12 @@ export function PointsEditor({
         />
         <div className="flex flex-wrap gap-1.5">
           {points.ignored.length === 0 && (
-            <span className="text-sm text-white/45">Nobody is ignored.</span>
+            <span className="text-sm text-[var(--color-fg-muted)]">Nobody is ignored.</span>
           )}
           {points.ignored.map((name) => (
             <span
               key={name}
-              className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] py-0.5 pl-2 pr-1 font-mono text-xs text-white/75"
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] py-0.5 pl-2 pr-1 font-mono text-xs text-[var(--color-fg-secondary)]"
             >
               {name}
               <button
@@ -453,7 +454,7 @@ export function PointsEditor({
                     points.ignored.filter((n) => n !== name),
                   )
                 }
-                className="rounded p-0.5 text-white/40 hover:text-[var(--color-danger)]"
+                className="rounded p-0.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -479,7 +480,7 @@ export function PointsEditor({
           <button
             type="button"
             onClick={addIgnored}
-            className="rounded-lg border border-white/10 px-3 py-2 text-sm text-white/75 hover:text-white"
+            className={buttonClass('secondary', 'md')}
           >
             Add
           </button>
@@ -487,7 +488,7 @@ export function PointsEditor({
             <button
               type="button"
               onClick={() => set('ignored', [...points.ignored, ...missingBots].slice(0, 100))}
-              className="text-xs text-white/50 hover:text-white"
+              className="text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
             >
               Add common bots ({missingBots.length})
             </button>

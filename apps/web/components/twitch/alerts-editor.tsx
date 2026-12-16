@@ -51,7 +51,7 @@ export function AlertsEditor({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 rounded-lg border border-white/10 bg-white/[0.03] p-4 md:grid-cols-3">
+      <div className="grid gap-4 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4 md:grid-cols-3">
         <Field label="Smallest cheer thanked (bits)">
           <NumberInput
             value={options.minBits}
@@ -89,9 +89,9 @@ export function AlertsEditor({
         const alert = alerts[doc.key];
         const needs = 'broadcaster' in doc && doc.broadcaster;
         return (
-          <div key={doc.key} className="rounded-lg border border-white/10">
+          <div key={doc.key} className="rounded-lg border border-[var(--color-line)]">
             <div className="flex items-center justify-between gap-4 px-3 py-2.5">
-              <p className="flex items-center gap-2 text-sm text-white/90">
+              <p className="flex items-center gap-2 text-sm text-[var(--color-fg)]">
                 {doc.title}
                 {needs && (
                   <Badge tone={broadcasterConnected ? 'purple' : 'warn'}>
@@ -106,7 +106,7 @@ export function AlertsEditor({
               />
             </div>
             {alert.enabled && (
-              <div className="flex flex-col gap-3 border-t border-white/10 p-4">
+              <div className="flex flex-col gap-3 border-t border-[var(--color-line)] p-4">
                 <TemplateInput
                   rows={2}
                   value={alert.message}
@@ -129,7 +129,7 @@ export function AlertsEditor({
                         }}
                       />
                     </Field>
-                    <p className="text-xs text-white/45">
+                    <p className="text-xs text-[var(--color-fg-muted)]">
                       Works for Twitch’s automatic, scheduled ad breaks (Ads Manager). Ads started
                       by hand can’t be seen coming; the “Ad breaks” alert covers them when they
                       begin.
@@ -137,7 +137,7 @@ export function AlertsEditor({
                   </div>
                 )}
                 {doc.key === 'adBreakEnd' && (
-                  <p className="text-xs text-white/45">
+                  <p className="text-xs text-[var(--color-fg-muted)]">
                     Posted when the break’s time is up, for every ad break (scheduled or started by
                     hand). Twitch doesn’t announce the end, so it’s timed from the start and its
                     length.

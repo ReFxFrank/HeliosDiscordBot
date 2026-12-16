@@ -1,42 +1,10 @@
 import type { ReactNode } from 'react';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
-import {
-  AudioLines,
-  Ban,
-  BarChart3,
-  BellRing,
-  Calculator,
-  Coins,
-  Hammer,
-  Hash,
-  KeyRound,
-  LayoutDashboard,
-  LineChart as LineChartIcon,
-  ListChecks,
-  Music,
-  PanelTop,
-  Plug,
-  Quote,
-  Radiation,
-  ScrollText,
-  Settings2,
-  ShieldAlert,
-  Sparkles,
-  SquareSlash,
-  TerminalSquare,
-  Timer,
-  Trophy,
-  Wand2,
-} from 'lucide-react';
 import { prisma } from '@refx/database';
 import { guardGuildAccess } from '../../../lib/auth-guards';
-import { groupedModuleMeta, moduleBySlug } from '../../../lib/modules';
-import { NavLink } from '../../../components/nav-link';
-import { MobileSidebar } from '../../../components/mobile-sidebar';
-import { SidebarModes } from '../../../components/sidebar-modes';
-import { ServerSwitcher } from '../../../components/server-switcher';
-import { SignOutButton } from '../../../components/auth-buttons';
+import { moduleBySlug } from '../../../lib/modules';
+import { DashboardShell } from '../../../components/dashboard-shell';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,196 +53,14 @@ export default async function GuildLayout({
     if (slugModule && globallyOff.has(slugModule)) notFound();
   }
 
-  // Icons are rendered to elements here (server-side). NavLink is a client
-  // component and React cannot serialize a component/function across that
-  // boundary, so we must pass `<Icon />`, never `Icon`.
-  const serverNav = [
-    {
-      href: `/servers/${id}`,
-      label: 'Overview',
-      icon: <LayoutDashboard className="h-4 w-4 shrink-0" />,
-    },
-    {
-      href: `/servers/${id}/setup`,
-      label: 'Server Setup',
-      icon: <Wand2 className="h-4 w-4 shrink-0" />,
-    },
-    {
-      href: `/servers/${id}/insights`,
-      label: 'Insights',
-      icon: <BarChart3 className="h-4 w-4 shrink-0" />,
-    },
-    {
-      href: `/servers/${id}/settings`,
-      label: 'Settings',
-      icon: <Settings2 className="h-4 w-4 shrink-0" />,
-    },
-    {
-      href: `/servers/${id}/slash-commands`,
-      label: 'Slash Commands',
-      icon: <SquareSlash className="h-4 w-4 shrink-0" />,
-    },
-    {
-      href: `/servers/${id}/channels`,
-      label: 'Channels',
-      icon: <Hash className="h-4 w-4 shrink-0" />,
-    },
-    {
-      href: `/servers/${id}/embeds`,
-      label: 'Embeds',
-      icon: <PanelTop className="h-4 w-4 shrink-0" />,
-    },
-  ];
-
-  // The Twitch chat bot has its own sidebar side (SidebarModes picks which
-  // side to show from the current path, on the client).
-  const icon = (Icon: typeof Hash) => <Icon className="h-4 w-4 shrink-0" />;
-  const t = (path: string) => `/servers/${id}/twitch${path}`;
-  const twitchNav: { label: string; items: { href: string; label: string; icon: ReactNode }[] }[] =
-    [
-      {
-        label: 'Twitch',
-        items: [
-          { href: t(''), label: 'Overview', icon: icon(LayoutDashboard) },
-          { href: t('/analytics'), label: 'Analytics', icon: icon(LineChartIcon) },
-          { href: t('/controls'), label: 'Bot Controls', icon: icon(Radiation) },
-          { href: t('/logs'), label: 'Logs', icon: icon(ScrollText) },
-        ],
-      },
-      {
-        label: 'Chat',
-        items: [
-          { href: t('/commands'), label: 'Commands', icon: icon(TerminalSquare) },
-          { href: t('/defaults'), label: 'Default Commands', icon: icon(ListChecks) },
-          { href: t('/keywords'), label: 'Keywords', icon: icon(KeyRound) },
-          { href: t('/timers'), label: 'Timers', icon: icon(Timer) },
-        ],
-      },
-      {
-        label: 'Moderation',
-        items: [
-          { href: t('/filters'), label: 'Spam Filters', icon: icon(ShieldAlert) },
-          { href: t('/blocked-terms'), label: 'Blocked Terms', icon: icon(Ban) },
-        ],
-      },
-      {
-        label: 'Community',
-        items: [
-          { href: t('/alerts'), label: 'Chat Alerts', icon: icon(BellRing) },
-          { href: t('/quotes'), label: 'Quotes', icon: icon(Quote) },
-          { href: t('/counters'), label: 'Counters', icon: icon(Calculator) },
-          { href: t('/songs'), label: 'Song Requests', icon: icon(Music) },
-          { href: t('/tts'), label: 'Text to Speech', icon: icon(AudioLines) },
-          { href: t('/bonk'), label: 'Bonk', icon: icon(Hammer) },
-          { href: t('/model'), label: 'Model', icon: icon(Sparkles) },
-        ],
-      },
-      {
-        label: 'Loyalty',
-        items: [
-          { href: t('/points'), label: 'Points', icon: icon(Coins) },
-          { href: t('/points/viewers'), label: 'Viewers', icon: icon(Trophy) },
-        ],
-      },
-      {
-        label: 'Setup',
-        items: [{ href: t('/integrations'), label: 'Integrations', icon: icon(Plug) }],
-      },
-    ];
-
-  // Modules are grouped MEE6-style: one sidebar section per group, each listing
-  // its config-page modules. The Twitch module lives on the Twitch side.
-  const moduleGroups = groupedModuleMeta().filter((entry) => entry.group !== 'Twitch');
-  const cityGroups = moduleGroups.filter((entry) => entry.group === 'ReFx City');
-  const otherGroups = moduleGroups.filter((entry) => entry.group !== 'ReFx City');
-
-  const renderGroup = ({ group, modules }: (typeof moduleGroups)[number]) => {
-    // Globally-disabled modules are hidden entirely (not just dimmed), so
-    // a user never sees or reaches a feature the owner turned off.
-    const visible = modules.filter((m) => !globallyOff.has(m.module));
-    if (visible.length === 0) return null;
-    return (
-      <div key={group} className="flex flex-col gap-0.5">
-        <SectionLabel>{group}</SectionLabel>
-        {visible.map((m) => {
-          const Icon = m.icon;
-          return (
-            <NavLink
-              key={m.module}
-              href={`/servers/${id}/${m.configSlug}`}
-              label={m.name}
-              icon={<Icon className="h-4 w-4 shrink-0" />}
-            />
-          );
-        })}
-      </div>
-    );
-  };
-
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      {/* Header */}
-      <div className="mb-6 flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <ServerSwitcher
-            currentId={id}
-            current={{ name: currentName, icon: currentIcon }}
-            guilds={switchableGuilds}
-          />
-        </div>
-        <SignOutButton />
-      </div>
-
-      <div className="grid gap-6 md:grid-cols-[210px_1fr]">
-        {/* Sidebar — collapses behind a Menu button on phones (MobileSidebar).
-            On md+ it is sticky; capped at the window height and scrolling on
-            its own, or its lower links could never be reached. */}
-        <nav className="flex flex-col gap-2 md:sticky md:top-6 md:max-h-[calc(100vh-3rem)] md:gap-4 md:self-start md:overflow-y-auto md:overscroll-contain md:pb-4 md:[scrollbar-color:rgba(255,255,255,0.15)_transparent] md:[scrollbar-width:thin]">
-          <MobileSidebar>
-            <SidebarModes
-              guildId={id}
-              twitch={twitchNav.map((group) => (
-                <div key={group.label} className="flex flex-col gap-0.5">
-                  <SectionLabel>{group.label}</SectionLabel>
-                  {group.items.map((item) => (
-                    <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} />
-                  ))}
-                </div>
-              ))}
-              discord={
-                <>
-                  {/* The city group (FiveM) sits above everything else. */}
-                  {cityGroups.map(renderGroup)}
-
-                  <div className="flex flex-col gap-0.5">
-                    <SectionLabel>Server</SectionLabel>
-                    {serverNav.map((item) => (
-                      <NavLink
-                        key={item.href}
-                        href={item.href}
-                        label={item.label}
-                        icon={item.icon}
-                      />
-                    ))}
-                  </div>
-
-                  {otherGroups.map(renderGroup)}
-                </>
-              }
-            />
-          </MobileSidebar>
-        </nav>
-
-        <div className="min-w-0">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function SectionLabel({ children }: { children: ReactNode }) {
-  return (
-    <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.15em] text-white/30">
+    <DashboardShell
+      guildId={id}
+      current={{ name: currentName, icon: currentIcon }}
+      guilds={switchableGuilds}
+      globallyOff={globallyOff}
+    >
       {children}
-    </p>
+    </DashboardShell>
   );
 }

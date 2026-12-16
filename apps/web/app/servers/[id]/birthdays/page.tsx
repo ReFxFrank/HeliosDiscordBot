@@ -4,6 +4,7 @@ import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { BirthdaysForm } from '../../../../components/birthdays-form';
 import { GlassCard } from '../../../../components/ui/glass-card';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,13 +24,15 @@ export default async function BirthdaysPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Birthdays</h2>
-        <p className="text-sm text-white/50">
-          Members set theirs with <code className="font-mono">/birthday set</code>.{' '}
-          <span className="font-mono text-white/40">{count} saved</span>
-        </p>
-      </div>
+      <PageHeader
+        title="Birthdays"
+        description={
+          <>
+            Members set theirs with <code className="font-mono">/birthday set</code>.{' '}
+            <span className="font-mono text-[var(--color-fg-muted)]">{count} saved</span>
+          </>
+        }
+      />
       <GlassCard className="p-5">
         <BirthdaysForm guildId={id} initial={initial} roles={roles} channels={channels} />
       </GlassCard>

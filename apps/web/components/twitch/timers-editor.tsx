@@ -13,12 +13,13 @@ import {
 } from '@refx/shared';
 import { Field, inputClass } from '../ui/form';
 import { ItemCard, NumberInput, TemplateInput, newId, useSection } from './ui';
+import { buttonClass } from '../ui/button';
 
 /** Channel-wide: how far timers keep from the bot's other timers and alerts. */
 function TimerSpacing({ guildId, config }: { guildId: string; config: TwitchChatConfig }) {
   const { value, update, bar } = useSection(guildId, 'timerOptions', config.timerOptions);
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-white/10 bg-white/[0.03] p-4">
+    <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4">
       <div className="sm:max-w-xs">
         <Field
           label="Space out bot messages (minutes)"
@@ -32,7 +33,7 @@ function TimerSpacing({ guildId, config }: { guildId: string; config: TwitchChat
           />
         </Field>
       </div>
-      <p className="text-xs text-white/45">
+      <p className="text-xs text-[var(--color-fg-muted)]">
         A timer waits until at least this long after the bot’s last timer or chat alert (follows,
         subs, raids…), so its messages don’t pile up. Timers that come due meanwhile go out one by
         one, most overdue first. Alerts can delay a timer by this long at most, so a busy chat still
@@ -86,8 +87,8 @@ export function TimersEditor({ guildId, config }: { guildId: string; config: Twi
             />
           </Field>
           <div className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-white/80">Messages</p>
-            <p className="text-xs text-white/45">
+            <p className="text-sm font-medium text-[var(--color-fg-secondary)]">Messages</p>
+            <p className="text-xs text-[var(--color-fg-muted)]">
               With more than one, each run posts the next in turn.
             </p>
             {timer.messages.map((message, mi) => (
@@ -110,7 +111,7 @@ export function TimersEditor({ guildId, config }: { guildId: string; config: Twi
                     onClick={() =>
                       patch(timer.id, { messages: timer.messages.filter((_, i) => i !== mi) })
                     }
-                    className="mt-2 text-white/40 hover:text-[var(--color-danger)]"
+                    className="mt-2 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -121,7 +122,7 @@ export function TimersEditor({ guildId, config }: { guildId: string; config: Twi
               <button
                 type="button"
                 onClick={() => patch(timer.id, { messages: [...timer.messages, ''] })}
-                className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-white/70 hover:text-white"
+                className={buttonClass('secondary', 'sm', 'w-fit')}
               >
                 <Plus className="h-3.5 w-3.5" /> Add message
               </button>
@@ -171,7 +172,7 @@ export function TimersEditor({ guildId, config }: { guildId: string; config: Twi
             update((list) => [...list, timer]);
             setOpen(timer.id);
           }}
-          className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/75 hover:text-white"
+          className={buttonClass('secondary', 'md', 'w-fit')}
         >
           <Plus className="h-4 w-4" /> Add timer
         </button>

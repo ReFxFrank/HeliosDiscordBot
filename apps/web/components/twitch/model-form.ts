@@ -3,6 +3,7 @@ import {
   TWITCH_MODEL_ACTION_SUGGESTIONS,
   bonkHotkeyMissing,
   findBonkHotkey,
+  modelActionDefaultsForHotkey,
   type TwitchBonkModelHotkey,
   type TwitchModelAction,
   type TwitchModelActionKind,
@@ -77,6 +78,7 @@ export function modelHotkeyRef(
 /** A new action for one of the loaded model's hotkeys (no triggers yet). */
 export function modelActionFromHotkey(hotkey: TwitchBonkModelHotkey, id: string): ModelAction {
   const kind = modelKindForType(hotkey.type);
+  const defaults = modelActionDefaultsForHotkey(hotkey);
   return {
     id,
     enabled: true,
@@ -84,7 +86,8 @@ export function modelActionFromHotkey(hotkey: TwitchBonkModelHotkey, id: string)
     // An unnamed hotkey goes by its id (it's found by id first anyway).
     hotkey: modelHotkeyRef(hotkey),
     kind,
-    expression: { mode: 'timed', seconds: 30 },
+    length: defaults.length,
+    expression: defaults.expression,
     command: { enabled: false, name: '', permission: 'everyone', cost: 0, userCooldown: 30 },
     reward: { enabled: false, title: '' },
     bits: { enabled: false, min: 100 },
@@ -231,6 +234,9 @@ export function modelActionsProblem(section: ModelActions): string | null {
     if (!action.label.trim()) return 'Give every model action a name.';
     if (!action.hotkey.name.trim()) {
       return `${name}: pick a hotkey from the model, or type its name.`;
+    }
+    if (action.kind !== 'expression' && !(action.length >= 0.5 && action.length <= 60)) {
+      return `${name}: length: use 0.5 to 60 seconds.`;
     }
     if (action.kind === 'expression' && action.expression.mode === 'timed') {
       if (!isWhole(action.expression.seconds, 1, 600)) {

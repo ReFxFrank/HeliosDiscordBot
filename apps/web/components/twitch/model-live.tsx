@@ -2,10 +2,12 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Check, Loader2, Play, Plus, Search, Sparkles } from 'lucide-react';
+import { Check, Loader2, Play, Plus, RotateCcw, Search, Sparkles } from 'lucide-react';
 import type { TwitchBonkModelHotkey, TwitchBonkOverlayStatus } from '@refx/shared';
 import { GlassCard } from '../ui/glass-card';
 import { inputClass } from '../ui/form';
+import { buttonClass } from '../ui/button';
+import { EmptyState } from '../ui/empty-state';
 import { Badge } from './ui';
 import { bonkAgo, bonkVtsInfo, type BonkTone } from './bonk-form';
 import { modelHotkeyTypeLabel, type ModelSuggestionRow } from './model-form';
@@ -21,9 +23,6 @@ export const TONE_TEXT: Record<BonkTone, string> = {
   warn: 'text-[var(--color-warning)]',
   bad: 'text-[var(--color-danger)]',
 };
-
-export const buttonClass =
-  'inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white disabled:opacity-50';
 
 function StatusLine({
   tone,
@@ -41,14 +40,14 @@ function StatusLine({
         ? 'bg-[var(--color-danger)]'
         : tone === 'warn'
           ? 'bg-[var(--color-warning)]'
-          : 'bg-white/25';
+          : 'bg-[var(--color-fg-subtle)]';
   return (
     <div className="flex min-w-0 items-start gap-2.5">
       <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dot}`} />
       <div className="min-w-0">
-        <p className="truncate text-sm text-white/85">{title}</p>
+        <p className="truncate text-sm text-[var(--color-fg)]">{title}</p>
         {children && (
-          <p className="text-xs text-white/45" suppressHydrationWarning>
+          <p className="text-xs text-[var(--color-fg-muted)]" suppressHydrationWarning>
             {children}
           </p>
         )}
@@ -60,8 +59,8 @@ function StatusLine({
 export function CardTitle({ title, hint }: { title: string; hint?: ReactNode }) {
   return (
     <div>
-      <h3 className="text-sm font-semibold text-white/90">{title}</h3>
-      {hint && <p className="text-xs text-white/50">{hint}</p>}
+      <h3 className="text-sm font-semibold text-[var(--color-fg)]">{title}</h3>
+      {hint && <p className="text-xs text-[var(--color-fg-muted)]">{hint}</p>}
     </div>
   );
 }
@@ -72,12 +71,19 @@ export function ModelStatusCard({
   now,
   vtsPort,
   bonkHref,
+  onReset,
+  resetting = false,
+  resetResult = null,
 }: {
   status: TwitchBonkOverlayStatus | null;
   now: number;
   vtsPort: number;
   /** The Bonk page, where the overlay link is. */
   bonkHref: string;
+  /** Switch every expression off and clear the queue. */
+  onReset?: () => void;
+  resetting?: boolean;
+  resetResult?: PlayResult | null;
 }) {
   const vts = status ? bonkVtsInfo(status.vts, vtsPort) : null;
   const model = status?.vts === 'connected' ? status.model : null;
@@ -118,6 +124,31 @@ export function ModelStatusCard({
             : 'Shown once VTube Studio is connected.'}
         </StatusLine>
       )}
+      {onReset && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-[var(--color-line)] pt-3 sm:col-span-3">
+          <button
+            type="button"
+            disabled={resetting}
+            onClick={onReset}
+            className={buttonClass('secondary')}
+          >
+            {resetting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RotateCcw className="h-4 w-4" aria-hidden />
+            )}
+            Reset model
+          </button>
+          <p className="text-xs text-[var(--color-fg-muted)]">
+            Switches every expression off and clears anything waiting. Use it if something’s stuck.
+          </p>
+          {resetResult && (
+            <p role="status" className={`text-xs ${TONE_TEXT[resetResult.tone]}`}>
+              {resetResult.message}
+            </p>
+          )}
+        </div>
+      )}
     </GlassCard>
   );
 }
@@ -148,7 +179,7 @@ export function ModelSuggestions({
           type="button"
           disabled={missing === 0 || full}
           onClick={onAdd}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-brand-strong)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-strong)]/85 disabled:opacity-50"
+          className={buttonClass('primary')}
         >
           <Sparkles className="h-4 w-4" aria-hidden />
           {missing === 0
@@ -160,24 +191,24 @@ export function ModelSuggestions({
         {rows.map(({ suggestion, added, live }) => (
           <div
             key={suggestion.hotkey.id}
-            className="flex flex-col gap-1 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
+            className="flex flex-col gap-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2"
           >
-            <p className="flex items-center gap-1.5 text-sm text-white/85">
+            <p className="flex items-center gap-1.5 text-sm text-[var(--color-fg)]">
               {suggestion.label}
               {added && <Badge tone="purple">added</Badge>}
             </p>
             <p
-              className="truncate font-mono text-[11px] text-white/40"
+              className="truncate font-mono text-2xs text-[var(--color-fg-subtle)]"
               title={suggestion.hotkey.name}
             >
               {suggestion.hotkey.name}
             </p>
             {live === undefined ? null : live ? (
-              <p className="flex items-center gap-1 text-[11px] text-[var(--color-success)]">
+              <p className="flex items-center gap-1 text-2xs text-[var(--color-success)]">
                 <Check className="h-3 w-3" aria-hidden /> On {modelName ?? 'the loaded model'}
               </p>
             ) : (
-              <p className="text-[11px] text-[var(--color-warning)]">
+              <p className="text-2xs text-[var(--color-warning)]">
                 Not on {modelName ?? 'the loaded model'}
               </p>
             )}
@@ -234,21 +265,31 @@ export function ModelHotkeyList({
     <GlassCard className="flex flex-col gap-3 p-5">
       <CardTitle
         title="Hotkeys on the loaded model"
-        hint="Straight from VTube Studio through the overlay. Play presses one on stream now (expressions toggle); Add as action makes it something chat or channel events can set off."
+        hint="Straight from VTube Studio through the overlay. Play presses one on stream now (expressions switch back off by themselves); Add as action makes it something chat or channel events can set off."
       />
       {!hotkeys ? (
-        <p className="text-sm text-white/45">
-          {status?.vts === 'connected' && status.model
-            ? 'Waiting for the overlay to list the hotkeys. If this stays, refresh the Bonk browser source in OBS.'
-            : 'Shown once the overlay is open and connected to VTube Studio with a model loaded.'}
-        </p>
+        <EmptyState
+          compact
+          art="pad"
+          title="No hotkeys to show yet"
+          description={
+            status?.vts === 'connected' && status.model
+              ? 'Waiting for the overlay to list the hotkeys. If this stays, refresh the Bonk browser source in OBS.'
+              : 'Shown once the overlay is open and connected to VTube Studio with a model loaded.'
+          }
+        />
       ) : hotkeys.length === 0 ? (
-        <p className="text-sm text-white/45">This model has no hotkeys in VTube Studio.</p>
+        <EmptyState
+          compact
+          art="pad"
+          title="No hotkeys"
+          description="This model has no hotkeys in VTube Studio."
+        />
       ) : (
         <>
           <div className="relative max-w-sm">
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-fg-subtle)]"
               aria-hidden
             />
             <input
@@ -260,17 +301,19 @@ export function ModelHotkeyList({
             />
           </div>
           <div className="flex max-h-[26rem] flex-col gap-1.5 overflow-y-auto pr-1">
-            {shown.length === 0 && <p className="text-sm text-white/45">No hotkey matches.</p>}
+            {shown.length === 0 && (
+              <p className="text-sm text-[var(--color-fg-muted)]">No hotkey matches.</p>
+            )}
             {shown.map((hotkey) => {
               const added = isAdded(hotkey);
               const own = result?.id === hotkey.id ? result.result : null;
               return (
                 <div
                   key={hotkey.id}
-                  className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
+                  className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-1.5 text-sm text-white/85">
+                    <p className="flex flex-wrap items-center gap-1.5 text-sm text-[var(--color-fg)]">
                       <span className="truncate">{hotkey.name || hotkey.id}</span>
                       <Badge>{modelHotkeyTypeLabel(hotkey.type)}</Badge>
                       {added && <Badge tone="purple">action</Badge>}
@@ -285,7 +328,7 @@ export function ModelHotkeyList({
                     type="button"
                     disabled={playing !== null}
                     onClick={() => onPlay(hotkey)}
-                    className={buttonClass}
+                    className={buttonClass('secondary', 'sm')}
                     aria-label={`Play ${hotkey.name || hotkey.id} now`}
                   >
                     {playing === hotkey.id ? (
@@ -299,7 +342,7 @@ export function ModelHotkeyList({
                     type="button"
                     disabled={full}
                     onClick={() => onAdd(hotkey)}
-                    className={buttonClass}
+                    className={buttonClass('secondary', 'sm')}
                   >
                     <Plus className="h-4 w-4" aria-hidden />
                     Add as action

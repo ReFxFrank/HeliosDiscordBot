@@ -43,7 +43,7 @@ export function FiltersEditor({ guildId, config }: { guildId: string; config: Tw
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 rounded-lg border border-white/10 bg-white/[0.03] p-4 md:grid-cols-2">
+      <div className="grid gap-4 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4 md:grid-cols-2">
         <Field label="Never filter" hint="Mods and the broadcaster are never filtered.">
           <select
             className={inputClass}
@@ -102,11 +102,11 @@ export function FiltersEditor({ guildId, config }: { guildId: string; config: Tw
       {TWITCH_FILTERS.map(({ key, title, desc }) => {
         const filter = filters[key] as TwitchFilters[TwitchFilterKey] & Record<string, unknown>;
         return (
-          <div key={key} className="rounded-lg border border-white/10">
+          <div key={key} className="rounded-lg border border-[var(--color-line)]">
             <div className="flex items-center justify-between gap-4 px-3 py-2.5">
               <div>
-                <p className="text-sm text-white/90">{title}</p>
-                <p className="text-xs text-white/50">{desc}</p>
+                <p className="text-sm text-[var(--color-fg)]">{title}</p>
+                <p className="text-xs text-[var(--color-fg-muted)]">{desc}</p>
               </div>
               <Switch
                 checked={filter.enabled}
@@ -115,7 +115,7 @@ export function FiltersEditor({ guildId, config }: { guildId: string; config: Tw
               />
             </div>
             {filter.enabled && (
-              <div className="flex flex-col gap-4 border-t border-white/10 p-4">
+              <div className="flex flex-col gap-4 border-t border-[var(--color-line)] p-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field
                     label={filters.escalation.enabled ? 'Action (after the warning)' : 'Action'}

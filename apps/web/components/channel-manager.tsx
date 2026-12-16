@@ -6,6 +6,7 @@ import { Folder, Hash, Loader2, Megaphone, MessagesSquare, Trash2, Volume2 } fro
 import type { ChannelOption } from '../lib/discord-guild';
 import { deleteChannels } from '../lib/channel-actions';
 import { cn } from '../lib/utils';
+import { buttonClass } from './ui/button';
 
 const KIND_OF: Record<number, 'category' | 'text' | 'voice'> = {
   0: 'text',
@@ -23,7 +24,7 @@ const GROUPS: { kind: 'category' | 'text' | 'voice'; label: string }[] = [
 ];
 
 function ChannelIcon({ type }: { type: number }) {
-  const cls = 'h-4 w-4 shrink-0 text-white/45';
+  const cls = 'h-4 w-4 shrink-0 text-[var(--color-fg-muted)]';
   if (type === 2 || type === 13) return <Volume2 className={cls} />;
   if (type === 4) return <Folder className={cls} />;
   if (type === 5) return <Megaphone className={cls} />;
@@ -94,7 +95,9 @@ export function ChannelManager({
         result.error
           ? result.error
           : `Deleted ${result.deleted} channel${result.deleted === 1 ? '' : 's'}` +
-              (result.failed ? ` — ${result.failed} could not be deleted (check my permissions).` : '.'),
+              (result.failed
+                ? ` — ${result.failed} could not be deleted (check my permissions).`
+                : '.'),
       );
       router.refresh();
     });
@@ -102,7 +105,7 @@ export function ChannelManager({
 
   if (channels.length === 0) {
     return (
-      <p className="text-sm text-white/45">
+      <p className="text-sm text-[var(--color-fg-muted)]">
         No channels found — the bot may be missing access, or its token isn’t configured on this
         instance.
       </p>
@@ -118,14 +121,16 @@ export function ChannelManager({
           return (
             <div key={group.kind} className="glass rounded-2xl p-4">
               <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-white/80">
+                <h3 className="text-sm font-semibold text-[var(--color-fg-secondary)]">
                   {group.label}{' '}
-                  <span className="font-normal text-white/40">({group.items.length})</span>
+                  <span className="font-normal text-[var(--color-fg-muted)]">
+                    ({group.items.length})
+                  </span>
                 </h3>
                 <button
                   type="button"
                   onClick={() => toggleGroup(ids, allSelected)}
-                  className="text-xs font-medium text-white/50 transition-colors hover:text-white/85"
+                  className="text-xs font-medium text-[var(--color-fg-muted)] transition-colors hover:text-[var(--color-fg)]"
                 >
                   {allSelected ? 'Deselect all' : 'Select all'}
                 </button>
@@ -138,17 +143,21 @@ export function ChannelManager({
                       key={channel.id}
                       className={cn(
                         'flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors',
-                        isSelected ? 'bg-[var(--color-danger)]/15' : 'hover:bg-white/[0.04]',
+                        isSelected
+                          ? 'bg-[var(--color-danger)]/15'
+                          : 'hover:bg-[var(--color-surface-raised)]',
                       )}
                     >
                       <input
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => toggle(channel.id)}
-                        className="h-4 w-4 shrink-0 rounded border-white/20 bg-white/5 accent-[var(--color-danger)]"
+                        className="h-4 w-4 shrink-0 rounded border-[var(--color-line-strong)] bg-[var(--color-surface-raised)] accent-[var(--color-danger)]"
                       />
                       <ChannelIcon type={channel.type} />
-                      <span className="min-w-0 truncate text-white/85">{channel.name}</span>
+                      <span className="min-w-0 truncate text-[var(--color-fg)]">
+                        {channel.name}
+                      </span>
                     </label>
                   );
                 })}
@@ -159,18 +168,18 @@ export function ChannelManager({
       </div>
 
       {/* Action bar */}
-      <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-[var(--color-base-elevated)]/90 px-4 py-3 backdrop-blur">
-        <span className="text-sm text-white/70">
-          <strong className="text-white/90">{selected.size}</strong> selected
+      <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-base-elevated)] px-4 py-3 shadow-[0_16px_40px_-16px_rgb(0_0_0/0.8)]">
+        <span className="text-sm text-[var(--color-fg-secondary)]">
+          <strong className="text-[var(--color-fg)]">{selected.size}</strong> selected
         </span>
         <div className="ml-auto flex items-center gap-2">
-          {msg && <span className="text-xs text-white/55">{msg}</span>}
+          {msg && <span className="text-xs text-[var(--color-fg-muted)]">{msg}</span>}
           {selected.size > 0 && (
             <button
               type="button"
               onClick={clearAll}
               disabled={pending}
-              className="rounded-lg border border-white/10 px-3 py-1.5 text-sm font-medium text-white/70 transition-colors hover:bg-white/[0.06] disabled:opacity-50"
+              className={buttonClass('secondary', 'sm')}
             >
               Clear
             </button>
@@ -179,9 +188,13 @@ export function ChannelManager({
             type="button"
             onClick={remove}
             disabled={pending || selected.size === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-danger)]/15 px-3.5 py-1.5 text-sm font-semibold text-[var(--color-danger)] transition-colors hover:bg-[var(--color-danger)]/25 disabled:opacity-40"
+            className={buttonClass('danger', 'sm')}
           >
-            {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+            {pending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
             Delete selected
           </button>
         </div>

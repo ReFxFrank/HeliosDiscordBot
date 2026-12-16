@@ -4,6 +4,7 @@ import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { SuggestionsForm } from '../../../../components/suggestions-form';
 import { GlassCard } from '../../../../components/ui/glass-card';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,14 +24,14 @@ export default async function SuggestionsPage({ params }: { params: Promise<{ id
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Suggestions</h2>
-        <p className="text-sm text-white/50">
-          Members submit with <code className="font-mono">/suggest</code>; staff triage with{' '}
-          <code className="font-mono">/suggestion</code>.{' '}
-          <span className="font-mono text-white/40">{pending} pending</span>
-        </p>
-      </div>
+      <PageHeader
+        title="Suggestions"
+        description={
+          <>
+            Members submit with <code className="font-mono">/suggest</code>; staff triage with{' '} <code className="font-mono">/suggestion</code>.{' '} <span className="font-mono text-[var(--color-fg-subtle)]">{pending} pending</span>
+          </>
+        }
+      />
       <GlassCard className="p-5">
         <SuggestionsForm guildId={id} initial={initial} roles={roles} channels={channels} />
       </GlassCard>

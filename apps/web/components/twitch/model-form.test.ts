@@ -174,6 +174,24 @@ describe('summary, tidying and problems', () => {
     });
   });
 
+  it('adds interact expressions as timed 3 s and animations with their length', () => {
+    const squeeze = modelActionFromHotkey(
+      { id: '', name: 'INTERACT - Squeeze', type: 'ToggleExpression', file: '' },
+      'a',
+    );
+    expect(squeeze.expression).toEqual({ mode: 'timed', seconds: 3 });
+    const gift = modelActionFromHotkey(
+      { id: '', name: 'Anim Gift', type: 'TriggerAnimation', file: '' },
+      'b',
+    );
+    expect(gift.length).toBe(4.5);
+  });
+
+  it('checks the length of animations', () => {
+    const bad = { ...blankModelAction('x'), label: 'A', hotkey: { id: '', name: 'Anim X' }, length: 0 };
+    expect(modelActionsProblem({ ...section(), actions: [bad] })).toMatch(/length/);
+  });
+
   it('explains empty boxes before the schema does', () => {
     const blank = blankModelAction('act-b');
     expect(modelActionsProblem(section())).toBeNull();

@@ -7,7 +7,9 @@ import { TWITCH_TTS_MAX_CHARS } from '@refx/shared';
 import { sendTtsTest, ttsQueueAction, type TtsQueueAction } from '../../lib/twitch-tts-actions';
 import { TTS_QUEUE_REFRESH_MS, ttsSourceLabel, ttsStatusLabel } from '../../lib/twitch-tts';
 import { GlassCard } from '../ui/glass-card';
+import { buttonClass } from '../ui/button';
 import { inputClass } from '../ui/form';
+import { EmptyState } from '../ui/empty-state';
 
 export interface TtsQueueItem {
   id: string;
@@ -29,18 +31,17 @@ const STATUS_TONE: Record<string, string> = {
   failed: 'border-[var(--color-danger)]/40 text-[var(--color-danger)]',
   expired: 'border-[var(--color-warning)]/40 text-[var(--color-warning)]',
   pending: 'border-[var(--color-warning)]/40 text-[var(--color-warning)]',
-  playing: 'border-[#9146FF]/40 text-[#c9a8ff]',
-  queued: 'border-[#9146FF]/40 text-[#c9a8ff]',
+  playing: 'border-[var(--color-accent-line)] text-[var(--color-accent)]',
+  queued: 'border-[var(--color-accent-line)] text-[var(--color-accent)]',
 };
 
-const buttonClass =
-  'inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white disabled:opacity-50';
-const iconButtonClass = 'rounded-md p-1.5 text-white/45 disabled:opacity-50';
+const actionButtonClass = buttonClass('secondary', 'md');
+const iconButtonClass = 'rounded-md p-1.5 text-[var(--color-fg-muted)] disabled:opacity-50';
 
 function StatusChip({ status }: { status: string }) {
   return (
     <span
-      className={`shrink-0 rounded border px-1.5 py-px text-[10px] ${STATUS_TONE[status] ?? 'border-white/15 text-white/45'}`}
+      className={`shrink-0 rounded border px-1.5 py-px text-2xs ${STATUS_TONE[status] ?? 'border-[var(--color-line-strong)] text-[var(--color-fg-muted)]'}`}
     >
       {ttsStatusLabel(status)}
     </span>
@@ -67,13 +68,13 @@ function ItemRow({
       ? item.userName
       : `${item.userName} (${item.userLogin})`;
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2">
+    <div className="flex items-start gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2">
       {index !== undefined && (
-        <span className="w-5 shrink-0 pt-0.5 text-xs text-white/40">{index}</span>
+        <span className="w-5 shrink-0 pt-0.5 text-xs text-[var(--color-fg-muted)]">{index}</span>
       )}
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-white/45">
-          <span className="font-medium text-white/80">{name}</span>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--color-fg-muted)]">
+          <span className="font-medium text-[var(--color-fg-secondary)]">{name}</span>
           <span>{ttsSourceLabel(item.source)}</span>
           {item.cost > 0 && (
             <span>
@@ -83,7 +84,7 @@ function ItemRow({
           <span>{seconds(item.durationMs)}</span>
           <span>{item.ago}</span>
         </p>
-        <p className="break-words text-sm text-white/85">{item.text}</p>
+        <p className="break-words text-sm text-[var(--color-fg)]">{item.text}</p>
       </div>
       {children && <div className="flex shrink-0 items-center gap-1">{children}</div>}
     </div>
@@ -143,13 +144,13 @@ export function TtsQueue({
     <div className="flex flex-col gap-4">
       <GlassCard className="flex flex-col gap-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-white/90">Now playing</h3>
+          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Now playing</h3>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={busy}
               onClick={() => act(paused ? 'resume' : 'pause')}
-              className={buttonClass}
+              className={actionButtonClass}
             >
               {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
               {paused ? 'Resume' : 'Pause'}
@@ -158,7 +159,7 @@ export function TtsQueue({
               type="button"
               disabled={busy || !playing}
               onClick={() => act('skip')}
-              className={buttonClass}
+              className={actionButtonClass}
             >
               <SkipForward className="h-4 w-4" /> Skip
             </button>
@@ -170,7 +171,7 @@ export function TtsQueue({
           </p>
         )}
         {paused && (
-          <p className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/70">
+          <p className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-fg-secondary)]">
             Paused. The overlay finishes the current message, then waits. New messages still queue
             up.
           </p>
@@ -179,14 +180,14 @@ export function TtsQueue({
         {playing ? (
           <ItemRow item={playing} currency={currency} />
         ) : (
-          <p className="text-sm text-white/45">
+          <p className="text-sm text-[var(--color-fg-muted)]">
             Nothing is playing. The OBS overlay reads the next message on its own.
           </p>
         )}
 
         {pending.length > 0 && (
           <>
-            <h3 className="pt-2 text-sm font-semibold text-white/90">
+            <h3 className="pt-2 text-sm font-semibold text-[var(--color-fg)]">
               Needs approval ({pending.length})
             </h3>
             {pending.map((item) => (
@@ -217,7 +218,7 @@ export function TtsQueue({
         )}
 
         <div className="flex items-center justify-between gap-3 pt-2">
-          <h3 className="text-sm font-semibold text-white/90">Queue ({queued.length})</h3>
+          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Queue ({queued.length})</h3>
           {queued.length + pending.length > 0 && (
             <button
               type="button"
@@ -227,13 +228,13 @@ export function TtsQueue({
                   'Skip every waiting message? Points and channel points are refunded.',
                 ) && act('clear')
               }
-              className="text-xs text-white/50 hover:text-[var(--color-danger)]"
+              className="text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
             >
               Clear queue
             </button>
           )}
         </div>
-        {queued.length === 0 && <p className="text-sm text-white/45">The queue is empty.</p>}
+        {queued.length === 0 && <p className="text-sm text-[var(--color-fg-muted)]">The queue is empty.</p>}
         {queued.map((item, index) => (
           <ItemRow key={item.id} item={item} currency={currency} index={index + 1}>
             <button
@@ -252,8 +253,8 @@ export function TtsQueue({
 
       <GlassCard className="flex flex-col gap-3 p-5">
         <div>
-          <h3 className="text-sm font-semibold text-white/90">Send a test</h3>
-          <p className="text-xs text-white/50">
+          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Send a test</h3>
+          <p className="text-xs text-[var(--color-fg-muted)]">
             Reads a message on the overlay as the bot, even while offline. It goes through the same
             filters as viewers’ messages.
           </p>
@@ -279,7 +280,7 @@ export function TtsQueue({
             type="button"
             disabled={busy || !testText.trim()}
             onClick={sendTest}
-            className={`${buttonClass} justify-center sm:shrink-0`}
+            className={buttonClass('secondary', 'md', 'sm:shrink-0')}
           >
             <Send className="h-4 w-4" /> Send test
           </button>
@@ -294,8 +295,8 @@ export function TtsQueue({
       </GlassCard>
 
       <GlassCard className="flex flex-col gap-3 p-5">
-        <h3 className="text-sm font-semibold text-white/90">Recent</h3>
-        {history.length === 0 && <p className="text-sm text-white/45">Nothing read out yet.</p>}
+        <h3 className="text-sm font-semibold text-[var(--color-fg)]">Recent</h3>
+        {history.length === 0 && <EmptyState compact title="Nothing read out yet." />}
         {history.map((item) => (
           <ItemRow key={item.id} item={item} currency={currency}>
             <StatusChip status={item.status} />

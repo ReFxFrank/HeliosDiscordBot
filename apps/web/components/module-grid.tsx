@@ -7,6 +7,8 @@ import { MODULE_META, groupedModuleMeta, type ModuleCategory } from '../lib/modu
 import { setAllModulesEnabled } from '../lib/config-actions';
 import { cn } from '../lib/utils';
 import { ModuleCard } from './module-card';
+import { buttonClass } from './ui/button';
+import { EmptyState } from './ui/empty-state';
 
 type Filter = 'all' | ModuleCategory;
 
@@ -70,56 +72,71 @@ export function ModuleGrid({
   }, [filter, disabledModules]);
 
   return (
-    <section className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.06] pb-3">
-        {TABS.map((t) => {
-          const active = filter === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setFilter(t.key)}
-              aria-pressed={active}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors',
-                active
-                  ? 'bg-[var(--color-brand-strong)] text-white shadow-[0_6px_16px_-8px_var(--color-brand-strong)]'
-                  : 'text-white/55 hover:bg-white/[0.05] hover:text-white/85',
-              )}
-            >
-              {t.label}
-              <span
-                className={cn('text-xs tabular-nums', active ? 'text-white/70' : 'text-white/30')}
-              >
-                {countFor(t.key)}
-              </span>
-            </button>
-          );
-        })}
-        <div className="ml-auto flex items-center gap-1.5">
+    <section className="flex flex-col gap-6" aria-label="Modules">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h2 className="text-base font-semibold text-[var(--color-fg)]">Modules</h2>
+          <div
+            className="flex gap-0.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-0.5"
+            role="group"
+            aria-label="Filter modules"
+          >
+            {TABS.map((t) => {
+              const active = filter === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setFilter(t.key)}
+                  aria-pressed={active}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors',
+                    active
+                      ? 'bg-[var(--color-surface-raised)] text-[var(--color-fg)] inset-ring inset-ring-[var(--color-line)]'
+                      : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]',
+                  )}
+                >
+                  {t.label}
+                  <span
+                    className={cn(
+                      'text-xs tabular-nums',
+                      active ? 'text-[var(--color-fg-muted)]' : 'text-[var(--color-fg-subtle)]',
+                    )}
+                  >
+                    {countFor(t.key)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => bulkToggle(true)}
             disabled={bulkPending}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-xs font-medium text-white/60 transition-colors hover:bg-white/[0.05] hover:text-white/90 disabled:opacity-50"
+            className={buttonClass('secondary', 'sm')}
           >
-            <ToggleRight className="h-3.5 w-3.5" /> Enable all
+            <ToggleRight className="h-4 w-4" /> Enable all
           </button>
           <button
             type="button"
             onClick={() => bulkToggle(false)}
             disabled={bulkPending}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-xs font-medium text-white/60 transition-colors hover:bg-white/[0.05] hover:text-white/90 disabled:opacity-50"
+            className={buttonClass('ghost', 'sm')}
           >
-            <ToggleLeft className="h-3.5 w-3.5" /> Disable all
+            <ToggleLeft className="h-4 w-4" /> Disable all
           </button>
         </div>
       </div>
 
       {groups.map(({ group, modules }) => (
-        <div key={group} className="flex flex-col gap-3.5">
-          <h3 className="text-sm font-semibold text-white/80">{group}</h3>
-          <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+        <div key={group} className="flex flex-col gap-3">
+          <h3 className="flex items-center gap-2 text-sm font-medium text-[var(--color-fg-secondary)]">
+            {group}
+            <span className="text-xs tabular-nums text-[var(--color-fg-subtle)]">{modules.length}</span>
+          </h3>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {modules.map((meta) => (
               <ModuleCard
                 key={meta.module}
@@ -131,6 +148,14 @@ export function ModuleGrid({
           </div>
         </div>
       ))}
+
+      {groups.length === 0 && (
+        <EmptyState
+          bordered
+          title="No modules in this view"
+          description="Try another filter to see the rest."
+        />
+      )}
     </section>
   );
 }

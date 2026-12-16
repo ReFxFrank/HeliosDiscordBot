@@ -1963,6 +1963,8 @@ export const twitchModelActionSchema = z.object({
     name: z.string().trim().min(1, 'Pick a hotkey from the model, or type its name.').max(64),
   }),
   kind: z.enum(TWITCH_MODEL_ACTION_KINDS).default('other'),
+  /** Seconds an animation (or other hotkey) takes; the next action waits for it. */
+  length: z.number().min(0.5).max(60).default(5),
   /** How an expression switches (only used when kind is "expression"). */
   expression: z
     .object({
@@ -2079,24 +2081,28 @@ export const TWITCH_MODEL_ACTION_SUGGESTIONS: readonly Omit<TwitchModelAction, '
       label: 'Gift',
       hotkey: { id: 'a13db8ebdabb419b96be82a9a9d3ad81', name: 'Anim Gift' },
       kind: 'animation',
+      length: 4.5,
       giftSubs: true,
     },
     {
       label: 'Shake',
       hotkey: { id: 'ffcf66d18fb44cefb50bc8dcd9fd2fa3', name: 'Anim Shake' },
       kind: 'animation',
+      length: 8,
       command: { enabled: true, name: 'shake', permission: 'everyone', cost: 0 },
     },
     {
       label: 'Head pat',
       hotkey: { id: '95a039be1f72460c898e426fe7818a12', name: 'Anim Head Pat' },
       kind: 'animation',
+      length: 5,
       command: { enabled: true, name: 'headpat', permission: 'everyone', cost: 0 },
     },
     {
       label: 'Bit drop',
       hotkey: { id: '96fa2ef4e9a449f8860da35a48cfd61a', name: 'Anim Bit Drop' },
       kind: 'animation',
+      length: 9,
       bits: { enabled: true, min: 100 },
     },
     {

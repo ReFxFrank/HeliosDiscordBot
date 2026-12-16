@@ -3,6 +3,7 @@ import { prisma } from '@refx/database';
 import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { PageHeader } from '../../../../../components/twitch/ui';
 import { GlassCard } from '../../../../../components/ui/glass-card';
+import { EmptyState } from '../../../../../components/ui/empty-state';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,7 +80,7 @@ export default async function TwitchLogsPage({
             prefetch={false}
             key={key}
             href={`/servers/${id}/twitch/logs${key === 'all' ? '' : `?kind=${key}`}`}
-            className={`rounded-full border px-3 py-1 text-xs ${kind === key ? 'border-[#9146FF]/60 bg-[#9146FF]/20 text-white' : 'border-white/10 text-white/55 hover:text-white'}`}
+            className={`rounded-full border px-3 py-1 text-xs ${kind === key ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]' : 'border-[var(--color-line)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'}`}
           >
             {label}
           </Link>
@@ -87,7 +88,7 @@ export default async function TwitchLogsPage({
       </div>
       <GlassCard className="overflow-x-auto p-0">
         <table className="w-full text-left text-sm">
-          <thead className="text-xs text-white/40">
+          <thead className="text-xs text-[var(--color-fg-muted)]">
             <tr>
               <th className="px-4 py-2 font-medium">When</th>
               <th className="px-4 py-2 font-medium">What</th>
@@ -98,22 +99,22 @@ export default async function TwitchLogsPage({
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-white/45">
-                  Nothing logged yet.
+                <td colSpan={4}>
+                  <EmptyState title="Nothing logged yet." />
                 </td>
               </tr>
             )}
             {rows.map((row) => (
-              <tr key={row.id} className="border-t border-white/5 align-top">
-                <td className="whitespace-nowrap px-4 py-2 text-xs text-white/45">
+              <tr key={row.id} className="border-t border-[var(--color-line-soft)] align-top">
+                <td className="whitespace-nowrap px-4 py-2 text-xs text-[var(--color-fg-muted)]">
                   {row.createdAt.toLocaleString('en-US', { timeZone: 'UTC' })} UTC
                 </td>
-                <td className="whitespace-nowrap px-4 py-2 text-white/75">
+                <td className="whitespace-nowrap px-4 py-2 text-[var(--color-fg-secondary)]">
                   {KINDS[row.kind] ?? row.kind}{' '}
-                  <span className="text-xs text-white/40">{row.action}</span>
+                  <span className="text-xs text-[var(--color-fg-muted)]">{row.action}</span>
                 </td>
-                <td className="px-4 py-2 font-mono text-xs text-white/65">{row.who}</td>
-                <td className="px-4 py-2 text-white/70">{row.detail}</td>
+                <td className="px-4 py-2 font-mono text-xs text-[var(--color-fg-secondary)]">{row.who}</td>
+                <td className="px-4 py-2 text-[var(--color-fg-secondary)]">{row.detail}</td>
               </tr>
             ))}
           </tbody>

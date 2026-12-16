@@ -11,6 +11,7 @@ import {
 } from '../../lib/twitch-bonk-actions';
 import { BONK_TEST_BITS, bonkCalibrationProblem, type BonkTest } from '../../lib/twitch-bonk';
 import { GlassCard } from '../ui/glass-card';
+import { buttonClass } from '../ui/button';
 import { Badge } from './ui';
 import {
   bonkAgo,
@@ -33,11 +34,6 @@ type CalibrateStep = 'start' | 'next' | 'cancel';
 
 /** How long to wait for the overlay to act on a calibration step before giving up. */
 const CALIBRATE_WAIT_MS = 10_000;
-
-const buttonClass =
-  'inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white disabled:opacity-50';
-const primaryClass =
-  'inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-brand-strong)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-strong)]/85 disabled:opacity-50';
 
 const TESTS: { what: BonkTest; label: string; icon: typeof Hammer; hint: string }[] = [
   { what: 'single', label: 'Bonk', icon: Hammer, hint: 'One item, like !bonk.' },
@@ -73,14 +69,14 @@ function StatusLine({
         ? 'bg-[var(--color-danger)]'
         : tone === 'warn'
           ? 'bg-[var(--color-warning)]'
-          : 'bg-white/25';
+          : 'bg-[var(--color-fg-subtle)]';
   return (
     <div className="flex min-w-0 items-start gap-2.5">
       <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dot}`} />
       <div className="min-w-0">
-        <p className="text-sm text-white/85">{title}</p>
+        <p className="text-sm text-[var(--color-fg)]">{title}</p>
         {children && (
-          <p className="text-xs text-white/45" suppressHydrationWarning>
+          <p className="text-xs text-[var(--color-fg-muted)]" suppressHydrationWarning>
             {children}
           </p>
         )}
@@ -92,8 +88,8 @@ function StatusLine({
 function CardTitle({ title, hint }: { title: string; hint?: ReactNode }) {
   return (
     <div>
-      <h3 className="text-sm font-semibold text-white/90">{title}</h3>
-      {hint && <p className="text-xs text-white/50">{hint}</p>}
+      <h3 className="text-sm font-semibold text-[var(--color-fg)]">{title}</h3>
+      {hint && <p className="text-xs text-[var(--color-fg-muted)]">{hint}</p>}
     </div>
   );
 }
@@ -307,7 +303,7 @@ export function BonkLive({
       </GlassCard>
 
       {(!moduleEnabled || !bonkOn) && (
-        <p className="rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/[0.06] px-3 py-2 text-sm text-[var(--color-warning)]">
+        <p className="rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/10 px-3 py-2 text-sm text-[var(--color-warning)]">
           {!moduleEnabled
             ? 'The Twitch chat bot is turned off on the Overview page, so viewers can’t throw anything. Setup and calibration still work.'
             : 'Bonk is turned off below, so viewers can’t throw anything. Turn it on and save when you’re ready. Setup and calibration still work.'}
@@ -328,7 +324,7 @@ export function BonkLive({
                 disabled={testing}
                 onClick={() => runTest(what)}
                 title={hint}
-                className="flex flex-col items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-white/80 hover:border-[var(--color-brand)]/50 hover:text-white disabled:opacity-50"
+                className="flex flex-col items-center gap-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-3 text-sm text-[var(--color-fg-secondary)] hover:border-[var(--color-accent-line)] hover:text-[var(--color-fg)] disabled:opacity-50"
               >
                 <Icon className="h-5 w-5" aria-hidden />
                 {label}
@@ -340,7 +336,7 @@ export function BonkLive({
               {testResult.message}
             </p>
           )}
-          <p className="text-xs text-white/40">
+          <p className="text-xs text-[var(--color-fg-muted)]">
             Raid tests throw your channel’s own emotes, the way a real raid throws the raider’s.
           </p>
         </GlassCard>
@@ -352,12 +348,12 @@ export function BonkLive({
           />
 
           {instructions ? (
-            <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-brand)]/30 bg-[var(--color-brand)]/[0.06] p-4">
-              <p className="flex items-center gap-2 text-sm font-medium text-white/90">
+            <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] p-4">
+              <p className="flex items-center gap-2 text-sm font-medium text-[var(--color-fg)]">
                 <Crosshair className="h-4 w-4 shrink-0" aria-hidden />
                 {instructions.title}
               </p>
-              <p className="text-sm text-white/70">{instructions.body}</p>
+              <p className="text-sm text-[var(--color-fg-secondary)]">{instructions.body}</p>
               {message && (
                 <p className="text-sm text-[var(--color-warning)]" role="status">
                   {message}
@@ -368,7 +364,7 @@ export function BonkLive({
                   type="button"
                   disabled={sending || waiting !== null}
                   onClick={() => calibrate('next')}
-                  className={primaryClass}
+                  className={buttonClass('primary')}
                 >
                   {waiting?.step === 'next' && <Loader2 className="h-4 w-4 animate-spin" />}
                   Next
@@ -377,14 +373,14 @@ export function BonkLive({
                   type="button"
                   disabled={sending || waiting?.step === 'cancel'}
                   onClick={() => calibrate('cancel')}
-                  className={buttonClass}
+                  className={buttonClass('secondary')}
                 >
                   Cancel
                 </button>
               </div>
             </div>
           ) : step === 'saving' ? (
-            <p className="flex items-center gap-2 text-sm text-white/70">
+            <p className="flex items-center gap-2 text-sm text-[var(--color-fg-secondary)]">
               <Loader2 className="h-4 w-4 animate-spin" /> Saving the calibration…
             </p>
           ) : (
@@ -399,7 +395,7 @@ export function BonkLive({
                   {message ?? 'Calibration didn’t work. Try again.'}
                 </p>
               )}
-              <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-white/60">
+              <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-[var(--color-fg-muted)]">
                 <li>Your model shrinks; drag its face onto the cross and press Next.</li>
                 <li>It grows; do the same again.</li>
               </ol>
@@ -408,7 +404,7 @@ export function BonkLive({
                   type="button"
                   disabled={sending || waiting !== null || problem !== null}
                   onClick={() => calibrate('start')}
-                  className={primaryClass}
+                  className={buttonClass('primary')}
                 >
                   {waiting?.step === 'start' ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -419,12 +415,12 @@ export function BonkLive({
                     ? 'Calibrate again'
                     : 'Start calibration'}
                 </button>
-                {problem && <span className="text-xs text-white/45">{problem}</span>}
+                {problem && <span className="text-xs text-[var(--color-fg-muted)]">{problem}</span>}
               </div>
             </div>
           )}
           {waiting && (
-            <p className="text-xs text-white/45" role="status">
+            <p className="text-xs text-[var(--color-fg-muted)]" role="status">
               Waiting for the overlay…
             </p>
           )}
@@ -434,22 +430,22 @@ export function BonkLive({
             </p>
           )}
 
-          <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
-            <p className="text-sm font-medium text-white/80">Calibrated models</p>
+          <div className="flex flex-col gap-2 border-t border-[var(--color-line)] pt-4">
+            <p className="text-sm font-medium text-[var(--color-fg-secondary)]">Calibrated models</p>
             {models.length === 0 ? (
-              <p className="text-sm text-white/45">None yet.</p>
+              <p className="text-sm text-[var(--color-fg-muted)]">None yet.</p>
             ) : (
               models.map((model) => (
                 <div
                   key={model.modelId}
-                  className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
+                  className="flex items-center gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-1.5 text-sm text-white/85">
+                    <p className="flex flex-wrap items-center gap-1.5 text-sm text-[var(--color-fg)]">
                       <span className="truncate">{model.modelName}</span>
                       {model.modelId === loadedId && <Badge tone="purple">loaded now</Badge>}
                     </p>
-                    <p className="text-xs text-white/40" suppressHydrationWarning>
+                    <p className="text-xs text-[var(--color-fg-muted)]" suppressHydrationWarning>
                       Calibrated {new Date(model.updatedAt).toLocaleDateString()}
                     </p>
                   </div>
@@ -458,7 +454,7 @@ export function BonkLive({
                     disabled={forgetting === model.modelId}
                     onClick={() => forget(model)}
                     aria-label={`Forget the calibration for ${model.modelName}`}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-white/45 hover:text-[var(--color-danger)] disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-danger)] disabled:opacity-50"
                   >
                     {forgetting === model.modelId ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />

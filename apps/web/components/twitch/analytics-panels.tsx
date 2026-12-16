@@ -6,6 +6,8 @@ import { formatLength } from '../../lib/analytics-format';
 import type { ChannelOption } from '../../lib/discord-guild';
 import { ChannelSelect } from '../ui/entity-select';
 import { GlassCard } from '../ui/glass-card';
+import { EmptyState } from '../ui/empty-state';
+import { Badge } from '../ui/badge';
 import { Field } from '../ui/form';
 import { BarChart, LineChart } from './analytics-charts';
 import { useSection } from './ui';
@@ -66,8 +68,11 @@ export function StreamsPanel({ streams }: { streams: StreamSummary[] }) {
 
   if (streams.length === 0) {
     return (
-      <GlassCard className="p-6 text-center text-sm text-white/45">
-        No streams in this period yet. The next stream is tracked from the moment it goes live.
+      <GlassCard>
+        <EmptyState
+          title="No streams in this period yet"
+          description="The next stream is tracked from the moment it goes live."
+        />
       </GlassCard>
     );
   }
@@ -75,7 +80,7 @@ export function StreamsPanel({ streams }: { streams: StreamSummary[] }) {
   return (
     <div className="flex flex-col gap-4">
       <GlassCard className="p-5">
-        <h4 className="mb-3 text-sm font-semibold text-white/85">Average viewers per stream</h4>
+        <h4 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">Average viewers per stream</h4>
         <BarChart
           data={chronological.map((s) => ({
             key: s.id,
@@ -83,7 +88,7 @@ export function StreamsPanel({ streams }: { streams: StreamSummary[] }) {
             value: s.avgViewers,
             tip: (
               <>
-                <div className="text-white/50">{when(s.startedAt)}</div>
+                <div className="text-[var(--color-fg-muted)]">{when(s.startedAt)}</div>
                 <b>{fmt(s.avgViewers)}</b> avg · <b>{fmt(s.peakViewers)}</b> peak
               </>
             ),
@@ -95,19 +100,19 @@ export function StreamsPanel({ streams }: { streams: StreamSummary[] }) {
         <GlassCard className="p-5">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <div className="min-w-0">
-              <h4 className="truncate text-sm font-semibold text-white/85">
+              <h4 className="truncate text-sm font-semibold text-[var(--color-fg)]">
                 {stream.title || 'Untitled stream'}
               </h4>
-              <p className="text-xs text-white/45">
+              <p className="text-xs text-[var(--color-fg-muted)]">
                 {when(stream.startedAt)} ·{' '}
                 {stream.endedAt ? formatLength(stream.endedAt - stream.startedAt) : 'live now'}
                 {stream.categories.length > 0 ? ` · ${stream.categories.join(', ')}` : ''}
               </p>
             </div>
             {!stream.endedAt && (
-              <span className="rounded bg-[var(--color-danger)]/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-danger)]">
+              <Badge tone="danger" dot>
                 Live
-              </span>
+              </Badge>
             )}
           </div>
           <LineChart
@@ -128,10 +133,10 @@ export function StreamsPanel({ streams }: { streams: StreamSummary[] }) {
             ].map(([label, value]) => (
               <div
                 key={label}
-                className="rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2"
+                className="rounded-lg border border-[var(--color-line-soft)] bg-[var(--color-surface-sunken)] px-3 py-2"
               >
-                <div className="text-white/45">{label}</div>
-                <div className="text-white/85">{value}</div>
+                <div className="text-[var(--color-fg-muted)]">{label}</div>
+                <div className="text-[var(--color-fg)]">{value}</div>
               </div>
             ))}
           </div>
@@ -140,7 +145,7 @@ export function StreamsPanel({ streams }: { streams: StreamSummary[] }) {
 
       <GlassCard className="overflow-x-auto p-0">
         <table className="w-full text-left text-sm">
-          <thead className="text-xs text-white/40">
+          <thead className="text-xs text-[var(--color-fg-muted)]">
             <tr>
               <th className="px-4 py-2 font-medium">Stream</th>
               <th className="px-4 py-2 font-medium">Length</th>
@@ -156,20 +161,20 @@ export function StreamsPanel({ streams }: { streams: StreamSummary[] }) {
               <tr
                 key={s.id}
                 onClick={() => setSelected(s.id)}
-                className={`cursor-pointer border-t border-white/5 hover:bg-white/[0.03] ${s.id === stream?.id ? 'bg-[#9146FF]/10' : ''}`}
+                className={`cursor-pointer border-t border-[var(--color-line-soft)] hover:bg-[var(--color-surface-sunken)] ${s.id === stream?.id ? 'bg-[var(--color-accent-soft)]' : ''}`}
               >
                 <td className="max-w-[260px] px-4 py-2">
-                  <div className="truncate text-white/80">{s.title || 'Untitled stream'}</div>
-                  <div className="text-xs text-white/40">{when(s.startedAt)}</div>
+                  <div className="truncate text-[var(--color-fg-secondary)]">{s.title || 'Untitled stream'}</div>
+                  <div className="text-xs text-[var(--color-fg-muted)]">{when(s.startedAt)}</div>
                 </td>
-                <td className="whitespace-nowrap px-4 py-2 text-white/65">
+                <td className="whitespace-nowrap px-4 py-2 text-[var(--color-fg-secondary)]">
                   {s.endedAt ? formatLength(s.endedAt - s.startedAt) : 'live'}
                 </td>
-                <td className="px-4 py-2 text-right text-white/80">{fmt(s.avgViewers)}</td>
-                <td className="px-4 py-2 text-right text-white/65">{fmt(s.peakViewers)}</td>
-                <td className="px-4 py-2 text-right text-white/65">{fmt(s.chatters)}</td>
-                <td className="px-4 py-2 text-right text-white/65">{fmt(s.follows)}</td>
-                <td className="px-4 py-2 text-right text-white/65">{fmt(s.subs + s.giftedSubs)}</td>
+                <td className="px-4 py-2 text-right text-[var(--color-fg-secondary)]">{fmt(s.avgViewers)}</td>
+                <td className="px-4 py-2 text-right text-[var(--color-fg-secondary)]">{fmt(s.peakViewers)}</td>
+                <td className="px-4 py-2 text-right text-[var(--color-fg-secondary)]">{fmt(s.chatters)}</td>
+                <td className="px-4 py-2 text-right text-[var(--color-fg-secondary)]">{fmt(s.follows)}</td>
+                <td className="px-4 py-2 text-right text-[var(--color-fg-secondary)]">{fmt(s.subs + s.giftedSubs)}</td>
               </tr>
             ))}
           </tbody>
@@ -193,8 +198,8 @@ export function RecapSettings({
   return (
     <GlassCard className="flex flex-col gap-3 p-5">
       <div>
-        <h3 className="text-sm font-semibold text-white/90">Stream recap</h3>
-        <p className="text-xs text-white/50">
+        <h3 className="text-sm font-semibold text-[var(--color-fg)]">Stream recap</h3>
+        <p className="text-xs text-[var(--color-fg-muted)]">
           When a stream ends, post its length, viewers, chat and support totals to a Discord
           channel. Leave empty to turn it off.
         </p>

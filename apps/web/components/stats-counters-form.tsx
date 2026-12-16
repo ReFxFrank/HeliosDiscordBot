@@ -12,6 +12,7 @@ import {
 import type { ChannelOption } from '../lib/discord-guild';
 import { saveStatsCountersConfig } from '../lib/config-actions';
 import { ChannelSelect } from './ui/entity-select';
+import { buttonClass } from './ui/button';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 
 const blank: StatCounter = { channelId: '', type: 'members', template: '{count} members' };
@@ -60,14 +61,14 @@ export function StatsCountersForm({
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-xs text-white/40">
+      <p className="text-xs text-[var(--color-fg-muted)]">
         Point each counter at a (usually voice) channel the bot can rename. Use{' '}
         <code className="font-mono">{'{count}'}</code> in the name template.
       </p>
 
       <div className="flex flex-col gap-3">
         {config.counters.map((counter, index) => (
-          <div key={index} className="rounded-lg border border-white/10 p-3">
+          <div key={index} className="rounded-lg border border-[var(--color-line)] p-3">
             <div className="grid gap-2 sm:grid-cols-[1fr_140px_auto]">
               <ChannelSelect
                 channels={channels}
@@ -90,7 +91,7 @@ export function StatsCountersForm({
                 type="button"
                 onClick={() => remove(index)}
                 title="Remove"
-                className="rounded-md border border-white/10 p-1.5 text-white/50 hover:text-[var(--color-danger)]"
+                className="rounded-md border border-[var(--color-line)] p-1.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -108,7 +109,7 @@ export function StatsCountersForm({
           type="button"
           onClick={add}
           disabled={config.counters.length >= 10}
-          className="inline-flex w-fit items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-xs text-white/70 hover:text-white disabled:opacity-40"
+          className={buttonClass('secondary', 'sm', 'w-fit')}
         >
           <Plus className="h-3.5 w-3.5" /> Add counter
         </button>

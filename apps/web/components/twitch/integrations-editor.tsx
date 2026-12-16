@@ -48,8 +48,8 @@ export function IntegrationsEditor({
   return (
     <div className="flex flex-col gap-4">
       <GlassCard className="flex flex-col gap-4 p-5">
-        <h3 className="text-sm font-semibold text-white/90">Socials</h3>
-        <p className="-mt-3 text-xs text-white/50">
+        <h3 className="text-sm font-semibold text-[var(--color-fg)]">Socials</h3>
+        <p className="-mt-3 text-xs text-[var(--color-fg-muted)]">
           For $(youtube), $(tiktok) and $(mastodon): the latest post with its link.
         </p>
         <div className="grid gap-4 md:grid-cols-3">
@@ -79,7 +79,7 @@ export function IntegrationsEditor({
       </GlassCard>
 
       <GlassCard className="flex flex-col gap-4 p-5">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-white/90">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--color-fg)]">
           Last.fm {keyBadge(keys.lastfm, 'LASTFM_API_KEY')}
         </h3>
         <div className="max-w-sm">
@@ -94,12 +94,12 @@ export function IntegrationsEditor({
       </GlassCard>
 
       <GlassCard className="flex flex-col gap-4 p-5">
-        <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white/90">
+        <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--color-fg)]">
           Riot Games {keyBadge(keys.riot, 'RIOT_API_KEY')}{' '}
-          <span className="text-xs font-normal text-white/40">Valorant:</span>{' '}
+          <span className="text-xs font-normal text-[var(--color-fg-muted)]">Valorant:</span>{' '}
           {keyBadge(keys.henrik, 'HENRIKDEV_API_KEY')}
         </h3>
-        <p className="-mt-3 text-xs text-white/50">
+        <p className="-mt-3 text-xs text-[var(--color-fg-muted)]">
           For $(leagueoflegends), $(teamfighttactics) and $(valorant) ranks.
         </p>
         <div className="grid gap-4 md:grid-cols-3">

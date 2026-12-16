@@ -10,6 +10,7 @@ export function NavLink({
   label,
   icon,
   disabledGlobally,
+  active: activeOverride,
 }: {
   href: string;
   label: string;
@@ -22,9 +23,11 @@ export function NavLink({
   icon?: ReactNode;
   /** Module the bot owner has globally disabled (dimmed + tooltip). */
   disabledGlobally?: boolean;
+  /** Force the active state instead of matching the path (the dev preview). */
+  active?: boolean;
 }) {
   const pathname = usePathname();
-  const active = pathname === href;
+  const active = activeOverride ?? pathname === href;
 
   return (
     <Link
@@ -33,22 +36,22 @@ export function NavLink({
       // load is a burst of requests that trips Cloudflare's rate limit (1015).
       prefetch={false}
       title={disabledGlobally ? 'Temporarily disabled by the bot operator' : undefined}
+      aria-current={active ? 'page' : undefined}
       className={cn(
-        'group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors',
+        'group relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors',
         active
-          ? 'bg-[var(--color-brand)]/[0.12] font-medium text-white'
-          : 'text-white/55 hover:bg-white/[0.04] hover:text-white/85',
+          ? 'bg-[var(--color-accent-soft)] font-medium text-[var(--color-fg)]'
+          : 'text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)]',
         disabledGlobally && 'opacity-40',
       )}
     >
-      {active && (
-        <span className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r bg-[var(--color-brand)] shadow-[0_0_10px_var(--color-brand)]" />
-      )}
       {icon && (
         <span
           className={cn(
             'inline-flex shrink-0 transition-colors',
-            active ? 'text-[var(--color-brand-bright)]' : 'text-white/40 group-hover:text-white/70',
+            active
+              ? 'text-[var(--color-accent)]'
+              : 'text-[var(--color-fg-subtle)] group-hover:text-[var(--color-fg-secondary)]',
           )}
         >
           {icon}

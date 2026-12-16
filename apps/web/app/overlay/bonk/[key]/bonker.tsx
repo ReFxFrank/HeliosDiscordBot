@@ -327,6 +327,8 @@ export function describeBonkEvent(event: BonkDeliveredEvent): string {
         : request.kind;
       return `${head} “${request.hotkey.name || request.hotkey.id}” ${how} (${request.source}${request.by ? `, ${request.by}` : ''})`;
     }
+    case 'model-reset':
+      return `${head}${event.by ? ` (${String(event.by).slice(0, 40)})` : ''}`;
     default:
       return head;
   }
@@ -467,6 +469,7 @@ export class BonkEngine {
     this.hotkeys = new BonkHotkeyRunner({
       trigger: (id) => this.vts.triggerHotkey(id),
       setExpression: (file, active) => this.vts.setExpression(file, active),
+      activeExpressions: () => this.vts.activeExpressionFiles(),
       log: (message) => this.noteHotkey(message),
     });
     // A calibration the last page load didn't finish: put that model back once it's connected.
@@ -533,6 +536,7 @@ export class BonkEngine {
         model: null,
         calibrated: false,
         hotkeys: undefined,
+        queued: 0,
       },
     });
     try {
@@ -605,6 +609,8 @@ export class BonkEngine {
       calibrated: !!(model && this.settings.value?.calibrations[model.id]),
       calibration: { step: this.cal.step, message: this.cal.message, rev: this.cal.rev },
       instance: this.instance,
+      // Model actions waiting their turn: the bot refuses new ones at the cap.
+      queued: this.hotkeys.waiting,
       // For the dashboard's Model page; left out until they've been read.
       ...(listed
         ? {
@@ -729,6 +735,10 @@ export class BonkEngine {
       this.playHotkey(event);
       return;
     }
+    if (event.type === 'model-reset') {
+      this.resetModel();
+      return;
+    }
     if (event.type !== 'bonk') return;
     // Test throws from the dashboard work even while Bonk is switched off.
     if (!this.on && event.source !== 'test') return;
@@ -814,6 +824,27 @@ export class BonkEngine {
         `Model action failed: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  /**
+   * The dashboard's Reset model: clear the model actions waiting, stop the
+   * clocks, and switch every expression on the loaded model off (whoever
+   * switched it on), for when something's stuck. Works mid-calibration too
+   * (it doesn't move the model). Never throws.
+   */
+  private resetModel(): void {
+    if (!this.vts.connected || !this.vts.model) {
+      this.noteHotkey('Couldn’t reset the model: VTube Studio isn’t connected with a model loaded.');
+      return;
+    }
+    void this.hotkeys
+      .resetModel()
+      .then(() => {
+        if (!this.stopped) this.pollSoon();
+      })
+      .catch((error: unknown) =>
+        this.noteHotkey(`Reset failed: ${error instanceof Error ? error.message : String(error)}`),
+      );
   }
 
   // ── Throwing ──────────────────────────────────────────────────────────────

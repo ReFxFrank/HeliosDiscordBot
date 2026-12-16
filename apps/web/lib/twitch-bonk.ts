@@ -122,6 +122,10 @@ export function parseBonkOverlayReport(value: unknown): BonkOverlayReport | null
   const rev = calibration.rev;
   const instance = bonkInstanceId(value.instance);
   const hotkeys = parseBonkHotkeyList(value.hotkeys);
+  const queued =
+    typeof value.queued === 'number' && Number.isFinite(value.queued)
+      ? Math.min(Math.max(Math.floor(value.queued), 0), 1000)
+      : null;
   return {
     vts: vts as TwitchBonkVtsState,
     model,
@@ -140,6 +144,7 @@ export function parseBonkOverlayReport(value: unknown): BonkOverlayReport | null
     ...(hotkeys && model && value.hotkeysTruncated === true
       ? { hotkeysTruncated: true as const }
       : {}),
+    ...(queued !== null ? { queued } : {}),
   };
 }
 

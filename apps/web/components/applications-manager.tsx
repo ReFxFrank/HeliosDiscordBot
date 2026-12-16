@@ -1,16 +1,7 @@
 'use client';
 
 import { useRef, useState, useTransition } from 'react';
-import {
-  Check,
-  ClipboardList,
-  Loader2,
-  Pencil,
-  Plus,
-  Send,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Check, ClipboardList, Loader2, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
 import type {
   ApplicationQuestion,
   ApplicationQuestionStyle,
@@ -31,6 +22,8 @@ import { SettingsSection } from './ui/settings-section';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { cn } from '../lib/utils';
+import { buttonClass } from './ui/button';
+import { EmptyState } from './ui/empty-state';
 
 export interface FormDTO {
   id: string;
@@ -152,7 +145,10 @@ export function ApplicationsManager({
   function patchQuestion(key: string, patch: Partial<QuestionDraft>): void {
     setEditing((prev) =>
       prev
-        ? { ...prev, questions: prev.questions.map((q) => (q.key === key ? { ...q, ...patch } : q)) }
+        ? {
+            ...prev,
+            questions: prev.questions.map((q) => (q.key === key ? { ...q, ...patch } : q)),
+          }
         : prev,
     );
   }
@@ -261,7 +257,12 @@ export function ApplicationsManager({
 
   function decide(submissionId: string, status: 'APPROVED' | 'DENIED'): void {
     startTransition(async () => {
-      const result = await decideSubmission(guildId, submissionId, status, notes[submissionId] ?? null);
+      const result = await decideSubmission(
+        guildId,
+        submissionId,
+        status,
+        notes[submissionId] ?? null,
+      );
       if (result.ok) setSubmissions((prev) => prev.filter((s) => s.id !== submissionId));
     });
   }
@@ -299,25 +300,30 @@ export function ApplicationsManager({
       >
         <div className="flex flex-col gap-3">
           {forms.length === 0 && !editing && (
-            <p className="text-sm text-white/45">No forms yet. Create your first one below.</p>
+            <EmptyState
+              bordered
+              compact
+              title="No forms yet"
+              description="Create your first one below."
+            />
           )}
 
           {forms.map((form) => (
             <div
               key={form.id}
-              className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3"
+              className="flex items-center gap-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-4 py-3"
             >
-              <ClipboardList className="h-5 w-5 shrink-0 text-white/40" />
+              <ClipboardList className="h-5 w-5 shrink-0 text-[var(--color-fg-muted)]" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <span className="truncate font-medium text-white/90">{form.name}</span>
+                  <span className="truncate font-medium text-[var(--color-fg)]">{form.name}</span>
                   {!form.enabled && (
-                    <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] uppercase tracking-wide text-white/40">
+                    <span className="rounded-full bg-[var(--color-surface-raised)] px-2 py-0.5 text-xs text-[var(--color-fg-muted)]">
                       Disabled
                     </span>
                   )}
                 </div>
-                <p className="truncate text-xs text-white/45">
+                <p className="truncate text-xs text-[var(--color-fg-muted)]">
                   {form.questions.length} question{form.questions.length === 1 ? '' : 's'}
                   {form.reviewChannelId ? ' · review channel set' : ' · no review channel'}
                 </p>
@@ -326,7 +332,7 @@ export function ApplicationsManager({
                 type="button"
                 onClick={() => startEdit(form)}
                 disabled={pending}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-white/70 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-xs font-medium text-[var(--color-fg-secondary)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)] disabled:opacity-50"
               >
                 <Pencil className="h-3.5 w-3.5" /> Edit
               </button>
@@ -335,7 +341,7 @@ export function ApplicationsManager({
                 onClick={() => removeForm(form)}
                 disabled={pending}
                 aria-label={`Delete ${form.name}`}
-                className="grid h-8 w-8 place-items-center rounded-lg text-white/40 transition-colors hover:bg-[var(--color-danger)]/15 hover:text-[var(--color-danger)] disabled:opacity-50"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--color-fg-muted)] transition-colors hover:bg-[var(--color-danger)]/15 hover:text-[var(--color-danger)] disabled:opacity-50"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -364,7 +370,7 @@ export function ApplicationsManager({
             <button
               type="button"
               onClick={startNew}
-              className="inline-flex w-fit items-center gap-2 rounded-lg bg-[var(--color-brand-strong)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-strong)]/85"
+              className={buttonClass('primary', 'md', 'w-fit')}
             >
               <Plus className="h-4 w-4" /> New form
             </button>
@@ -394,13 +400,13 @@ export function ApplicationsManager({
               type="button"
               onClick={deploy}
               disabled={pending || !panelChannel}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+              className={buttonClass('secondary', 'md')}
             >
               <Send className="h-4 w-4" /> Post panel
             </button>
             {panelMsg && (
               <span
-                className={`text-sm ${panelFailed ? 'font-medium text-[var(--color-danger)]' : 'text-white/60'}`}
+                className={`text-sm ${panelFailed ? 'font-medium text-[var(--color-danger)]' : 'text-[var(--color-fg-muted)]'}`}
               >
                 {panelMsg}
               </span>
@@ -415,26 +421,28 @@ export function ApplicationsManager({
         description="Applications awaiting a decision. Approving grants the form's role and DMs the applicant."
       >
         {submissions.length === 0 ? (
-          <p className="text-sm text-white/45">No pending applications right now.</p>
+          <p className="text-sm text-[var(--color-fg-muted)]">No pending applications right now.</p>
         ) : (
           <div className="flex flex-col gap-3">
             {submissions.map((submission) => (
               <div
                 key={submission.id}
-                className="rounded-xl border border-white/10 bg-white/[0.02] p-4"
+                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4"
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                  <span className="font-semibold text-white/90">{submission.formName}</span>
-                  <span className="text-white/40">·</span>
+                  <span className="font-semibold text-[var(--color-fg)]">
+                    {submission.formName}
+                  </span>
+                  <span className="text-[var(--color-fg-muted)]">·</span>
                   <a
                     href={`https://discord.com/users/${submission.userId}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-mono text-xs text-[var(--color-brand-bright)] hover:underline"
+                    className="font-mono text-xs text-[var(--color-accent)] hover:underline"
                   >
                     {submission.userId}
                   </a>
-                  <span className="ml-auto text-xs text-white/30">
+                  <span className="ml-auto text-xs text-[var(--color-fg-subtle)]">
                     {submission.createdAt.slice(0, 10)}
                   </span>
                 </div>
@@ -442,9 +450,13 @@ export function ApplicationsManager({
                 <div className="mt-3 flex flex-col gap-2">
                   {submission.answers.map((answer, i) => (
                     <div key={`${submission.id}-${i}`}>
-                      <p className="text-xs font-medium text-white/60">{answer.label}</p>
-                      <p className="whitespace-pre-wrap text-sm text-white/85">
-                        {answer.value || <span className="text-white/30">(blank)</span>}
+                      <p className="text-xs font-medium text-[var(--color-fg-muted)]">
+                        {answer.label}
+                      </p>
+                      <p className="whitespace-pre-wrap text-sm text-[var(--color-fg)]">
+                        {answer.value || (
+                          <span className="text-[var(--color-fg-subtle)]">(blank)</span>
+                        )}
                       </p>
                     </div>
                   ))}
@@ -514,7 +526,7 @@ function FormEditor({
   onCancel: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-[var(--color-brand)]/30 bg-[var(--color-brand)]/[0.04] p-4">
+    <div className="rounded-xl border border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] p-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Form name" hint="Shown on the button and modal title.">
           <input
@@ -551,21 +563,21 @@ function FormEditor({
         </Field>
       </div>
 
-      <label className="mt-4 flex items-center gap-2 text-sm text-white/80">
+      <label className="mt-4 flex items-center gap-2 text-sm text-[var(--color-fg-secondary)]">
         <input
           type="checkbox"
           checked={draft.enabled}
           onChange={(e) => onPatch({ enabled: e.target.checked })}
-          className="h-4 w-4 rounded border-white/20 bg-white/5"
+          className="h-4 w-4 rounded border-[var(--color-line-strong)] bg-[var(--color-surface-raised)]"
         />
         Enabled (members can apply)
       </label>
 
       <div className="mt-5">
         <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-white/80">
+          <p className="text-sm font-semibold text-[var(--color-fg-secondary)]">
             Questions{' '}
-            <span className="font-normal text-white/40">
+            <span className="font-normal text-[var(--color-fg-muted)]">
               ({draft.questions.length}/{APPLICATION_MAX_QUESTIONS})
             </span>
           </p>
@@ -573,7 +585,7 @@ function FormEditor({
             type="button"
             onClick={onAddQuestion}
             disabled={draft.questions.length >= APPLICATION_MAX_QUESTIONS}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs font-medium text-white/70 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-line)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-fg-secondary)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)] disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" /> Add question
           </button>
@@ -581,9 +593,14 @@ function FormEditor({
 
         <div className="mt-3 flex flex-col gap-3">
           {draft.questions.map((question, index) => (
-            <div key={question.key} className="rounded-lg border border-white/10 bg-black/20 p-3">
+            <div
+              key={question.key}
+              className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-3"
+            >
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-white/40">Q{index + 1}</span>
+                <span className="text-xs font-semibold text-[var(--color-fg-muted)]">
+                  Q{index + 1}
+                </span>
                 <input
                   className={`${inputClass} flex-1`}
                   placeholder="Question label (max 45 chars)"
@@ -595,7 +612,7 @@ function FormEditor({
                   type="button"
                   onClick={() => onRemoveQuestion(question.key)}
                   aria-label="Remove question"
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white/40 transition-colors hover:bg-[var(--color-danger)]/15 hover:text-[var(--color-danger)]"
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[var(--color-fg-muted)] transition-colors hover:bg-[var(--color-danger)]/15 hover:text-[var(--color-danger)]"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -616,14 +633,12 @@ function FormEditor({
                   </select>
                   <Chevron />
                 </div>
-                <label className="flex items-center gap-2 whitespace-nowrap px-1 text-sm text-white/70">
+                <label className="flex items-center gap-2 whitespace-nowrap px-1 text-sm text-[var(--color-fg-secondary)]">
                   <input
                     type="checkbox"
                     checked={question.required}
-                    onChange={(e) =>
-                      onPatchQuestion(question.key, { required: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded border-white/20 bg-white/5"
+                    onChange={(e) => onPatchQuestion(question.key, { required: e.target.checked })}
+                    className="h-4 w-4 rounded border-[var(--color-line-strong)] bg-[var(--color-surface-raised)]"
                   />
                   Required
                 </label>
@@ -632,9 +647,7 @@ function FormEditor({
                   placeholder="Placeholder (optional)"
                   maxLength={100}
                   value={question.placeholder}
-                  onChange={(e) =>
-                    onPatchQuestion(question.key, { placeholder: e.target.value })
-                  }
+                  onChange={(e) => onPatchQuestion(question.key, { placeholder: e.target.value })}
                 />
               </div>
             </div>
@@ -649,9 +662,7 @@ function FormEditor({
           type="button"
           onClick={onSave}
           disabled={pending}
-          className={cn(
-            'inline-flex items-center gap-2 rounded-lg bg-[var(--color-brand-strong)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-strong)]/85 disabled:opacity-50',
-          )}
+          className={buttonClass('primary', 'md')}
         >
           {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
           {draft.id ? 'Save form' : 'Create form'}
@@ -660,7 +671,7 @@ function FormEditor({
           type="button"
           onClick={onCancel}
           disabled={pending}
-          className="rounded-lg border border-white/10 px-4 py-2 text-sm font-medium text-white/70 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
+          className={buttonClass('secondary', 'md')}
         >
           Cancel
         </button>
@@ -675,7 +686,7 @@ function Chevron() {
       aria-hidden
       viewBox="0 0 20 20"
       fill="none"
-      className="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40"
+      className="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-fg-muted)]"
     >
       <path
         d="M6 8l4 4 4-4"

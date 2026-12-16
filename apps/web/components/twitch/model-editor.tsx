@@ -9,6 +9,7 @@ import {
   TWITCH_MODEL_ACTION_KINDS,
   TWITCH_POINTS_MAX,
   findBonkHotkey,
+  modelActionDefaultsForHotkey,
   twitchChatConfigProblems,
   type TwitchBonkModelHotkey,
   type TwitchBonkOverlayStatus,
@@ -16,10 +17,12 @@ import {
   type TwitchModelActionKind,
   type TwitchModelExpressionMode,
 } from '@refx/shared';
-import { modelActionPlay, modelActionsStatus } from '../../lib/twitch-model-actions';
+import { modelActionPlay, modelActionsStatus, modelReset } from '../../lib/twitch-model-actions';
 import { GlassCard } from '../ui/glass-card';
 import { Field, inputClass } from '../ui/form';
 import { Switch } from '../ui/switch';
+import { buttonClass } from '../ui/button';
+import { EmptyState } from '../ui/empty-state';
 import { ItemCard, NumberInput, PermissionSelect, ToggleRow, newId, useSection } from './ui';
 import { bonkStatusRefreshMs } from './bonk-form';
 import {
@@ -43,7 +46,6 @@ import {
   ModelStatusCard,
   ModelSuggestions,
   TONE_TEXT,
-  buttonClass,
   type PlayResult,
 } from './model-live';
 
@@ -60,9 +62,11 @@ function TriggerBox({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-white/10 bg-white/[0.02] p-3">
+    <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-3">
       <div className="flex items-center justify-between gap-3">
-        <p className={`text-sm font-medium ${enabled ? 'text-white/90' : 'text-white/45'}`}>
+        <p
+          className={`text-sm font-medium ${enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-subtle)]'}`}
+        >
           {title}
         </p>
         <Switch checked={enabled} onChange={onEnabled} label={title} />
@@ -132,7 +136,7 @@ function ActionEditor({
           />
         </Field>
         <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-white/80">Hotkey in VTube Studio</span>
+          <span className="text-sm font-medium text-[var(--color-fg-secondary)]">Hotkey in VTube Studio</span>
           <div className="grid gap-2 sm:grid-cols-2">
             {hotkeys && hotkeys.length > 0 && (
               <select
@@ -165,7 +169,7 @@ function ActionEditor({
                 Found on {modelName ?? 'the loaded model'}.
               </span>
             ) : truncated ? (
-              <span className="text-xs text-white/40">
+              <span className="text-xs text-[var(--color-fg-muted)]">
                 {modelName ?? 'The loaded model'} has more hotkeys than the overlay lists, so this
                 one can’t be checked. It will still be tried.
               </span>
@@ -176,7 +180,7 @@ function ActionEditor({
               </span>
             )
           ) : (
-            <span className="text-xs text-white/40">
+            <span className="text-xs text-[var(--color-fg-muted)]">
               The exact hotkey name from VTube Studio. Open the overlay to pick from a list.
             </span>
           )}
@@ -219,8 +223,29 @@ function ActionEditor({
             </select>
           </Field>
         )}
+        {action.kind !== 'expression' && (
+          <Field
+            label="Length (seconds)"
+            hint="How long it plays. The next action waits this long, so they never stack."
+          >
+            <input
+              type="number"
+              className={inputClass}
+              value={Number.isFinite(action.length) ? action.length : ''}
+              min={0.5}
+              max={60}
+              step={0.5}
+              onChange={(e) =>
+                patch({ length: e.target.value === '' ? Number.NaN : Number(e.target.value) })
+              }
+            />
+          </Field>
+        )}
         {action.kind === 'expression' && action.expression.mode === 'timed' && (
-          <Field label="Switch back after (s)" hint="A new trigger restarts the clock.">
+          <Field
+            label="Switch back after (s)"
+            hint="Interacts like Squeeze switch back off after these seconds, so they never stay on. A new trigger restarts the clock."
+          >
             <NumberInput
               value={action.expression.seconds}
               min={1}
@@ -340,12 +365,12 @@ function ActionEditor({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-3">
+      <div className="flex flex-wrap items-center gap-3 border-t border-[var(--color-line)] pt-3">
         <button
           type="button"
           disabled={playing || !action.hotkey.name.trim()}
           onClick={onPlay}
-          className={buttonClass}
+          className={buttonClass('secondary')}
         >
           {playing ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -359,7 +384,7 @@ function ActionEditor({
             {result.message}
           </span>
         ) : (
-          <span className="text-xs text-white/40">
+          <span className="text-xs text-[var(--color-fg-muted)]">
             Plays it on stream with the choices above, saved or not.
           </span>
         )}
@@ -449,6 +474,23 @@ export function ModelEditor({
     setOpen((ids) => new Set(ids).add(action.id));
   };
 
+  const [resetting, setResetting] = useState(false);
+  const [resetResult, setResetResult] = useState<PlayResult | null>(null);
+  const reset = () => {
+    setResetting(true);
+    setResetResult(null);
+    void modelReset(guildId)
+      .then((answer) =>
+        setResetResult(
+          answer.ok && !answer.note
+            ? { tone: 'good', message: 'Reset sent. Everything should switch off in a moment.' }
+            : playMessage(answer),
+        ),
+      )
+      .catch(() => setResetResult({ tone: 'bad', message: 'Couldn’t send it.' }))
+      .finally(() => setResetting(false));
+  };
+
   const play = (key: string, input: Parameters<typeof modelActionPlay>[1]) => {
     setPlaying(key);
     setResult(null);
@@ -465,10 +507,13 @@ export function ModelEditor({
         now={now}
         vtsPort={config.bonk.vtsPort}
         bonkHref={`/servers/${guildId}/twitch/bonk`}
+        onReset={reset}
+        resetting={resetting}
+        resetResult={resetResult}
       />
 
       {(!moduleEnabled || !value.enabled) && (
-        <p className="rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/[0.06] px-3 py-2 text-sm text-[var(--color-warning)]">
+        <p className="rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/10 px-3 py-2 text-sm text-[var(--color-warning)]">
           {!moduleEnabled
             ? 'The Twitch chat bot is turned off on the Overview page, so chat and channel events can’t play anything. Play buttons still work.'
             : 'Model actions are turned off below, so chat and channel events can’t play anything. Turn them on and save when you’re ready. Play buttons still work.'}
@@ -494,14 +539,16 @@ export function ModelEditor({
         playing={playing}
         result={result}
         onAdd={(hotkey) => addAction(modelActionFromHotkey(hotkey, newId('act')))}
-        onPlay={(hotkey) =>
+        onPlay={(hotkey) => {
+          // Never a plain toggle (it would stay on): expressions switch back off, interacts after 3 s.
+          const defaults = modelActionDefaultsForHotkey(hotkey);
           play(hotkey.id, {
             hotkey: modelHotkeyRef(hotkey),
             kind: modelKindForType(hotkey.type),
-            // From the list an expression just toggles, like pressing its keybind.
-            expression: { mode: 'toggle', seconds: 30 },
-          })
-        }
+            expression: defaults.expression,
+            length: defaults.length,
+          });
+        }}
       />
 
       <GlassCard className="flex flex-col gap-4 p-5">
@@ -530,7 +577,7 @@ export function ModelEditor({
             />
           </Field>
         </div>
-        <p className="text-xs text-white/45">
+        <p className="text-xs text-[var(--color-fg-muted)]">
           Works through the Bonk overlay in OBS, so it has to be open and allowed in VTube Studio
           (set it up on the{' '}
           <Link href={`/servers/${guildId}/twitch/bonk`} className="underline">
@@ -559,9 +606,11 @@ export function ModelEditor({
           hint="Each one presses a hotkey when any of its triggers happens. Several actions can share a reward."
         />
         {value.actions.length === 0 ? (
-          <p className="text-sm text-white/45">
-            No actions yet. Add the suggestions above, a hotkey from the list, or one by hand.
-          </p>
+          <EmptyState
+            compact
+            title="No actions yet"
+            description="Add the suggestions above, a hotkey from the list, or one by hand."
+          />
         ) : (
           <div className="flex flex-col gap-2">
             {value.actions.map((action) => (
@@ -603,6 +652,7 @@ export function ModelEditor({
                       hotkey: { id: action.hotkey.id.trim(), name: action.hotkey.name.trim() },
                       kind: action.kind,
                       expression: action.expression,
+                      length: action.length,
                     })
                   }
                 />
@@ -615,12 +665,12 @@ export function ModelEditor({
             type="button"
             disabled={full}
             onClick={() => addAction(blankModelAction(newId('act')))}
-            className={buttonClass}
+            className={buttonClass('secondary')}
           >
             <Plus className="h-4 w-4" aria-hidden /> Add an action
           </button>
           {full && (
-            <span className="text-xs text-white/40">
+            <span className="text-xs text-[var(--color-fg-muted)]">
               {TWITCH_MODEL_ACTIONS_MAX} actions at most.
             </span>
           )}

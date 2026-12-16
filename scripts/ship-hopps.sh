@@ -7,6 +7,8 @@
 #
 #   bash scripts/ship-hopps.sh            # ship + build + migrate + restart
 #   bash scripts/ship-hopps.sh --ship-only
+#   bash scripts/ship-hopps.sh --ref=HEAD # ship a commit instead of the working
+#                                         # tree (unfinished edits stay home)
 #
 # Needs the ssh alias `rallyforge-staging-admin` (user debian, sudo).
 # /opt/hopps-bot is wiped and re-extracted on every ship, except .env, so
@@ -18,13 +20,28 @@ DIR=/opt/hopps-bot
 PROJECT=hopps-bot
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 
+SHIP_ONLY=0
+REF=""
+for arg in "$@"; do
+  case "$arg" in
+    --ship-only) SHIP_ONLY=1 ;;
+    --ref=*) REF="${arg#--ref=}" ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "▸ Packing the working tree"
-git ls-files -co --exclude-standard -z |
-  xargs -0 -I{} sh -c '[ -f "{}" ] && printf "%s\0" "{}" || true' >"$TMP/files.lst"
-tar --force-local -czf "$TMP/hopps-bot.tgz" --null -T "$TMP/files.lst"
+if [ -n "$REF" ]; then
+  echo "▸ Packing commit $(git rev-parse --short "$REF")"
+  git archive --format=tar.gz -o "$TMP/hopps-bot.tgz" "$REF"
+else
+  echo "▸ Packing the working tree"
+  git ls-files -co --exclude-standard -z |
+    xargs -0 -I{} sh -c '[ -f "{}" ] && printf "%s\0" "{}" || true' >"$TMP/files.lst"
+  tar --force-local -czf "$TMP/hopps-bot.tgz" --null -T "$TMP/files.lst"
+fi
 scp -q "$TMP/hopps-bot.tgz" "$HOST:/home/debian/hopps-bot.tgz"
 
 echo "▸ Extracting into $DIR"
@@ -41,7 +58,7 @@ chmod +x scripts/*.sh
 echo "extracted (\$(du -sh . | cut -f1))"
 EOF
 
-[ "${1:-}" = "--ship-only" ] && exit 0
+[ "$SHIP_ONLY" = 1 ] && exit 0
 
 echo "▸ Building, migrating and restarting"
 ssh "$HOST" "bash -s" <<EOF

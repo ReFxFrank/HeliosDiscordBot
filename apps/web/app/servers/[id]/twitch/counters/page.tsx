@@ -37,7 +37,7 @@ export default async function TwitchCountersPage({ params }: { params: Promise<{
         }))}
       />
       {/* All counters share one link (the counter is picked by ?name=), so one reset covers them. */}
-      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-white/45">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--color-fg-muted)]">
         <span>If a counter’s OBS link leaked, reset it. Every counter gets a new link.</span>
         <OverlayLinkReset guildId={id} purpose="counters" label="Reset counter links" />
       </div>

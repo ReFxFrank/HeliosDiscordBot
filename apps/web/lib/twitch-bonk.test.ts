@@ -101,6 +101,15 @@ describe('parseBonkOverlayReport', () => {
     expect(parseBonkOverlayReport(report)).toEqual(report);
   });
 
+  it('carries how many model actions are waiting, as a whole number in range', () => {
+    expect(parseBonkOverlayReport({ ...report, queued: 12 })?.queued).toBe(12);
+    expect(parseBonkOverlayReport({ ...report, queued: 3.7 })?.queued).toBe(3);
+    expect(parseBonkOverlayReport({ ...report, queued: -5 })?.queued).toBe(0);
+    expect(parseBonkOverlayReport({ ...report, queued: 99999 })?.queued).toBe(1000);
+    expect(parseBonkOverlayReport({ ...report, queued: 'lots' })).not.toHaveProperty('queued');
+    expect(parseBonkOverlayReport(report)).not.toHaveProperty('queued');
+  });
+
   it('needs a known VTube Studio state', () => {
     expect(parseBonkOverlayReport({ ...report, vts: 'sleeping' })).toBeNull();
     expect(parseBonkOverlayReport({ ...report, vts: undefined })).toBeNull();

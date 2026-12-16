@@ -3,6 +3,7 @@ import { welcomeConfigSchema } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { WelcomeForm } from '../../../../components/welcome-form';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,12 +22,14 @@ export default async function WelcomeConfigPage({ params }: { params: Promise<{ 
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Welcome &amp; Leave</h2>
-        <p className="text-sm text-white/50">
-          Greet new members and announce departures. Saved changes reach the bot in ~1s.
-        </p>
-      </div>
+      <PageHeader
+        title="Welcome &amp; Leave"
+        description={
+          <>
+            Greet new members and announce departures. Saved changes reach the bot in ~1s.
+          </>
+        }
+      />
       <WelcomeForm guildId={id} initial={initial} roles={roles} channels={channels} />
     </div>
   );

@@ -1,6 +1,7 @@
 import { prisma } from '@refx/database';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { GiveawaysList, type GiveawaySummary } from '../../../../components/giveaways-list';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,12 +26,10 @@ export default async function GiveawaysPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Giveaways</h2>
-        <p className="text-sm text-white/50">
-          Start giveaways in Discord; end or reroll them here.
-        </p>
-      </div>
+      <PageHeader
+        title="Giveaways"
+        description="Start giveaways in Discord; end or reroll them here."
+      />
       <GiveawaysList guildId={id} giveaways={giveaways} />
     </div>
   );

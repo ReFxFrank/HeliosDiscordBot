@@ -20,6 +20,8 @@ import {
 import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { GlassCard } from './ui/glass-card';
+import { Badge } from './ui/badge';
+import { EmptyState } from './ui/empty-state';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 
 export interface SocialAlertSummary {
@@ -146,7 +148,7 @@ export function SocialAlerts({
   return (
     <div className="flex flex-col gap-6">
       {!moduleEnabled ? (
-        <GlassCard className="border-[var(--color-warning)]/30 p-4 text-sm text-white/70">
+        <GlassCard className="border-[var(--color-warning)]/30 p-4 text-sm text-[var(--color-fg-secondary)]">
           The Social Alerts module is off, so nothing posts yet. Turn it on from the Overview page.
         </GlassCard>
       ) : null}
@@ -154,7 +156,7 @@ export function SocialAlerts({
       <div ref={formRef} className="scroll-mt-4">
         <GlassCard className="flex flex-col gap-4 p-5">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="min-w-0 truncate text-sm font-semibold text-white/90">
+            <h3 className="min-w-0 truncate text-sm font-semibold text-[var(--color-fg)]">
               {editing
                 ? `Edit alert · ${SOCIAL_PLATFORM_LABELS[editing.platform] ?? editing.platform} ${editing.target}`
                 : 'New alert'}
@@ -164,14 +166,14 @@ export function SocialAlerts({
                 type="button"
                 onClick={cancelEdit}
                 disabled={pending}
-                className="text-xs text-white/50 hover:text-white/80 disabled:opacity-40"
+                className="text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] disabled:opacity-40"
               >
                 Cancel
               </button>
             ) : null}
           </div>
           {editing?.live ? (
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-[var(--color-fg-muted)]">
               This stream is live. You can change the channel, ping and message now; the source and
               live role can be changed once it ends.
             </p>
@@ -275,7 +277,7 @@ export function SocialAlerts({
             <p className="text-sm text-[var(--color-danger)]">{error}</p>
           ) : null}
           {full && !editing ? (
-            <p className="text-sm text-white/50">
+            <p className="text-sm text-[var(--color-fg-muted)]">
               This server has the maximum of {SOCIAL_MAX_PER_GUILD} alerts. Remove one to add
               another, or edit an existing one.
             </p>
@@ -292,25 +294,27 @@ export function SocialAlerts({
       </div>
 
       {alerts.length === 0 ? (
-        <GlassCard className="p-10 text-center text-sm text-white/40">No alerts yet.</GlassCard>
+        <GlassCard>
+          <EmptyState title="No alerts yet" description="Add one above to start posting in a channel." />
+        </GlassCard>
       ) : (
-        <GlassCard className="divide-y divide-white/5 p-0">
+        <GlassCard className="divide-y divide-[var(--color-line-soft)] p-0">
           {alerts.map((alert) => (
             <div
               key={alert.id}
-              className={`flex items-center gap-3 px-4 py-3 text-sm ${alert.id === editingId ? 'bg-white/[0.04]' : ''}`}
+              className={`flex items-center gap-3 px-4 py-3 text-sm ${alert.id === editingId ? 'bg-[var(--color-surface-raised)]' : ''}`}
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium text-white/90">
+                <p className="truncate font-medium text-[var(--color-fg)]">
                   {SOCIAL_PLATFORM_LABELS[alert.platform] ?? alert.platform}
-                  <span className="ml-2 font-mono text-white/60">{alert.target}</span>
+                  <span className="ml-2 font-mono text-[var(--color-fg-muted)]">{alert.target}</span>
                   {alert.live ? (
-                    <span className="ml-2 rounded bg-[var(--color-danger)]/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-danger)]">
+                    <Badge tone="danger" dot className="ml-2">
                       Live
-                    </span>
+                    </Badge>
                   ) : null}
                 </p>
-                <p className="text-xs text-white/40">
+                <p className="text-xs text-[var(--color-fg-muted)]">
                   #{channelName(alert.channelId)}
                   {alert.mentionRoleId ? ` · pings @${roleName(alert.mentionRoleId)}` : ''}
                   {alert.message ? ' · custom message' : ''}
@@ -322,7 +326,7 @@ export function SocialAlerts({
                 onClick={() => startEdit(alert)}
                 disabled={pending}
                 title="Edit"
-                className="rounded-md border border-white/10 p-1.5 text-white/60 hover:text-white disabled:opacity-40"
+                className="rounded-md border border-[var(--color-line)] p-1.5 text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] disabled:opacity-40"
               >
                 <Pencil className="h-4 w-4" />
               </button>
@@ -331,7 +335,7 @@ export function SocialAlerts({
                 onClick={() => remove(alert.id)}
                 disabled={pending}
                 title="Remove"
-                className="rounded-md border border-white/10 p-1.5 text-white/60 hover:text-[var(--color-danger)] disabled:opacity-40"
+                className="rounded-md border border-[var(--color-line)] p-1.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)] disabled:opacity-40"
               >
                 <Trash2 className="h-4 w-4" />
               </button>

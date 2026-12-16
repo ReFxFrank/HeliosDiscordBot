@@ -34,7 +34,7 @@ function renderMarkdown(text: string): ReactNode[] {
       return <strong key={i}>{part.slice(2, -2)}</strong>;
     if (part.startsWith('`') && part.endsWith('`'))
       return (
-        <code key={i} className="rounded bg-black/30 px-1 text-[13px]">
+        <code key={i} className="rounded bg-black/30 px-1 text-xs">
           {part.slice(1, -1)}
         </code>
       );
@@ -64,7 +64,7 @@ export function DiscordPreview({
     chunk.startsWith('@') ? (
       <span
         key={i}
-        className="rounded bg-[var(--color-brand)]/25 px-1 font-medium text-[var(--color-brand-bright)]"
+        className="rounded bg-[var(--color-accent-soft)] px-1 font-medium text-[var(--color-accent)]"
       >
         {chunk}
       </span>
@@ -74,8 +74,8 @@ export function DiscordPreview({
   );
 
   return (
-    <div className="rounded-xl border border-white/10 bg-[#2b2d31] p-3">
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/30">
+    <div className="rounded-xl border border-[var(--color-line)] bg-[#2b2d31] p-3">
+      <p className="mb-2 text-xs font-medium text-white/40">
         Preview
       </p>
       <div className="flex gap-3">
@@ -84,26 +84,26 @@ export function DiscordPreview({
             src={BRAND.logo}
             alt=""
             aria-hidden
-            className="h-10 w-10 shrink-0 rounded-full bg-[var(--color-brand-strong)] object-cover"
+            className="h-10 w-10 shrink-0 rounded-full bg-[var(--color-accent-strong)] object-cover"
           />
         ) : (
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--color-brand-strong)] font-semibold text-white">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--color-accent-strong)] font-semibold text-white">
             {BRAND.name.slice(0, 1)}
           </span>
         )}
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="font-medium text-white">{BRAND.name}</span>
-            <span className="rounded bg-[var(--color-brand)] px-1 py-px text-[9px] font-bold uppercase text-white">
+            <span className="rounded bg-[var(--color-accent-strong)] px-1 py-px text-2xs font-semibold uppercase text-white">
               App
             </span>
-            <span className="text-xs text-white/35">Today at 12:00 PM</span>
+            <span className="text-xs text-white/45">Today at 12:00 PM</span>
           </div>
           <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#dbdee1]">
             {content.trim() ? (
               withMentions
             ) : (
-              <span className="text-white/30">Nothing to preview.</span>
+              <span className="text-white/45">Nothing to preview.</span>
             )}
           </div>
         </div>
@@ -167,7 +167,7 @@ export function MessageComposer({
             type="button"
             onClick={() => insert(p.token)}
             title={`Insert ${p.token}`}
-            className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-xs text-white/70 transition-colors hover:border-[var(--color-brand)]/40 hover:text-white"
+            className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-2 py-1 text-xs text-[var(--color-fg-secondary)] transition-colors hover:border-[var(--color-accent-line)] hover:text-[var(--color-fg)]"
           >
             {p.label}
           </button>

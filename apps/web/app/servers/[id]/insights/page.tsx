@@ -5,6 +5,8 @@ import { TrendingDown, TrendingUp } from 'lucide-react';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { compactNumber, fetchGuildInsights, parseRange } from '../../../../lib/insights';
+import { EmptyState } from '../../../../components/ui/empty-state';
+import { PageHeader } from '../../../../components/ui/page-header';
 import { GlassCard } from '../../../../components/ui/glass-card';
 import { ActivityChart } from '../../../../components/insights/activity-chart';
 import { memberAvatarUrl } from '../../../../components/leaderboard-list';
@@ -15,9 +17,9 @@ export const dynamic = 'force-dynamic';
 // Series colors validated against the card surface (#0b1322) with the dataviz
 // palette checks: ReFx blue alone on single-series charts; the blue/red pair
 // (CVD ΔE 66) only co-occurs on the joins-vs-leaves chart.
-const BRAND_BLUE = IS_DEFAULT_BRAND ? '#3d95ff' : BRAND.colorHex;
-const BLUE = '#3987e5';
-const RED = '#e66767';
+const BRAND_BLUE = IS_DEFAULT_BRAND ? '#5fcf86' : BRAND.colorHex;
+const BLUE = '#62aef2';
+const RED = '#f26d6d';
 
 const RANGES = [7, 30, 90] as const;
 
@@ -57,37 +59,36 @@ export default async function InsightsPage({
   const maxChannel = insights.topChannels[0]?.count ?? 0;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-white/90">Insights</h2>
-          <p className="text-sm text-white/50">
-            Activity across the last {range} days (UTC). Collection runs while the bot is online.
-          </p>
-        </div>
-        {/* One filter row scoping everything below it. */}
-        <div className="flex items-center gap-1 rounded-full border border-white/10 p-1">
-          {RANGES.map((preset) => (
-            <Link
-              key={preset}
-              href={`/servers/${id}/insights?range=${preset}`}
-              className={cn(
-                'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                preset === range
-                  ? 'bg-[var(--color-brand)]/25 text-white'
-                  : 'text-white/50 hover:text-white/80',
-              )}
-            >
-              {preset}d
-            </Link>
-          ))}
-        </div>
-      </div>
-
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <PageHeader
+        title="Insights"
+        description={`Activity across the last ${range} days (UTC). Collection runs while the bot is online.`}
+        actions={
+          /* One filter row scoping everything below it. */
+          <div className="flex items-center gap-1 rounded-full border border-[var(--color-line)] p-1">
+            {RANGES.map((preset) => (
+              <Link
+                key={preset}
+                href={`/servers/${id}/insights?range=${preset}`}
+                className={cn(
+                  'rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                  preset === range
+                    ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                    : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]',
+                )}
+              >
+                {preset}d
+              </Link>
+            ))}
+          </div>
+        }
+      />
       {insights.empty ? (
-        <GlassCard className="p-10 text-center text-sm text-white/40">
-          No activity recorded yet — insights start collecting once the bot sees messages and joins.
-          Check back tomorrow.
+        <GlassCard>
+          <EmptyState
+            title="No activity recorded yet"
+            description="Insights start collecting once the bot sees messages and joins. Check back tomorrow."
+          />
         </GlassCard>
       ) : (
         <>
@@ -152,8 +153,12 @@ export default async function InsightsPage({
                 ]}
               />
             ) : (
-              <GlassCard className="flex items-center justify-center p-10 text-center text-sm text-white/40">
-                Member growth appears after the first daily snapshot.
+              <GlassCard className="flex items-center justify-center">
+                <EmptyState
+                  art="pad"
+                  compact
+                  title="Member growth appears after the first daily snapshot"
+                />
               </GlassCard>
             )}
           </div>
@@ -161,17 +166,19 @@ export default async function InsightsPage({
           <div className="grid gap-4 lg:grid-cols-2">
             {/* Top channels */}
             <GlassCard className="p-4">
-              <h3 className="mb-3 text-sm font-semibold text-white/85">Top channels ({range}d)</h3>
+              <h3 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">
+                Top channels ({range}d)
+              </h3>
               {insights.topChannels.length === 0 ? (
-                <p className="py-6 text-center text-sm text-white/40">No messages counted yet.</p>
+                <EmptyState art="pad" compact title="No messages counted yet" />
               ) : (
                 <div className="flex flex-col gap-2.5">
                   {insights.topChannels.map((channel) => (
                     <div key={channel.channelId} className="flex items-center gap-3 text-sm">
-                      <span className="min-w-0 flex-1 truncate text-white/75">
+                      <span className="min-w-0 flex-1 truncate text-[var(--color-fg-secondary)]">
                         #{channelName.get(channel.channelId) ?? channel.channelId}
                       </span>
-                      <span className="h-2 w-40 shrink-0 overflow-hidden rounded-full bg-white/[0.05] sm:w-56">
+                      <span className="h-2 w-40 shrink-0 overflow-hidden rounded-full bg-[var(--color-surface-raised)] sm:w-56">
                         <span
                           className="block h-full rounded-full"
                           style={{
@@ -181,7 +188,7 @@ export default async function InsightsPage({
                         />
                       </span>
                       <span
-                        className="w-12 shrink-0 text-right text-xs text-white/50"
+                        className="w-12 shrink-0 text-right text-xs text-[var(--color-fg-muted)]"
                         style={{ fontVariantNumeric: 'tabular-nums' }}
                       >
                         {compactNumber(channel.count)}
@@ -194,16 +201,21 @@ export default async function InsightsPage({
 
             {/* Top members (all-time — from leveling's message counters) */}
             <GlassCard className="p-4">
-              <h3 className="mb-3 text-sm font-semibold text-white/85">Top members (all-time)</h3>
+              <h3 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">
+                Top members (all-time)
+              </h3>
               {topMembers.length === 0 ? (
-                <p className="py-6 text-center text-sm text-white/40">
-                  Fills up as members chat (tracked by the Levels module).
-                </p>
+                <EmptyState
+                  art="pad"
+                  compact
+                  title="Fills up as members chat"
+                  description="Tracked by the Levels module."
+                />
               ) : (
                 <div className="flex flex-col gap-2">
                   {topMembers.map((member, index) => (
                     <div key={member.userId} className="flex items-center gap-3 text-sm">
-                      <span className="w-5 text-right font-mono text-xs text-white/35">
+                      <span className="w-5 text-right font-mono text-xs text-[var(--color-fg-subtle)]">
                         {index + 1}
                       </span>
                       {/* Discord CDN avatar; plain img matches leaderboard-list. */}
@@ -212,11 +224,11 @@ export default async function InsightsPage({
                         alt=""
                         className="h-6 w-6 shrink-0 rounded-full"
                       />
-                      <span className="min-w-0 flex-1 truncate text-white/75">
+                      <span className="min-w-0 flex-1 truncate text-[var(--color-fg-secondary)]">
                         {member.username ?? member.userId}
                       </span>
                       <span
-                        className="text-xs text-white/50"
+                        className="text-xs text-[var(--color-fg-muted)]"
                         style={{ fontVariantNumeric: 'tabular-nums' }}
                       >
                         {compactNumber(member.messages)} msgs
@@ -248,13 +260,13 @@ function StatTile({
   const good = showDelta && delta >= 0 === Boolean(deltaUpIsGood);
   return (
     <GlassCard className="p-4">
-      <p className="text-xs text-white/45">{label}</p>
-      <p className="mt-1 text-2xl font-semibold text-white">{value}</p>
+      <p className="text-xs text-[var(--color-fg-muted)]">{label}</p>
+      <p className="mt-1 text-2xl font-semibold text-[var(--color-fg)]">{value}</p>
       {showDelta && (
         <p
           className={cn(
             'mt-0.5 flex items-center gap-1 text-xs',
-            good ? 'text-[#0ca30c]' : 'text-[#e66767]',
+            good ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]',
           )}
         >
           {delta >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}

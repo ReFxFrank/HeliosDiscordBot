@@ -16,6 +16,7 @@ import { Field, SaveBar, inputClass, monoInputClass, type SaveStatus } from './u
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { TokenListInput } from './ui/token-list-input';
 import { Switch } from './ui/switch';
+import { buttonClass } from './ui/button';
 
 type FilterKey = 'invites' | 'links' | 'mentions' | 'caps' | 'spam' | 'words';
 interface RuleLike {
@@ -63,7 +64,11 @@ export function AutomodForm({
     startLock(async () => {
       const result = await lockdownNow(guildId);
       setLockFailed(!result.ok);
-      setLockMsg(result.ok ? 'Lockdown requested — the bot is locking channels.' : 'Could not start lockdown.');
+      setLockMsg(
+        result.ok
+          ? 'Lockdown requested — the bot is locking channels.'
+          : 'Could not start lockdown.',
+      );
     });
   }
 
@@ -72,7 +77,9 @@ export function AutomodForm({
     startLock(async () => {
       const result = await liftLockdown(guildId);
       setLockFailed(!result.ok);
-      setLockMsg(result.ok ? 'Lift requested — channels are being restored.' : 'Could not lift lockdown.');
+      setLockMsg(
+        result.ok ? 'Lift requested — channels are being restored.' : 'Could not lift lockdown.',
+      );
     });
   }
 
@@ -104,9 +111,9 @@ export function AutomodForm({
   function ruleControls(key: FilterKey, extra?: ReactNode): ReactNode {
     const rule = config[key] as RuleLike;
     return (
-      <div className="rounded-lg border border-white/10 p-3">
+      <div className="rounded-lg border border-[var(--color-line)] p-3">
         <div className="flex items-center justify-between">
-          <label className="flex items-center gap-2 text-sm font-medium text-white/85">
+          <label className="flex items-center gap-2 text-sm font-medium text-[var(--color-fg)]">
             <input
               type="checkbox"
               checked={rule.enabled}
@@ -181,7 +188,7 @@ export function AutomodForm({
           />
         </Field>
       </div>
-      <p className="text-xs text-white/40">
+      <p className="text-xs text-[var(--color-fg-muted)]">
         Members with Manage Messages are always exempt. Each filter deletes the message; the action
         adds a punishment.
       </p>
@@ -284,8 +291,8 @@ export function AutomodForm({
       )}
 
       {/* Raid protection */}
-      <div className="rounded-lg border border-white/10 p-3">
-        <label className="flex items-center gap-2 text-sm font-medium text-white/85">
+      <div className="rounded-lg border border-[var(--color-line)] p-3">
+        <label className="flex items-center gap-2 text-sm font-medium text-[var(--color-fg)]">
           <input
             type="checkbox"
             checked={raid.enabled}
@@ -293,7 +300,7 @@ export function AutomodForm({
           />
           Raid protection
         </label>
-        <p className="mt-1 text-xs text-white/40">
+        <p className="mt-1 text-xs text-[var(--color-fg-muted)]">
           Gate the door on join — reject young accounts and auto-sanction join floods.
         </p>
         {raid.enabled && (
@@ -415,25 +422,25 @@ export function AutomodForm({
                 onChange={(ids) => patchRaid({ alertChannelId: ids[0] ?? '' })}
               />
             </Field>
-            <label className="flex items-center gap-3 text-sm text-white/80">
+            <label className="flex items-center gap-3 text-sm text-[var(--color-fg-secondary)]">
               <Switch
                 checked={raid.pauseInvites}
                 onChange={(next) => patchRaid({ pauseInvites: next })}
                 label="Pause invites during a raid"
               />
               Pause server invites while raid mode is armed
-              <span className="text-xs text-white/40">
+              <span className="text-xs text-[var(--color-fg-muted)]">
                 (Discord lifts the pause automatically; needs Manage Server)
               </span>
             </label>
-            <label className="flex items-center gap-3 text-sm text-white/80">
+            <label className="flex items-center gap-3 text-sm text-[var(--color-fg-secondary)]">
               <Switch
                 checked={raid.lockdownOnRaid}
                 onChange={(next) => patchRaid({ lockdownOnRaid: next })}
                 label="Lock down the server during a raid"
               />
               Lock every channel when a raid trips
-              <span className="text-xs text-white/40">
+              <span className="text-xs text-[var(--color-fg-muted)]">
                 (stays locked until you run <code>/lockdown end</code>; needs Manage Roles)
               </span>
             </label>
@@ -444,13 +451,13 @@ export function AutomodForm({
       {/* Server lockdown (manual panic button) */}
       <div className="glass flex flex-col gap-4 rounded-2xl p-5">
         <div>
-          <h3 className="text-base font-semibold text-white/90">Server lockdown</h3>
-          <p className="mt-1 text-sm text-white/50">
-            Instantly deny <span className="text-white/70">Send Messages</span> to @everyone in every
-            text channel — the panic button for an active raid. Lifting it restores each channel to
-            exactly how it was. You can also use <code>/lockdown start</code> and{' '}
-            <code>/lockdown end</code> in Discord. Requires the bot to have{' '}
-            <span className="text-white/70">Manage Roles</span>.
+          <h3 className="text-base font-semibold text-[var(--color-fg)]">Server lockdown</h3>
+          <p className="mt-1 text-sm text-[var(--color-fg-muted)]">
+            Instantly deny <span className="text-[var(--color-fg-secondary)]">Send Messages</span>{' '}
+            to @everyone in every text channel — the panic button for an active raid. Lifting it
+            restores each channel to exactly how it was. You can also use{' '}
+            <code>/lockdown start</code> and <code>/lockdown end</code> in Discord. Requires the bot
+            to have <span className="text-[var(--color-fg-secondary)]">Manage Roles</span>.
           </p>
         </div>
         <div className="max-w-xl">
@@ -472,7 +479,7 @@ export function AutomodForm({
             type="button"
             onClick={doLockdown}
             disabled={lockPending}
-            className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-danger)]/15 px-4 py-2 text-sm font-semibold text-[var(--color-danger)] transition-colors hover:bg-[var(--color-danger)]/25 disabled:opacity-50"
+            className={buttonClass('danger', 'md')}
           >
             🔒 Lock server now
           </button>
@@ -480,13 +487,13 @@ export function AutomodForm({
             type="button"
             onClick={doLift}
             disabled={lockPending}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
+            className={buttonClass('secondary', 'md')}
           >
             🔓 Lift lockdown
           </button>
           {lockMsg && (
             <span
-              className={`text-sm ${lockFailed ? 'font-medium text-[var(--color-danger)]' : 'text-white/60'}`}
+              className={`text-sm ${lockFailed ? 'font-medium text-[var(--color-danger)]' : 'text-[var(--color-fg-muted)]'}`}
             >
               {lockMsg}
             </span>
@@ -496,7 +503,7 @@ export function AutomodForm({
 
       {/* Anti-nuke */}
       <div className="glass flex flex-col gap-4 rounded-2xl p-5">
-        <label className="flex items-center gap-3 text-base font-semibold text-white/90">
+        <label className="flex items-center gap-3 text-base font-semibold text-[var(--color-fg)]">
           <Switch
             checked={antiNuke.enabled}
             onChange={(next) => patchAntiNuke({ enabled: next })}
@@ -504,11 +511,11 @@ export function AutomodForm({
           />
           Anti-nuke
         </label>
-        <p className="-mt-2 text-sm text-white/50">
+        <p className="-mt-2 text-sm text-[var(--color-fg-muted)]">
           Stops a compromised or rogue mod account from mass-destroying the server: too many
-          bans/kicks, channel deletions, or role deletions by one account in a short window and
-          that account gets sanctioned. The owner and {BRAND.name} are always exempt. Requires the
-          bot to have <span className="text-white/70">View Audit Log</span>.
+          bans/kicks, channel deletions, or role deletions by one account in a short window and that
+          account gets sanctioned. The owner and {BRAND.name} are always exempt. Requires the bot to
+          have <span className="text-[var(--color-fg-secondary)]">View Audit Log</span>.
         </p>
         {antiNuke.enabled && (
           <div className="flex flex-col gap-4">
@@ -610,9 +617,10 @@ export function AutomodForm({
         )}
       </div>
 
-      <p className="text-xs text-white/40">
+      <p className="text-xs text-[var(--color-fg-muted)]">
         Looking for member verification? It has its own page now — see{' '}
-        <span className="font-medium text-white/60">Verification</span> in the sidebar.
+        <span className="font-medium text-[var(--color-fg-muted)]">Verification</span> in the
+        sidebar.
       </p>
 
       <SaveBar pending={pending} status={status} onSave={save} />

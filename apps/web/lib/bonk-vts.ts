@@ -132,6 +132,42 @@ export function parseVtsRanges(data: Record<string, unknown>): BonkParamRanges {
   return ranges;
 }
 
+/** One of the loaded model's expressions, as ExpressionStateResponse lists it. */
+export interface VtsExpressionState {
+  /** "INTERACT - Squeeze.exp3.json". */
+  file: string;
+  name: string;
+  active: boolean;
+}
+
+const EXPRESSION_FILE = /\.exp3\.json$/i;
+
+/**
+ * The expressions from an ExpressionStateResponse: only entries with an
+ * .exp3.json file (that's what switches them), each file once.
+ */
+export function parseVtsExpressionStates(data: Record<string, unknown>): VtsExpressionState[] {
+  const list = Array.isArray(data.expressions) ? data.expressions : [];
+  const out: VtsExpressionState[] = [];
+  const seen = new Set<string>();
+  for (const entry of list) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const { file, name, active } = entry as Record<string, unknown>;
+    if (typeof file !== 'string') continue;
+    const trimmed = file.trim();
+    if (!trimmed || trimmed.length > 300 || !EXPRESSION_FILE.test(trimmed) || seen.has(trimmed)) {
+      continue;
+    }
+    seen.add(trimmed);
+    out.push({
+      file: trimmed,
+      name: typeof name === 'string' ? name.trim().slice(0, 100) : '',
+      active: active === true,
+    });
+  }
+  return out;
+}
+
 function defaultStorage(): StorageLike | null {
   try {
     return typeof window !== 'undefined' ? window.localStorage : null;
@@ -312,6 +348,16 @@ export class VtsClient {
   /** Switch an expression on or off by its file ("Hair OFF.exp3.json"). */
   async setExpression(expressionFile: string, active: boolean): Promise<void> {
     await this.request('ExpressionActivationRequest', { expressionFile, active });
+  }
+
+  /** The loaded model's expressions and whether each is on (ExpressionStateRequest). */
+  async expressionStates(): Promise<VtsExpressionState[]> {
+    return parseVtsExpressionStates(await this.request('ExpressionStateRequest', { details: false }));
+  }
+
+  /** The files of the loaded model's expressions that are on right now. */
+  async activeExpressionFiles(): Promise<string[]> {
+    return (await this.expressionStates()).filter((entry) => entry.active).map((entry) => entry.file);
   }
 
   /**

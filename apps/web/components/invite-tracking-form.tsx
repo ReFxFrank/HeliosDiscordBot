@@ -46,7 +46,7 @@ export function InviteTrackingForm({
           }}
         />
       </Field>
-      <p className="text-xs text-white/40">
+      <p className="text-xs text-[var(--color-fg-muted)]">
         The bot needs the <span className="font-mono">Manage Server</span> permission to read
         invites. Members check their own with <code className="font-mono">/invites count</code>.
       </p>

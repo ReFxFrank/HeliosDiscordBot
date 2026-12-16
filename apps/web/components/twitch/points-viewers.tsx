@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { TWITCH_POINTS_MAX } from '@refx/shared';
 import { adjustViewerPoints, resetViewerPoints } from '../../lib/twitch-points-actions';
 import { inputClass } from '../ui/form';
+import { buttonClass } from '../ui/button';
 
 /** Inline "add / set points" control for one viewer row. */
 export function ViewerAdjust({ guildId, userId }: { guildId: string; userId: string }) {
@@ -61,12 +62,12 @@ export function ViewerAdjust({ guildId, userId }: { guildId: string; userId: str
           type="button"
           disabled={pending}
           onClick={apply}
-          className="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-white/75 hover:text-white disabled:opacity-50"
+          className={buttonClass('secondary', 'sm')}
         >
           {pending ? '…' : 'Apply'}
         </button>
       </div>
-      {error && <span className="text-[11px] text-[var(--color-danger)]">{error}</span>}
+      {error && <span className="text-2xs text-[var(--color-danger)]">{error}</span>}
     </div>
   );
 }
@@ -87,8 +88,7 @@ export function ResetPointsButtons({ guildId, currency }: { guildId: string; cur
     });
   };
 
-  const button =
-    'rounded-lg border border-[var(--color-danger)]/40 px-3 py-1.5 text-sm text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 disabled:opacity-50';
+  const button = buttonClass('danger', 'sm');
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">

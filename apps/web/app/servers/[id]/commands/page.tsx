@@ -7,6 +7,7 @@ import {
   type TagSummary,
 } from '../../../../components/custom-commands-manager';
 import { GlassCard } from '../../../../components/ui/glass-card';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,17 +41,17 @@ export default async function CommandsPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="flex flex-col gap-8">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Custom commands</h2>
-        <p className="text-sm text-white/50">
-          Tags with text or embeds, plus keyword auto-responders.
-        </p>
-      </div>
+      <PageHeader
+        title="Custom commands"
+        description="Tags with text or embeds, plus keyword auto-responders."
+      />
 
       <CustomCommandsManager guildId={id} tags={tags} />
 
       <div>
-        <h3 className="mb-3 text-sm font-semibold text-white/80">Prefix & auto-responders</h3>
+        <h3 className="mb-3 text-sm font-semibold text-[var(--color-fg-secondary)]">
+          Prefix & auto-responders
+        </h3>
         <GlassCard className="p-5">
           <AutoRespondersForm guildId={id} initial={config} />
         </GlassCard>

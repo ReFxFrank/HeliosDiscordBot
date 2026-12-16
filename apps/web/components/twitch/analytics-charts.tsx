@@ -66,7 +66,7 @@ function Tooltip({
   const left = Math.min(Math.max(x, 70), Math.max(width - 70, 70));
   return (
     <div
-      className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-white/10 bg-[#0b1220]/95 px-2.5 py-1.5 text-xs text-white/85 shadow-lg"
+      className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-[var(--color-line)] bg-[var(--color-base-elevated)] px-2.5 py-1.5 text-xs text-[var(--color-fg)] shadow-[0_16px_40px_-16px_rgb(0_0_0/0.8)]"
       style={{ left, top: y - 8 }}
     >
       {children}
@@ -76,7 +76,7 @@ function Tooltip({
 
 function Empty({ height, children }: { height: number; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-center text-sm text-white/40" style={{ height }}>
+    <div className="flex items-center justify-center text-sm text-[var(--color-fg-muted)]" style={{ height }}>
       {children}
     </div>
   );
@@ -299,7 +299,7 @@ export function LineChart({
       )}
       {active && (
         <Tooltip x={x(active.t)} y={y(active.v)} width={width}>
-          <span className="text-white/50">{label(active.t)}</span> · <b>{fmt(active.v)}</b> {unit}
+          <span className="text-[var(--color-fg-muted)]">{label(active.t)}</span> · <b>{fmt(active.v)}</b> {unit}
         </Tooltip>
       )}
     </div>
@@ -329,7 +329,7 @@ export function StackedBarChart({
   const [hover, setHover] = useState<number | null>(null);
   const totals = data.map((d) => d.values.reduce((a, b) => a + b, 0));
   const legend = (
-    <div className="mb-2 flex flex-wrap gap-3 text-xs text-white/60">
+    <div className="mb-2 flex flex-wrap gap-3 text-xs text-[var(--color-fg-muted)]">
       {series.map((name, i) => (
         <span key={name} className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm" style={{ background: CATEGORICAL[i] }} />
@@ -430,7 +430,7 @@ export function StackedBarChart({
             y={y0 - scale(totals[hover] ?? 0)}
             width={width}
           >
-            <div className="mb-0.5 text-white/50">{active.title}</div>
+            <div className="mb-0.5 text-[var(--color-fg-muted)]">{active.title}</div>
             {series.map((name, s) => (
               <div key={name} className="flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-sm" style={{ background: CATEGORICAL[s] }} />
@@ -473,7 +473,7 @@ export function HourHeatmap({ hours }: { hours: [number, number][] }) {
       >
         {grid.map((row, day) => (
           <div key={day} className="contents">
-            <div className="pr-1 text-right text-[10px] leading-5 text-white/45">{DAYS[day]}</div>
+            <div className="pr-1 text-right text-2xs leading-5 text-[var(--color-fg-muted)]">{DAYS[day]}</div>
             {row.map((v, hour) => (
               <div
                 key={hour}
@@ -492,7 +492,7 @@ export function HourHeatmap({ hours }: { hours: [number, number][] }) {
         ))}
         <div />
         {Array.from({ length: 24 }, (_, hour) => (
-          <div key={hour} className="text-center text-[10px] text-white/40">
+          <div key={hour} className="text-center text-2xs text-[var(--color-fg-muted)]">
             {hour % 3 === 0
               ? hour === 0
                 ? '12a'
@@ -505,7 +505,7 @@ export function HourHeatmap({ hours }: { hours: [number, number][] }) {
           </div>
         ))}
       </div>
-      <p className="mt-2 h-4 text-xs text-white/55">
+      <p className="mt-2 h-4 text-xs text-[var(--color-fg-muted)]">
         {hover
           ? `${DAYS[hover.day]} ${hover.hour === 0 ? 12 : hover.hour > 12 ? hover.hour - 12 : hover.hour}${hover.hour < 12 ? 'am' : 'pm'}: ${fmt(grid[hover.day]![hover.hour]!)} messages`
           : 'Your local time. Brighter = busier.'}

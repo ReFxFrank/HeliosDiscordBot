@@ -11,6 +11,7 @@ import {
 import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { saveModerationConfig } from '../lib/config-actions';
 import { Switch } from './ui/switch';
+import { buttonClass } from './ui/button';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { SettingsSection } from './ui/settings-section';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
@@ -190,10 +191,10 @@ export function ModerationForm({
         title="Member Notifications"
         description={`Whether ${BRAND.name} DMs a member when a moderation action is taken against them.`}
       >
-        <div className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
+        <div className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
           <div>
-            <p className="text-sm text-white/90">DM members on action</p>
-            <p className="text-xs text-white/50">Send the reason to the member when actioned.</p>
+            <p className="text-sm text-[var(--color-fg)]">DM members on action</p>
+            <p className="text-xs text-[var(--color-fg-muted)]">Send the reason to the member when actioned.</p>
           </div>
           <Switch
             checked={config.dmOnAction}
@@ -210,17 +211,17 @@ export function ModerationForm({
       >
         <div className="flex flex-col gap-3">
           {config.escalation.length === 0 && (
-            <p className="text-sm text-white/50">
+            <p className="text-sm text-[var(--color-fg-muted)]">
               No escalation rules yet. Add one to auto-punish repeat offenders.
             </p>
           )}
           {config.escalation.map((rung, index) => (
             <div
               key={index}
-              className="flex flex-wrap items-end gap-3 rounded-lg border border-white/10 bg-white/[0.02] p-3"
+              className="flex flex-wrap items-end gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-3"
             >
               <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-white/60">At warn #</span>
+                <span className="text-xs font-medium text-[var(--color-fg-muted)]">At warn #</span>
                 <input
                   type="number"
                   min={1}
@@ -235,7 +236,7 @@ export function ModerationForm({
                 />
               </label>
               <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-white/60">Action</span>
+                <span className="text-xs font-medium text-[var(--color-fg-muted)]">Action</span>
                 <div className="relative">
                   <select
                     className={`${selectClass} w-32`}
@@ -255,7 +256,7 @@ export function ModerationForm({
               </label>
               {rung.action === 'timeout' && (
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-white/60">Minutes</span>
+                  <span className="text-xs font-medium text-[var(--color-fg-muted)]">Minutes</span>
                   <input
                     type="number"
                     min={1}
@@ -276,7 +277,7 @@ export function ModerationForm({
               <button
                 type="button"
                 onClick={() => removeRung(index)}
-                className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-xs text-white/60 transition-colors hover:border-[var(--color-danger)]/40 hover:text-[var(--color-danger)]"
+                className={buttonClass('secondary', 'sm', 'ml-auto hover:border-[var(--color-danger)]/40 hover:text-[var(--color-danger)]')}
               >
                 <Trash2 className="h-3.5 w-3.5" /> Remove
               </button>
@@ -286,7 +287,7 @@ export function ModerationForm({
             <button
               type="button"
               onClick={addRung}
-              className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-dashed border-white/15 px-3 py-2 text-sm text-white/70 transition-colors hover:border-[var(--color-brand)]/50 hover:text-white/90"
+              className={buttonClass('secondary', 'md', 'w-fit')}
             >
               <Plus className="h-4 w-4" /> Add escalation rule
             </button>
@@ -307,7 +308,7 @@ function SelectChevron() {
       aria-hidden
       viewBox="0 0 20 20"
       fill="none"
-      className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40"
+      className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-fg-muted)]"
     >
       <path
         d="M6 8l4 4 4-4"

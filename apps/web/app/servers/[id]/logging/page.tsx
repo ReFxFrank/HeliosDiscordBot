@@ -4,6 +4,7 @@ import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { LoggingForm } from '../../../../components/logging-form';
 import { GlassCard } from '../../../../components/ui/glass-card';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,12 +23,14 @@ export default async function LoggingConfigPage({ params }: { params: Promise<{ 
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Logging</h2>
-        <p className="text-sm text-white/50">
-          Route message, member, server, and voice events to channels.
-        </p>
-      </div>
+      <PageHeader
+        title="Logging"
+        description={
+          <>
+            Route message, member, server, and voice events to channels.
+          </>
+        }
+      />
       <GlassCard className="p-5">
         <LoggingForm guildId={id} initial={initial} roles={roles} channels={channels} />
       </GlassCard>

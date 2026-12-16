@@ -3,7 +3,9 @@ import { levelingConfigSchema, xpProgress } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { LevelingForm } from '../../../../components/leveling-form';
+import { EmptyState } from '../../../../components/ui/empty-state';
 import { GlassCard } from '../../../../components/ui/glass-card';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,26 +30,30 @@ export default async function LevelingConfigPage({ params }: { params: Promise<{
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Leveling / XP</h2>
-        <p className="text-sm text-white/50">Text XP, announcements, and role rewards.</p>
-      </div>
+      <PageHeader
+        title="Leveling / XP"
+        description={
+          <>
+            Text XP, announcements, and role rewards.
+          </>
+        }
+      />
 
       <LevelingForm guildId={id} initial={initial} roles={roles} channels={channels} />
 
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-white/80">Top members</h3>
+          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Top members</h3>
           <a
             href={`/servers/${id}/leaderboard`}
-            className="text-xs font-medium text-[var(--color-brand-bright)] hover:underline"
+            className="text-xs font-medium text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]"
           >
             See full leaderboard →
           </a>
         </div>
-        <GlassCard className="divide-y divide-white/5 p-0">
+        <GlassCard className="divide-y divide-[var(--color-line-soft)] p-0">
           {top.length === 0 ? (
-            <p className="p-4 text-sm text-white/40">No XP earned yet.</p>
+            <EmptyState compact title="No XP earned yet" description="Members show up here once they start chatting." />
           ) : (
             top.map((entry, index) => {
               const { level } = xpProgress(entry.xp);
@@ -56,10 +62,10 @@ export default async function LevelingConfigPage({ params }: { params: Promise<{
                   key={entry.userId}
                   className="flex items-center justify-between px-4 py-2.5 text-sm"
                 >
-                  <span className="font-mono text-white/40">#{index + 1}</span>
-                  <span className="font-mono text-white/70">{entry.userId}</span>
-                  <span className="text-white/80">Level {level}</span>
-                  <span className="font-mono text-white/50">{entry.xp.toLocaleString()} XP</span>
+                  <span className="font-mono text-[var(--color-fg-subtle)]">#{index + 1}</span>
+                  <span className="font-mono text-[var(--color-fg-secondary)]">{entry.userId}</span>
+                  <span className="text-[var(--color-fg-secondary)]">Level {level}</span>
+                  <span className="font-mono text-[var(--color-fg-muted)]">{entry.xp.toLocaleString()} XP</span>
                 </div>
               );
             })

@@ -6,6 +6,7 @@ import { prisma } from '@refx/database';
 import { guildIconUrl } from '../../../lib/discord';
 import { LeaderboardList, type LeaderboardRow } from '../../../components/leaderboard-list';
 import { BrandMark } from '../../../components/ui/brand-mark';
+import { Card } from '../../../components/ui/glass-card';
 import { publicPageAllowed } from '../../../lib/public-rate-limit';
 import { SlowDown } from '../slow-down';
 
@@ -82,40 +83,40 @@ export default async function PublicLeaderboardPage({
       <div className="mx-auto flex max-w-3xl flex-col gap-6">
         {/* Header */}
         <header className="flex items-center justify-between gap-3">
-          <span className="flex items-center gap-2 font-semibold tracking-tight text-white">
+          <span className="flex items-center gap-2 font-semibold tracking-tight text-[var(--color-fg)]">
             <BrandMark size={26} />
             {BRAND.name}
           </span>
-          <span className="text-sm font-medium text-white/50">{BRAND.community}</span>
+          <span className="text-sm font-medium text-[var(--color-fg-muted)]">{BRAND.community}</span>
         </header>
 
         {/* Guild banner */}
-        <div className="glass flex items-center gap-4 rounded-2xl p-5">
+        <Card className="flex items-center gap-4 p-5">
           {iconUrl ? (
             <img
               src={iconUrl}
               alt=""
               aria-hidden
-              className="h-16 w-16 shrink-0 rounded-2xl ring-1 ring-white/10"
+              className="h-16 w-16 shrink-0 rounded-2xl ring-1 ring-[var(--color-line)]"
             />
           ) : (
-            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-white/5 text-xl font-semibold text-white/60">
+            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-[var(--color-surface-raised)] text-xl font-semibold text-[var(--color-fg-muted)]">
               {(guild.name ?? '?').slice(0, 2).toUpperCase()}
             </span>
           )}
           <div className="min-w-0">
-            <h1 className="flex items-center gap-2 text-xl font-bold text-white sm:text-2xl">
+            <h1 className="flex items-center gap-2 text-xl font-semibold text-[var(--color-fg)] sm:text-2xl">
               <Trophy className="h-5 w-5 text-[var(--color-gold)]" />
               {guild.name ?? 'Server'} Leaderboard
             </h1>
-            <p className="text-sm text-white/50">Ranked by total XP · top 100 members</p>
+            <p className="text-sm text-[var(--color-fg-muted)]">Ranked by total XP · top 100 members</p>
           </div>
-        </div>
+        </Card>
 
         <LeaderboardList rows={rows} />
 
-        <footer className="pt-2 text-center text-xs text-white/30">
-          Powered by <span className="text-white/50">{BRAND.name}</span>
+        <footer className="pt-2 text-center text-xs text-[var(--color-fg-subtle)]">
+          Powered by <span className="text-[var(--color-fg-muted)]">{BRAND.name}</span>
         </footer>
       </div>
     </div>

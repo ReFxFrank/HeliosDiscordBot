@@ -15,6 +15,7 @@ import { checkInTestSound } from '../../lib/twitch-bonk-actions';
 import { switchOffTwitchCommands } from '../../lib/twitch-chat-actions';
 import { GlassCard } from '../ui/glass-card';
 import { Field } from '../ui/form';
+import { buttonClass } from '../ui/button';
 import { BonkSoundPicker, type BonkSoundContext } from './bonk-sounds-editor';
 import { NumberInput, ToggleRow } from './ui';
 
@@ -173,9 +174,9 @@ export function CheckInEditor({
       {clashing.length > 0 && (
         <div
           role="alert"
-          className="flex flex-col gap-2 rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/[0.06] p-3"
+          className="flex flex-col gap-2 rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 p-3"
         >
-          <p className="text-sm text-white/85">
+          <p className="text-sm text-[var(--color-fg)]">
             {clashing.length === 1 && onlyClash ? (
               <>
                 You already have a custom{' '}
@@ -198,12 +199,12 @@ export function CheckInEditor({
             Chat can only use !{CHECKIN_NAME} for one thing, so check-ins can’t be saved while{' '}
             {clashing.length === 1 ? 'it’s' : 'they’re'} on.
           </p>
-          <p className="text-xs text-white/55">
+          <p className="text-xs text-[var(--color-fg-muted)]">
             Switching {clashing.length === 1 ? 'it' : 'them'} off doesn’t delete anything. You can
             switch {clashing.length === 1 ? 'it' : 'them'} back on under{' '}
             <Link
               href={`/servers/${guildId}/twitch/commands`}
-              className="text-white/75 underline-offset-2 hover:underline"
+              className="text-[var(--color-fg-secondary)] underline-offset-2 hover:underline"
             >
               Commands
             </Link>{' '}
@@ -214,7 +215,7 @@ export function CheckInEditor({
               type="button"
               onClick={switchOff}
               disabled={switching}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-warning)]/50 px-3 py-1.5 text-sm text-white/85 hover:text-white disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-warning)]/50 px-3 py-1.5 text-sm text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] disabled:opacity-50"
             >
               {switching && <Loader2 className="h-4 w-4 animate-spin" />}
               {switchLabel}
@@ -232,13 +233,13 @@ export function CheckInEditor({
           {switchResult.message}
         </p>
       )}
-      <p className="text-xs text-white/50">
+      <p className="text-xs text-[var(--color-fg-muted)]">
         Viewers type !ribbit once per stream. The sound plays through the Bonk overlay in OBS
         (Twitch → Bonk → Setup), even while Bonk itself is off. Turn the command off or change who
         can use it on{' '}
         <Link
           href={`/servers/${guildId}/twitch/defaults`}
-          className="text-white/70 underline-offset-2 hover:underline"
+          className="text-[var(--color-fg-secondary)] underline-offset-2 hover:underline"
         >
           Default Commands
         </Link>
@@ -281,7 +282,7 @@ export function CheckInEditor({
         </Field>
       </div>
       {example !== null && most !== null && (checkIn.reward > 0 || checkIn.streakBonus > 0) && (
-        <p className="text-xs text-white/45">
+        <p className="text-xs text-[var(--color-fg-muted)]">
           A first check-in gives {fmt(checkIn.reward)} {currency}; 3 streams in a row gives{' '}
           {fmt(example)}; the most is {fmt(most)}. Missing a stream starts the streak again.
         </p>
@@ -302,14 +303,14 @@ export function CheckInEditor({
             <input
               type="range"
               aria-label="Check-in volume"
-              className="min-w-0 flex-1 accent-[var(--color-brand)]"
+              className="min-w-0 flex-1 accent-[var(--color-accent)]"
               min={0}
               max={100}
               step={1}
               value={Number.isFinite(checkIn.volume) ? checkIn.volume : 80}
               onChange={(e) => set('volume', Number(e.target.value))}
             />
-            <span className="w-11 shrink-0 text-right text-sm tabular-nums text-white/70">
+            <span className="w-11 shrink-0 text-right text-sm tabular-nums text-[var(--color-fg-secondary)]">
               {Number.isFinite(checkIn.volume) ? `${checkIn.volume}%` : '–'}
             </span>
           </div>
@@ -335,7 +336,7 @@ export function CheckInEditor({
                 ? 'Volume is 0%, so this is silent.'
                 : 'Plays the sound on the Bonk overlay in OBS.'
           }
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white disabled:opacity-50"
+          className={buttonClass('secondary', 'sm')}
         >
           {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />}
           Play on stream
@@ -347,7 +348,7 @@ export function CheckInEditor({
         )}
       </div>
 
-      <p className="text-xs text-white/40">
+      <p className="text-xs text-[var(--color-fg-muted)]">
         Check-in settings save with the Save button at the bottom of the page.
       </p>
     </GlassCard>

@@ -3,6 +3,7 @@ import { jobCatalogSchema, jobRolesConfigSchema } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { JobRolesForm } from '../../../../components/job-roles-form';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,14 +24,10 @@ export default async function JobRolesPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Game Job Roles</h2>
-        <p className="text-sm text-white/50">
-          Department and rank roles that follow each member’s in-game jobs. The city tells the bot
-          whenever someone is hired, promoted, demoted or fired, and the roles change to match. Only
-          the roles mapped here are ever touched.
-        </p>
-      </div>
+      <PageHeader
+        title="Game Job Roles"
+        description="Department and rank roles that follow each member’s in-game jobs. The city tells the bot whenever someone is hired, promoted, demoted or fired, and the roles change to match. Only the roles mapped here are ever touched."
+      />
       <JobRolesForm
         guildId={id}
         initial={jobRolesConfigSchema.parse(row?.config ?? {})}

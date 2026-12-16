@@ -53,7 +53,7 @@ export function SuggestionsForm({
           onChange={(ids) => update('staffRoleIds', ids)}
         />
       </Field>
-      <label className="flex items-center gap-2 text-sm text-white/80">
+      <label className="flex items-center gap-2 text-sm text-[var(--color-fg-secondary)]">
         <input
           type="checkbox"
           checked={config.anonymous}

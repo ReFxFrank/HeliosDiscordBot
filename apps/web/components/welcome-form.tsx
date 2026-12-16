@@ -47,10 +47,10 @@ function ToggleRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
+    <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
       <div>
-        <p className="text-sm text-white/90">{title}</p>
-        <p className="text-xs text-white/50">{description}</p>
+        <p className="text-sm text-[var(--color-fg)]">{title}</p>
+        <p className="text-xs text-[var(--color-fg-muted)]">{description}</p>
       </div>
       <Switch checked={checked} onChange={onChange} label={title} />
     </div>

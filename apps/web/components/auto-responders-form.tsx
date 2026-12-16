@@ -10,6 +10,7 @@ import {
 } from '@refx/shared';
 import { saveCustomCommandsConfig } from '../lib/config-actions';
 import { Field, SaveBar, inputClass, monoInputClass, type SaveStatus } from './ui/form';
+import { buttonClass } from './ui/button';
 
 const blankResponder: AutoResponder = {
   trigger: '',
@@ -80,24 +81,26 @@ export function AutoRespondersForm({
 
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-sm font-medium text-white/80">Auto-responders</span>
+          <span className="text-sm font-medium text-[var(--color-fg-secondary)]">
+            Auto-responders
+          </span>
           <button
             type="button"
             onClick={addResponder}
             disabled={config.autoResponders.length >= 50}
-            className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-xs text-white/70 hover:text-white disabled:opacity-40"
+            className={buttonClass('secondary', 'sm')}
           >
             <Plus className="h-3.5 w-3.5" /> Add
           </button>
         </div>
         <div className="flex flex-col gap-3">
           {config.autoResponders.length === 0 && (
-            <p className="text-xs text-white/40">
+            <p className="text-xs text-[var(--color-fg-muted)]">
               No auto-responders. Add one to reply automatically when a message matches.
             </p>
           )}
           {config.autoResponders.map((responder, index) => (
-            <div key={index} className="rounded-lg border border-white/10 p-3">
+            <div key={index} className="rounded-lg border border-[var(--color-line)] p-3">
               <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
                 <input
                   className={inputClass}
@@ -123,7 +126,11 @@ export function AutoRespondersForm({
                     type="button"
                     onClick={() => removeResponder(index)}
                     title="Remove"
-                    className="rounded-md border border-white/10 p-1.5 text-white/50 hover:text-[var(--color-danger)]"
+                    className={buttonClass(
+                      'secondary',
+                      'sm',
+                      'w-8 px-0 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]',
+                    )}
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -136,7 +143,7 @@ export function AutoRespondersForm({
                 value={responder.response}
                 onChange={(e) => patchResponder(index, { response: e.target.value })}
               />
-              <label className="mt-2 flex items-center gap-2 text-xs text-white/60">
+              <label className="mt-2 flex items-center gap-2 text-xs text-[var(--color-fg-muted)]">
                 <input
                   type="checkbox"
                   checked={responder.ignoreCase}

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, Clock, Code2, Plus, X } from 'lucide-react';
 import type { EmbedSpec } from '@refx/shared';
 import { Field } from './form';
+import { buttonClass } from './button';
 import { ImageUrlField } from './image-url-field';
 
 /**
@@ -239,11 +240,7 @@ export function MessagePreviewShell({
           <img src={botAvatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
         ) : (
           <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
-            style={{
-              background:
-                'linear-gradient(135deg,var(--color-brand-bright),var(--color-brand-strong))',
-            }}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-strong)] text-sm font-semibold text-white"
           >
             {initial}
           </div>
@@ -251,7 +248,7 @@ export function MessagePreviewShell({
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center gap-2">
             <span className="text-[15px] font-medium leading-none text-white">{botName}</span>
-            <span className="rounded bg-[var(--color-brand-strong)] px-1 py-px text-[10px] font-semibold uppercase leading-none text-white">
+            <span className="rounded bg-[var(--color-accent-strong)] px-1 py-px text-xs font-semibold uppercase leading-none text-white">
               Bot
             </span>
             <span className="text-xs text-[#949ba4]">{time}</span>
@@ -317,7 +314,7 @@ export function DiscordEmbedCard({ spec }: { spec: EmbedSpec }) {
             <img src={spec.imageUrl} alt="" className="mt-2 max-h-52 rounded-[4px] object-cover" />
           )}
           {(spec.footer || spec.timestamp) && (
-            <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[#dbdee1]/60">
+            <div className="mt-2 flex items-center gap-1.5 text-xs text-[#dbdee1]/60">
               {spec.footerIconUrl && spec.footer && (
                 <img
                   src={spec.footerIconUrl}
@@ -393,7 +390,7 @@ function Preview({
 // ── Editor ───────────────────────────────────────────────────────────────────
 
 const smallInput =
-  'w-full rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-sm text-white/90 outline-none placeholder:text-white/25 focus:border-[var(--color-brand)]/60';
+  'w-full rounded-md border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-2.5 py-1.5 text-sm text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-faint)] focus:border-[var(--color-accent)]';
 
 export interface EmbedVariable {
   token: string;
@@ -501,7 +498,7 @@ export function EmbedBuilder({
                   type="color"
                   value={colorValue}
                   onChange={(e) => patch({ color: e.target.value })}
-                  className="h-9 w-10 cursor-pointer rounded-md border border-white/10 bg-transparent p-0.5"
+                  className="h-9 w-10 cursor-pointer rounded-md border border-[var(--color-line)] bg-transparent p-0.5"
                   aria-label="Embed color"
                 />
                 <input
@@ -564,7 +561,7 @@ export function EmbedBuilder({
                   type="button"
                   title={v.desc}
                   onClick={() => appendVar(v.token)}
-                  className="rounded-md border border-white/10 bg-white/[0.03] px-1.5 py-0.5 font-mono text-[11px] text-white/55 hover:text-white/90"
+                  className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-1.5 py-0.5 font-mono text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
                 >
                   {v.token}
                 </button>
@@ -610,18 +607,18 @@ export function EmbedBuilder({
           {/* Fields */}
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-white/80">Fields</span>
+              <span className="text-sm font-medium text-[var(--color-fg)]">Fields</span>
               <button
                 type="button"
                 onClick={addField}
                 disabled={value.fields.length >= 25}
-                className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-xs text-white/70 hover:text-white disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--color-line)] px-2 py-1 text-xs text-[var(--color-fg-secondary)] hover:text-[var(--color-fg)] disabled:opacity-40"
               >
                 <Plus className="h-3.5 w-3.5" /> Add field
               </button>
             </div>
             {value.fields.map((f, i) => (
-              <div key={i} className="rounded-md border border-white/10 p-2.5">
+              <div key={i} className="rounded-md border border-[var(--color-line)] p-2.5">
                 <div className="mb-2 flex items-center gap-2">
                   <input
                     className={smallInput}
@@ -630,7 +627,7 @@ export function EmbedBuilder({
                     placeholder="Field name"
                     maxLength={256}
                   />
-                  <label className="flex shrink-0 items-center gap-1 text-xs text-white/60">
+                  <label className="flex shrink-0 items-center gap-1 text-xs text-[var(--color-fg-muted)]">
                     <input
                       type="checkbox"
                       checked={f.inline}
@@ -641,7 +638,7 @@ export function EmbedBuilder({
                   <button
                     type="button"
                     onClick={() => removeField(i)}
-                    className="shrink-0 rounded-md border border-white/10 p-1.5 text-white/50 hover:text-[var(--color-danger)]"
+                    className="shrink-0 rounded-md border border-[var(--color-line)] p-1.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
                     title="Remove field"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -675,7 +672,7 @@ export function EmbedBuilder({
           </div>
 
           <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-sm text-white/70">
+            <label className="flex items-center gap-2 text-sm text-[var(--color-fg-secondary)]">
               <input
                 type="checkbox"
                 checked={value.timestamp}
@@ -686,7 +683,7 @@ export function EmbedBuilder({
             <button
               type="button"
               onClick={showJson ? () => setShowJson(false) : loadExport}
-              className="inline-flex items-center gap-1.5 text-sm text-white/60 hover:text-white"
+              className="inline-flex items-center gap-1.5 text-sm text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
             >
               <Code2 className="h-4 w-4" /> {showJson ? 'Hide JSON' : 'Import / export JSON'}
               <ChevronDown
@@ -696,8 +693,8 @@ export function EmbedBuilder({
           </div>
 
           {showJson && (
-            <div className="flex flex-col gap-2 rounded-md border border-white/10 p-3">
-              <p className="text-xs text-white/45">
+            <div className="flex flex-col gap-2 rounded-md border border-[var(--color-line)] p-3">
+              <p className="text-xs text-[var(--color-fg-subtle)]">
                 Paste embed JSON (Discohook-compatible) and Import, or copy the exported JSON below.
               </p>
               <textarea
@@ -712,14 +709,14 @@ export function EmbedBuilder({
                 <button
                   type="button"
                   onClick={importJson}
-                  className="rounded-md bg-[var(--color-brand-strong)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-brand-strong)]/85"
+                  className={buttonClass('primary', 'sm')}
                 >
                   Import
                 </button>
                 <button
                   type="button"
                   onClick={loadExport}
-                  className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-white/70 hover:text-white"
+                  className={buttonClass('secondary', 'sm')}
                 >
                   Export current
                 </button>
@@ -730,7 +727,7 @@ export function EmbedBuilder({
 
         {/* Preview column */}
         <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium text-white/80">Preview</span>
+          <span className="text-sm font-medium text-[var(--color-fg)]">Preview</span>
           <Preview
             draft={value}
             content={content}

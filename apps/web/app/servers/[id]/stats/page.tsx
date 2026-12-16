@@ -4,6 +4,7 @@ import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { StatsCountersForm } from '../../../../components/stats-counters-form';
 import { GlassCard } from '../../../../components/ui/glass-card';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,12 +23,14 @@ export default async function StatsPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Stats counters</h2>
-        <p className="text-sm text-white/50">
-          Auto-updating channel names showing live member, boost, role, and channel counts.
-        </p>
-      </div>
+      <PageHeader
+        title="Stats counters"
+        description={
+          <>
+            Auto-updating channel names showing live member, boost, role, and channel counts.
+          </>
+        }
+      />
       <GlassCard className="p-5">
         <StatsCountersForm guildId={id} initial={initial} channels={channels} />
       </GlassCard>

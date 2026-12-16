@@ -62,7 +62,7 @@ export function ModuleToggle({
       {error && (
         <p
           role="alert"
-          className="absolute right-0 top-8 z-20 w-60 max-w-[70vw] rounded-lg border border-[var(--color-danger)]/40 bg-[var(--color-base-elevated)] px-3 py-2 text-xs leading-snug text-white/85 shadow-lg backdrop-blur"
+          className="absolute right-0 top-8 z-20 w-64 max-w-[70vw] rounded-lg border border-[var(--color-danger)]/40 bg-[var(--color-base-elevated)] px-3 py-2 text-xs text-[var(--color-fg-secondary)] shadow-[0_12px_32px_-12px_rgb(0_0_0/0.8)]"
         >
           {error}
         </p>

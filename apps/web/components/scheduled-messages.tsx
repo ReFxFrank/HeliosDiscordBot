@@ -16,6 +16,7 @@ import {
 import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { ChannelSelect } from './ui/entity-select';
 import { GlassCard } from './ui/glass-card';
+import { EmptyState } from './ui/empty-state';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 
 export interface ScheduledSummary {
@@ -93,7 +94,7 @@ export function ScheduledMessages({
   return (
     <div className="flex flex-col gap-6">
       <GlassCard className="flex flex-col gap-4 p-5">
-        <h3 className="text-sm font-semibold text-white/90">New scheduled message</h3>
+        <h3 className="text-sm font-semibold text-[var(--color-fg)]">New scheduled message</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" hint="Optional label for your reference.">
             <input
@@ -154,18 +155,21 @@ export function ScheduledMessages({
       </GlassCard>
 
       {messages.length === 0 ? (
-        <GlassCard className="p-10 text-center text-sm text-white/40">
-          No scheduled messages yet.
+        <GlassCard>
+          <EmptyState
+            title="No scheduled messages yet"
+            description="Messages you schedule above will be listed here."
+          />
         </GlassCard>
       ) : (
-        <GlassCard className="divide-y divide-white/5 p-0">
+        <GlassCard className="divide-y divide-[var(--color-line-soft)] p-0">
           {messages.map((message) => (
             <div key={message.id} className="flex items-center gap-3 px-4 py-3 text-sm">
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium text-white/90">
+                <p className="truncate font-medium text-[var(--color-fg)]">
                   {message.name ?? message.content.slice(0, 60)}
                 </p>
-                <p className="font-mono text-xs text-white/40">
+                <p className="font-mono text-xs text-[var(--color-fg-muted)]">
                   #{message.channelId} · {REPEAT_LABELS[message.repeat]} ·{' '}
                   {message.enabled
                     ? `next ${new Date(message.nextRunAt).toLocaleString()}`
@@ -177,8 +181,8 @@ export function ScheduledMessages({
                 onClick={() => toggle(message.id, !message.enabled)}
                 disabled={pending}
                 title={message.enabled ? 'Pause' : 'Resume'}
-                className={`rounded-md border border-white/10 p-1.5 hover:text-white disabled:opacity-40 ${
-                  message.enabled ? 'text-[var(--color-success)]' : 'text-white/40'
+                className={`rounded-md border border-[var(--color-line)] p-1.5 hover:text-[var(--color-fg)] disabled:opacity-40 ${
+                  message.enabled ? 'text-[var(--color-success)]' : 'text-[var(--color-fg-muted)]'
                 }`}
               >
                 <Power className="h-4 w-4" />
@@ -188,7 +192,7 @@ export function ScheduledMessages({
                 onClick={() => remove(message.id)}
                 disabled={pending}
                 title="Delete"
-                className="rounded-md border border-white/10 p-1.5 text-white/60 hover:text-[var(--color-danger)] disabled:opacity-40"
+                className="rounded-md border border-[var(--color-line)] p-1.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)] disabled:opacity-40"
               >
                 <Trash2 className="h-4 w-4" />
               </button>

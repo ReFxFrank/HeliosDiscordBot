@@ -20,6 +20,7 @@ import {
   newId,
   useSection,
 } from './ui';
+import { buttonClass } from '../ui/button';
 
 /**
  * Why the bot will ignore a `regex:` phrase (and which part to remove), or
@@ -118,8 +119,8 @@ export function KeywordsEditor({ guildId, config }: { guildId: string; config: T
             </Field>
           </div>
           <div className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-white/80">Phrase groups</p>
-            <p className="text-xs text-white/45">
+            <p className="text-sm font-medium text-[var(--color-fg-secondary)]">Phrase groups</p>
+            <p className="text-xs text-[var(--color-fg-muted)]">
               A group matches when <b>all</b> its phrases are in the message; any matching group
               fires the keyword. Matching ignores case and spaces. Start a phrase with{' '}
               <code>regex:</code>, <code>sensitive:</code> or <code>negative:</code> (chainable).
@@ -127,10 +128,10 @@ export function KeywordsEditor({ guildId, config }: { guildId: string; config: T
             {keyword.groups.map((group, gi) => (
               <div
                 key={gi}
-                className="flex flex-col gap-1.5 rounded-lg border border-white/10 p-2.5"
+                className="flex flex-col gap-1.5 rounded-lg border border-[var(--color-line)] p-2.5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-white/50">
+                  <span className="text-xs text-[var(--color-fg-muted)]">
                     Group {gi + 1} — one phrase per line
                   </span>
                   {keyword.groups.length > 1 && (
@@ -140,7 +141,7 @@ export function KeywordsEditor({ guildId, config }: { guildId: string; config: T
                       onClick={() =>
                         patch(keyword.id, { groups: keyword.groups.filter((_, i) => i !== gi) })
                       }
-                      className="text-white/40 hover:text-[var(--color-danger)]"
+                      className="text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -173,7 +174,7 @@ export function KeywordsEditor({ guildId, config }: { guildId: string; config: T
               <button
                 type="button"
                 onClick={() => patch(keyword.id, { groups: [...keyword.groups, ['']] })}
-                className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-white/70 hover:text-white"
+                className={buttonClass('secondary', 'sm', 'w-fit')}
               >
                 <Plus className="h-3.5 w-3.5" /> Add phrase group
               </button>
@@ -237,7 +238,7 @@ export function KeywordsEditor({ guildId, config }: { guildId: string; config: T
             update((list) => [...list, keyword]);
             setOpen(keyword.id);
           }}
-          className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/75 hover:text-white"
+          className={buttonClass('secondary', 'md', 'w-fit')}
         >
           <Plus className="h-4 w-4" /> Add keyword
         </button>

@@ -16,6 +16,8 @@ import {
 } from './ui/embed-builder';
 import { ChannelSelect } from './ui/entity-select';
 import { Field } from './ui/form';
+import { buttonClass } from './ui/button';
+import { EmptyState } from './ui/empty-state';
 
 export interface SavedEmbedDTO {
   id: string;
@@ -170,7 +172,7 @@ export function EmbedsManager({
               onChange={(e) => setEditing({ ...editing, name: e.target.value })}
               maxLength={64}
               placeholder="read-me"
-              className="w-full max-w-sm rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white/90 outline-none placeholder:text-white/25 focus:border-[var(--color-brand)]/60"
+              className="w-full max-w-sm rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-faint)] focus:border-[var(--color-accent)]"
             />
           </Field>
           <EmbedBuilder
@@ -193,7 +195,7 @@ export function EmbedsManager({
               type="button"
               onClick={save}
               disabled={busy}
-              className="rounded-lg bg-[var(--color-brand-strong)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand)] disabled:opacity-40"
+              className={buttonClass('primary', 'md')}
             >
               {editing.id ? 'Save changes' : 'Save embed'}
             </button>
@@ -201,7 +203,7 @@ export function EmbedsManager({
               type="button"
               onClick={() => setEditing(null)}
               disabled={busy}
-              className="rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-white/70 transition-colors hover:bg-white/[0.06]"
+              className={buttonClass('secondary', 'md')}
             >
               Cancel
             </button>
@@ -214,7 +216,7 @@ export function EmbedsManager({
             onClick={() =>
               setEditing({ id: null, name: '', content: '', draft: EMPTY_EMBED_DRAFT })
             }
-            className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-brand-strong)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand)]"
+            className={buttonClass('primary', 'md')}
           >
             <Plus className="h-4 w-4" /> New embed
           </button>
@@ -223,7 +225,7 @@ export function EmbedsManager({
 
       {msg && (
         <p
-          className={`text-sm ${failed ? 'font-medium text-[var(--color-danger)]' : 'text-white/60'}`}
+          className={`text-sm ${failed ? 'font-medium text-[var(--color-danger)]' : 'text-[var(--color-fg-muted)]'}`}
         >
           {msg}
         </p>
@@ -231,10 +233,11 @@ export function EmbedsManager({
 
       {/* Saved embeds */}
       {items.length === 0 && !editing ? (
-        <div className="glass rounded-2xl p-8 text-center text-sm text-white/50">
-          No embeds yet. Build one and deploy it to any channel — rules, read-me, FAQs,
-          announcements.
-        </div>
+        <EmptyState
+          bordered
+          title="No embeds yet"
+          description="Build one and deploy it to any channel: rules, read-me, FAQs, announcements."
+        />
       ) : (
         items.map((embed) => {
           const target = deployTarget[embed.id] ?? embed.channelId ?? '';
@@ -243,8 +246,10 @@ export function EmbedsManager({
             <div key={embed.id} className="glass flex flex-col gap-3 rounded-2xl p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-white/90">{embed.name}</p>
-                  <p className="text-xs text-white/45">
+                  <p className="truncate text-sm font-semibold text-[var(--color-fg)]">
+                    {embed.name}
+                  </p>
+                  <p className="text-xs text-[var(--color-fg-muted)]">
                     {embed.messageId && embed.channelId
                       ? `Posted in #${channelName(embed.channelId)} — deploying again updates it in place.`
                       : 'Not posted yet.'}
@@ -262,7 +267,7 @@ export function EmbedsManager({
                       })
                     }
                     disabled={busy}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 transition-colors hover:bg-white/[0.06] hover:text-white"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm text-[var(--color-fg-secondary)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)]"
                   >
                     <Pencil className="h-3.5 w-3.5" /> Edit
                   </button>
@@ -292,7 +297,7 @@ export function EmbedsManager({
                   type="button"
                   onClick={() => deploy(embed)}
                   disabled={busy || !target}
-                  className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+                  className="inline-flex items-center gap-2 rounded-lg border border-[var(--color-line)] px-4 py-2 text-sm font-semibold text-[var(--color-fg-secondary)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)] disabled:opacity-40"
                 >
                   <Send className="h-4 w-4" /> {willEditInPlace ? 'Update message' : 'Deploy'}
                 </button>

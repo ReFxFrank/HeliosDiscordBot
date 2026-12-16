@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react';
+import { buttonClass } from './button';
 
+/**
+ * Text inputs, selects and textareas: a sunken well with a 1px border that
+ * turns accent green with a soft ring on focus.
+ */
 export const inputClass =
-  'w-full rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/90 outline-none placeholder:text-white/30 focus:border-[var(--color-brand)]/60';
+  'w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-fg)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--color-fg-faint)] hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)] focus:ring-3 focus:ring-[var(--color-accent-soft)] disabled:cursor-not-allowed disabled:opacity-60';
 export const monoInputClass = `${inputClass} font-mono`;
 
 export type SaveStatus = 'idle' | 'saved' | 'error';
@@ -17,9 +22,9 @@ export function Field({
 }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-white/80">{label}</span>
+      <span className="text-sm font-medium text-[var(--color-fg)]">{label}</span>
       {children}
-      {hint && <span className="text-xs text-white/40">{hint}</span>}
+      {hint && <span className="text-xs text-[var(--color-fg-muted)]">{hint}</span>}
     </label>
   );
 }
@@ -41,12 +46,12 @@ export function SaveBar({
   errorMessage?: string;
 }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <button
         type="button"
         onClick={onSave}
         disabled={pending}
-        className="rounded-lg bg-[var(--color-brand-strong)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-strong)]/85 disabled:opacity-50"
+        className={buttonClass('primary')}
       >
         {pending ? 'Saving…' : label}
       </button>

@@ -3,6 +3,7 @@ import { ticketsConfigSchema } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { TicketsForm } from '../../../../components/tickets-form';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,13 +23,14 @@ export default async function TicketsConfigPage({ params }: { params: Promise<{ 
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Tickets</h2>
-        <p className="text-sm text-white/50">
-          Private support channels: ticket types, opening questions, claiming, transcripts and
-          auto-close. <span className="font-mono text-white/40">{openCount} open</span>
-        </p>
-      </div>
+      <PageHeader
+        title="Tickets"
+        description={
+          <>
+            Private support channels: ticket types, opening questions, claiming, transcripts and auto-close. <span className="font-mono text-[var(--color-fg-subtle)]">{openCount} open</span>
+          </>
+        }
+      />
       <TicketsForm guildId={id} initial={initial} roles={roles} channels={channels} />
     </div>
   );

@@ -10,6 +10,8 @@ import {
   type TwitchCommand,
 } from '@refx/shared';
 import { Field, inputClass, monoInputClass } from '../ui/form';
+import { buttonClass } from '../ui/button';
+import { EmptyState } from '../ui/empty-state';
 import { TokenListInput } from '../ui/token-list-input';
 import {
   Badge,
@@ -86,7 +88,7 @@ export function CommandsEditor({ guildId, config }: { guildId: string; config: T
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <span className="text-xs text-white/40">
+        <span className="text-xs text-[var(--color-fg-muted)]">
           {commands.length}/{TWITCH_COMMANDS_MAX}
         </span>
         {commands.length < TWITCH_COMMANDS_MAX && (
@@ -98,7 +100,7 @@ export function CommandsEditor({ guildId, config }: { guildId: string; config: T
               setOpen(command.id);
               setSearch('');
             }}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-brand)] px-3 py-2 text-sm font-medium text-white"
+            className={buttonClass('primary', 'sm', 'ml-auto')}
           >
             <Plus className="h-4 w-4" /> New command
           </button>
@@ -106,9 +108,11 @@ export function CommandsEditor({ guildId, config }: { guildId: string; config: T
       </div>
 
       {commands.length === 0 && (
-        <p className="text-sm text-white/45">
-          No commands yet. Make !discord, !socials, !schedule… here, or with !addcmd in chat.
-        </p>
+        <EmptyState
+          bordered
+          title="No commands yet"
+          description="Make !discord, !socials, !schedule… here, or with !addcmd in chat."
+        />
       )}
 
       {shown.map((command) => (
@@ -243,7 +247,7 @@ export function CommandsEditor({ guildId, config }: { guildId: string; config: T
             </Field>
           </div>
           {command.createdBy && (
-            <p className="text-xs text-white/40">Made in chat by {command.createdBy}.</p>
+            <p className="text-xs text-[var(--color-fg-muted)]">Made in chat by {command.createdBy}.</p>
           )}
         </ItemCard>
       ))}

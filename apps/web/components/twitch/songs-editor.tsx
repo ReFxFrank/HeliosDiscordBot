@@ -9,6 +9,7 @@ import { GlassCard } from '../ui/glass-card';
 import { Field } from '../ui/form';
 import { OverlayLinkField } from './overlay-link-field';
 import { CopyField, NumberInput, PermissionSelect, ToggleRow, useSection } from './ui';
+import { buttonClass } from '../ui/button';
 
 export interface SongItem {
   id: string;
@@ -141,8 +142,8 @@ export function SongsEditor({
 
       <GlassCard className="flex flex-col gap-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-white/90">Now playing</h3>
-          <div className="flex items-center gap-2 text-xs text-white/60">
+          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Now playing</h3>
+          <div className="flex items-center gap-2 text-xs text-[var(--color-fg-muted)]">
             Volume
             <input
               type="range"
@@ -163,11 +164,11 @@ export function SongsEditor({
                 href={`https://youtu.be/${playing.videoId}`}
                 target="_blank"
                 rel="noreferrer"
-                className="truncate text-sm text-white/90 hover:underline"
+                className="truncate text-sm text-[var(--color-fg)] hover:underline"
               >
                 {playing.title}
               </a>
-              <p className="text-xs text-white/45">
+              <p className="text-xs text-[var(--color-fg-muted)]">
                 {clock(playing.durationSeconds)} · requested by {playing.requestedBy}
               </p>
             </div>
@@ -175,40 +176,40 @@ export function SongsEditor({
               type="button"
               disabled={pending}
               onClick={() => act('skip')}
-              className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white"
+              className={buttonClass('secondary', 'sm')}
             >
               <SkipForward className="h-4 w-4" /> Skip
             </button>
           </div>
         ) : (
-          <p className="text-sm text-white/45">
+          <p className="text-sm text-[var(--color-fg-muted)]">
             Nothing is playing. The OBS player starts the next song on its own.
           </p>
         )}
 
         <div className="flex items-center justify-between pt-2">
-          <h3 className="text-sm font-semibold text-white/90">Queue ({queue.length})</h3>
+          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Queue ({queue.length})</h3>
           {queue.length > 0 && (
             <button
               type="button"
               disabled={pending}
               onClick={() => window.confirm('Clear the whole queue?') && act('clear')}
-              className="text-xs text-white/50 hover:text-[var(--color-danger)]"
+              className="text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
             >
               Clear queue
             </button>
           )}
         </div>
-        {queue.length === 0 && <p className="text-sm text-white/45">The queue is empty.</p>}
+        {queue.length === 0 && <p className="text-sm text-[var(--color-fg-muted)]">The queue is empty.</p>}
         {queue.map((song, index) => (
           <div
             key={song.id}
-            className="flex items-center gap-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
+            className="flex items-center gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2"
           >
-            <span className="w-6 shrink-0 text-xs text-white/40">{index + 1}</span>
+            <span className="w-6 shrink-0 text-xs text-[var(--color-fg-muted)]">{index + 1}</span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm text-white/85">{song.title}</p>
-              <p className="text-xs text-white/45">
+              <p className="truncate text-sm text-[var(--color-fg)]">{song.title}</p>
+              <p className="text-xs text-[var(--color-fg-muted)]">
                 {clock(song.durationSeconds)} · {song.requestedBy}
               </p>
             </div>
@@ -217,7 +218,7 @@ export function SongsEditor({
               aria-label="Remove"
               disabled={pending}
               onClick={() => act('remove', song.id)}
-              className="p-1 text-white/40 hover:text-[var(--color-danger)]"
+              className="p-1 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
             >
               <Trash2 className="h-4 w-4" />
             </button>

@@ -32,7 +32,7 @@ vi.mock('./redis', () => ({
   }),
 }));
 
-import { modelActionPlay, modelActionsStatus } from './twitch-model-actions';
+import { modelActionPlay, modelActionsStatus, modelReset } from './twitch-model-actions';
 
 const HAIR = { id: '59905eb600ae413b83355a62c5a0aa09', name: 'EXP - Hair OFF' };
 
@@ -118,6 +118,38 @@ describe('modelActionPlay', () => {
       ok: false,
       error: 'Couldn’t send it. Try again in a moment.',
     });
+  });
+});
+
+describe('modelActionPlay defaults', () => {
+  it('never sends a raw expression as a plain toggle', async () => {
+    const squeeze = { id: '', name: 'INTERACT - Squeeze' };
+    await modelActionPlay('guild-1', {
+      hotkey: squeeze,
+      kind: 'expression',
+      expression: { mode: 'toggle', seconds: 30 },
+    });
+    await modelActionPlay('guild-1', { hotkey: HAIR, kind: 'expression' });
+    expect(JSON.parse(state.pushed[0]!).expression).toEqual({ mode: 'timed', seconds: 3 });
+    expect(JSON.parse(state.pushed[1]!).expression).toEqual({ mode: 'timed', seconds: 30 });
+  });
+
+  it('uses the known length of an animation', async () => {
+    await modelActionPlay('guild-1', { hotkey: { id: '', name: 'Anim Shake' }, kind: 'animation' });
+    expect(JSON.parse(state.pushed[0]!).length).toBe(8);
+  });
+});
+
+describe('modelReset', () => {
+  it('checks access and pushes a model-reset event', async () => {
+    expect(await modelReset('guild-1')).toEqual({ ok: true });
+    expect(assertCanManage).toHaveBeenCalled();
+    expect(JSON.parse(state.pushed[0]!)).toMatchObject({ type: 'model-reset', by: 'Dashboard' });
+  });
+
+  it('reports a failed push', async () => {
+    state.pushFails = true;
+    expect((await modelReset('guild-1')).ok).toBe(false);
   });
 });
 

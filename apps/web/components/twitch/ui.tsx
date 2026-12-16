@@ -17,6 +17,8 @@ import {
 import { saveTwitchSection } from '../../lib/twitch-chat-actions';
 import { Field, SaveBar, inputClass, type SaveStatus } from '../ui/form';
 import { Switch } from '../ui/switch';
+import { buttonClass } from '../ui/button';
+import { PageHeader as BasePageHeader } from '../ui/page-header';
 
 /** Shared building blocks for the Twitch dashboard pages. */
 
@@ -25,12 +27,7 @@ export function newId(prefix: string): string {
 }
 
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <div>
-      <h2 className="text-lg font-semibold text-white/90">{title}</h2>
-      {children && <p className="text-sm text-white/50">{children}</p>}
-    </div>
-  );
+  return <BasePageHeader title={title} description={children} />;
 }
 
 export function NumberInput({
@@ -147,19 +144,19 @@ export function TemplateInput({
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="rounded-md border border-white/10 px-2 py-0.5 text-[11px] text-white/60 hover:text-white"
+          className="rounded-md border border-[var(--color-line)] px-2 py-0.5 text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
         >
           {open ? 'Hide variables' : 'All variables…'}
         </button>
-        <span className="ml-auto text-[11px] text-white/35">
+        <span className="ml-auto text-xs text-[var(--color-fg-subtle)]">
           {value.length}/{TWITCH_MESSAGE_MAX}
         </span>
       </div>
       {open && (
-        <div className="grid gap-2 rounded-lg border border-white/10 bg-black/20 p-3 sm:grid-cols-2">
+        <div className="grid gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-3 sm:grid-cols-2">
           {groups.map(([group, variables]) => (
             <div key={group} className="flex flex-col gap-1">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-white/35">
+              <p className="text-xs font-medium text-[var(--color-fg-subtle)]">
                 {group}
               </p>
               {variables.map((variable) => (
@@ -167,12 +164,12 @@ export function TemplateInput({
                   key={variable.token}
                   type="button"
                   onClick={() => insert(variable.token)}
-                  className="flex items-baseline gap-2 rounded px-1 text-left hover:bg-white/[0.05]"
+                  className="flex items-baseline gap-2 rounded px-1 text-left hover:bg-[var(--color-surface-raised)]"
                 >
-                  <code className="shrink-0 text-[11px] text-[var(--color-brand-bright)]">
+                  <code className="shrink-0 text-xs text-[var(--color-accent)]">
                     {variable.token}
                   </code>
-                  <span className="truncate text-[11px] text-white/50">{variable.desc}</span>
+                  <span className="truncate text-xs text-[var(--color-fg-muted)]">{variable.desc}</span>
                 </button>
               ))}
             </div>
@@ -203,7 +200,7 @@ export function CopyField({ label, value, hint }: { label: string; value: string
               setTimeout(() => setCopied(false), 1500);
             });
           }}
-          className="shrink-0 rounded-lg border border-white/10 px-3 text-sm text-white/70 hover:text-white"
+          className={buttonClass('secondary', 'md')}
         >
           {copied ? 'Copied' : 'Copy'}
         </button>
@@ -217,7 +214,7 @@ export function Chip({ children, onClick }: { children: ReactNode; onClick?: () 
     <button
       type="button"
       onClick={onClick}
-      className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] text-white/60 hover:text-white"
+      className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-1.5 py-0.5 font-mono text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
     >
       {children}
     </button>
@@ -236,10 +233,10 @@ export function ToggleRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
+    <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
       <div>
-        <p className="text-sm text-white/90">{title}</p>
-        {description && <p className="text-xs text-white/50">{description}</p>}
+        <p className="text-sm text-[var(--color-fg)]">{title}</p>
+        {description && <p className="text-xs text-[var(--color-fg-muted)]">{description}</p>}
       </div>
       <Switch checked={checked} onChange={onChange} label={title} />
     </div>
@@ -269,7 +266,7 @@ export function ItemCard({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-white/10">
+    <div className="rounded-lg border border-[var(--color-line)]">
       <div className="flex items-center gap-2 px-3 py-2.5">
         <button
           type="button"
@@ -278,29 +275,29 @@ export function ItemCard({
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           {open ? (
-            <ChevronDown className="h-4 w-4 shrink-0 text-white/50" />
+            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--color-fg-muted)]" />
           ) : (
-            <ChevronRight className="h-4 w-4 shrink-0 text-white/50" />
+            <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-fg-muted)]" />
           )}
           <span
-            className={`truncate font-mono text-sm ${enabled ? 'text-white/90' : 'text-white/40'}`}
+            className={`truncate font-mono text-sm ${enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-subtle)]'}`}
           >
             {title}
           </span>
           {badge}
-          {subtitle && <span className="truncate text-xs text-white/40">{subtitle}</span>}
+          {subtitle && <span className="truncate text-xs text-[var(--color-fg-subtle)]">{subtitle}</span>}
         </button>
         <Switch checked={enabled} onChange={onEnabled} label={`Enable ${title}`} />
         <button
           type="button"
           onClick={onRemove}
           aria-label={`Remove ${title}`}
-          className="rounded-md p-1.5 text-white/40 hover:text-[var(--color-danger)]"
+          className="rounded-md p-1.5 text-[var(--color-fg-subtle)] hover:text-[var(--color-danger)]"
         >
           <Trash2 className="h-4 w-4" />
         </button>
       </div>
-      {open && <div className="flex flex-col gap-4 border-t border-white/10 p-4">{children}</div>}
+      {open && <div className="flex flex-col gap-4 border-t border-[var(--color-line)] p-4">{children}</div>}
     </div>
   );
 }
@@ -314,12 +311,12 @@ export function Badge({
 }) {
   const color =
     tone === 'purple'
-      ? 'border-[#9146FF]/40 text-[#c9a8ff]'
+      ? 'border-[var(--color-accent-line)] text-[var(--color-accent)]'
       : tone === 'warn'
         ? 'border-[var(--color-warning)]/40 text-[var(--color-warning)]'
-        : 'border-white/15 text-white/45';
+        : 'border-[var(--color-line-strong)] text-[var(--color-fg-subtle)]';
   return (
-    <span className={`shrink-0 rounded border px-1.5 py-px text-[10px] ${color}`}>{children}</span>
+    <span className={`shrink-0 rounded border px-1.5 py-px text-2xs ${color}`}>{children}</span>
   );
 }
 

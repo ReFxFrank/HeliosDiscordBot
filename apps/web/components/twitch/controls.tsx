@@ -7,6 +7,8 @@ import { runTwitchBotCommand } from '../../lib/twitch-chat-actions';
 import { GlassCard } from '../ui/glass-card';
 import { Field, inputClass, monoInputClass } from '../ui/form';
 import { NumberInput } from './ui';
+import { buttonClass } from '../ui/button';
+import { EmptyState } from '../ui/empty-state';
 
 export interface NukeItem {
   id: string;
@@ -84,8 +86,8 @@ export function BotControls({ guildId, nukes }: { guildId: string; nukes: NukeIt
     <div className="flex flex-col gap-4">
       <GlassCard className="flex flex-col gap-4 p-5">
         <div>
-          <h3 className="text-sm font-semibold text-white/90">Nuke</h3>
-          <p className="text-xs text-white/50">
+          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Nuke</h3>
+          <p className="text-xs text-[var(--color-fg-muted)]">
             Punish everyone who said something recently, and optionally keep doing it for a while
             (“radiation”). Mods, VIP-exempt and the broadcaster are never hit. Same as !nuke in
             chat.
@@ -100,7 +102,7 @@ export function BotControls({ guildId, nukes }: { guildId: string; nukes: NukeIt
               onChange={(e) => setPhrase(e.target.value)}
             />
           </Field>
-          <label className="mt-7 flex items-center gap-1.5 text-xs text-white/60">
+          <label className="mt-7 flex items-center gap-1.5 text-xs text-[var(--color-fg-muted)]">
             <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} />{' '}
             regex
           </label>
@@ -135,7 +137,7 @@ export function BotControls({ guildId, nukes }: { guildId: string; nukes: NukeIt
             type="button"
             disabled={nuke.pending || !phrase.trim()}
             onClick={fire}
-            className="rounded-lg bg-[var(--color-danger)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="rounded-lg bg-[var(--color-danger)] px-4 py-2 text-sm font-semibold text-[var(--color-fg)] disabled:opacity-50"
           >
             {nuke.pending ? 'Nuking…' : 'Nuke'}
           </button>
@@ -144,30 +146,30 @@ export function BotControls({ guildId, nukes }: { guildId: string; nukes: NukeIt
       </GlassCard>
 
       <GlassCard className="flex flex-col gap-3 p-5">
-        <h3 className="text-sm font-semibold text-white/90">Recent nukes</h3>
+        <h3 className="text-sm font-semibold text-[var(--color-fg)]">Recent nukes</h3>
         {nukes.length === 0 && (
-          <p className="text-sm text-white/45">No nukes in the last 30 days.</p>
+          <EmptyState compact art="pad" title="No nukes in the last 30 days." />
         )}
         {nukes.map((item) => (
           <div
             key={item.id}
-            className="flex items-center gap-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
+            className="flex items-center gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2"
           >
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm text-white/85">{item.detail}</p>
-              <p className="text-xs text-white/45">
+              <p className="truncate text-sm text-[var(--color-fg)]">{item.detail}</p>
+              <p className="text-xs text-[var(--color-fg-muted)]">
                 {item.action} · {item.actor?.startsWith('dashboard:') ? 'dashboard' : item.actor} ·{' '}
                 {new Date(item.createdAt).toLocaleString()}
               </p>
             </div>
             {item.undone ? (
-              <span className="text-xs text-white/40">undone</span>
+              <span className="text-xs text-[var(--color-fg-muted)]">undone</span>
             ) : (
               <button
                 type="button"
                 disabled={nuke.pending}
                 onClick={() => nuke.run('rollback', { logId: item.id })}
-                className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white"
+                className={buttonClass('secondary', 'sm')}
               >
                 Undo
               </button>
@@ -190,7 +192,7 @@ export function BotControls({ guildId, nukes }: { guildId: string; nukes: NukeIt
             type="button"
             disabled={other.pending || !say.trim()}
             onClick={() => other.run('say', { message: say }, () => setSay(''))}
-            className="w-fit rounded-lg bg-[var(--color-brand)] px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className={buttonClass('primary', 'md', 'w-fit')}
           >
             Send
           </button>
@@ -208,7 +210,7 @@ export function BotControls({ guildId, nukes }: { guildId: string; nukes: NukeIt
             type="button"
             disabled={other.pending || !shout.trim()}
             onClick={() => other.run('shoutout', { login: shout }, () => setShout(''))}
-            className="w-fit rounded-lg bg-[#9146FF] px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className={buttonClass('primary', 'md', 'w-fit')}
           >
             Shout out
           </button>

@@ -234,7 +234,7 @@ function SelectChevron() {
       aria-hidden
       viewBox="0 0 20 20"
       fill="none"
-      className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40"
+      className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-fg-muted)]"
     >
       <path
         d="M6 8l4 4 4-4"

@@ -98,17 +98,6 @@ export function FivemStatusCard({
 
   return (
     <GlassCard className="relative overflow-hidden p-5">
-      {/* Status-coloured glow behind the header. */}
-      <div
-        aria-hidden
-        className={cn(
-          'pointer-events-none absolute -left-16 -top-20 h-48 w-48 rounded-full opacity-25 blur-3xl',
-          tone === 'online' && 'bg-[var(--color-success)]',
-          tone === 'offline' && 'bg-[var(--color-danger)]',
-          tone === 'unknown' && 'bg-[var(--color-brand)]',
-        )}
-      />
-
       <div className="relative flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
@@ -117,30 +106,36 @@ export function FivemStatusCard({
                 'h-2.5 w-2.5 shrink-0 rounded-full',
                 tone === 'online' && 'dot-pulse bg-[var(--color-success)]',
                 tone === 'offline' && 'bg-[var(--color-danger)]',
-                tone === 'unknown' && 'bg-white/30',
+                tone === 'unknown' && 'bg-[var(--color-fg-subtle)]',
               )}
             />
             <span
               className={cn(
-                'text-xs font-bold uppercase tracking-[0.18em]',
+                'text-sm font-semibold',
                 tone === 'online' && 'text-[var(--color-success)]',
                 tone === 'offline' && 'text-[var(--color-danger)]',
-                tone === 'unknown' && 'text-white/45',
+                tone === 'unknown' && 'text-[var(--color-fg-muted)]',
               )}
             >
-              {tone === 'online' ? 'City online' : tone === 'offline' ? 'City offline' : 'No status yet'}
+              {tone === 'online'
+                ? 'City online'
+                : tone === 'offline'
+                  ? 'City offline'
+                  : 'No status yet'}
             </span>
           </div>
-          <h3 className="mt-1.5 truncate text-xl font-semibold text-white">{config.serverName}</h3>
+          <h3 className="mt-1.5 truncate text-xl font-semibold text-[var(--color-fg)]">
+            {config.serverName}
+          </h3>
           {hostname && hostname !== config.serverName && (
-            <p className="truncate text-xs text-white/40">{hostname}</p>
+            <p className="truncate text-xs text-[var(--color-fg-muted)]">{hostname}</p>
           )}
         </div>
         <FivemPanelActions guildId={guildId} />
       </div>
 
       {status.kind !== 'ok' && (
-        <p className="relative mt-4 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-white/60">
+        <p className="relative mt-4 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5 text-sm text-[var(--color-fg-muted)]">
           {emptyMessage(status, moduleEnabled, config.host)}
         </p>
       )}
@@ -180,24 +175,26 @@ export function FivemStatusCard({
         />
       </div>
 
-      <div className="relative mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-black/25 px-3 py-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-white/35">F8</span>
+      <div className="relative mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2">
+        <span className="text-xs font-medium text-[var(--color-fg-subtle)]">F8</span>
         {connect ? (
           <>
-            <code className="min-w-0 flex-1 truncate font-mono text-sm text-[var(--color-brand-bright)]">
+            <code className="min-w-0 flex-1 truncate font-mono text-sm text-[var(--color-accent)]">
               connect {connect}
             </code>
             <CopyButton text={`connect ${connect}`} />
           </>
         ) : (
-          <span className="flex-1 text-sm text-white/40">Set a host or connect address below.</span>
+          <span className="flex-1 text-sm text-[var(--color-fg-muted)]">
+            Set a host or connect address below.
+          </span>
         )}
         {config.joinCode.trim() && (
           <a
             href={`https://cfx.re/join/${encodeURIComponent(config.joinCode.trim())}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs font-medium text-white/50 underline-offset-2 hover:text-white/80 hover:underline"
+            className="text-xs font-medium text-[var(--color-fg-muted)] underline-offset-2 hover:text-[var(--color-fg)] hover:underline"
           >
             cfx.re/join/{config.joinCode.trim()}
           </a>
@@ -209,13 +206,14 @@ export function FivemStatusCard({
           {shownPlayers.map((player) => (
             <span
               key={player.id}
-              className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-xs text-white/70"
+              className="rounded-full border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-2.5 py-0.5 text-xs text-[var(--color-fg-secondary)]"
             >
-              <span className="font-mono text-white/35">{player.id}</span> {player.name}
+              <span className="font-mono text-[var(--color-fg-subtle)]">{player.id}</span>{' '}
+              {player.name}
             </span>
           ))}
           {players.length > shownPlayers.length && (
-            <span className="px-1.5 py-0.5 text-xs text-white/40">
+            <span className="px-1.5 py-0.5 text-xs text-[var(--color-fg-muted)]">
               +{players.length - shownPlayers.length} more
             </span>
           )}
@@ -237,13 +235,13 @@ function Stat({
   sub?: string;
 }) {
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-3">
-      <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-white/40">
+    <div className="rounded-xl border border-[var(--color-line-soft)] bg-[var(--color-surface-sunken)] px-3.5 py-3">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--color-fg-muted)]">
         {icon}
         {label}
       </p>
-      <p className="mt-1 font-mono text-lg font-semibold text-white/90">{value}</p>
-      {sub && <p className="truncate text-[11px] text-white/40">{sub}</p>}
+      <p className="mt-1 font-mono text-lg font-semibold text-[var(--color-fg)]">{value}</p>
+      {sub && <p className="truncate text-2xs text-[var(--color-fg-muted)]">{sub}</p>}
     </div>
   );
 }

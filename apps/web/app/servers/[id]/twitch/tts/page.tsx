@@ -39,8 +39,8 @@ function Status({
     <div className="flex min-w-0 items-start gap-2.5">
       <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dot}`} />
       <div className="min-w-0">
-        <p className="text-sm text-white/85">{title}</p>
-        {children && <p className="text-xs text-white/45">{children}</p>}
+        <p className="text-sm text-[var(--color-fg)]">{title}</p>
+        {children && <p className="text-xs text-[var(--color-fg-muted)]">{children}</p>}
       </div>
     </div>
   );
@@ -121,7 +121,7 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
   const host = (await headers()).get('host') ?? '';
   const base = (process.env.AUTH_URL ?? `https://${host}`).replace(/\/+$/, '');
   const overview = (
-    <Link href={`/servers/${id}/twitch`} className="text-white/65 hover:underline">
+    <Link href={`/servers/${id}/twitch`} className="text-[var(--color-fg-secondary)] hover:underline">
       Overview page
     </Link>
   );
@@ -191,7 +191,7 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
         polly={polly}
       />
 
-      <p className="text-center text-xs text-white/35">
+      <p className="text-center text-xs text-[var(--color-fg-subtle)]">
         Voices by Piper (GPL-3.0). Cori voice: Hi-Fi TTS dataset, CC BY 4.0. Brian and the other
         classic voices are Amazon Polly.
       </p>

@@ -29,6 +29,7 @@ import { Field, inputClass } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { OverlayLinkField } from './overlay-link-field';
 import { Badge, NumberInput, ToggleRow, useSection } from './ui';
+import { buttonClass } from '../ui/button';
 
 type Tts = TwitchChatConfig['tts'];
 
@@ -186,12 +187,12 @@ function VoicePreview({
           type="button"
           onClick={play}
           aria-label={state === 'idle' ? 'Preview this voice' : 'Stop the preview'}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white"
+          className={buttonClass('secondary', 'sm')}
         >
           <Icon className={`h-4 w-4 ${state === 'loading' ? 'animate-spin' : ''}`} aria-hidden />
           {state === 'idle' ? 'Preview' : 'Stop'}
         </button>
-        <span className="text-xs text-white/40">
+        <span className="text-xs text-[var(--color-fg-muted)]">
           {volume === 0
             ? 'Overlay volume is 0%, so the preview is silent.'
             : 'A short sample at this speed and volume.'}
@@ -216,7 +217,7 @@ function VoicePreview({
  * what happens when they don't, and this month's usage.
  */
 function PollyNote({ polly, pollyChosen }: { polly: TtsPollyInfo; pollyChosen: boolean }) {
-  const tone = pollyChosen ? 'text-[var(--color-warning)]' : 'text-white/45';
+  const tone = pollyChosen ? 'text-[var(--color-warning)]' : 'text-[var(--color-fg-muted)]';
   if (!polly.configured && polly.error) {
     // Turned off on purpose (the monthly limit is 0), not missing a key.
     return (
@@ -236,7 +237,7 @@ function PollyNote({ polly, pollyChosen }: { polly: TtsPollyInfo; pollyChosen: b
     );
   }
   const usage = (
-    <span className="text-white/45">
+    <span className="text-[var(--color-fg-muted)]">
       {ttsPollyUsageText(polly.monthChars, polly.limit)}. Amazon charges $
       {TTS_POLLY_USD_PER_MILLION_CHARS} per million characters.
     </span>
@@ -269,8 +270,8 @@ function PollyNote({ polly, pollyChosen }: { polly: TtsPollyInfo; pollyChosen: b
 function CardTitle({ title, hint }: { title: string; hint?: ReactNode }) {
   return (
     <div>
-      <h3 className="text-sm font-semibold text-white/90">{title}</h3>
-      {hint && <p className="text-xs text-white/50">{hint}</p>}
+      <h3 className="text-sm font-semibold text-[var(--color-fg)]">{title}</h3>
+      {hint && <p className="text-xs text-[var(--color-fg-muted)]">{hint}</p>}
     </div>
   );
 }
@@ -281,7 +282,7 @@ function Usage({ items }: { items: string[] }) {
       {items.map((item) => (
         <code
           key={item}
-          className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] text-white/65"
+          className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-1.5 py-0.5 font-mono text-2xs text-[var(--color-fg-secondary)]"
         >
           {item}
         </code>
@@ -303,9 +304,9 @@ function TriggerCard({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-white/10 bg-white/[0.02] p-4">
+    <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4">
       <div className="flex items-center justify-between gap-3">
-        <p className={`text-sm font-medium ${enabled ? 'text-white/90' : 'text-white/45'}`}>
+        <p className={`text-sm font-medium ${enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]'}`}>
           {title}
         </p>
         <Switch checked={enabled} onChange={onEnabled} label={`Enable ${title}`} />
@@ -337,14 +338,14 @@ function Slider({
       <input
         type="range"
         aria-label={label}
-        className="min-w-0 flex-1 accent-[var(--color-brand)]"
+        className="min-w-0 flex-1 accent-[var(--color-accent)]"
         min={min}
         max={max}
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
       />
-      <span className="w-12 shrink-0 text-right text-sm tabular-nums text-white/70">
+      <span className="w-12 shrink-0 text-right text-sm tabular-nums text-[var(--color-fg-secondary)]">
         {format(value)}
       </span>
     </div>
@@ -595,12 +596,12 @@ export function TtsEditor({
             <Usage
               items={['!tts hello chat', '!tts skip', '!tts pause', '!tts resume', '!tts clear']}
             />
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-[var(--color-fg-muted)]">
               Viewers pay with loyalty points; mods can skip, pause, resume or clear. Permission and
               cooldown are on{' '}
               <Link
                 href={`/servers/${guildId}/twitch/defaults`}
-                className="text-white/70 hover:underline"
+                className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Default Commands
               </Link>
@@ -658,7 +659,7 @@ export function TtsEditor({
                 />
               </Field>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-white/50">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-fg-muted)]">
               {tts.reward.rewardId ? (
                 <>
                   <Badge tone="purple">made by the bot</Badge>
@@ -666,7 +667,7 @@ export function TtsEditor({
                   <button
                     type="button"
                     onClick={() => patch('reward', { rewardId: null })}
-                    className="text-white/50 hover:text-[var(--color-danger)]"
+                    className="text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
                   >
                     Forget it
                   </button>
@@ -689,12 +690,12 @@ export function TtsEditor({
                 type="button"
                 disabled={syncing || rewardAccess !== 'ok'}
                 onClick={syncReward}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white disabled:opacity-50"
+                className={buttonClass('secondary', 'sm')}
               >
                 <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
                 {tts.reward.rewardId ? 'Update reward on Twitch' : 'Create reward on Twitch'}
               </button>
-              <span className="text-xs text-white/40">Save your changes first.</span>
+              <span className="text-xs text-[var(--color-fg-muted)]">Save your changes first.</span>
             </div>
             {syncResult && (
               <p
@@ -703,7 +704,7 @@ export function TtsEditor({
                 {syncResult.message}
               </p>
             )}
-            <p className="text-xs text-white/45">
+            <p className="text-xs text-[var(--color-fg-muted)]">
               A reward the bot makes is refunded automatically when a message is refused, skipped or
               expires, and marked done once it’s read. A reward you made yourself on Twitch also
               works (matched by name), but Twitch only lets the app that made a reward refund it, so
@@ -731,7 +732,7 @@ export function TtsEditor({
             enabled={tts.resub.enabled}
             onEnabled={(enabled) => patch('resub', { enabled })}
           >
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-[var(--color-fg-muted)]">
               Reads the message viewers share when they resubscribe (only if they wrote one).
             </p>
           </TriggerCard>
@@ -788,7 +789,7 @@ export function TtsEditor({
               channel’s{' '}
               <Link
                 href={`/servers/${guildId}/twitch/blocked-terms`}
-                className="text-white/70 hover:underline"
+                className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Blocked Terms
               </Link>{' '}
@@ -811,15 +812,15 @@ export function TtsEditor({
           />
         </Field>
         <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium text-white/80">Blocked users</p>
+          <p className="text-sm font-medium text-[var(--color-fg-secondary)]">Blocked users</p>
           <div className="flex flex-wrap gap-1.5">
             {tts.blockedUsers.length === 0 && (
-              <span className="text-sm text-white/45">Nobody is blocked.</span>
+              <span className="text-sm text-[var(--color-fg-muted)]">Nobody is blocked.</span>
             )}
             {tts.blockedUsers.map((name) => (
               <span
                 key={name}
-                className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] py-0.5 pl-2 pr-1 font-mono text-xs text-white/75"
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] py-0.5 pl-2 pr-1 font-mono text-xs text-[var(--color-fg-secondary)]"
               >
                 {name}
                 <button
@@ -831,7 +832,7 @@ export function TtsEditor({
                       tts.blockedUsers.filter((n) => n !== name),
                     )
                   }
-                  className="rounded p-0.5 text-white/40 hover:text-[var(--color-danger)]"
+                  className="rounded p-0.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -857,13 +858,13 @@ export function TtsEditor({
             <button
               type="button"
               onClick={addBlockedUsers}
-              className="rounded-lg border border-white/10 px-3 py-2 text-sm text-white/75 hover:text-white"
+              className={buttonClass('secondary', 'md')}
             >
               Block
             </button>
           </div>
           {loginError && <p className="text-sm text-[var(--color-danger)]">{loginError}</p>}
-          <p className="text-xs text-white/40">
+          <p className="text-xs text-[var(--color-fg-muted)]">
             Accounts ignored on the Points page can’t use TTS either.
           </p>
         </div>
@@ -878,20 +879,20 @@ export function TtsEditor({
           value={overlayUrl}
           hint="Add a Browser Source in OBS with this address. Keep it secret: anyone with it can play the queue."
         />
-        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm text-white/65">
+        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm text-[var(--color-fg-secondary)]">
           <li>Set the size to fit the caption, e.g. width 1920 and height 300.</li>
           <li>
-            Tick <span className="text-white/85">Control audio via OBS</span>, so TTS gets its own
+            Tick <span className="text-[var(--color-fg)]">Control audio via OBS</span>, so TTS gets its own
             mixer fader.
           </li>
           <li>
             In Advanced Audio Properties set the source to{' '}
-            <span className="text-white/85">Monitor and Output</span> so you hear it too (and pick a
+            <span className="text-[var(--color-fg)]">Monitor and Output</span> so you hear it too (and pick a
             monitoring device in Settings → Audio).
           </li>
           <li>
-            Leave <span className="text-white/85">Shutdown source when not visible</span> and{' '}
-            <span className="text-white/85">Refresh browser when scene becomes active</span> off.
+            Leave <span className="text-[var(--color-fg)]">Shutdown source when not visible</span> and{' '}
+            <span className="text-[var(--color-fg)]">Refresh browser when scene becomes active</span> off.
           </li>
           <li>
             Add it to every scene where TTS should be heard (a nested “Alerts” scene makes that
@@ -899,7 +900,7 @@ export function TtsEditor({
           </li>
         </ol>
         <div className="flex flex-col gap-1.5">
-          <p className="text-xs text-white/50">Add these to the end of the link to style it:</p>
+          <p className="text-xs text-[var(--color-fg-muted)]">Add these to the end of the link to style it:</p>
           <Usage
             items={[
               '&size=32',
@@ -909,7 +910,7 @@ export function TtsEditor({
               '&caption=0 (sound only)',
             ]}
           />
-          <p className="text-xs text-white/40">
+          <p className="text-xs text-[var(--color-fg-muted)]">
             Start the first one with ? instead of &amp;, e.g. …?size=40&amp;align=left. The overlay
             is invisible while nothing is playing.
           </p>

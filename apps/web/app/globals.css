@@ -1,32 +1,107 @@
 @import 'tailwindcss';
 
 /*
- * ReFx Assistant design system. Dark glass panels over deep navy gradients
- * with a subtle ReFx-blue glow — the same palette as the ReFx site and the
- * in-game UI. Tailwind v4 reads these tokens via the CSS-first `@theme` block.
- * The monospace-numeral rule for data surfaces is enforced via `--font-mono`.
+ * Dashboard design system: clean and modern. Neutral dark greys, flat
+ * surfaces with crisp 1px borders, one lily-pad green accent, readable type.
+ * Tailwind v4 reads these tokens via the CSS-first `@theme` block, so every
+ * token below is also a utility (`bg-surface`, `text-fg-muted`,
+ * `border-line`, `bg-accent-strong`, ...). See docs/DASHBOARD-STYLE.md for the
+ * class mapping the page roll-out uses.
+ *
+ * `static`: emit every variable, even ones only read through var(--...) in
+ * arbitrary values or inline styles (Tailwind prunes "unused" ones otherwise).
  */
-@theme {
-  --color-base: #070b12;
-  --color-base-elevated: #0f1828;
-  --color-brand: #0072ff;
-  --color-brand-bright: #3d95ff;
-  /* Darker blue for FILLS behind white text (buttons, logo marks) — clears
-   * WCAG AA for white text where #0072ff alone is borderline. */
-  --color-brand-strong: #005ad1;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-danger: #f43f5e;
-  --color-info: #38bdf8;
+@theme static {
+  /* ── Surfaces (darkest → lightest; --color-base* are in :root below) ───── */
+  --color-surface: #16171a; /* cards */
+  --color-surface-raised: #1d1e22; /* hover rows, chips, raised controls */
+  --color-surface-sunken: #101113; /* inputs and wells inside cards */
+
+  /* ── Lines ──────────────────────────────────────────────────────────────── */
+  --color-line-soft: #1f2024; /* dividers inside cards */
+  --color-line: #27282d; /* default 1px border */
+  --color-line-strong: #36383e; /* hover / emphasised border */
+
+  /* ── Text (all levels pass WCAG AA on every surface above) ─────────────── */
+  --color-fg: #ededef; /* primary text, headings */
+  --color-fg-secondary: #c0c3c9; /* body copy, values */
+  --color-fg-muted: #9c9fa7; /* descriptions, labels */
+  --color-fg-subtle: #83868e; /* meta, timestamps, icons at rest */
+  --color-fg-faint: #5f626a; /* placeholders and disabled only (not AA) */
+
+  /* ── Accent: lily-pad green ─────────────────────────────────────────────── */
+  --color-accent: #5fcf86; /* text, icons, focus rings, borders on dark */
+  --color-accent-hover: #80dca0; /* hover for accent text */
+  /* FILLS behind white text (buttons, active switch track): 5.3:1 with white. */
+  --color-accent-strong: #1d7a4b;
+  --color-accent-strong-hover: #22895a;
+  --color-accent-soft: rgb(95 207 134 / 0.12); /* tinted backgrounds */
+  --color-accent-line: rgb(95 207 134 / 0.32); /* tinted borders */
+  --color-on-accent: #ffffff;
+
+  /*
+   * Legacy brand aliases. 49 files reference var(--color-brand*), so they all
+   * pick up the green accent without a change. New code uses --color-accent*.
+   */
+  --color-brand: var(--color-accent);
+  --color-brand-bright: var(--color-accent-hover);
+  --color-brand-strong: var(--color-accent-strong);
+
+  /* ── Semantic (tuned for the grey palette) ─────────────────────────────── */
+  --color-success: #4cc38a;
+  --color-warning: #e8a23b;
+  --color-danger: #f26d6d;
+  --color-info: #62aef2;
   /* Trophy/podium gold for leaderboards. */
   --color-gold: #f5c451;
+  /* Platform colours (the sidebar Discord | Twitch switch). */
+  --color-discord: #5865f2;
+  --color-twitch: #9146ff;
 
+  /* ── Typography ─────────────────────────────────────────────────────────── */
   --font-sans: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  /*
+   * One step up from Tailwind's defaults so every existing `text-xs`/`text-sm`
+   * becomes readable without touching the files: nothing renders under 12px
+   * (`text-2xs` is the floor), body copy (`text-sm`) is 15px.
+   */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.875rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.375rem;
+
+  /* ── Radius: smaller and crisper (rounded-2xl cards are now 12px) ──────── */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 0.875rem;
 }
 
+/*
+ * Kept out of @theme on purpose: a `--color-base` theme colour would make
+ * Tailwind's `text-base` (a font size) also set the text colour to the page
+ * background. Use them as var(--color-base) / var(--color-base-elevated).
+ */
 :root {
   color-scheme: dark;
+  --color-base: #0c0d0f; /* page background */
+  --color-base-elevated: #131416; /* sidebar, popovers, dropdown menus */
 }
 
 html,
@@ -35,25 +110,32 @@ body {
 }
 
 body {
-  background:
-    radial-gradient(
-        900px 600px at 12% -8%,
-        color-mix(in srgb, var(--color-brand) 14%, transparent),
-        transparent 60%
-      )
-      fixed,
-    radial-gradient(1000px 700px at 92% 4%, rgba(42, 163, 255, 0.07), transparent 55%) fixed,
-    radial-gradient(1200px 900px at 50% -10%, #0a111d 0%, #070b12 60%) fixed,
-    linear-gradient(180deg, #070b12, #05080e) fixed,
-    #05080e;
-  color: #eef6ff;
+  background: var(--color-base);
+  color: var(--color-fg);
   font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--color-brand) 45%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 35%, transparent);
   color: #fff;
+}
+
+@layer base {
+  /* Keyboard focus: one consistent accent ring (`outline-none` still opts out). */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* Quiet scrollbars on scrolling panels. */
+  * {
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
 }
 
 /*
@@ -67,98 +149,48 @@ select {
 }
 select option,
 select optgroup {
-  background-color: #0f1828;
-  color: #eef6ff;
+  background-color: var(--color-base-elevated);
+  color: var(--color-fg);
 }
 
-/* Dark glass panel used across module cards and stat surfaces: navy gradient,
- * hairline border and a faint blue beam along the top edge. */
-.glass {
-  background: linear-gradient(180deg, rgba(14, 24, 42, 0.78), rgba(7, 13, 24, 0.84));
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  backdrop-filter: blur(14px);
-  box-shadow:
-    0 18px 44px -24px rgba(0, 0, 0, 0.8),
-    0 0 0 1px color-mix(in srgb, var(--color-brand) 4%, transparent),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
-}
-/* Layered so `absolute`/`fixed`/`sticky` utilities on a glass element still win. */
 @layer components {
-  .glass {
+  /*
+   * The flat card. Kept under its old name so the 270+ `glass` / <GlassCard>
+   * usages restyle automatically. Layered as a component, so utilities on the
+   * same element (a warning border, a hover background, `absolute`) still win.
+   */
+  .glass,
+  .card {
     position: relative;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-line);
   }
-}
-.glass::before {
-  content: '';
-  position: absolute;
-  inset: -1px -1px auto;
-  height: 1px;
-  border-radius: inherit;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, var(--color-brand) 45%, transparent),
-    transparent
-  );
-  pointer-events: none;
-}
 
-/* Animated ReFx-blue gradient text for accents. */
-@keyframes gradient-pan {
-  0%,
-  100% {
-    background-position: 0% 50%;
+  /* Accent text (was an animated gradient; now just the accent). */
+  .text-gradient {
+    color: var(--color-accent);
   }
-  50% {
-    background-position: 100% 50%;
-  }
-}
-.text-gradient {
-  background-image: linear-gradient(
-    100deg,
-    var(--color-brand-bright),
-    var(--color-brand),
-    var(--color-brand-bright)
-  );
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: gradient-pan 7s ease-in-out infinite;
-}
 
-/* Pointer-tracking radial glow (SpotlightCard sets --spot-x / --spot-y). */
-.spotlight {
-  position: relative;
-}
-.spotlight::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  /* Overrides the .glass beam when both classes share an element. */
-  height: auto;
-  border-radius: inherit;
-  background: radial-gradient(
-    240px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-    color-mix(in srgb, var(--color-brand) 16%, transparent),
-    transparent 70%
-  );
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  pointer-events: none;
-}
-.spotlight:hover::before {
-  opacity: 1;
+  /* Kept for SpotlightCard: a quiet border lift on hover, no glow. */
+  .spotlight {
+    position: relative;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+  .spotlight:hover {
+    border-color: var(--color-line-strong);
+  }
 }
 
 /* Soft pulse for live-status dots. */
 @keyframes dot-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-success) 50%, transparent);
   }
   60% {
-    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-success) 0%, transparent);
   }
 }
 .dot-pulse {

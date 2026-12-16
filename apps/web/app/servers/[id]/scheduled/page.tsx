@@ -6,6 +6,7 @@ import {
   ScheduledMessages,
   type ScheduledSummary,
 } from '../../../../components/scheduled-messages';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,12 +34,14 @@ export default async function ScheduledPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Scheduled messages</h2>
-        <p className="text-sm text-white/50">
-          One-off or recurring announcements posted by the bot — durable across restarts.
-        </p>
-      </div>
+      <PageHeader
+        title="Scheduled messages"
+        description={
+          <>
+            One-off or recurring announcements posted by the bot — durable across restarts.
+          </>
+        }
+      />
       <ScheduledMessages guildId={id} messages={messages} roles={roles} channels={channels} />
     </div>
   );

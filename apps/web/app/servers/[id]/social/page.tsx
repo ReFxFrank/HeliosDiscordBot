@@ -3,6 +3,7 @@ import { SOCIAL_PLATFORMS, type SocialPlatform } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { SocialAlerts, type SocialAlertSummary } from '../../../../components/social-alerts';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,14 +35,14 @@ export default async function SocialAlertsPage({ params }: { params: Promise<{ i
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Social alerts</h2>
-        <p className="text-sm text-white/50">
-          Post in a channel when a Twitch stream goes live, or when a YouTube channel, TikTok
-          account, subreddit, Bluesky account or RSS feed has something new. Twitch alerts show the stream preview, game
-          and viewers, update while the stream runs, and change to a summary when it ends.
-        </p>
-      </div>
+      <PageHeader
+        title="Social alerts"
+        description={
+          <>
+            Post in a channel when a Twitch stream goes live, or when a YouTube channel, TikTok account, subreddit, Bluesky account or RSS feed has something new. Twitch alerts show the stream preview, game and viewers, update while the stream runs, and change to a summary when it ends.
+          </>
+        }
+      />
       <SocialAlerts
         guildId={id}
         alerts={alerts}

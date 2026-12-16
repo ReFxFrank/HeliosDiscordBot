@@ -5,6 +5,7 @@ import { Trash2 } from 'lucide-react';
 import { addBlacklist, removeBlacklist, setGlobalModule } from '../lib/admin-actions';
 import { GlassCard } from './ui/glass-card';
 import { Switch } from './ui/switch';
+import { EmptyState } from './ui/empty-state';
 import { Field, SaveBar, inputClass, monoInputClass, type SaveStatus } from './ui/form';
 
 export interface FeatureItem {
@@ -89,8 +90,8 @@ export function AdminPanel({
     <div className="flex flex-col gap-6">
       <GlassCard className="flex flex-col gap-4 p-5">
         <div>
-          <h3 className="text-sm font-semibold text-white/80">Global features</h3>
-          <p className="text-xs text-white/40">
+          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Global features</h3>
+          <p className="text-xs text-[var(--color-fg-subtle)]">
             Turn a module off to disable it for <strong>every</strong> server at once — commands and
             background behaviour both stop. Takes effect within ~30s.
           </p>
@@ -101,9 +102,9 @@ export function AdminPanel({
             return (
               <div
                 key={feature.module}
-                className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
+                className="flex items-center justify-between gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2"
               >
-                <span className={`text-sm ${on ? 'text-white/85' : 'text-white/40'}`}>
+                <span className={`text-sm ${on ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-subtle)]'}`}>
                   {feature.name}
                 </span>
                 <Switch
@@ -118,14 +119,14 @@ export function AdminPanel({
       </GlassCard>
 
       <GlassCard className="flex flex-col gap-4 p-5">
-        <h3 className="text-sm font-semibold text-white/80">Blacklist</h3>
-        <p className="text-xs text-white/40">
+        <h3 className="text-sm font-semibold text-[var(--color-fg)]">Blacklist</h3>
+        <p className="text-xs text-[var(--color-fg-subtle)]">
           Blacklisted guilds and users are refused by the bot on every command.
         </p>
 
         <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
           <Field label="Type">
-            <div className="inline-flex rounded-lg border border-white/10 bg-white/[0.03] p-0.5">
+            <div className="inline-flex rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-0.5">
               {(['USER', 'GUILD'] as const).map((type) => (
                 <button
                   key={type}
@@ -136,8 +137,8 @@ export function AdminPanel({
                   }}
                   className={`rounded-md px-5 py-1.5 text-sm font-medium transition-colors ${
                     blType === type
-                      ? 'bg-[var(--color-brand-strong)] text-white'
-                      : 'text-white/60 hover:text-white'
+                      ? 'bg-[var(--color-accent-strong)] text-[var(--color-on-accent)]'
+                      : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'
                   }`}
                 >
                   {type}
@@ -177,19 +178,17 @@ export function AdminPanel({
         />
 
         {blacklist.length === 0 ? (
-          <GlassCard className="p-6 text-center text-sm text-white/40">
-            Nothing blacklisted.
-          </GlassCard>
+          <EmptyState compact art="pad" title="Nothing blacklisted" bordered />
         ) : (
-          <div className="flex flex-col divide-y divide-white/5 rounded-lg border border-white/10">
+          <div className="flex flex-col divide-y divide-[var(--color-line-soft)] rounded-lg border border-[var(--color-line)]">
             {blacklist.map((entry) => (
               <div key={entry.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                <span className="shrink-0 rounded-md border border-white/10 px-2 py-0.5 text-xs text-white/60">
+                <span className="shrink-0 rounded-md border border-[var(--color-line)] px-2 py-0.5 text-xs text-[var(--color-fg-muted)]">
                   {entry.type}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-mono text-white/85">{entry.targetId}</p>
-                  {entry.reason && <p className="truncate text-xs text-white/40">{entry.reason}</p>}
+                  <p className="truncate font-mono text-[var(--color-fg)]">{entry.targetId}</p>
+                  {entry.reason && <p className="truncate text-xs text-[var(--color-fg-subtle)]">{entry.reason}</p>}
                 </div>
                 <button
                   type="button"
@@ -213,8 +212,8 @@ export function AdminPanel({
 export function StatCard({ label, value }: { label: string; value: number }) {
   return (
     <GlassCard className="flex flex-col gap-1 p-5">
-      <span className="text-xs font-medium text-white/50">{label}</span>
-      <span className="text-2xl font-semibold text-white/90">{value.toLocaleString()}</span>
+      <span className="text-xs font-medium text-[var(--color-fg-muted)]">{label}</span>
+      <span className="text-2xl font-semibold text-[var(--color-fg)]">{value.toLocaleString()}</span>
     </GlassCard>
   );
 }

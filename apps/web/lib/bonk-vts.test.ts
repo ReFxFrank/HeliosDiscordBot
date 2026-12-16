@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseVtsPose, parseVtsRanges, VtsClient } from './bonk-vts';
+import { parseVtsExpressionStates, parseVtsPose, parseVtsRanges, VtsClient } from './bonk-vts';
 
 type Message = { messageType: string; requestID: string; data?: Record<string, unknown> };
 type Handler = (message: Message) => unknown;
@@ -110,6 +110,30 @@ describe('parseVtsPose / parseVtsRanges', () => {
     expect(ranges.FaceAngleZ).toEqual({ min: -30, max: 30 });
     expect(ranges.EyeOpenLeft).toEqual({ min: 0, max: 1 });
     expect(ranges.Unrelated).toBeUndefined();
+  });
+});
+
+describe('parseVtsExpressionStates', () => {
+  it('reads which expressions are on, keeping only ones with an expression file', () => {
+    expect(
+      parseVtsExpressionStates({
+        modelLoaded: true,
+        expressions: [
+          { name: 'INTERACT - Squeeze', file: 'INTERACT - Squeeze.exp3.json', active: true, secondsRemaining: 0 },
+          { name: 'EXP - Hair OFF', file: ' EXP - Hair OFF.exp3.json ', active: false },
+          { name: 'Twice', file: 'INTERACT - Squeeze.exp3.json', active: false },
+          { name: 'Not an expression', file: 'Anim Shake.motion3.json', active: true },
+          { name: 'Odd', file: 42, active: true },
+          'junk',
+          null,
+        ],
+      }),
+    ).toEqual([
+      { name: 'INTERACT - Squeeze', file: 'INTERACT - Squeeze.exp3.json', active: true },
+      { name: 'EXP - Hair OFF', file: 'EXP - Hair OFF.exp3.json', active: false },
+    ]);
+    expect(parseVtsExpressionStates({})).toEqual([]);
+    expect(parseVtsExpressionStates({ expressions: 'nope' })).toEqual([]);
   });
 });
 
@@ -474,6 +498,14 @@ describe('VtsClient', () => {
             modelID: 'daaff196af93411eaef012b378a11672',
             availableHotkeys: hotkeys,
           });
+        case 'ExpressionStateRequest':
+          return answer(message, 'ExpressionStateResponse', {
+            modelLoaded: true,
+            expressions: [
+              { name: 'INTERACT - Squeeze', file: 'INTERACT - Squeeze.exp3.json', active: true },
+              { name: 'EXP - Hair OFF', file: 'EXP - Hair OFF.exp3.json', active: false },
+            ],
+          });
         default:
           return answer(message, `${message.messageType.replace(/Request$/, '')}Response`, {});
       }
@@ -500,6 +532,10 @@ describe('VtsClient', () => {
     // A hotkey added in VTube Studio shows up when the list is read again.
     hotkeys = [...hotkeys, { name: 'Anim Gift', type: 'TriggerAnimation', file: 'Anim Gift.motion3.json', hotkeyID: 'a13db8ebdabb419b96be82a9a9d3ad81' }];
     expect((await vts.refreshHotkeys())?.map((h) => h.name)).toEqual(['Anim Shake', 'Anim Gift']);
+
+    // Which expressions are on (for the dashboard's Reset model).
+    expect(await vts.activeExpressionFiles()).toEqual(['INTERACT - Squeeze.exp3.json']);
+    expect(live.sent.find((m) => m.messageType === 'ExpressionStateRequest')?.data).toEqual({ details: false });
 
     // No model: no hotkeys.
     live.emit('ModelLoadedEvent', { modelLoaded: false });

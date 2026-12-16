@@ -17,6 +17,8 @@ import {
 import { SETUP_PRESETS, type SetupPreset } from '../lib/setup-presets';
 import { applySetupPreset, dismissSetup } from '../lib/setup-actions';
 import { SpotlightCard } from './ui/spotlight-card';
+import { Badge } from './ui/badge';
+import { LilyPadMotif } from './ui/page-header';
 import { cn } from '../lib/utils';
 
 const PRESET_ICONS: Record<SetupPreset['icon'], LucideIcon> = {
@@ -72,24 +74,15 @@ export function QuickSetup({ guildId, guildName }: { guildId: string; guildName:
   }
 
   return (
-    <section
-      className="relative overflow-hidden rounded-3xl border border-[var(--color-brand)]/25 p-6 sm:p-8"
-      style={{
-        background:
-          'linear-gradient(120deg, rgba(0,114,255,0.16), rgba(42,163,255,0.08) 55%, rgba(7,11,18,0) 100%)',
-      }}
-    >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -left-16 -top-20 h-56 w-56 rounded-full bg-[var(--color-brand)]/25 blur-3xl"
-      />
+    <section className="card relative overflow-hidden rounded-2xl border-[var(--color-accent-line)] p-6 sm:p-8">
+      <LilyPadMotif className="pointer-events-none absolute -right-6 -top-4 hidden h-32 w-72 md:block" />
 
       <button
         type="button"
         onClick={skip}
         disabled={pending}
         aria-label="Skip setup"
-        className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-full text-white/40 transition-colors hover:bg-white/[0.06] hover:text-white/80 disabled:opacity-50"
+        className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-md text-[var(--color-fg-subtle)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)] disabled:opacity-50"
       >
         {active === '__skip' ? (
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -99,19 +92,19 @@ export function QuickSetup({ guildId, guildName }: { guildId: string; guildName:
       </button>
 
       <div className="relative">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-brand-strong)]/20 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-white/80">
+        <Badge tone="accent">
           <Sparkles className="h-3.5 w-3.5" /> Quick setup
-        </span>
-        <h2 className="mt-3 text-2xl font-bold leading-tight text-white sm:text-[1.75rem]">
+        </Badge>
+        <h2 className="mt-3 text-xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-2xl">
           Welcome to {BRAND.name} — let&rsquo;s set up{' '}
-          <bdi className="text-[var(--color-brand-bright)]">{cleanName(guildName)}</bdi>
+          <bdi className="text-[var(--color-accent)]">{cleanName(guildName)}</bdi>
         </h2>
-        <p className="mt-2.5 max-w-2xl text-pretty text-sm leading-relaxed text-white/75 sm:text-[15px]">
+        <p className="mt-2 max-w-2xl text-sm text-pretty text-[var(--color-fg-muted)]">
           Pick a starting point and we&rsquo;ll turn on a sensible bundle of modules with smart
           defaults. You can fine-tune everything below afterward — nothing here is permanent.
         </p>
 
-        <div className="mt-6 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {SETUP_PRESETS.map((preset) => {
             const Icon = PRESET_ICONS[preset.icon];
             const isActive = active === preset.key;
@@ -119,8 +112,8 @@ export function QuickSetup({ guildId, guildName }: { guildId: string; guildName:
               <SpotlightCard
                 key={preset.key}
                 className={cn(
-                  'glass rounded-2xl border border-white/10 transition-all duration-200',
-                  'hover:-translate-y-0.5 hover:border-[var(--color-brand)]/40',
+                  'rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-sunken)]',
+                  'hover:border-[var(--color-accent-line)]',
                   pending && !isActive && 'opacity-50',
                 )}
               >
@@ -128,21 +121,21 @@ export function QuickSetup({ guildId, guildName }: { guildId: string; guildName:
                   type="button"
                   onClick={() => apply(preset.key)}
                   disabled={pending}
-                  className="group flex h-full w-full flex-col gap-3 rounded-2xl p-4 text-left disabled:cursor-not-allowed"
+                  className="group flex h-full w-full flex-col gap-3 rounded-xl p-4 text-left disabled:cursor-not-allowed"
                 >
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--color-brand-strong)]/25 text-[var(--color-brand-bright)] ring-1 ring-[var(--color-brand)]/30">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--color-accent-soft)] text-[var(--color-accent)] inset-ring inset-ring-[var(--color-accent-line)]">
                     {isActive ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
+                      <Loader2 className="h-[18px] w-[18px] animate-spin" />
                     ) : (
-                      <Icon className="h-5 w-5" />
+                      <Icon className="h-[18px] w-[18px]" />
                     )}
                   </span>
                   <div>
-                    <p className="flex items-center gap-1.5 text-base font-semibold text-white">
+                    <p className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-fg)]">
                       {preset.name}
-                      <ArrowRight className="h-3.5 w-3.5 -translate-x-1 text-white/50 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
+                      <ArrowRight className="h-3.5 w-3.5 -translate-x-1 text-[var(--color-fg-subtle)] opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-white/70">{preset.tagline}</p>
+                    <p className="mt-1 text-xs text-[var(--color-fg-muted)]">{preset.tagline}</p>
                   </div>
                 </button>
               </SpotlightCard>
@@ -154,7 +147,7 @@ export function QuickSetup({ guildId, guildName }: { guildId: string; guildName:
           type="button"
           onClick={skip}
           disabled={pending}
-          className="mt-4 text-sm font-medium text-white/55 transition-colors hover:text-white/85 disabled:opacity-50"
+          className="mt-4 text-sm font-medium text-[var(--color-fg-muted)] transition-colors hover:text-[var(--color-fg)] disabled:opacity-50"
         >
           Skip for now — I&rsquo;ll configure modules myself
         </button>

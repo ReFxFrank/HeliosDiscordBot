@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { ImageUp, Loader2, X } from 'lucide-react';
 import { formatBytes, MEDIA_ACCEPT, MEDIA_MAX_BYTES } from '@refx/shared';
 import { inputClass } from './form';
+import { buttonClass } from './button';
 
 /**
  * An image field that takes either a link or an upload. Uploading stores the
@@ -80,7 +81,7 @@ export function ImageUrlField({
           type="button"
           onClick={() => fileRef.current?.click()}
           disabled={uploading}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-xs font-medium text-white/75 hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
+          className={buttonClass('secondary', 'sm', 'h-auto')}
           title="Upload an image from your device"
         >
           {uploading ? (
@@ -97,7 +98,7 @@ export function ImageUrlField({
               setError(null);
               onChange('');
             }}
-            className="grid w-8 shrink-0 place-items-center rounded-md border border-white/10 text-white/50 hover:text-[var(--color-danger)]"
+            className="grid w-8 shrink-0 place-items-center rounded-md border border-[var(--color-line)] text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
             title="Remove image"
           >
             <X className="h-3.5 w-3.5" />
@@ -119,7 +120,7 @@ export function ImageUrlField({
           src={shown}
           alt=""
           onError={() => setBroken(true)}
-          className={`${previewClassName} w-fit rounded-md border border-white/10 object-cover`}
+          className={`${previewClassName} w-fit rounded-md border border-[var(--color-line)] object-cover`}
         />
       )}
       {broken && (

@@ -50,7 +50,7 @@ export function FivemPanelActions({ guildId }: { guildId: string }) {
   }
 
   const button =
-    'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50';
+    'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors disabled:opacity-50';
 
   return (
     <div className="flex flex-col items-end gap-1.5">
@@ -61,7 +61,7 @@ export function FivemPanelActions({ guildId }: { guildId: string }) {
           onClick={() => run(false)}
           className={cn(
             button,
-            'border border-white/10 text-white/75 hover:bg-white/[0.06] hover:text-white',
+            'border border-[var(--color-line)] bg-[var(--color-surface-raised)] text-[var(--color-fg)] hover:border-[var(--color-line-strong)]',
           )}
         >
           <RefreshCw className={cn('h-4 w-4', busy === 'refresh' && 'animate-spin')} />
@@ -73,7 +73,7 @@ export function FivemPanelActions({ guildId }: { guildId: string }) {
           onClick={() => run(true)}
           className={cn(
             button,
-            'bg-[var(--color-brand-strong)] text-white hover:bg-[var(--color-brand-strong)]/85',
+            'bg-[var(--color-accent-strong)] text-white hover:bg-[var(--color-accent-strong-hover)]',
           )}
         >
           <Send className="h-4 w-4" />
@@ -113,7 +113,7 @@ export function CopyButton({ text }: { text: string }) {
       type="button"
       onClick={copy}
       aria-label="Copy connect command"
-      className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white/85"
+      className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--color-fg-muted)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)]"
     >
       {copied ? (
         <Check className="h-3.5 w-3.5 text-[var(--color-success)]" />

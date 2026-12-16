@@ -13,6 +13,8 @@ import {
 import { Field, inputClass, monoInputClass } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { PermissionSelect, useSection } from './ui';
+import { buttonClass } from '../ui/button';
+import { EmptyState } from '../ui/empty-state';
 
 export interface QuoteItem {
   number: number;
@@ -63,7 +65,7 @@ export function QuotesEditor({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-white/10 bg-white/[0.03] p-4">
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4">
         <div className="w-60">
           <Field label="Who can add quotes" hint="Editing and deleting is mods only.">
             <PermissionSelect
@@ -82,18 +84,18 @@ export function QuotesEditor({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <span className="text-xs text-white/40">{quotes.length} quotes</span>
+        <span className="text-xs text-[var(--color-fg-muted)]">{quotes.length} quotes</span>
         <button
           type="button"
           onClick={() => open()}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-brand)] px-3 py-2 text-sm font-medium text-white"
+          className={buttonClass('primary', 'md', 'ml-auto')}
         >
           <Plus className="h-4 w-4" /> Add quote
         </button>
       </div>
 
       {editing !== null && (
-        <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-brand)]/40 p-4">
+        <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-accent-line)] p-4">
           <Field label={editing === 'new' ? 'New quote' : `Quote #${editing}`}>
             <textarea
               className={`${inputClass} resize-y`}
@@ -112,14 +114,14 @@ export function QuotesEditor({
               type="button"
               disabled={pending}
               onClick={submit}
-              className="rounded-lg bg-[var(--color-brand)] px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className={buttonClass('primary', 'md')}
             >
               Save
             </button>
             <button
               type="button"
               onClick={() => setEditing(null)}
-              className="rounded-lg border border-white/10 px-3 py-2 text-sm text-white/70"
+              className={buttonClass('secondary', 'md')}
             >
               Cancel
             </button>
@@ -129,19 +131,17 @@ export function QuotesEditor({
 
       <div className="flex flex-col gap-1.5">
         {shown.length === 0 && (
-          <p className="text-sm text-white/45">
-            No quotes yet. Add one here, or with !quote add in chat.
-          </p>
+          <EmptyState compact title="No quotes yet" description="Add one here, or with !quote add in chat." />
         )}
         {shown.map((quote) => (
           <div
             key={quote.number}
-            className="flex items-start gap-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
+            className="flex items-start gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2"
           >
-            <span className="w-10 shrink-0 font-mono text-sm text-white/40">#{quote.number}</span>
+            <span className="w-10 shrink-0 font-mono text-sm text-[var(--color-fg-muted)]">#{quote.number}</span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm text-white/85">{quote.text}</p>
-              <p className="text-xs text-white/40">
+              <p className="text-sm text-[var(--color-fg)]">{quote.text}</p>
+              <p className="text-xs text-[var(--color-fg-muted)]">
                 {[quote.game, quote.addedBy, new Date(quote.createdAt).toLocaleDateString()]
                   .filter(Boolean)
                   .join(' · ')}
@@ -151,7 +151,7 @@ export function QuotesEditor({
               type="button"
               aria-label="Edit quote"
               onClick={() => open(quote)}
-              className="p-1 text-white/40 hover:text-white"
+              className="p-1 text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
             >
               <Pencil className="h-4 w-4" />
             </button>
@@ -166,7 +166,7 @@ export function QuotesEditor({
                   });
                 }
               }}
-              className="p-1 text-white/40 hover:text-[var(--color-danger)]"
+              className="p-1 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
             >
               <Trash2 className="h-4 w-4" />
             </button>
@@ -198,7 +198,7 @@ function OverlayLinkButton({ url, name }: { url: string; name: string }) {
           setTimeout(() => setCopied(false), 1500);
         });
       }}
-      className="flex items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-xs text-white/70 hover:text-white"
+      className={buttonClass('secondary', 'sm', 'flex')}
     >
       {copied ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
       {copied ? 'Copied' : 'OBS link'}
@@ -251,29 +251,31 @@ export function CountersEditor({
           type="button"
           disabled={pending || !newName.trim()}
           onClick={() => commit(newName.trim().toLowerCase(), '0')}
-          className="mb-[22px] rounded-lg bg-[var(--color-brand)] px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className={buttonClass('primary', 'md', 'mb-[22px]')}
         >
           Add
         </button>
       </div>
       <div className="flex flex-col gap-1.5">
         {named.length === 0 && (
-          <p className="text-sm text-white/45">
-            No counters yet. Use $(count deaths) in a command, or !count deaths +1.
-          </p>
+          <EmptyState
+            compact
+            title="No counters yet"
+            description="Use $(count deaths) in a command, or !count deaths +1."
+          />
         )}
         {[...named, ...commandCounts].map((counter) => (
           <div
             key={counter.name}
-            className="flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
+            className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2"
           >
-            <span className="min-w-0 flex-1 truncate font-mono text-sm text-white/85">
+            <span className="min-w-0 flex-1 truncate font-mono text-sm text-[var(--color-fg)]">
               {counter.label.startsWith('cmd:')
                 ? `uses of ${counter.label.slice(4)}`
                 : counter.label}
             </span>
             <label
-              className="flex items-center gap-2 text-xs text-white/60"
+              className="flex items-center gap-2 text-xs text-[var(--color-fg-muted)]"
               title="Set back to 0 when a new stream starts"
             >
               <span className="hidden sm:inline">Reset each stream</span>
@@ -315,7 +317,7 @@ export function CountersEditor({
                   });
                 }
               }}
-              className="p-1 text-white/40 hover:text-[var(--color-danger)]"
+              className="p-1 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
             >
               <Trash2 className="h-4 w-4" />
             </button>

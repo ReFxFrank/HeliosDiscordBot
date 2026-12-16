@@ -5,6 +5,7 @@ import { ImageOff, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { TWITCH_BONK_MAX_ITEMS, bonkImagePath, type TwitchBonkItem } from '@refx/shared';
 import { ImageUrlField } from '../ui/image-url-field';
 import { inputClass } from '../ui/form';
+import { buttonClass } from '../ui/button';
 import { Switch } from '../ui/switch';
 import { Badge, NumberInput, newId } from './ui';
 import { BonkSoundPicker, type BonkSoundContext } from './bonk-sounds-editor';
@@ -24,7 +25,7 @@ const smallInput = `${inputClass} px-2 py-1.5`;
 function SmallField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="flex min-w-0 flex-col gap-1">
-      <span className="text-[11px] font-medium text-white/50">{label}</span>
+      <span className="text-2xs font-medium text-[var(--color-fg-muted)]">{label}</span>
       {children}
     </label>
   );
@@ -36,7 +37,7 @@ function ItemImage({ item }: { item: TwitchBonkItem }) {
   const [broken, setBroken] = useState<string | null>(null);
   const ok = src !== null && broken !== src;
   return (
-    <div className="grid h-16 w-16 shrink-0 place-items-center rounded-lg border border-white/10 bg-black/20">
+    <div className="grid h-16 w-16 shrink-0 place-items-center rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-raised)]">
       {ok ? (
         <img
           src={src}
@@ -45,7 +46,7 @@ function ItemImage({ item }: { item: TwitchBonkItem }) {
           className={`h-12 w-12 object-contain ${item.enabled ? '' : 'opacity-40 grayscale'}`}
         />
       ) : (
-        <ImageOff className="h-5 w-5 text-white/30" aria-hidden />
+        <ImageOff className="h-5 w-5 text-[var(--color-fg-subtle)]" aria-hidden />
       )}
     </div>
   );
@@ -69,8 +70,8 @@ function ItemTile({
   const imageProblem = builtin ? null : bonkImageProblem(item.image);
   return (
     <div
-      className={`flex flex-col gap-3 rounded-lg border bg-white/[0.02] p-3 ${
-        imageProblem ? 'border-[var(--color-warning)]/40' : 'border-white/10'
+      className={`flex flex-col gap-3 rounded-lg border bg-[var(--color-surface-sunken)] p-3 ${
+        imageProblem ? 'border-[var(--color-warning)]/40' : 'border-[var(--color-line)]'
       }`}
     >
       <div className="flex gap-3">
@@ -94,7 +95,7 @@ function ItemTile({
                 type="button"
                 onClick={onRemove}
                 aria-label={`Delete ${item.name || 'this item'}`}
-                className="rounded-md p-1 text-white/40 hover:text-[var(--color-danger)]"
+                className="rounded-md p-1 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -222,7 +223,7 @@ export function BonkItems({
           type="button"
           onClick={add}
           disabled={full}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white disabled:opacity-50"
+          className={buttonClass('secondary', 'sm')}
         >
           <Plus className="h-4 w-4" /> Add your own item
         </button>
@@ -230,11 +231,11 @@ export function BonkItems({
           type="button"
           onClick={restore}
           disabled={!bonkBuiltinsChanged(items)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white disabled:opacity-50"
+          className={buttonClass('secondary', 'sm')}
         >
           <RotateCcw className="h-4 w-4" /> Restore built-in items
         </button>
-        <span className="text-xs text-white/40">
+        <span className="text-xs text-[var(--color-fg-muted)]">
           {on} of {items.length} on
           {full ? ` · ${TWITCH_BONK_MAX_ITEMS} items at most` : ''}
         </span>

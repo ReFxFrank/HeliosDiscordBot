@@ -26,9 +26,9 @@ function colorHex(color?: number): string {
 
 function OptionGlyph({ option }: { option: PickerOption }): React.ReactNode {
   if (option.channelType !== undefined) {
-    if (VOICE_TYPES.has(option.channelType)) return <Volume2 className="h-3.5 w-3.5 text-white/45" />;
-    if (option.channelType === CATEGORY_TYPE) return <Folder className="h-3.5 w-3.5 text-white/45" />;
-    return <Hash className="h-3.5 w-3.5 text-white/45" />;
+    if (VOICE_TYPES.has(option.channelType)) return <Volume2 className="h-3.5 w-3.5 text-[var(--color-fg-subtle)]" />;
+    if (option.channelType === CATEGORY_TYPE) return <Folder className="h-3.5 w-3.5 text-[var(--color-fg-subtle)]" />;
+    return <Hash className="h-3.5 w-3.5 text-[var(--color-fg-subtle)]" />;
   }
   return (
     <span
@@ -39,7 +39,7 @@ function OptionGlyph({ option }: { option: PickerOption }): React.ReactNode {
 }
 
 const triggerClass =
-  'flex w-full items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/90 outline-none focus:border-[var(--color-brand)]/60';
+  'flex w-full items-center gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-fg)] outline-none transition-[border-color,box-shadow] hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)] focus:ring-3 focus:ring-[var(--color-accent-soft)]';
 
 export function EntitySelect({
   options,
@@ -145,17 +145,17 @@ export function EntitySelect({
       >
         <span className="flex flex-1 flex-wrap items-center gap-1.5 text-left">
           {selectedOptions.length === 0 ? (
-            <span className="text-white/30">{placeholder}</span>
+            <span className="text-[var(--color-fg-faint)]">{placeholder}</span>
           ) : multiple ? (
             selectedOptions.map((o) => (
               <span
                 key={o.id}
-                className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-xs"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-1.5 py-0.5 text-xs text-[var(--color-fg-secondary)]"
               >
                 <OptionGlyph option={o} />
                 <span className="max-w-[160px] truncate">{o.label}</span>
                 <X
-                  className="h-3 w-3 text-white/40 hover:text-white/80"
+                  className="h-3 w-3 text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
                   onClick={(e) => {
                     e.stopPropagation();
                     onChange(selected.filter((s) => s !== o.id));
@@ -170,7 +170,7 @@ export function EntitySelect({
             </span>
           ) : null}
         </span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-white/40" />
+        <ChevronDown className="h-4 w-4 shrink-0 text-[var(--color-fg-subtle)]" />
       </button>
 
       {open &&
@@ -179,21 +179,21 @@ export function EntitySelect({
           <div
             ref={menuRef}
             style={{ position: 'fixed', top: coords.top, left: coords.left, width: coords.width }}
-            className="z-50 overflow-hidden rounded-lg border border-white/10 bg-[var(--color-base-elevated)] shadow-xl"
+            className="z-50 overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-base-elevated)] shadow-[0_16px_40px_-16px_rgb(0_0_0/0.8)]"
           >
-            <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2">
-              <Search className="h-3.5 w-3.5 text-white/30" />
+            <div className="flex items-center gap-2 border-b border-[var(--color-line-soft)] px-3 py-2">
+              <Search className="h-4 w-4 text-[var(--color-fg-subtle)]" />
               <input
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={`Search ${kind === 'role' ? 'roles' : 'channels'}…`}
-                className="w-full bg-transparent text-sm text-white/90 outline-none placeholder:text-white/30"
+                className="w-full bg-transparent text-sm text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-faint)]"
               />
             </div>
-            <div className="max-h-60 overflow-y-auto py-1">
+            <div className="max-h-60 overflow-y-auto p-1">
               {filtered.length === 0 ? (
-                <p className="px-3 py-2 text-sm text-white/40">No matches.</p>
+                <p className="px-3 py-2 text-sm text-[var(--color-fg-muted)]">No matches.</p>
               ) : (
                 filtered.map((option) => {
                   const isSelected = selected.includes(option.id);
@@ -202,11 +202,11 @@ export function EntitySelect({
                       type="button"
                       key={option.id}
                       onClick={() => toggle(option.id)}
-                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-white/85 hover:bg-white/[0.06]"
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-[var(--color-fg-secondary)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)]"
                     >
                       <OptionGlyph option={option} />
                       <span className="flex-1 truncate">{option.label}</span>
-                      {isSelected && <Check className="h-4 w-4 text-[var(--color-brand)]" />}
+                      {isSelected && <Check className="h-4 w-4 text-[var(--color-accent)]" />}
                     </button>
                   );
                 })

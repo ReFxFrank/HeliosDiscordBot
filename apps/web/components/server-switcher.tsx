@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, LayoutGrid } from 'lucide-react';
+import { ChevronsUpDown, LayoutGrid } from 'lucide-react';
 import { guildIconUrl, type ManageableGuild } from '../lib/discord';
 
 function GuildIcon({
@@ -23,7 +23,9 @@ function GuildIcon({
     return <img src={url} alt="" className={className} />;
   }
   return (
-    <span className={`${className} flex items-center justify-center bg-white/5 text-xs font-semibold text-white/60`}>
+    <span
+      className={`${className} flex items-center justify-center bg-[var(--color-surface-raised)] text-xs font-semibold text-[var(--color-fg-secondary)]`}
+    >
       {name.slice(0, 2).toUpperCase()}
     </span>
   );
@@ -61,57 +63,60 @@ export function ServerSwitcher({
   const others = useMemo(() => guilds.filter((g) => g.id !== currentId), [guilds, currentId]);
 
   return (
-    <div ref={containerRef} className="relative min-w-0">
+    <div ref={containerRef} className="relative w-full min-w-0">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] py-1.5 pl-1.5 pr-2.5 text-left transition-colors hover:bg-white/[0.06]"
+        className="flex w-full min-w-0 items-center gap-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] py-1.5 pl-1.5 pr-2 text-left transition-colors hover:border-[var(--color-line-strong)] hover:bg-[var(--color-surface-raised)]"
       >
         <GuildIcon
           id={currentId}
           icon={current.icon}
           name={current.name}
-          size={36}
-          className="h-9 w-9 shrink-0 rounded-lg ring-1 ring-white/10"
+          size={32}
+          className="h-8 w-8 shrink-0 rounded-md"
         />
-        <span className="min-w-0 truncate font-semibold leading-tight text-white/90">
-          {current.name}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-sm font-semibold leading-tight text-[var(--color-fg)]">
+            {current.name}
+          </span>
+          <span className="text-xs leading-tight text-[var(--color-fg-subtle)]">Server</span>
         </span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-white/40" />
+        <ChevronsUpDown className="h-4 w-4 shrink-0 text-[var(--color-fg-subtle)]" />
       </button>
 
       {open && (
-        <div className="absolute left-0 z-30 mt-1.5 w-64 overflow-hidden rounded-xl border border-white/10 bg-[var(--color-base-elevated)] shadow-xl">
+        <div className="absolute left-0 right-0 z-30 mt-1.5 min-w-60 overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-base-elevated)] shadow-[0_16px_40px_-16px_rgb(0_0_0/0.8)]">
           {others.length > 0 && (
-            <div className="max-h-72 overflow-y-auto py-1">
+            <div className="max-h-72 overflow-y-auto p-1">
               {others.map((guild) => (
                 <Link
                   key={guild.id}
                   href={`/servers/${guild.id}`}
                   onClick={() => setOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 text-sm text-white/85 transition-colors hover:bg-white/[0.06]"
+                  className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-[var(--color-fg-secondary)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)]"
                 >
                   <GuildIcon
                     id={guild.id}
                     icon={guild.icon}
                     name={guild.name}
-                    size={28}
-                    className="h-7 w-7 shrink-0 rounded-lg ring-1 ring-white/10"
+                    size={24}
+                    className="h-6 w-6 shrink-0 rounded-md"
                   />
                   <span className="min-w-0 truncate">{guild.name}</span>
                 </Link>
               ))}
             </div>
           )}
-          <div className="border-t border-white/10 p-1">
+          <div className="border-t border-[var(--color-line-soft)] p-1">
             <Link
               href="/servers"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-white/70 transition-colors hover:bg-white/[0.06] hover:text-white/90"
+              className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--color-fg-muted)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)]"
             >
-              <LayoutGrid className="h-4 w-4 shrink-0 text-white/40" />
+              <LayoutGrid className="h-4 w-4 shrink-0 text-[var(--color-fg-subtle)]" />
               All servers
             </Link>
           </div>

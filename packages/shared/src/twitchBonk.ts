@@ -275,6 +275,11 @@ export interface TwitchBonkHotkeyEvent {
   kind: TwitchModelActionKind;
   /** Only for expressions. */
   expression?: { mode: TwitchModelExpressionMode; seconds: number };
+  /**
+   * Seconds an animation (or other hotkey) takes: the overlay plays one action
+   * at a time and waits this long before the next. Missing on old events (5).
+   */
+  length?: number;
   source: TwitchModelActionSource;
   /** Who it's from (display name), for the dashboard. */
   by: string;
@@ -289,6 +294,7 @@ export function bonkHotkeyEvent(
     hotkey: TwitchModelHotkeyRef;
     kind: TwitchModelActionKind;
     expression: { mode: TwitchModelExpressionMode; seconds: number };
+    length?: number;
   },
   source: TwitchModelActionSource,
   by: string,
@@ -297,11 +303,69 @@ export function bonkHotkeyEvent(
     type: 'hotkey',
     hotkey: { id: action.hotkey.id, name: action.hotkey.name },
     kind: action.kind,
+    length: action.length ?? TWITCH_MODEL_DEFAULT_LENGTH,
     ...(action.kind === 'expression'
       ? { expression: { mode: action.expression.mode, seconds: action.expression.seconds } }
       : {}),
     source,
     by,
+  };
+}
+
+/** Seconds assumed for an animation or other hotkey whose length isn't known. */
+export const TWITCH_MODEL_DEFAULT_LENGTH = 5;
+
+/**
+ * How long the Type-H4 model's animations run (seconds, from their
+ * .motion3.json), by hotkey name. They play once and fade back to idle.
+ */
+export const TWITCH_MODEL_KNOWN_LENGTHS: Readonly<Record<string, number>> = {
+  'Anim Gift': 4.5,
+  'Anim Head Pat': 5,
+  'Anim Shake': 8,
+  'Anim Bit Drop': 9,
+  'Anim Squeeze': 4,
+  'Anim Lemon Licking': 9,
+};
+
+/** Seconds an INTERACT expression stays on before it switches itself off. */
+export const TWITCH_MODEL_INTERACT_SECONDS = 3;
+/** Seconds any other expression stays on by default. */
+export const TWITCH_MODEL_EXPRESSION_SECONDS = 30;
+
+/** A known animation's length by hotkey name (ignoring case), or the default. */
+export function modelHotkeyLength(name: string): number {
+  const wanted = name.trim().toLowerCase();
+  for (const [known, length] of Object.entries(TWITCH_MODEL_KNOWN_LENGTHS)) {
+    if (known.toLowerCase() === wanted) return length;
+  }
+  return TWITCH_MODEL_DEFAULT_LENGTH;
+}
+
+/**
+ * Sensible action settings for a hotkey from the live list: animations get
+ * their known length, plain expressions switch off after 30 s, and INTERACT
+ * expressions (squeeze and friends) after 3 s so they never stay on.
+ */
+export function modelActionDefaultsForHotkey(hotkey: { name: string; type: string }): {
+  kind: TwitchModelActionKind;
+  length: number;
+  expression: { mode: TwitchModelExpressionMode; seconds: number };
+} {
+  const kind: TwitchModelActionKind =
+    hotkey.type === 'TriggerAnimation'
+      ? 'animation'
+      : hotkey.type === 'ToggleExpression'
+        ? 'expression'
+        : 'other';
+  const interact = /^interact/i.test(hotkey.name.trim());
+  return {
+    kind,
+    length: modelHotkeyLength(hotkey.name),
+    expression: {
+      mode: 'timed',
+      seconds: interact ? TWITCH_MODEL_INTERACT_SECONDS : TWITCH_MODEL_EXPRESSION_SECONDS,
+    },
   };
 }
 
@@ -371,12 +435,19 @@ export function parseBonkHotkeyList(
   return hotkeys;
 }
 
+/** Switch every expression off and clear anything waiting (the dashboard's Reset model). */
+export interface TwitchBonkModelResetEvent {
+  type: 'model-reset';
+  by: string;
+}
+
 export type TwitchBonkEventBody =
   | TwitchBonkThrow
   | TwitchBonkCalibrate
   | TwitchBonkReload
   | TwitchBonkSoundEvent
-  | TwitchBonkHotkeyEvent;
+  | TwitchBonkHotkeyEvent
+  | TwitchBonkModelResetEvent;
 export type TwitchBonkEvent = TwitchBonkEventBody & {
   /** Increasing per channel; overlays ask for events after the last one they saw. */
   seq: number;
@@ -516,7 +587,12 @@ export interface TwitchBonkOverlayStatus {
    * refused over it.
    */
   hotkeysTruncated?: boolean;
+  /** Model actions waiting behind the one playing (the bot refuses new ones at the cap). */
+  queued?: number;
 }
+
+/** Most model actions the overlay keeps waiting; more are dropped. */
+export const BONK_ACTION_QUEUE_MAX = 12;
 
 /** Whether a heartbeat's hotkey list says for sure the model has no such hotkey. */
 export function bonkHotkeyMissing(
@@ -567,6 +643,9 @@ export function parseBonkOverlayStatus(raw: string | null): TwitchBonkOverlaySta
       ...(typeof value.instance === 'string' ? { instance: value.instance.slice(0, 64) } : {}),
       ...(hotkeys ? { hotkeys } : {}),
       ...(truncated ? { hotkeysTruncated: true } : {}),
+      ...(typeof value.queued === 'number' && Number.isFinite(value.queued)
+        ? { queued: Math.min(Math.max(Math.floor(value.queued), 0), 1000) }
+        : {}),
     };
   } catch {
     return null;

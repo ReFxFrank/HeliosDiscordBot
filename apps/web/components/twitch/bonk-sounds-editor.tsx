@@ -14,6 +14,8 @@ import {
 } from '@refx/shared';
 import { playBonkSoundRef } from '../../lib/bonk-sounds';
 import { Field, inputClass } from '../ui/form';
+import { EmptyState } from '../ui/empty-state';
+import { buttonClass } from '../ui/button';
 import { ToggleRow, newId } from './ui';
 import {
   addBonkSound,
@@ -94,7 +96,7 @@ function PlayButton({
       className={`grid w-9 shrink-0 place-items-center rounded-lg border disabled:opacity-40 ${
         failed
           ? 'border-[var(--color-danger)]/60 text-[var(--color-danger)]'
-          : 'border-white/10 text-white/60 hover:text-white'
+          : 'border-[var(--color-line)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'
       }`}
     >
       <Play className="h-3.5 w-3.5" />
@@ -167,7 +169,7 @@ function SoundRow({
 }) {
   const name = sound.name.trim() || 'this sound';
   return (
-    <div className="grid items-center gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5 md:grid-cols-[1fr_220px_auto]">
+    <div className="grid items-center gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5 md:grid-cols-[1fr_220px_auto]">
       <div className="flex min-w-0 flex-col gap-1">
         <input
           className={`${inputClass} px-2 py-1.5`}
@@ -177,20 +179,20 @@ function SoundRow({
           placeholder="Sound name"
           onChange={(e) => onChange({ name: e.target.value })}
         />
-        <span className="text-[11px] text-white/40">{usedBy}</span>
+        <span className="text-2xs text-[var(--color-fg-muted)]">{usedBy}</span>
       </div>
       <div className="flex items-center gap-3">
         <input
           type="range"
           aria-label={`${name} volume`}
-          className="min-w-0 flex-1 accent-[var(--color-brand)]"
+          className="min-w-0 flex-1 accent-[var(--color-accent)]"
           min={0}
           max={100}
           step={1}
           value={Number.isFinite(sound.volume) ? sound.volume : 100}
           onChange={(e) => onChange({ volume: Number(e.target.value) })}
         />
-        <span className="w-11 shrink-0 text-right text-sm tabular-nums text-white/70">
+        <span className="w-11 shrink-0 text-right text-sm tabular-nums text-[var(--color-fg-secondary)]">
           {Number.isFinite(sound.volume) ? `${sound.volume}%` : '–'}
         </span>
       </div>
@@ -204,7 +206,7 @@ function SoundRow({
           type="button"
           onClick={onRemove}
           aria-label={`Delete ${name}`}
-          className="rounded-md p-1.5 text-white/40 hover:text-[var(--color-danger)]"
+          className="rounded-md p-1.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
         >
           <Trash2 className="h-4 w-4" />
         </button>
@@ -339,13 +341,13 @@ export function BonkSoundsEditor({
         />
       </div>
 
-      <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
-        <p className="text-xs text-white/50">
+      <div className="flex flex-col gap-2 border-t border-[var(--color-line)] pt-4">
+        <p className="text-xs text-[var(--color-fg-muted)]">
           Your sounds (MP3, OGG or WAV, up to {formatBytes(MEDIA_AUDIO_MAX_BYTES)} each). Short
           clips work best.
         </p>
         {bonk.sounds.length === 0 ? (
-          <p className="text-sm text-white/45">No sounds uploaded yet.</p>
+          <EmptyState compact art="pad" title="No sounds uploaded yet" />
         ) : (
           bonk.sounds.map((sound) => (
             <SoundRow
@@ -364,7 +366,7 @@ export function BonkSoundsEditor({
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={full || uploading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white disabled:opacity-50"
+            className={buttonClass('secondary', 'sm')}
           >
             {uploading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -377,11 +379,11 @@ export function BonkSoundsEditor({
             type="button"
             onClick={defaultEverywhere}
             disabled={allDefault}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75 hover:text-white disabled:opacity-50"
+            className={buttonClass('secondary', 'sm')}
           >
             <ListRestart className="h-4 w-4" /> Use the default sound for every item
           </button>
-          <span className="text-xs text-white/40">
+          <span className="text-xs text-[var(--color-fg-muted)]">
             {bonk.sounds.length} of {TWITCH_BONK_MAX_SOUNDS} sounds
           </span>
           <input

@@ -37,10 +37,10 @@ function ToggleRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
+    <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
       <div>
-        <p className="text-sm text-white/90">{title}</p>
-        <p className="text-xs text-white/50">{description}</p>
+        <p className="text-sm text-[var(--color-fg)]">{title}</p>
+        <p className="text-xs text-[var(--color-fg-muted)]">{description}</p>
       </div>
       <Switch checked={checked} onChange={onChange} label={title} />
     </div>
@@ -86,7 +86,9 @@ export function FivemForm({
     });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      setError(issue ? `${issue.path.join('.') || 'config'}: ${issue.message}` : 'Invalid settings.');
+      setError(
+        issue ? `${issue.path.join('.') || 'config'}: ${issue.message}` : 'Invalid settings.',
+      );
       setStatus('error');
       return;
     }
@@ -115,14 +117,19 @@ export function FivemForm({
               onChange={(e) => update('serverName', e.target.value)}
             />
           </Field>
-          <Field label="Poll interval (seconds)" hint="30–600. How often the bot checks the server.">
+          <Field
+            label="Poll interval (seconds)"
+            hint="30–600. How often the bot checks the server."
+          >
             <input
               type="number"
               min={30}
               max={600}
               className={inputClass}
               value={config.pollIntervalSeconds}
-              onChange={(e) => update('pollIntervalSeconds', toInt(e.target.value, config.pollIntervalSeconds))}
+              onChange={(e) =>
+                update('pollIntervalSeconds', toInt(e.target.value, config.pollIntervalSeconds))
+              }
             />
           </Field>
           <Field label="Host" hint="Public IP or hostname. Blank disables polling.">
@@ -134,7 +141,10 @@ export function FivemForm({
               onChange={(e) => update('host', e.target.value)}
             />
           </Field>
-          <Field label="Port" hint="Game port (FiveM serves its JSON endpoints here). Default 30120.">
+          <Field
+            label="Port"
+            hint="Game port (FiveM serves its JSON endpoints here). Default 30120."
+          >
             <input
               type="number"
               min={1}
@@ -156,7 +166,10 @@ export function FivemForm({
               onChange={(e) => update('connectAddress', e.target.value)}
             />
           </Field>
-          <Field label="cfx.re join code" hint="The part after cfx.re/join/. Adds a Connect button to the panel.">
+          <Field
+            label="cfx.re join code"
+            hint="The part after cfx.re/join/. Adds a Connect button to the panel."
+          >
             <input
               className={monoInputClass}
               placeholder="abc123"
@@ -191,10 +204,11 @@ export function FivemForm({
             />
           </Field>
         </div>
-        <p className="mt-4 text-xs text-white/40">
-          After saving, use <span className="text-white/60">Refresh panel</span> above to update the
-          message in place, or <span className="text-white/60">Post new panel</span> if it was deleted
-          or you changed channels.
+        <p className="mt-4 text-xs text-[var(--color-fg-muted)]">
+          After saving, use <span className="text-[var(--color-fg-muted)]">Refresh panel</span>{' '}
+          above to update the message in place, or{' '}
+          <span className="text-[var(--color-fg-muted)]">Post new panel</span> if it was deleted or
+          you changed channels.
         </p>
       </SettingsSection>
 
@@ -259,7 +273,9 @@ export function FivemForm({
               max={10}
               className={inputClass}
               value={config.offlineAfterFailures}
-              onChange={(e) => update('offlineAfterFailures', toInt(e.target.value, config.offlineAfterFailures))}
+              onChange={(e) =>
+                update('offlineAfterFailures', toInt(e.target.value, config.offlineAfterFailures))
+              }
             />
           </Field>
           <Field label="Timezone" hint="IANA name the restart times are in, e.g. America/New_York.">
@@ -276,7 +292,10 @@ export function FivemForm({
               ))}
             </datalist>
           </Field>
-          <Field label="Daily restart times" hint="24h HH:MM, comma-separated. Up to 12, e.g. 06:00, 18:00.">
+          <Field
+            label="Daily restart times"
+            hint="24h HH:MM, comma-separated. Up to 12, e.g. 06:00, 18:00."
+          >
             <TokenListInput
               className={monoInputClass}
               value={config.restartTimes}
@@ -285,7 +304,10 @@ export function FivemForm({
               onChange={(list) => update('restartTimes', list)}
             />
           </Field>
-          <Field label="Warn before restart (minutes)" hint="Up to 6 values, 1–120, e.g. 30, 15, 5.">
+          <Field
+            label="Warn before restart (minutes)"
+            hint="Up to 6 values, 1–120, e.g. 30, 15, 5."
+          >
             <TokenListInput
               className={monoInputClass}
               value={config.restartWarnMinutes.map(String)}
@@ -308,13 +330,18 @@ export function FivemForm({
         defaultOpen={false}
       >
         <div className="flex flex-col gap-5">
-          <div className="rounded-lg border border-[var(--color-brand)]/25 bg-[var(--color-brand)]/[0.07] px-3 py-2.5 text-xs leading-relaxed text-white/65">
+          <div className="rounded-lg border border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] px-3 py-2.5 text-xs leading-relaxed text-[var(--color-fg-secondary)]">
             The game server enforces this through the{' '}
-            <code className="rounded bg-black/30 px-1 text-white/85">refx_whitelist</code> resource: on
-            connect it asks the bot whether the player&apos;s linked Discord account holds one of the
-            roles below. Install the resource on the server and give it the same{' '}
-            <code className="rounded bg-black/30 px-1 text-white/85">FIVEM_API_KEY</code> the bot is
-            configured with. Players need Discord running so FiveM can link their account.
+            <code className="rounded bg-[var(--color-surface-raised)] px-1 text-[var(--color-fg)]">
+              refx_whitelist
+            </code>{' '}
+            resource: on connect it asks the bot whether the player&apos;s linked Discord account
+            holds one of the roles below. Install the resource on the server and give it the same{' '}
+            <code className="rounded bg-[var(--color-surface-raised)] px-1 text-[var(--color-fg)]">
+              FIVEM_API_KEY
+            </code>{' '}
+            the bot is configured with. Players need Discord running so FiveM can link their
+            account.
           </div>
           <ToggleRow
             title="Enforce whitelist"
@@ -322,7 +349,10 @@ export function FivemForm({
             checked={config.whitelistEnabled}
             onChange={(next) => update('whitelistEnabled', next)}
           />
-          <Field label="Whitelisted roles" hint="Members need at least one of these roles to connect.">
+          <Field
+            label="Whitelisted roles"
+            hint="Members need at least one of these roles to connect."
+          >
             <RoleSelect
               roles={roles}
               multiple
@@ -330,7 +360,10 @@ export function FivemForm({
               onChange={(ids) => update('whitelistRoleIds', ids)}
             />
           </Field>
-          <Field label="Denied message" hint="Shown on the FiveM connect screen when a player is refused.">
+          <Field
+            label="Denied message"
+            hint="Shown on the FiveM connect screen when a player is refused."
+          >
             <textarea
               className={`${inputClass} min-h-[80px]`}
               value={config.whitelistDeniedMessage}

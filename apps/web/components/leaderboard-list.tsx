@@ -1,4 +1,6 @@
 import { xpProgress } from '@refx/shared';
+import { Card } from './ui/glass-card';
+import { EmptyState } from './ui/empty-state';
 
 export interface LeaderboardRow {
   userId: string;
@@ -33,9 +35,12 @@ export function memberAvatarUrl(userId: string, avatar: string | null): string {
 export function LeaderboardList({ rows }: { rows: LeaderboardRow[] }) {
   if (rows.length === 0) {
     return (
-      <div className="glass rounded-2xl p-10 text-center text-sm text-white/40">
-        No XP earned yet — the leaderboard fills up as members chat and join voice.
-      </div>
+      <Card>
+        <EmptyState
+          title="No XP earned yet"
+          description="The leaderboard fills up as members chat and join voice."
+        />
+      </Card>
     );
   }
 
@@ -49,38 +54,38 @@ export function LeaderboardList({ rows }: { rows: LeaderboardRow[] }) {
         return (
           <div
             key={row.userId}
-            className={`glass flex items-center gap-4 rounded-xl p-3 ${
-              rank <= 3 ? 'ring-1 ring-[var(--color-gold)]/25' : ''
+            className={`flex items-center gap-4 rounded-xl border bg-[var(--color-surface)] p-3 ${
+              rank <= 3 ? 'border-[var(--color-gold)]/30' : 'border-[var(--color-line)]'
             }`}
           >
             <div className="w-8 shrink-0 text-center text-lg font-bold">
               {rank <= 3 ? (
                 MEDALS[rank - 1]
               ) : (
-                <span className="font-mono text-sm text-white/40">#{rank}</span>
+                <span className="font-mono text-sm text-[var(--color-fg-subtle)]">#{rank}</span>
               )}
             </div>
             <img
               src={memberAvatarUrl(row.userId, row.avatar)}
               alt=""
               aria-hidden
-              className="h-10 w-10 shrink-0 rounded-full ring-1 ring-white/10"
+              className="h-10 w-10 shrink-0 rounded-full ring-1 ring-[var(--color-line)]"
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-medium text-white/90">{name}</span>
-                <span className="shrink-0 rounded-full bg-[var(--color-brand)]/15 px-2 py-0.5 text-xs font-semibold text-[var(--color-brand-bright)]">
+                <span className="truncate text-sm font-medium text-[var(--color-fg)]">{name}</span>
+                <span className="shrink-0 rounded-full bg-[var(--color-accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--color-accent)]">
                   Level {level}
                 </span>
               </div>
-              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-raised)] inset-ring inset-ring-[var(--color-line)]">
                 <div
-                  className="h-full rounded-full bg-[var(--color-brand)]"
+                  className="h-full rounded-full bg-[var(--color-accent)]"
                   style={{ width: `${Math.round(ratio * 100)}%` }}
                 />
               </div>
-              <div className="mt-1 flex items-center gap-3 text-[11px] text-white/40">
-                <span className="font-mono text-white/55">{row.xp.toLocaleString()} XP</span>
+              <div className="mt-1 flex items-center gap-3 text-xs text-[var(--color-fg-subtle)]">
+                <span className="font-mono text-[var(--color-fg-muted)]">{row.xp.toLocaleString()} XP</span>
                 <span>{row.messages.toLocaleString()} msgs</span>
                 <span>{row.voiceMinutes.toLocaleString()} voice min</span>
               </div>

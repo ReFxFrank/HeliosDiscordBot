@@ -40,7 +40,7 @@ export function PollsForm({ guildId, initial }: { guildId: string; initial: Poll
                 type="color"
                 value={HEX.test(config.color) ? config.color : BRAND.colorHex}
                 onChange={(e) => update('color', e.target.value)}
-                className="h-9 w-12 shrink-0 cursor-pointer rounded border border-white/10 bg-transparent"
+                className="h-9 w-12 shrink-0 cursor-pointer rounded border border-[var(--color-line)] bg-transparent"
                 aria-label="Poll embed color"
               />
               <input

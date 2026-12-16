@@ -36,7 +36,7 @@ function contentSecurityPolicy({
       ...images,
     ].join(' '),
     "style-src 'self' 'unsafe-inline'",
-    ["script-src 'self' 'unsafe-inline'", ...scripts].join(' '),
+    ["script-src 'self' 'unsafe-inline'", ...DEV_SCRIPTS, ...scripts].join(' '),
     ...(frames.length ? [`frame-src ${frames.join(' ')}`] : []),
     `connect-src ${connect.join(' ')}`,
     "font-src 'self'",
@@ -46,6 +46,10 @@ function contentSecurityPolicy({
     ...(upgradeInsecure ? ['upgrade-insecure-requests'] : []),
   ].join('; ');
 }
+
+// `next dev` runs its React Refresh runtime through eval(); without this the
+// pages never hydrate locally. Never added to a production build.
+const DEV_SCRIPTS = process.env.NODE_ENV === 'development' ? ["'unsafe-eval'"] : [];
 
 const CSP = contentSecurityPolicy();
 

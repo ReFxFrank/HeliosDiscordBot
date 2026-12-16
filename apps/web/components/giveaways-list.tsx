@@ -4,6 +4,8 @@ import { useTransition } from 'react';
 import { Dices, Square } from 'lucide-react';
 import { endGiveawayAction, rerollGiveawayAction } from '../lib/giveaway-actions';
 import { GlassCard } from './ui/glass-card';
+import { buttonClass } from './ui/button';
+import { EmptyState } from './ui/empty-state';
 
 export interface GiveawaySummary {
   id: string;
@@ -36,20 +38,26 @@ export function GiveawaysList({
 
   if (giveaways.length === 0) {
     return (
-      <GlassCard className="p-10 text-center text-sm text-white/40">
-        No giveaways yet. Start one in Discord with{' '}
-        <code className="font-mono">/giveaway start</code>.
+      <GlassCard>
+        <EmptyState
+          title="No giveaways yet"
+          description={
+            <>
+              Start one in Discord with <code className="font-mono">/giveaway start</code>.
+            </>
+          }
+        />
       </GlassCard>
     );
   }
 
   return (
-    <GlassCard className="divide-y divide-white/5 p-0">
+    <GlassCard className="divide-y divide-[var(--color-line-soft)] p-0">
       {giveaways.map((giveaway) => (
         <div key={giveaway.id} className="flex items-center gap-3 px-4 py-3 text-sm">
           <div className="min-w-0 flex-1">
-            <p className="truncate font-medium text-white/90">{giveaway.prize}</p>
-            <p className="font-mono text-xs text-white/40">
+            <p className="truncate font-medium text-[var(--color-fg)]">{giveaway.prize}</p>
+            <p className="font-mono text-xs text-[var(--color-fg-muted)]">
               {giveaway.winnerCount} winner{giveaway.winnerCount > 1 ? 's' : ''} ·{' '}
               {giveaway.entryCount} entries ·{' '}
               {giveaway.ended
@@ -63,7 +71,11 @@ export function GiveawaysList({
               onClick={() => end(giveaway.id)}
               disabled={pending}
               title="End now"
-              className="rounded-md border border-white/10 p-1.5 text-white/60 hover:text-white disabled:opacity-40"
+              className={buttonClass(
+                'secondary',
+                'sm',
+                'w-8 px-0 text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]',
+              )}
             >
               <Square className="h-4 w-4" />
             </button>
@@ -73,7 +85,11 @@ export function GiveawaysList({
             onClick={() => reroll(giveaway.id)}
             disabled={pending}
             title="Reroll winners"
-            className="rounded-md border border-white/10 p-1.5 text-white/60 hover:text-white disabled:opacity-40"
+            className={buttonClass(
+              'secondary',
+              'sm',
+              'w-8 px-0 text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]',
+            )}
           >
             <Dices className="h-4 w-4" />
           </button>

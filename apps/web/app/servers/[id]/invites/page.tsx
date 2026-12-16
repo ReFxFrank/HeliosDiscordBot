@@ -4,6 +4,7 @@ import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { InviteTrackingForm } from '../../../../components/invite-tracking-form';
 import { GlassCard } from '../../../../components/ui/glass-card';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,13 +24,15 @@ export default async function InvitesPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Invite tracking</h2>
-        <p className="text-sm text-white/50">
-          See who invited whom and a leaderboard via <code className="font-mono">/invites</code>.{' '}
-          <span className="font-mono text-white/40">{tracked} attributed</span>
-        </p>
-      </div>
+      <PageHeader
+        title="Invite tracking"
+        description={
+          <>
+            See who invited whom and a leaderboard via <code className="font-mono">/invites</code>.{' '}
+            <span className="font-mono text-[var(--color-fg-muted)]">{tracked} attributed</span>
+          </>
+        }
+      />
       <GlassCard className="p-5">
         <InviteTrackingForm guildId={id} initial={initial} roles={roles} channels={channels} />
       </GlassCard>

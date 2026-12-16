@@ -1,21 +1,11 @@
-'use client';
-
-import type { PointerEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { cn } from '../../lib/utils';
 
 /**
- * Card wrapper whose `.spotlight` glow (globals.css) follows the pointer —
- * children stay server-rendered. Touch devices simply never see the hover
- * layer; nothing else changes.
+ * Card wrapper that lifts its border on hover (`.spotlight` in globals.css).
+ * It used to draw a pointer-tracking glow; the clean style has no glow, so it
+ * no longer needs client JS. Name and props are unchanged.
  */
 export function SpotlightCard({ className, children }: { className?: string; children: ReactNode }) {
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>): void => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty('--spot-x', `${event.clientX - rect.left}px`);
-    event.currentTarget.style.setProperty('--spot-y', `${event.clientY - rect.top}px`);
-  };
-  return (
-    <div className={`spotlight ${className ?? ''}`} onPointerMove={onPointerMove}>
-      {children}
-    </div>
-  );
+  return <div className={cn('spotlight', className)}>{children}</div>;
 }

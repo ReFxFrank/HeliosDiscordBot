@@ -15,6 +15,7 @@ import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { saveTicketsConfig } from '../lib/config-actions';
 import { deployTicketPanel } from '../lib/tickets-actions';
 import { SettingsSection } from './ui/settings-section';
+import { buttonClass } from './ui/button';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { Switch } from './ui/switch';
@@ -34,9 +35,9 @@ function Group({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-white/80">{label}</span>
+      <span className="text-sm font-medium text-[var(--color-fg-secondary)]">{label}</span>
       {children}
-      {hint && <span className="text-xs text-white/40">{hint}</span>}
+      {hint && <span className="text-xs text-[var(--color-fg-muted)]">{hint}</span>}
     </div>
   );
 }
@@ -55,8 +56,8 @@ function ToggleRow({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="flex flex-col gap-0.5">
-        <span className="text-sm font-medium text-white/80">{label}</span>
-        <span className="text-xs text-white/40">{hint}</span>
+        <span className="text-sm font-medium text-[var(--color-fg-secondary)]">{label}</span>
+        <span className="text-xs text-[var(--color-fg-muted)]">{hint}</span>
       </div>
       <Switch checked={checked} onChange={onChange} label={label} />
     </div>
@@ -83,7 +84,7 @@ function QuestionsEditor({
     >
       <div className="flex flex-col gap-2">
         {questions.map((question, index) => (
-          <div key={index} className="flex flex-col gap-2 rounded-lg border border-white/10 p-2.5">
+          <div key={index} className="flex flex-col gap-2 rounded-lg border border-[var(--color-line)] p-2.5">
             <div className="flex gap-2">
               <input
                 className={inputClass}
@@ -95,7 +96,7 @@ function QuestionsEditor({
               <button
                 type="button"
                 onClick={() => onChange(questions.filter((_, i) => i !== index))}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-md border border-white/10 text-white/50 hover:text-[var(--color-danger)]"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-md border border-[var(--color-line)] text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
                 title="Remove question"
               >
                 <Trash2 className="h-4 w-4" />
@@ -108,7 +109,7 @@ function QuestionsEditor({
               placeholder="Hint inside the answer box (optional)"
               onChange={(e) => set(index, { placeholder: e.target.value })}
             />
-            <div className="flex flex-wrap gap-5 text-sm text-white/70">
+            <div className="flex flex-wrap gap-5 text-sm text-[var(--color-fg-secondary)]">
               <span className="flex items-center gap-2">
                 <Switch
                   checked={question.long}
@@ -132,7 +133,7 @@ function QuestionsEditor({
           <button
             type="button"
             onClick={() => onChange([...questions, { ...emptyQuestion }])}
-            className="inline-flex w-fit items-center gap-1.5 rounded-md border border-white/10 px-3 py-1.5 text-xs text-white/70 hover:text-white"
+            className={buttonClass('secondary', 'sm', 'w-fit')}
           >
             <Plus className="h-3.5 w-3.5" /> Add question
           </button>
@@ -166,7 +167,7 @@ function TypeCard({
   onMove: (delta: number) => void;
 }) {
   return (
-    <div className="rounded-lg border border-white/10">
+    <div className="rounded-lg border border-[var(--color-line)]">
       <div className="flex items-center gap-2 px-3 py-2.5">
         <button
           type="button"
@@ -175,19 +176,19 @@ function TypeCard({
           aria-expanded={open}
         >
           <ChevronDown
-            className={`h-4 w-4 shrink-0 text-white/40 transition-transform ${open ? 'rotate-180' : ''}`}
+            className={`h-4 w-4 shrink-0 text-[var(--color-fg-muted)] transition-transform ${open ? 'rotate-180' : ''}`}
           />
           <span className="text-base">{type.emoji}</span>
-          <span className="truncate text-sm font-medium text-white/85">
+          <span className="truncate text-sm font-medium text-[var(--color-fg)]">
             {type.label || 'Untitled type'}
           </span>
-          <span className="font-mono text-[11px] text-white/30">{type.id}</span>
+          <span className="font-mono text-2xs text-[var(--color-fg-subtle)]">{type.id}</span>
         </button>
         <button
           type="button"
           disabled={index === 0}
           onClick={() => onMove(-1)}
-          className="grid h-7 w-7 place-items-center rounded text-white/40 hover:text-white disabled:opacity-30"
+          className="grid h-7 w-7 place-items-center rounded text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] disabled:opacity-30"
           title="Move up"
         >
           <ArrowUp className="h-3.5 w-3.5" />
@@ -196,7 +197,7 @@ function TypeCard({
           type="button"
           disabled={index === count - 1}
           onClick={() => onMove(1)}
-          className="grid h-7 w-7 place-items-center rounded text-white/40 hover:text-white disabled:opacity-30"
+          className="grid h-7 w-7 place-items-center rounded text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] disabled:opacity-30"
           title="Move down"
         >
           <ArrowDown className="h-3.5 w-3.5" />
@@ -204,14 +205,14 @@ function TypeCard({
         <button
           type="button"
           onClick={onRemove}
-          className="grid h-7 w-7 place-items-center rounded text-white/40 hover:text-[var(--color-danger)]"
+          className="grid h-7 w-7 place-items-center rounded text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
           title="Remove type"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
       </div>
       {open && (
-        <div className="flex flex-col gap-4 border-t border-white/10 px-3 py-4">
+        <div className="flex flex-col gap-4 border-t border-[var(--color-line)] px-3 py-4">
           <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
             <Field label="Label" hint="The button text, e.g. Support, Report a member, Appeal.">
               <input
@@ -463,7 +464,7 @@ export function TicketsForm({
       >
         <div className="flex flex-col gap-3">
           {!hasTypes && (
-            <p className="text-sm text-white/50">
+            <p className="text-sm text-[var(--color-fg-muted)]">
               No types yet, so the panel has one button that opens a general ticket using the
               settings below. Add a type to offer a choice (for example Support, Report a member,
               Appeal).
@@ -488,7 +489,7 @@ export function TicketsForm({
             <button
               type="button"
               onClick={addType}
-              className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/75 hover:text-white"
+              className={buttonClass('secondary', 'md', 'w-fit')}
             >
               <Plus className="h-4 w-4" /> Add ticket type
             </button>
@@ -594,7 +595,7 @@ export function TicketsForm({
               onChange={(next) => update('dmTranscript', next)}
             />
           </div>
-          <p className="max-w-2xl text-xs text-white/40">
+          <p className="max-w-2xl text-xs text-[var(--color-fg-muted)]">
             Closing locks the ticket: the member loses access, a transcript is saved, and staff get
             Reopen, Transcript and Delete buttons in the channel.
           </p>
@@ -617,7 +618,7 @@ export function TicketsForm({
             </Field>
             {hasTypes ? (
               <Group label="Style" hint="Buttons for a few types, a dropdown for many.">
-                <div className="flex gap-1 rounded-lg border border-white/10 p-1">
+                <div className="flex gap-1 rounded-lg border border-[var(--color-line)] p-1">
                   {(['BUTTONS', 'DROPDOWN'] as const).map((style) => (
                     <button
                       key={style}
@@ -625,8 +626,8 @@ export function TicketsForm({
                       onClick={() => update('panelStyle', style)}
                       className={`flex-1 rounded-md px-3 py-1.5 text-sm ${
                         config.panelStyle === style
-                          ? 'bg-[var(--color-brand-strong)] text-white'
-                          : 'text-white/60 hover:text-white'
+                          ? 'bg-[var(--color-accent-strong)] text-[var(--color-on-accent)]'
+                          : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'
                       }`}
                     >
                       {style === 'BUTTONS' ? 'Buttons' : 'Dropdown'}
@@ -673,16 +674,16 @@ export function TicketsForm({
               onClick={deploy}
               disabled={pending || !config.panelChannelId || unsavedPanel}
               title={unsavedPanel ? 'Save your changes first' : undefined}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+              className={buttonClass('secondary')}
             >
               <Send className="h-4 w-4" /> Deploy panel
             </button>
             {unsavedPanel && (
-              <span className="text-sm text-white/50">Save first, then deploy.</span>
+              <span className="text-sm text-[var(--color-fg-muted)]">Save first, then deploy.</span>
             )}
             {!unsavedPanel && deployMsg && (
               <span
-                className={`text-sm ${deployFailed ? 'font-medium text-[var(--color-danger)]' : 'text-white/60'}`}
+                className={`text-sm ${deployFailed ? 'font-medium text-[var(--color-danger)]' : 'text-[var(--color-fg-muted)]'}`}
               >
                 {deployMsg}
               </span>

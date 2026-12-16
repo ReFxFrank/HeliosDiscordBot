@@ -5,6 +5,7 @@ import { Download, Upload } from 'lucide-react';
 import { BRAND } from '@refx/shared';
 import { exportGuildConfig, importGuildConfig } from '../lib/config-transfer';
 import { GlassCard } from './ui/glass-card';
+import { buttonClass } from './ui/button';
 
 /** Settings-page card: download the server's whole module config / replay one. */
 export function ConfigTransfer({ guildId }: { guildId: string }) {
@@ -58,8 +59,8 @@ export function ConfigTransfer({ guildId }: { guildId: string }) {
 
   return (
     <GlassCard className="p-5">
-      <h3 className="font-semibold text-white/90">Backup &amp; transfer</h3>
-      <p className="mt-1 text-sm text-white/50">
+      <h3 className="font-semibold text-[var(--color-fg)]">Backup &amp; transfer</h3>
+      <p className="mt-1 text-sm text-[var(--color-fg-muted)]">
         Export this server’s entire module configuration as JSON — keep it as a backup or import it
         into another server running {BRAND.name}. Imports are validated module-by-module.
       </p>
@@ -68,7 +69,7 @@ export function ConfigTransfer({ guildId }: { guildId: string }) {
           type="button"
           onClick={onExport}
           disabled={pending}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-4 py-2 text-sm font-medium text-white/90 transition-colors hover:bg-white/[0.06] disabled:opacity-50"
+          className={buttonClass('secondary')}
         >
           <Download className="h-4 w-4" /> Export config
         </button>
@@ -76,7 +77,7 @@ export function ConfigTransfer({ guildId }: { guildId: string }) {
           type="button"
           onClick={() => fileRef.current?.click()}
           disabled={pending}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-4 py-2 text-sm font-medium text-white/90 transition-colors hover:bg-white/[0.06] disabled:opacity-50"
+          className={buttonClass('secondary')}
         >
           <Upload className="h-4 w-4" /> Import config
         </button>

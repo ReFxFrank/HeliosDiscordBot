@@ -40,7 +40,7 @@ export function DefaultsEditor({
     <div className="flex flex-col gap-5">
       {GROUPS.map((group) => (
         <div key={group} className="flex flex-col gap-2">
-          <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/40">
+          <h3 className="flex items-center gap-2 text-xs font-medium text-[var(--color-fg-subtle)]">
             {group}
             {group === 'Points' && !config.points.enabled && <Badge tone="warn">points off</Badge>}
             {group === 'TTS' && !twitchDefaultAvailable({ group }, config) && (
@@ -49,11 +49,11 @@ export function DefaultsEditor({
             {group === 'Bonk' && !config.bonk.enabled && <Badge tone="warn">Bonk off</Badge>}
           </h3>
           {group === 'Points' && (
-            <p className="-mt-1 text-xs text-white/45">
+            <p className="-mt-1 text-xs text-[var(--color-fg-muted)]">
               These only answer while loyalty points are turned on, on the{' '}
               <Link
                 href={`/servers/${guildId}/twitch/points`}
-                className="text-white/70 hover:underline"
+                className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Points page
               </Link>
@@ -62,11 +62,11 @@ export function DefaultsEditor({
             </p>
           )}
           {group === 'TTS' && (
-            <p className="-mt-1 text-xs text-white/45">
+            <p className="-mt-1 text-xs text-[var(--color-fg-muted)]">
               Only answers while text to speech and its !tts command are turned on, on the{' '}
               <Link
                 href={`/servers/${guildId}/twitch/tts`}
-                className="text-white/70 hover:underline"
+                className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Text to Speech page
               </Link>
@@ -74,11 +74,11 @@ export function DefaultsEditor({
             </p>
           )}
           {group === 'Bonk' && (
-            <p className="-mt-1 text-xs text-white/45">
+            <p className="-mt-1 text-xs text-[var(--color-fg-muted)]">
               Only answer while Bonk and that command are turned on, on the{' '}
               <Link
                 href={`/servers/${guildId}/twitch/bonk`}
-                className="text-white/70 hover:underline"
+                className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Bonk page
               </Link>
@@ -90,12 +90,12 @@ export function DefaultsEditor({
             return (
               <div
                 key={doc.key}
-                className="grid items-center gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5 md:grid-cols-[1fr_170px_110px_auto]"
+                className="grid items-center gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5 md:grid-cols-[1fr_170px_110px_auto]"
               >
                 <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-1.5 font-mono text-sm text-white/90">
+                  <p className="flex flex-wrap items-center gap-1.5 font-mono text-sm text-[var(--color-fg)]">
                     !{doc.name}
-                    {'usage' in doc && <span className="text-xs text-white/40">{doc.usage}</span>}
+                    {'usage' in doc && <span className="text-xs text-[var(--color-fg-muted)]">{doc.usage}</span>}
                     {'aliases' in doc && <Badge>also !{doc.aliases.join(', !')}</Badge>}
                     {doc.group === 'Bonk' &&
                       config.bonk.enabled &&
@@ -111,13 +111,13 @@ export function DefaultsEditor({
                       </Badge>
                     )}
                   </p>
-                  <p className="text-xs text-white/50">{doc.desc}</p>
+                  <p className="text-xs text-[var(--color-fg-muted)]">{doc.desc}</p>
                 </div>
                 <PermissionSelect
                   value={setting.permission}
                   onChange={(permission) => patch(doc.key, { permission })}
                 />
-                <label className="flex items-center gap-1.5 text-xs text-white/50">
+                <label className="flex items-center gap-1.5 text-xs text-[var(--color-fg-muted)]">
                   <NumberInput
                     value={setting.cooldown}
                     min={0}

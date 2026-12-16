@@ -3,6 +3,7 @@ import type { RolePanelOption } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { RolePanels, type PanelSummary } from '../../../../components/role-panels';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,13 +31,14 @@ export default async function RolesPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Self-assignable roles</h2>
-        <p className="text-sm text-white/50">
-          Button and select-menu role panels. Creating a panel posts it to the channel; editing one
-          updates the posted message in place.
-        </p>
-      </div>
+      <PageHeader
+        title="Self-assignable roles"
+        description={
+          <>
+            Button and select-menu role panels. Creating a panel posts it to the channel; editing one updates the posted message in place.
+          </>
+        }
+      />
       <RolePanels guildId={id} panels={panels} roles={roles} channels={channels} />
     </div>
   );

@@ -4,6 +4,7 @@ import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { AutomodForm } from '../../../../components/automod-form';
 import { GlassCard } from '../../../../components/ui/glass-card';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,13 +23,10 @@ export default async function AutomodPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Auto-moderation</h2>
-        <p className="text-sm text-white/50">
-          Filter messages for invites, links, spam, mass mentions, caps, and blocked words — plus
-          raid protection and a button verification gate.
-        </p>
-      </div>
+      <PageHeader
+        title="Auto-moderation"
+        description="Filter messages for invites, links, spam, mass mentions, caps, and blocked words — plus raid protection and a button verification gate."
+      />
       <GlassCard className="p-5">
         <AutomodForm guildId={id} initial={initial} roles={roles} channels={channels} />
       </GlassCard>

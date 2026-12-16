@@ -16,7 +16,7 @@ export default async function TwitchCommandsPage({ params }: { params: Promise<{
           href={`/commands/${id}`}
           target="_blank"
           rel="noreferrer"
-          className="text-[var(--color-brand-bright)] hover:underline"
+          className="text-[var(--color-accent)] hover:underline"
         >
           Public command list ↗
         </a>

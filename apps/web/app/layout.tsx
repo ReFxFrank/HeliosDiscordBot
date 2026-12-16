@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import type { CSSProperties } from 'react';
-import { BRAND, FEATURES, IS_DEFAULT_BRAND } from '@refx/shared';
+import { BRAND, FEATURES } from '@refx/shared';
 import './globals.css';
 
 // Shown in link previews (Discord embeds) and the browser tab.
@@ -10,18 +9,8 @@ const DESCRIPTION = `Configure ${BRAND.name}, the Discord bot for the ${BRAND.co
 // Icon slots use the instance logo; without one the browser falls back to none.
 const ICONS = BRAND.logo ? [BRAND.logo] : [];
 
-/**
- * Non-default instances re-tint the dashboard from one colour: the bright and
- * strong variants are mixed from it, and every tint in globals.css derives from
- * these three tokens.
- */
-const THEME: CSSProperties | undefined = IS_DEFAULT_BRAND
-  ? undefined
-  : ({
-      '--color-brand': BRAND.colorHex,
-      '--color-brand-bright': `color-mix(in srgb, ${BRAND.colorHex} 72%, white)`,
-      '--color-brand-strong': `color-mix(in srgb, ${BRAND.colorHex} 78%, black)`,
-    } as CSSProperties);
+/** Page background (globals.css --color-base), for the mobile browser chrome. */
+const THEME_COLOR = '#0c0d0f';
 
 /** Absolute base for OG/Twitter image URLs; only set when the deploy URL is known. */
 function metadataBase(): URL | undefined {
@@ -61,12 +50,12 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: BRAND.colorHex,
+  themeColor: THEME_COLOR,
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" style={THEME}>
+    <html lang="en">
       <body>{children}</body>
     </html>
   );

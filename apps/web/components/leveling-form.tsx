@@ -6,6 +6,7 @@ import { BRAND, levelUpAnnounceModes, type LevelingConfig } from '@refx/shared';
 import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { saveLevelingConfig } from '../lib/config-actions';
 import { Switch } from './ui/switch';
+import { buttonClass } from './ui/button';
 import { SettingsSection } from './ui/settings-section';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
@@ -180,10 +181,10 @@ export function LevelingForm({
         defaultOpen={false}
       >
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
+          <div className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
             <div>
-              <p className="text-sm text-white/90">Enable rank cards</p>
-              <p className="text-xs text-white/50">
+              <p className="text-sm text-[var(--color-fg)]">Enable rank cards</p>
+              <p className="text-xs text-[var(--color-fg-muted)]">
                 /rank renders a generated card instead of text.
               </p>
             </div>
@@ -193,16 +194,16 @@ export function LevelingForm({
               label="Enable rank cards"
             />
           </div>
-          <div className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
+          <div className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
             <div>
-              <p className="text-sm text-white/90">Public leaderboard</p>
-              <p className="text-xs text-white/50">
+              <p className="text-sm text-[var(--color-fg)]">Public leaderboard</p>
+              <p className="text-xs text-[var(--color-fg-muted)]">
                 Anyone can view the leaderboard at{' '}
                 <a
                   href={`/leaderboard/${guildId}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[var(--color-brand-bright)] hover:underline"
+                  className="text-[var(--color-accent)] hover:underline"
                 >
                   /leaderboard/{guildId}
                 </a>
@@ -252,17 +253,17 @@ export function LevelingForm({
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             {config.rewards.length === 0 && (
-              <p className="text-sm text-white/50">
+              <p className="text-sm text-[var(--color-fg-muted)]">
                 No rewards yet. Add one to grant roles by level.
               </p>
             )}
             {config.rewards.map((reward, index) => (
               <div
                 key={index}
-                className="flex flex-wrap items-end gap-3 rounded-lg border border-white/10 bg-white/[0.02] p-3"
+                className="flex flex-wrap items-end gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-3"
               >
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-white/60">At level</span>
+                  <span className="text-xs font-medium text-[var(--color-fg-muted)]">At level</span>
                   <input
                     type="number"
                     min={1}
@@ -272,7 +273,7 @@ export function LevelingForm({
                   />
                 </label>
                 <label className="flex min-w-[200px] flex-1 flex-col gap-1.5">
-                  <span className="text-xs font-medium text-white/60">Grant role</span>
+                  <span className="text-xs font-medium text-[var(--color-fg-muted)]">Grant role</span>
                   <RoleSelect
                     roles={roles}
                     placeholder="Select a role…"
@@ -283,7 +284,7 @@ export function LevelingForm({
                 <button
                   type="button"
                   onClick={() => removeReward(index)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-xs text-white/60 transition-colors hover:border-[var(--color-danger)]/40 hover:text-[var(--color-danger)]"
+                  className={buttonClass('secondary', 'sm', 'hover:border-[var(--color-danger)]/40 hover:text-[var(--color-danger)]')}
                 >
                   <Trash2 className="h-3.5 w-3.5" /> Remove
                 </button>
@@ -292,16 +293,16 @@ export function LevelingForm({
             <button
               type="button"
               onClick={addReward}
-              className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-dashed border-white/15 px-3 py-2 text-sm text-white/70 transition-colors hover:border-[var(--color-brand)]/50 hover:text-white/90"
+              className={buttonClass('secondary', 'md', 'w-fit')}
             >
               <Plus className="h-4 w-4" /> Add reward
             </button>
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
+          <div className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
             <div>
-              <p className="text-sm text-white/90">Stack reward roles</p>
-              <p className="text-xs text-white/50">Keep lower roles instead of replacing them.</p>
+              <p className="text-sm text-[var(--color-fg)]">Stack reward roles</p>
+              <p className="text-xs text-[var(--color-fg-muted)]">Keep lower roles instead of replacing them.</p>
             </div>
             <Switch
               checked={config.roleRewardStack}
@@ -325,7 +326,7 @@ function SelectChevron() {
       aria-hidden
       viewBox="0 0 20 20"
       fill="none"
-      className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40"
+      className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-fg-muted)]"
     >
       <path
         d="M6 8l4 4 4-4"

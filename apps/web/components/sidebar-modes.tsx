@@ -15,20 +15,23 @@ export function SidebarModes({
   guildId,
   discord,
   twitch,
+  mode,
 }: {
   guildId: string;
   discord: ReactNode;
   twitch: ReactNode;
+  /** Force a side instead of reading it from the path (the dev preview). */
+  mode?: 'discord' | 'twitch';
 }) {
   const pathname = usePathname();
-  const twitchMode = pathname.split('/')[3] === 'twitch';
+  const twitchMode = mode ? mode === 'twitch' : pathname.split('/')[3] === 'twitch';
   const tab =
-    'flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors';
+    'flex flex-1 items-center justify-center gap-2 rounded-md px-2 py-1 text-sm font-medium transition-colors';
 
   return (
     <>
       <div
-        className="flex gap-1 rounded-lg border border-white/10 bg-white/[0.03] p-1"
+        className="flex gap-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-1"
         role="tablist"
       >
         <Link
@@ -38,9 +41,18 @@ export function SidebarModes({
           aria-selected={!twitchMode}
           className={cn(
             tab,
-            !twitchMode ? 'bg-[#5865F2]/30 text-white' : 'text-white/50 hover:text-white/80',
+            !twitchMode
+              ? 'bg-[var(--color-surface-raised)] text-[var(--color-fg)] inset-ring inset-ring-[var(--color-line)]'
+              : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]',
           )}
         >
+          <span
+            aria-hidden
+            className={cn(
+              'h-1.5 w-1.5 rounded-full',
+              !twitchMode ? 'bg-[var(--color-discord)]' : 'bg-[var(--color-fg-faint)]',
+            )}
+          />
           Discord
         </Link>
         <Link
@@ -50,9 +62,18 @@ export function SidebarModes({
           aria-selected={twitchMode}
           className={cn(
             tab,
-            twitchMode ? 'bg-[#9146FF]/35 text-white' : 'text-white/50 hover:text-white/80',
+            twitchMode
+              ? 'bg-[var(--color-surface-raised)] text-[var(--color-fg)] inset-ring inset-ring-[var(--color-line)]'
+              : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]',
           )}
         >
+          <span
+            aria-hidden
+            className={cn(
+              'h-1.5 w-1.5 rounded-full',
+              twitchMode ? 'bg-[var(--color-twitch)]' : 'bg-[var(--color-fg-faint)]',
+            )}
+          />
           Twitch
         </Link>
       </div>

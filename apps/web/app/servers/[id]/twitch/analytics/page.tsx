@@ -7,6 +7,7 @@ import { getRedis } from '../../../../../lib/redis';
 import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { PageHeader } from '../../../../../components/twitch/ui';
 import { GlassCard } from '../../../../../components/ui/glass-card';
+import { EmptyState } from '../../../../../components/ui/empty-state';
 import {
   BarChart,
   HourHeatmap,
@@ -59,9 +60,9 @@ function seriesIndex(source: string): number {
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <GlassCard className="flex flex-col gap-0.5 p-4">
-      <span className="text-xs text-white/45">{label}</span>
-      <span className="text-2xl font-semibold tabular-nums text-white/90">{value}</span>
-      {sub && <span className="text-xs text-white/40">{sub}</span>}
+      <span className="text-xs text-[var(--color-fg-muted)]">{label}</span>
+      <span className="text-2xl font-semibold tabular-nums text-[var(--color-fg)]">{value}</span>
+      {sub && <span className="text-xs text-[var(--color-fg-muted)]">{sub}</span>}
     </GlassCard>
   );
 }
@@ -70,8 +71,8 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   return (
     <section className="flex flex-col gap-3">
       <div>
-        <h3 className="text-base font-semibold text-white/90">{title}</h3>
-        {hint && <p className="text-xs text-white/45">{hint}</p>}
+        <h3 className="text-base font-semibold text-[var(--color-fg)]">{title}</h3>
+        {hint && <p className="text-xs text-[var(--color-fg-muted)]">{hint}</p>}
       </div>
       {children}
     </section>
@@ -246,7 +247,7 @@ export default async function TwitchAnalyticsPage({
       <PageHeader title="Analytics">
         {config.channel ? (
           <>
-            How <span className="font-mono text-white/75">{config.channel}</span>’s streams, chat
+            How <span className="font-mono text-[var(--color-fg-secondary)]">{config.channel}</span>’s streams, chat
             and community are doing. Counting started when the bot joined; Twitch doesn’t share
             older history.
           </>
@@ -260,7 +261,7 @@ export default async function TwitchAnalyticsPage({
           <Link
             key={r}
             href={`/servers/${id}/twitch/analytics${r === 30 ? '' : `?range=${r}`}`}
-            className={`rounded-full border px-3 py-1 text-xs ${range === r ? 'border-[#9146FF]/60 bg-[#9146FF]/20 text-white' : 'border-white/10 text-white/55 hover:text-white'}`}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${range === r ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]' : 'border-[var(--color-line)] text-[var(--color-fg-muted)] hover:border-[var(--color-line-strong)] hover:text-[var(--color-fg)]'}`}
           >
             {RANGE_LABELS[r]}
           </Link>
@@ -268,9 +269,11 @@ export default async function TwitchAnalyticsPage({
       </div>
 
       {!hasAnyData && (
-        <GlassCard className="p-5 text-sm text-white/60">
-          Nothing collected for this period yet. Chat activity shows up within a minute of the first
-          message, and stream stats from the next time the channel goes live.
+        <GlassCard>
+          <EmptyState
+            title="Nothing collected for this period yet"
+            description="Chat activity shows up within a minute of the first message, and stream stats from the next time the channel goes live."
+          />
         </GlassCard>
       )}
 
@@ -304,7 +307,7 @@ export default async function TwitchAnalyticsPage({
           <Stat label="Returning chatters" value={fmt(Math.max(unique - newChatters, 0))} />
         </div>
         <GlassCard className="p-5">
-          <h4 className="mb-3 text-sm font-semibold text-white/85">Messages per day</h4>
+          <h4 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">Messages per day</h4>
           <BarChart
             data={days.map((d) => {
               const row = byDay.get(d);
@@ -314,7 +317,7 @@ export default async function TwitchAnalyticsPage({
                 value: row?.messages ?? 0,
                 tip: (
                   <>
-                    <div className="text-white/50">{dayLabel(d)}</div>
+                    <div className="text-[var(--color-fg-muted)]">{dayLabel(d)}</div>
                     <b>{fmt(row?.messages ?? 0)}</b> messages · <b>{fmt(row?.chatters ?? 0)}</b>{' '}
                     chatters
                   </>
@@ -326,13 +329,13 @@ export default async function TwitchAnalyticsPage({
         </GlassCard>
         <div className="grid gap-4 lg:grid-cols-2">
           <GlassCard className="p-5">
-            <h4 className="mb-3 text-sm font-semibold text-white/85">Busiest hours</h4>
+            <h4 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">Busiest hours</h4>
             <HourHeatmap hours={hourRows.map((h) => [h.hour.getTime(), h.messages])} />
           </GlassCard>
           <GlassCard className="overflow-x-auto p-0">
-            <h4 className="px-5 pt-4 text-sm font-semibold text-white/85">Top chatters</h4>
+            <h4 className="px-5 pt-4 text-sm font-semibold text-[var(--color-fg)]">Top chatters</h4>
             <table className="mt-2 w-full text-left text-sm">
-              <thead className="text-xs text-white/40">
+              <thead className="text-xs text-[var(--color-fg-muted)]">
                 <tr>
                   <th className="px-5 py-2 font-medium">Chatter</th>
                   <th className="px-5 py-2 text-right font-medium">Messages</th>
@@ -342,21 +345,21 @@ export default async function TwitchAnalyticsPage({
               <tbody>
                 {topChatters.length === 0 && (
                   <tr>
-                    <td colSpan={3} className="px-5 py-6 text-center text-white/45">
+                    <td colSpan={3} className="px-5 py-6 text-center text-[var(--color-fg-muted)]">
                       No chat yet.
                     </td>
                   </tr>
                 )}
                 {topChatters.map((c, i) => (
-                  <tr key={c.userId} className="border-t border-white/5">
-                    <td className="px-5 py-2 font-mono text-xs text-white/75">
-                      <span className="mr-2 text-white/35">{i + 1}</span>
+                  <tr key={c.userId} className="border-t border-[var(--color-line-soft)]">
+                    <td className="px-5 py-2 font-mono text-xs text-[var(--color-fg-secondary)]">
+                      <span className="mr-2 text-[var(--color-fg-subtle)]">{i + 1}</span>
                       {c.login}
                     </td>
-                    <td className="px-5 py-2 text-right tabular-nums text-white/80">
+                    <td className="px-5 py-2 text-right tabular-nums text-[var(--color-fg-secondary)]">
                       {fmt(c.messages)}
                     </td>
-                    <td className="px-5 py-2 text-right tabular-nums text-white/55">
+                    <td className="px-5 py-2 text-right tabular-nums text-[var(--color-fg-muted)]">
                       {fmt(c.days)}
                     </td>
                   </tr>
@@ -396,7 +399,7 @@ export default async function TwitchAnalyticsPage({
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
           <GlassCard className="p-5">
-            <h4 className="mb-3 text-sm font-semibold text-white/85">Follower count</h4>
+            <h4 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">Follower count</h4>
             <LineChart
               points={followerPoints}
               unit="followers"
@@ -406,7 +409,7 @@ export default async function TwitchAnalyticsPage({
             />
           </GlassCard>
           <GlassCard className="p-5">
-            <h4 className="mb-3 text-sm font-semibold text-white/85">New followers per day</h4>
+            <h4 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">New followers per day</h4>
             <BarChart
               data={days.map((d) => {
                 const row = byDay.get(d);
@@ -416,7 +419,7 @@ export default async function TwitchAnalyticsPage({
                   value: row?.follows ?? 0,
                   tip: (
                     <>
-                      <div className="text-white/50">{dayLabel(d)}</div>
+                      <div className="text-[var(--color-fg-muted)]">{dayLabel(d)}</div>
                       <b>{fmt(row?.follows ?? 0)}</b> follows ·{' '}
                       <b>{fmt((row?.subs ?? 0) + (row?.giftedSubs ?? 0))}</b> subs
                       {row?.bits ? (
@@ -453,7 +456,7 @@ export default async function TwitchAnalyticsPage({
           />
         </div>
         <GlassCard className="p-5">
-          <h4 className="mb-3 text-sm font-semibold text-white/85">Actions per day</h4>
+          <h4 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">Actions per day</h4>
           <StackedBarChart
             series={MOD_SERIES}
             data={days.map((d) => ({
@@ -467,23 +470,23 @@ export default async function TwitchAnalyticsPage({
         </GlassCard>
         <div className="grid gap-4 lg:grid-cols-2">
           <GlassCard className="overflow-x-auto p-0">
-            <h4 className="px-5 pt-4 text-sm font-semibold text-white/85">By rule</h4>
+            <h4 className="px-5 pt-4 text-sm font-semibold text-[var(--color-fg)]">By rule</h4>
             <table className="mt-2 w-full text-left text-sm">
               <tbody>
                 {modBySource.size === 0 && (
                   <tr>
-                    <td className="px-5 py-6 text-center text-white/45">Nothing yet.</td>
+                    <td className="px-5 py-6 text-center text-[var(--color-fg-muted)]">Nothing yet.</td>
                   </tr>
                 )}
                 {[...modBySource.entries()]
                   .sort((a, b) => b[1].total - a[1].total)
                   .map(([source, entry]) => (
-                    <tr key={source} className="border-t border-white/5">
-                      <td className="px-5 py-2 text-white/75">{sourceLabel(source)}</td>
-                      <td className="px-5 py-2 text-xs text-white/45">
+                    <tr key={source} className="border-t border-[var(--color-line-soft)]">
+                      <td className="px-5 py-2 text-[var(--color-fg-secondary)]">{sourceLabel(source)}</td>
+                      <td className="px-5 py-2 text-xs text-[var(--color-fg-muted)]">
                         {[...entry.actions.entries()].map(([a, c]) => `${fmt(c)} ${a}`).join(' · ')}
                       </td>
-                      <td className="px-5 py-2 text-right tabular-nums text-white/80">
+                      <td className="px-5 py-2 text-right tabular-nums text-[var(--color-fg-secondary)]">
                         {fmt(entry.total)}
                       </td>
                     </tr>
@@ -492,21 +495,21 @@ export default async function TwitchAnalyticsPage({
             </table>
           </GlassCard>
           <GlassCard className="overflow-x-auto p-0">
-            <h4 className="px-5 pt-4 text-sm font-semibold text-white/85">
+            <h4 className="px-5 pt-4 text-sm font-semibold text-[var(--color-fg)]">
               Most moderated chatters{' '}
-              <span className="font-normal text-white/40">(last 30 days max)</span>
+              <span className="font-normal text-[var(--color-fg-muted)]">(last 30 days max)</span>
             </h4>
             <table className="mt-2 w-full text-left text-sm">
               <tbody>
                 {offenders.length === 0 && (
                   <tr>
-                    <td className="px-5 py-6 text-center text-white/45">Nobody yet.</td>
+                    <td className="px-5 py-6 text-center text-[var(--color-fg-muted)]">Nobody yet.</td>
                   </tr>
                 )}
                 {offenders.map((o) => (
-                  <tr key={o.userLogin} className="border-t border-white/5">
-                    <td className="px-5 py-2 font-mono text-xs text-white/75">{o.userLogin}</td>
-                    <td className="px-5 py-2 text-right tabular-nums text-white/80">
+                  <tr key={o.userLogin} className="border-t border-[var(--color-line-soft)]">
+                    <td className="px-5 py-2 font-mono text-xs text-[var(--color-fg-secondary)]">{o.userLogin}</td>
+                    <td className="px-5 py-2 text-right tabular-nums text-[var(--color-fg-secondary)]">
                       {fmt(o._count._all)} action{o._count._all === 1 ? '' : 's'}
                     </td>
                   </tr>

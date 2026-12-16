@@ -18,6 +18,8 @@ import {
   updateRolePanel,
 } from '../lib/panel-actions';
 import { GlassCard } from './ui/glass-card';
+import { EmptyState } from './ui/empty-state';
+import { buttonClass } from './ui/button';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { MessagePreviewShell } from './ui/embed-builder';
@@ -97,17 +99,17 @@ function EmojiField({ value, onChange }: { value: string; onChange: (v: string) 
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex h-9 w-11 items-center justify-center overflow-hidden rounded-md border border-white/10 bg-white/[0.03] text-lg hover:border-[var(--color-brand)]/60"
+        className="flex h-9 w-11 items-center justify-center overflow-hidden rounded-md border border-[var(--color-line)] bg-[var(--color-surface-sunken)] text-lg hover:border-[var(--color-accent-line)]"
         title={value ? `Emoji: ${value}` : 'Emoji (optional)'}
       >
         {custom ? (
-          <span className="truncate px-0.5 text-[10px] text-white/70">:{custom[1]}:</span>
+          <span className="truncate px-0.5 text-2xs text-[var(--color-fg-secondary)]">:{custom[1]}:</span>
         ) : (
-          value || <span className="text-xs text-white/30">＋</span>
+          value || <span className="text-xs text-[var(--color-fg-subtle)]">＋</span>
         )}
       </button>
       {open && (
-        <div className="absolute z-20 mt-1 w-56 rounded-lg border border-white/10 bg-[var(--color-base-elevated)] p-2 shadow-xl">
+        <div className="absolute z-20 mt-1 w-56 rounded-lg border border-[var(--color-line)] bg-[var(--color-base-elevated)] p-2 shadow-xl">
           <div className="grid grid-cols-6 gap-1">
             {QUICK_EMOJI.map((emoji) => (
               <button
@@ -117,7 +119,7 @@ function EmojiField({ value, onChange }: { value: string; onChange: (v: string) 
                   onChange(emoji);
                   setOpen(false);
                 }}
-                className="rounded p-1 text-lg hover:bg-white/10"
+                className="rounded p-1 text-lg hover:bg-[var(--color-surface-raised)]"
               >
                 {emoji}
               </button>
@@ -142,7 +144,7 @@ function EmojiField({ value, onChange }: { value: string; onChange: (v: string) 
                 onChange('');
                 setOpen(false);
               }}
-              className="mt-1.5 inline-flex items-center gap-1 text-xs text-white/50 hover:text-white"
+              className="mt-1.5 inline-flex items-center gap-1 text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
             >
               <X className="h-3 w-3" /> Clear
             </button>
@@ -417,16 +419,18 @@ export function RolePanels({
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h3 className="mb-2 text-sm font-semibold text-white/80">Panels</h3>
+        <h3 className="mb-2 text-sm font-semibold text-[var(--color-fg-secondary)]">Panels</h3>
         {panels.length === 0 ? (
-          <GlassCard className="p-6 text-center text-sm text-white/40">No panels yet.</GlassCard>
+          <GlassCard>
+            <EmptyState title="No panels yet" description="Create a panel below and it will be posted to the channel you pick." />
+          </GlassCard>
         ) : (
-          <GlassCard className="divide-y divide-white/5 p-0">
+          <GlassCard className="divide-y divide-[var(--color-line-soft)] p-0">
             {panels.map((panel) => (
               <div key={panel.id} className="flex items-center gap-3 px-4 py-3 text-sm">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-white/90">{panel.title}</p>
-                  <p className="text-xs text-white/40">
+                  <p className="truncate font-medium text-[var(--color-fg)]">{panel.title}</p>
+                  <p className="text-xs text-[var(--color-fg-muted)]">
                     {panel.type} · {panel.mode} · {panel.options.length} roles · #
                     {channelLabel(panel.channelId)} ·{' '}
                     {panel.messageId ? 'deployed' : 'not deployed'}
@@ -437,10 +441,10 @@ export function RolePanels({
                   onClick={() => startEditing(panel)}
                   disabled={pending}
                   title="Edit"
-                  className={`rounded-md border p-1.5 hover:text-white disabled:opacity-40 ${
+                  className={`rounded-md border p-1.5 hover:text-[var(--color-fg)] disabled:opacity-40 ${
                     form.editingId === panel.id
-                      ? 'border-[var(--color-brand)] text-white'
-                      : 'border-white/10 text-white/60'
+                      ? 'border-[var(--color-accent-line)] text-[var(--color-fg)]'
+                      : 'border-[var(--color-line)] text-[var(--color-fg-muted)]'
                   }`}
                 >
                   <Pencil className="h-4 w-4" />
@@ -450,7 +454,7 @@ export function RolePanels({
                   onClick={() => redeploy(panel.id)}
                   disabled={pending || !panel.channelId}
                   title="Deploy / redeploy"
-                  className="rounded-md border border-white/10 p-1.5 text-white/60 hover:text-white disabled:opacity-40"
+                  className="rounded-md border border-[var(--color-line)] p-1.5 text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] disabled:opacity-40"
                 >
                   <Send className="h-4 w-4" />
                 </button>
@@ -479,24 +483,24 @@ export function RolePanels({
       <div ref={formRef} className="scroll-mt-4">
         <GlassCard className="flex flex-col gap-4 p-5">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-sm font-semibold text-white/80">
+            <h3 className="text-sm font-semibold text-[var(--color-fg-secondary)]">
               {form.editingId ? `Editing: ${editingTitle}` : 'New panel'}
             </h3>
             {form.editingId ? (
               <button
                 type="button"
                 onClick={discardDraft}
-                className="text-xs text-white/50 underline hover:text-white"
+                className="text-xs text-[var(--color-fg-muted)] underline hover:text-[var(--color-fg)]"
               >
                 Cancel editing
               </button>
             ) : restored ? (
-              <span className="text-xs text-white/50">
+              <span className="text-xs text-[var(--color-fg-muted)]">
                 Restored your unsaved draft.
                 <button
                   type="button"
                   onClick={discardDraft}
-                  className="ml-1 underline hover:text-white"
+                  className="ml-1 underline hover:text-[var(--color-fg)]"
                 >
                   Start over
                 </button>
@@ -520,7 +524,7 @@ export function RolePanels({
             />
           </Field>
           <Field label="Type">
-            <div className="inline-flex rounded-lg border border-white/10 bg-white/[0.03] p-0.5">
+            <div className="inline-flex rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-0.5">
               {rolePanelTypes.map((type) => (
                 <button
                   key={type}
@@ -528,8 +532,8 @@ export function RolePanels({
                   onClick={() => patch({ type })}
                   className={`rounded-md px-5 py-1.5 text-sm font-medium transition-colors ${
                     form.type === type
-                      ? 'bg-[var(--color-brand-strong)] text-white'
-                      : 'text-white/60 hover:text-white'
+                      ? 'bg-[var(--color-accent-strong)] text-[var(--color-on-accent)]'
+                      : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'
                   }`}
                 >
                   {type === 'BUTTON' ? 'Buttons' : 'Dropdown'}
@@ -563,22 +567,22 @@ export function RolePanels({
 
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-white/80">
-                Roles <span className="text-white/40">({form.options.length}/25)</span>
+              <span className="text-sm font-medium text-[var(--color-fg-secondary)]">
+                Roles <span className="text-[var(--color-fg-muted)]">({form.options.length}/25)</span>
               </span>
               <button
                 type="button"
                 onClick={addOption}
                 disabled={form.options.length >= 25}
-                className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-xs text-white/70 hover:text-white disabled:opacity-40"
+                className={buttonClass('secondary', 'sm')}
               >
                 <Plus className="h-3.5 w-3.5" /> Add role
               </button>
             </div>
             {form.options.map((option, i) => (
-              <div key={i} className="rounded-lg border border-white/10 p-2.5">
+              <div key={i} className="rounded-lg border border-[var(--color-line)] p-2.5">
                 <div className="flex items-start gap-2">
-                  <GripVertical className="mt-2 h-4 w-4 shrink-0 text-white/20" />
+                  <GripVertical className="mt-2 h-4 w-4 shrink-0 text-[var(--color-fg-subtle)]" />
                   <div className="grid flex-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
                     <RoleSelect
                       roles={roles}
@@ -601,7 +605,7 @@ export function RolePanels({
                       <button
                         type="button"
                         onClick={() => removeOption(i)}
-                        className="rounded-md border border-white/10 p-2 text-white/50 hover:text-[var(--color-danger)]"
+                        className="rounded-md border border-[var(--color-line)] p-2 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
                         title="Remove role"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -623,7 +627,7 @@ export function RolePanels({
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-white/80">Preview</span>
+            <span className="text-sm font-medium text-[var(--color-fg-secondary)]">Preview</span>
             <PanelPreview form={form} />
           </div>
 

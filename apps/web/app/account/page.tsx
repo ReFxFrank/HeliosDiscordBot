@@ -12,18 +12,18 @@ export default async function AccountPage() {
 
   return (
     <main className="mx-auto max-w-md px-6 py-12">
-      <Link href="/servers" className="text-sm text-white/50 hover:text-white/80">
+      <Link href="/servers" className="text-sm text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]">
         ← Back to servers
       </Link>
-      <h1 className="mt-4 text-2xl font-semibold">Account</h1>
+      <h1 className="mt-4 text-2xl font-semibold text-[var(--color-fg)]">Account</h1>
       <GlassCard className="mt-6 flex flex-col gap-4 p-5">
         <div className="flex items-center gap-3">
           {session.user.image ? (
             <img src={session.user.image} alt="" className="h-12 w-12 rounded-full" />
           ) : null}
           <div>
-            <p className="font-medium text-white/90">{session.user.name ?? 'Discord user'}</p>
-            <p className="font-mono text-xs text-white/40">{session.user.id}</p>
+            <p className="font-medium text-[var(--color-fg)]">{session.user.name ?? 'Discord user'}</p>
+            <p className="font-mono text-xs text-[var(--color-fg-subtle)]">{session.user.id}</p>
           </div>
         </div>
         {session.error && (

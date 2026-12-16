@@ -7,6 +7,7 @@ import {
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { ApplicationsManager } from '../../../../components/applications-manager';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,14 +50,18 @@ export default async function ApplicationsPage({ params }: { params: Promise<{ i
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Applications</h2>
-        <p className="text-sm text-white/50">
-          Build forms for staff applications, ban appeals, or anything else. Members apply with{' '}
-          <code className="rounded bg-white/[0.06] px-1 py-0.5 text-xs">/apply</code> or a panel;
-          submissions post to a review channel and appear here to approve or deny.
-        </p>
-      </div>
+      <PageHeader
+        title="Applications"
+        description={
+          <>
+            Build forms for staff applications, ban appeals, or anything else. Members apply with{' '}
+            <code className="rounded bg-[var(--color-surface-raised)] px-1 py-0.5 text-xs">
+              /apply
+            </code>{' '}
+            or a panel; submissions post to a review channel and appear here to approve or deny.
+          </>
+        }
+      />
       <ApplicationsManager
         guildId={id}
         initialForms={forms}

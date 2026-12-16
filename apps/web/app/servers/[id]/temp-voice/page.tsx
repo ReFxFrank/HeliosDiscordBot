@@ -4,6 +4,7 @@ import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildChannels } from '../../../../lib/discord-guild';
 import { TempVoiceForm } from '../../../../components/temp-voice-form';
 import { GlassCard } from '../../../../components/ui/glass-card';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,13 +23,14 @@ export default async function TempVoiceConfigPage({ params }: { params: Promise<
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Temp Voice</h2>
-        <p className="text-sm text-white/50">
-          Join-to-create voice channels. Members who join a hub get their own channel to manage
-          with <code className="text-white/70">/voice</code>.
-        </p>
-      </div>
+      <PageHeader
+        title="Temp Voice"
+        description={
+          <>
+            Join-to-create voice channels. Members who join a hub get their own channel to manage with <code className="text-[var(--color-fg-secondary)]">/voice</code>.
+          </>
+        }
+      />
       <GlassCard className="p-5">
         <TempVoiceForm guildId={id} initial={initial} channels={channels} />
       </GlassCard>

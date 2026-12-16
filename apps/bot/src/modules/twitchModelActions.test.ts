@@ -244,6 +244,18 @@ describe('model action chat commands', () => {
     expect(fake.pushed).toEqual([]);
   });
 
+  it('refuses without charging when the overlay\u2019s action queue is full', async () => {
+    const { replies, run } = setup();
+    overlay();
+    const key = bonkOverlayKey('g1');
+    fake.store.set(key, JSON.stringify({ ...JSON.parse(fake.store.get(key)!), queued: 12 }));
+    fake.balances.set('a', 1000);
+    await run(person('a'), 'shake');
+    expect(replies).toEqual(['a: the model is busy, try again in a moment. Nothing was charged.']);
+    expect(fake.balances.get('a')).toBe(1000);
+    expect(fake.pushed).toEqual([]);
+  });
+
   it('gives a free command the same overlay reply, without the charge part', async () => {
     const { replies, run } = setup({}, [{ ...SHAKE, command: { ...SHAKE.command, cost: 0 } }]);
     await run(person('a'), 'shake');

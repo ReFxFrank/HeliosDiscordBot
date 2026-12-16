@@ -3,6 +3,7 @@ import { moderationConfigSchema } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { ModerationForm } from '../../../../components/moderation-form';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,13 +26,14 @@ export default async function ModerationConfigPage({
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Moderation</h2>
-        <p className="text-sm text-white/50">
-          Roles, immunity, logging, ban behavior, and warn escalation. Saved changes reach the bot
-          in ~1s.
-        </p>
-      </div>
+      <PageHeader
+        title="Moderation"
+        description={
+          <>
+            Roles, immunity, logging, ban behavior, and warn escalation. Saved changes reach the bot in ~1s.
+          </>
+        }
+      />
       <ModerationForm guildId={id} initial={initial} roles={roles} channels={channels} />
     </div>
   );

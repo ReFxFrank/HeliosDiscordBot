@@ -3,6 +3,8 @@ import { ArrowLeft, ExternalLink, Trophy } from 'lucide-react';
 import { prisma } from '@refx/database';
 import { levelingConfigSchema } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
+import { PageHeader } from '../../../../components/ui/page-header';
+import { buttonClass } from '../../../../components/ui/button';
 import { LeaderboardList, type LeaderboardRow } from '../../../../components/leaderboard-list';
 
 export const dynamic = 'force-dynamic';
@@ -30,32 +32,31 @@ export default async function LeaderboardPage({ params }: { params: Promise<{ id
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-white/90">
-            <Trophy className="h-5 w-5 text-[var(--color-gold)]" /> {guildName} Leaderboard
-          </h2>
-          <p className="text-sm text-white/50">Ranked by total XP earned. Top 100 members.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {isPublic && (
-            <a
-              href={`/leaderboard/${id}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/70 transition-colors hover:bg-white/[0.06]"
-            >
-              <ExternalLink className="h-4 w-4" /> Public page
-            </a>
-          )}
-          <Link
-            href={`/servers/${id}/leveling`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/70 transition-colors hover:bg-white/[0.06]"
-          >
-            <ArrowLeft className="h-4 w-4" /> Leveling
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Trophy className="h-6 w-6 text-[var(--color-gold)]" /> {guildName} Leaderboard
+          </span>
+        }
+        description="Ranked by total XP earned. Top 100 members."
+        actions={
+          <>
+            {isPublic && (
+              <a
+                href={`/leaderboard/${id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonClass('secondary')}
+              >
+                <ExternalLink className="h-4 w-4" /> Public page
+              </a>
+            )}
+            <Link href={`/servers/${id}/leveling`} className={buttonClass('secondary')}>
+              <ArrowLeft className="h-4 w-4" /> Leveling
+            </Link>
+          </>
+        }
+      />
 
       <LeaderboardList rows={leaderboard} />
     </div>

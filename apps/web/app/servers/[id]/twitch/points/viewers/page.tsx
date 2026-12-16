@@ -9,6 +9,8 @@ import {
 } from '../../../../../../components/twitch/points-viewers';
 import { GlassCard } from '../../../../../../components/ui/glass-card';
 import { inputClass } from '../../../../../../components/ui/form';
+import { buttonClass } from '../../../../../../components/ui/button';
+import { EmptyState } from '../../../../../../components/ui/empty-state';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,8 +18,9 @@ const SORTS = { points: 'Points', watch: 'Watch time' } as const;
 type Sort = keyof typeof SORTS;
 
 const pill = (active: boolean) =>
-  `rounded-full border px-3 py-1 text-xs ${active ? 'border-[#9146FF]/60 bg-[#9146FF]/20 text-white' : 'border-white/10 text-white/55 hover:text-white'}`;
-const pagerLink = 'rounded-lg border border-white/10 px-3 py-1.5 text-sm';
+  `rounded-full border px-3 py-1 text-xs ${active ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]' : 'border-[var(--color-line)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'}`;
+const pagerLink = buttonClass('secondary', 'sm');
+const pagerOff = buttonClass('secondary', 'sm', 'pointer-events-none opacity-50');
 
 export default async function TwitchPointsViewersPage({
   params,
@@ -96,9 +99,9 @@ export default async function TwitchPointsViewersPage({
       </PageHeader>
 
       {!config.points.enabled && (
-        <GlassCard className="p-4 text-sm text-white/60">
+        <GlassCard className="p-4 text-sm text-[var(--color-fg-muted)]">
           Loyalty points are off, so nobody is earning right now. Turn them on on the{' '}
-          <Link href={`/servers/${id}/twitch/points`} className="text-white/85 hover:underline">
+          <Link href={`/servers/${id}/twitch/points`} className="text-[var(--color-fg)] hover:underline">
             Points page
           </Link>
           .
@@ -116,14 +119,14 @@ export default async function TwitchPointsViewersPage({
           {sort !== 'points' && <input type="hidden" name="sort" value={sort} />}
           <button
             type="submit"
-            className="rounded-lg border border-white/10 px-3 py-2 text-sm text-white/75 hover:text-white"
+            className={buttonClass('secondary', 'md')}
           >
             Search
           </button>
           {q && (
             <Link
               href={sort === 'points' ? basePath : `${basePath}?sort=${sort}`}
-              className="text-xs text-white/50 hover:text-white"
+              className="text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
             >
               Clear
             </Link>
@@ -140,7 +143,7 @@ export default async function TwitchPointsViewersPage({
 
       <GlassCard className="overflow-x-auto p-0">
         <table className="w-full text-left text-sm">
-          <thead className="text-xs text-white/40">
+          <thead className="text-xs text-[var(--color-fg-muted)]">
             <tr>
               <th className="px-4 py-2 font-medium">#</th>
               <th className="px-4 py-2 font-medium">Viewer</th>
@@ -153,12 +156,17 @@ export default async function TwitchPointsViewersPage({
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-white/45">
-                  {q
-                    ? `Nobody matching “${q}”.`
-                    : page > 1
-                      ? 'Nothing on this page.'
-                      : 'No viewers yet. They show up once points are on and the stream is live.'}
+                <td colSpan={6}>
+                  {q ? (
+                    <EmptyState compact art="pad" title={`Nobody matching “${q}”.`} />
+                  ) : page > 1 ? (
+                    <EmptyState compact art="pad" title="Nothing on this page." />
+                  ) : (
+                    <EmptyState
+                      title="No viewers yet."
+                      description="They show up once points are on and the stream is live."
+                    />
+                  )}
                 </td>
               </tr>
             )}
@@ -166,26 +174,26 @@ export default async function TwitchPointsViewersPage({
               const rank = ranks.get(row.userId) ?? (page - 1) * VIEWERS_PAGE_SIZE + index + 1;
               const showLogin = row.displayName.toLowerCase() !== row.login;
               return (
-                <tr key={row.userId} className="border-t border-white/5 align-middle">
-                  <td className="whitespace-nowrap px-4 py-2 font-mono text-xs text-white/40">
+                <tr key={row.userId} className="border-t border-[var(--color-line-soft)] align-middle">
+                  <td className="whitespace-nowrap px-4 py-2 font-mono text-xs text-[var(--color-fg-muted)]">
                     {rank}
                   </td>
                   <td className="px-4 py-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-white/85">{row.displayName || row.login}</span>
+                      <span className="text-[var(--color-fg)]">{row.displayName || row.login}</span>
                       {showLogin && (
-                        <span className="font-mono text-xs text-white/40">{row.login}</span>
+                        <span className="font-mono text-xs text-[var(--color-fg-muted)]">{row.login}</span>
                       )}
                       {ignored.has(row.login) && <Badge>ignored</Badge>}
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-white/80">
+                  <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-[var(--color-fg-secondary)]">
                     {fmt(row.points)}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-white/60">
+                  <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-[var(--color-fg-muted)]">
                     {formatWatchTime(row.watchSeconds)}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2 text-xs text-white/45">
+                  <td className="whitespace-nowrap px-4 py-2 text-xs text-[var(--color-fg-muted)]">
                     {formatAgo(row.lastSeen.getTime(), now)}
                   </td>
                   <td className="px-4 py-2">
@@ -199,7 +207,7 @@ export default async function TwitchPointsViewersPage({
       </GlassCard>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs text-white/45">
+        <span className="text-xs text-[var(--color-fg-muted)]">
           Page {fmt(Math.min(page, pages))} of {fmt(pages)} · {fmt(total)}{' '}
           {total === 1 ? 'viewer' : 'viewers'}
         </span>
@@ -207,30 +215,30 @@ export default async function TwitchPointsViewersPage({
           {page > 1 ? (
             <Link
               href={href({ page: Math.min(page - 1, pages) })}
-              className={`${pagerLink} text-white/75 hover:text-white`}
+              className={pagerLink}
             >
               ← Previous
             </Link>
           ) : (
-            <span className={`${pagerLink} text-white/25`}>← Previous</span>
+            <span className={pagerOff}>← Previous</span>
           )}
           {page < pages ? (
             <Link
               href={href({ page: page + 1 })}
-              className={`${pagerLink} text-white/75 hover:text-white`}
+              className={pagerLink}
             >
               Next →
             </Link>
           ) : (
-            <span className={`${pagerLink} text-white/25`}>Next →</span>
+            <span className={pagerOff}>Next →</span>
           )}
         </div>
       </div>
 
       <GlassCard className="flex flex-col gap-3 p-5">
         <div>
-          <h3 className="text-sm font-semibold text-white/90">Danger zone</h3>
-          <p className="text-xs text-white/50">
+          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Danger zone</h3>
+          <p className="text-xs text-[var(--color-fg-muted)]">
             Start a new season. Viewers stay listed; only their totals go back to 0.
           </p>
         </div>

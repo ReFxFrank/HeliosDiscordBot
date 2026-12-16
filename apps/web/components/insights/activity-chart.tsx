@@ -9,7 +9,7 @@ export interface ChartSeries {
   values: number[];
 }
 
-const SURFACE = '#0b1322';
+const SURFACE = '#16171a';
 const W = 720;
 const PAD = { top: 14, right: 56, bottom: 26, left: 44 };
 
@@ -69,9 +69,13 @@ export function ActivityChart({
   const paths = useMemo(
     () =>
       series.map((s) => ({
-        line: s.values.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(''),
+        line: s.values
+          .map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`)
+          .join(''),
         area:
-          s.values.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('') +
+          s.values
+            .map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`)
+            .join('') +
           `L${x(n - 1).toFixed(1)},${(PAD.top + innerH).toFixed(1)}L${x(0).toFixed(1)},${(PAD.top + innerH).toFixed(1)}Z`,
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,11 +113,14 @@ export function ActivityChart({
   return (
     <div className="glass rounded-2xl p-4">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-white/85">{title}</h3>
+        <h3 className="text-sm font-semibold text-[var(--color-fg)]">{title}</h3>
         {series.length >= 2 && (
           <div className="flex items-center gap-4">
             {series.map((s) => (
-              <span key={s.name} className="flex items-center gap-1.5 text-xs text-white/60">
+              <span
+                key={s.name}
+                className="flex items-center gap-1.5 text-xs text-[var(--color-fg-muted)]"
+              >
                 <span className="h-0.5 w-4 rounded-full" style={{ backgroundColor: s.color }} />
                 {s.name}
               </span>
@@ -124,7 +131,7 @@ export function ActivityChart({
 
       <div
         ref={wrapRef}
-        className="relative outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-brand)]/60"
+        className="relative outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]"
         tabIndex={0}
         role="img"
         aria-label={`${title} chart — use arrow keys to read values per day`}
@@ -145,7 +152,7 @@ export function ActivityChart({
                 x2={W - PAD.right}
                 y1={tick.yPos}
                 y2={tick.yPos}
-                stroke="rgba(255,255,255,0.06)"
+                stroke="#27282d"
                 strokeWidth={1}
               />
               <text
@@ -153,7 +160,7 @@ export function ActivityChart({
                 y={tick.yPos + 3}
                 textAnchor="end"
                 fontSize={10}
-                fill="rgba(255,255,255,0.38)"
+                fill="#83868e"
                 style={{ fontVariantNumeric: 'tabular-nums' }}
               >
                 {compact(tick.v)}
@@ -178,7 +185,7 @@ export function ActivityChart({
                 y={height - 8}
                 textAnchor="middle"
                 fontSize={10}
-                fill="rgba(255,255,255,0.38)"
+                fill="#83868e"
               >
                 {shortDate(label)}
               </text>
@@ -215,7 +222,7 @@ export function ActivityChart({
                 y={y(s.values[n - 1] ?? 0) + 3.5}
                 fontSize={11}
                 fontWeight={600}
-                fill="rgba(255,255,255,0.85)"
+                fill="#ededef"
               >
                 {compact(s.values[n - 1] ?? 0)}
               </text>
@@ -250,23 +257,23 @@ export function ActivityChart({
 
         {active !== null && (
           <div
-            className="pointer-events-none absolute top-1 z-10 min-w-28 rounded-lg border border-white/10 bg-[#100c1b] px-3 py-2 shadow-xl"
+            className="pointer-events-none absolute top-1 z-10 min-w-28 rounded-lg border border-[var(--color-line)] bg-[var(--color-base-elevated)] px-3 py-2 shadow-[0_16px_40px_-16px_rgb(0_0_0/0.8)]"
             style={
               tooltipLeftPct > 62
                 ? { right: `${100 - tooltipLeftPct + 2}%` }
                 : { left: `${tooltipLeftPct + 2}%` }
             }
           >
-            <p className="text-[10px] uppercase tracking-wide text-white/40">
+            <p className="text-xs text-[var(--color-fg-muted)]">
               {shortDate(labels[active] ?? '')}
             </p>
             {series.map((s) => (
               <p key={s.name} className="mt-0.5 flex items-center gap-1.5 text-xs">
                 <span className="h-0.5 w-3 rounded-full" style={{ backgroundColor: s.color }} />
-                <span className="font-semibold text-white/90">
+                <span className="font-semibold text-[var(--color-fg)]">
                   {(s.values[active] ?? 0).toLocaleString()}
                 </span>
-                <span className="text-white/45">{s.name}</span>
+                <span className="text-[var(--color-fg-muted)]">{s.name}</span>
               </p>
             ))}
           </div>
@@ -275,13 +282,16 @@ export function ActivityChart({
 
       {/* Table twin — every value reachable without hovering. */}
       <details className="mt-2">
-        <summary className="cursor-pointer text-xs text-white/35 hover:text-white/60">
+        <summary className="cursor-pointer text-xs text-[var(--color-fg-subtle)] hover:text-[var(--color-fg-secondary)]">
           View data
         </summary>
         <div className="mt-2 max-h-48 overflow-y-auto">
-          <table className="w-full text-left text-xs" style={{ fontVariantNumeric: 'tabular-nums' }}>
+          <table
+            className="w-full text-left text-xs"
+            style={{ fontVariantNumeric: 'tabular-nums' }}
+          >
             <thead>
-              <tr className="text-white/40">
+              <tr className="text-[var(--color-fg-muted)]">
                 <th className="py-1 pr-3 font-medium">Day</th>
                 {series.map((s) => (
                   <th key={s.name} className="py-1 pr-3 font-medium">
@@ -290,9 +300,9 @@ export function ActivityChart({
                 ))}
               </tr>
             </thead>
-            <tbody className="text-white/70">
+            <tbody className="text-[var(--color-fg-secondary)]">
               {labels.map((label, i) => (
-                <tr key={label} className="border-t border-white/5">
+                <tr key={label} className="border-t border-[var(--color-line-soft)]">
                   <td className="py-1 pr-3">{shortDate(label)}</td>
                   {series.map((s) => (
                     <td key={s.name} className="py-1 pr-3">

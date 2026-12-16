@@ -22,6 +22,8 @@ import { Switch } from './ui/switch';
 import { SettingsSection } from './ui/settings-section';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
+import { buttonClass } from './ui/button';
+import { EmptyState } from './ui/empty-state';
 
 const MAX = 50;
 const selectClass = `${inputClass} appearance-none pr-8`;
@@ -180,10 +182,12 @@ export function AchievementsForm({
         description="Celebrate members when they unlock an achievement (or a new tier)."
       >
         <div className="flex flex-col gap-5">
-          <div className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
+          <div className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
             <div>
-              <p className="text-sm text-white/90">Announce unlocks</p>
-              <p className="text-xs text-white/50">Post a message when a member unlocks one.</p>
+              <p className="text-sm text-[var(--color-fg)]">Announce unlocks</p>
+              <p className="text-xs text-[var(--color-fg-muted)]">
+                Post a message when a member unlocks one.
+              </p>
             </div>
             <Switch
               checked={config.announce}
@@ -213,21 +217,23 @@ export function AchievementsForm({
           type="button"
           onClick={() => addAchievement(newSingle)}
           disabled={config.achievements.length >= MAX}
-          className="glass flex flex-col items-center gap-2 rounded-2xl p-6 text-center transition-colors hover:border-[var(--color-brand)]/40 disabled:opacity-50"
+          className="glass flex flex-col items-center gap-2 rounded-2xl p-6 text-center transition-colors hover:border-[var(--color-line-strong)] disabled:opacity-50"
         >
-          <Square className="h-8 w-8 text-white/50" />
-          <span className="font-semibold text-white/90">Single achievement</span>
-          <span className="text-xs text-white/50">A one-time achievement with no tiers.</span>
+          <Square className="h-8 w-8 text-[var(--color-fg-muted)]" />
+          <span className="font-semibold text-[var(--color-fg)]">Single achievement</span>
+          <span className="text-xs text-[var(--color-fg-muted)]">
+            A one-time achievement with no tiers.
+          </span>
         </button>
         <button
           type="button"
           onClick={() => addAchievement(newTiered)}
           disabled={config.achievements.length >= MAX}
-          className="glass flex flex-col items-center gap-2 rounded-2xl p-6 text-center transition-colors hover:border-[var(--color-brand)]/40 disabled:opacity-50"
+          className="glass flex flex-col items-center gap-2 rounded-2xl p-6 text-center transition-colors hover:border-[var(--color-line-strong)] disabled:opacity-50"
         >
-          <Layers className="h-8 w-8 text-[var(--color-brand-bright)]" />
-          <span className="font-semibold text-white/90">Tiered achievement</span>
-          <span className="text-xs text-white/50">
+          <Layers className="h-8 w-8 text-[var(--color-accent)]" />
+          <span className="font-semibold text-[var(--color-fg)]">Tiered achievement</span>
+          <span className="text-xs text-[var(--color-fg-muted)]">
             Bronze → Diamond tiers members unlock as they progress.
           </span>
         </button>
@@ -236,7 +242,7 @@ export function AchievementsForm({
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-fg-subtle)]" />
           <input
             className={`${inputClass} pl-9`}
             placeholder="Search for an achievement"
@@ -248,22 +254,24 @@ export function AchievementsForm({
           type="button"
           onClick={addPresets}
           disabled={config.achievements.length >= MAX}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--color-brand)]/30 bg-[var(--color-brand)]/10 px-3 py-2 text-sm font-medium text-[var(--color-brand-bright)] transition-colors hover:bg-[var(--color-brand)]/20 disabled:opacity-50"
+          className={buttonClass('secondary', 'md', 'text-[var(--color-accent)]')}
         >
           <Sparkles className="h-4 w-4" /> Add starter set
         </button>
-        <span className="shrink-0 text-xs text-white/40">
+        <span className="shrink-0 text-xs text-[var(--color-fg-muted)]">
           {config.achievements.length}/{MAX}
         </span>
       </div>
 
       {/* Grid */}
       {config.achievements.length === 0 ? (
-        <p className="text-sm text-white/50">
-          No achievements yet. Create one above, or add the starter set.
-        </p>
+        <EmptyState
+          bordered
+          title="No achievements yet"
+          description="Create one above, or add the starter set."
+        />
       ) : visible.length === 0 ? (
-        <p className="text-sm text-white/50">No achievements match “{query}”.</p>
+        <p className="text-sm text-[var(--color-fg-muted)]">No achievements match “{query}”.</p>
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
           {visible.map((a) => (
@@ -322,35 +330,41 @@ function AchievementCard({
   return (
     <div className={`glass flex flex-col rounded-2xl p-4 ${a.enabled ? '' : 'opacity-60'}`}>
       <div className="flex items-start gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/[0.04] text-lg">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--color-surface-raised)] text-lg">
           {tiered ? '🎖️' : '🏆'}
         </span>
         <button type="button" onClick={onToggleExpand} className="min-w-0 flex-1 text-left">
-          <p className="truncate font-semibold text-white/90">{a.name || 'Untitled'}</p>
-          <p className="truncate text-xs text-white/50">
+          <p className="truncate font-semibold text-[var(--color-fg)]">{a.name || 'Untitled'}</p>
+          <p className="truncate text-xs text-[var(--color-fg-muted)]">
             {a.description || ACHIEVEMENT_TYPE_LABELS[a.type]}
           </p>
         </button>
-        <Switch checked={a.enabled} onChange={(next) => onPatch({ enabled: next })} label="Enabled" />
+        <Switch
+          checked={a.enabled}
+          onChange={(next) => onPatch({ enabled: next })}
+          label="Enabled"
+        />
         <button type="button" onClick={onToggleExpand} aria-label="Expand">
           <ChevronDown
-            className={`h-5 w-5 text-white/40 transition-transform ${expanded ? 'rotate-180' : ''}`}
+            className={`h-5 w-5 text-[var(--color-fg-muted)] transition-transform ${expanded ? 'rotate-180' : ''}`}
           />
         </button>
       </div>
 
       {/* Tier summary (collapsed) */}
       {!expanded && (
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 pl-14 text-xs text-white/55">
+        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 pl-14 text-xs text-[var(--color-fg-muted)]">
           {tiered ? (
             a.tiers.map((t, i) => (
               <span key={i} className="tabular-nums">
                 {ACHIEVEMENT_TIER_EMOJI[tierAt(i)]} {ACHIEVEMENT_TIER_LABELS[tierAt(i)]}{' '}
-                <span className="font-mono text-white/70">{t.threshold.toLocaleString('en-US')}</span>
+                <span className="font-mono text-[var(--color-fg-secondary)]">
+                  {t.threshold.toLocaleString('en-US')}
+                </span>
               </span>
             ))
           ) : (
-            <span className="font-mono text-white/70">
+            <span className="font-mono text-[var(--color-fg-secondary)]">
               {a.tiers[0]?.threshold.toLocaleString('en-US')} {unit}
             </span>
           )}
@@ -359,7 +373,7 @@ function AchievementCard({
 
       {/* Editor (expanded) */}
       {expanded && (
-        <div className="mt-4 flex flex-col gap-4 border-t border-white/10 pt-4">
+        <div className="mt-4 flex flex-col gap-4 border-t border-[var(--color-line)] pt-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Name">
               <input
@@ -396,13 +410,16 @@ function AchievementCard({
           </Field>
 
           <div className="flex flex-col gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-white/40">
+            <p className="text-xs font-medium text-[var(--color-fg-subtle)]">
               {tiered ? 'Tiers' : 'Threshold & rewards'}
             </p>
             {a.tiers.map((tier, i) => (
-              <div key={i} className="rounded-lg border border-white/10 bg-white/[0.02] p-3">
+              <div
+                key={i}
+                className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-3"
+              >
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm font-medium text-white/80">
+                  <span className="text-sm font-medium text-[var(--color-fg-secondary)]">
                     {tiered
                       ? `${ACHIEVEMENT_TIER_EMOJI[tierAt(i)]} ${ACHIEVEMENT_TIER_LABELS[tierAt(i)]}`
                       : 'Requirement'}
@@ -411,7 +428,7 @@ function AchievementCard({
                     <button
                       type="button"
                       onClick={() => onRemoveTier(i)}
-                      className="text-white/40 hover:text-[var(--color-danger)]"
+                      className="text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
                       aria-label="Remove tier"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -456,18 +473,14 @@ function AchievementCard({
               <button
                 type="button"
                 onClick={onAddTier}
-                className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-dashed border-white/15 px-3 py-1.5 text-xs text-white/70 transition-colors hover:border-[var(--color-brand)]/50 hover:text-white/90"
+                className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-dashed border-[var(--color-line-strong)] px-3 py-1.5 text-xs text-[var(--color-fg-secondary)] transition-colors hover:border-[var(--color-accent-line)] hover:text-[var(--color-fg)]"
               >
                 <Plus className="h-3.5 w-3.5" /> Add tier
               </button>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onRemove}
-            className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-xs text-white/60 transition-colors hover:border-[var(--color-danger)]/40 hover:text-[var(--color-danger)]"
-          >
+          <button type="button" onClick={onRemove} className={buttonClass('danger', 'sm', 'w-fit')}>
             <Trash2 className="h-3.5 w-3.5" /> Delete achievement
           </button>
         </div>
@@ -482,7 +495,7 @@ function SelectChevron() {
       aria-hidden
       viewBox="0 0 20 20"
       fill="none"
-      className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40"
+      className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-fg-muted)]"
     >
       <path
         d="M6 8l4 4 4-4"

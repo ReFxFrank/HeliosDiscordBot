@@ -13,13 +13,14 @@ import {
 import { GlassCard } from '../ui/glass-card';
 import { Field, monoInputClass } from '../ui/form';
 import { Switch } from '../ui/switch';
+import { buttonClass } from '../ui/button';
 
 type Account = { login: string; displayName: string } | null;
 
 function Dot({ ok }: { ok: boolean | null }) {
   return (
     <span
-      className={`h-2 w-2 shrink-0 rounded-full ${ok === null ? 'bg-white/30' : ok ? 'bg-[var(--color-success)]' : 'bg-[var(--color-danger)]'}`}
+      className={`h-2 w-2 shrink-0 rounded-full ${ok === null ? 'bg-[var(--color-fg-subtle)]' : ok ? 'bg-[var(--color-success)]' : 'bg-[var(--color-danger)]'}`}
     />
   );
 }
@@ -114,7 +115,7 @@ export function TwitchOverview({
 
   if (!twitchReady) {
     return (
-      <GlassCard className="p-4 text-sm text-white/70">
+      <GlassCard className="p-4 text-sm text-[var(--color-fg-secondary)]">
         This bot has no Twitch app set up (TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET on the server).
       </GlassCard>
     );
@@ -138,7 +139,7 @@ export function TwitchOverview({
     <div className="flex flex-col gap-4">
       {notice && (
         <p
-          className={`rounded-lg border px-3 py-2 text-sm text-white/80 ${notice.ok ? 'border-[var(--color-success)]/30 bg-[var(--color-success)]/10' : 'border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10'}`}
+          className={`rounded-lg border px-3 py-2 text-sm text-[var(--color-fg-secondary)] ${notice.ok ? 'border-[var(--color-success)]/30 bg-[var(--color-success)]/10' : 'border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10'}`}
         >
           {notice.text}
         </p>
@@ -146,7 +147,7 @@ export function TwitchOverview({
       {actionError && (
         <p
           role="alert"
-          className="rounded-lg border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10 px-3 py-2 text-sm text-white/80"
+          className="rounded-lg border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10 px-3 py-2 text-sm text-[var(--color-fg-secondary)]"
         >
           {actionError}
         </p>
@@ -155,8 +156,8 @@ export function TwitchOverview({
       <GlassCard className="flex flex-col gap-4 p-5">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-semibold text-white/90">Twitch Chat Bot</h3>
-            <p className="text-xs text-white/50">
+            <h3 className="text-sm font-semibold text-[var(--color-fg)]">Twitch Chat Bot</h3>
+            <p className="text-xs text-[var(--color-fg-muted)]">
               {enabled
                 ? 'On: the bot is in chat when everything below is green.'
                 : 'Off: the bot stays out of chat.'}
@@ -165,7 +166,7 @@ export function TwitchOverview({
           <Switch checked={enabled} disabled={pending} onChange={toggle} label="Twitch Chat Bot" />
         </div>
         {enabled && status && (
-          <ul className="flex flex-col gap-1.5 text-sm text-white/75">
+          <ul className="flex flex-col gap-1.5 text-sm text-[var(--color-fg-secondary)]">
             <li className="flex items-center gap-2">
               <Dot ok={status.connected} />
               {status.connected ? `Reading ${status.channel}’s chat` : 'Not in chat'}
@@ -182,19 +183,19 @@ export function TwitchOverview({
               <Dot ok={status.live ? true : null} />
               {status.live ? 'Live now' : 'Offline'}
             </li>
-            {status.problem && <li className="pl-4 text-xs text-white/55">{status.problem}</li>}
+            {status.problem && <li className="pl-4 text-xs text-[var(--color-fg-muted)]">{status.problem}</li>}
           </ul>
         )}
         {enabled && !status && (
-          <p className="text-xs text-white/45">Waiting for the bot to report in…</p>
+          <p className="text-xs text-[var(--color-fg-muted)]">Waiting for the bot to report in…</p>
         )}
       </GlassCard>
 
       <div className="grid gap-4 md:grid-cols-2">
         <GlassCard className="flex flex-col gap-3 p-5">
           <div>
-            <h3 className="text-sm font-semibold text-white/90">Bot account</h3>
-            <p className="text-xs text-white/50">
+            <h3 className="text-sm font-semibold text-[var(--color-fg)]">Bot account</h3>
+            <p className="text-xs text-[var(--color-fg-muted)]">
               {bot ? `Chatting as ${bot.displayName}.` : 'The Twitch account the bot chats as.'}
             </p>
           </div>
@@ -209,7 +210,7 @@ export function TwitchOverview({
               <div className="flex flex-wrap gap-2">
                 <a
                   href={connectUrl('bot')}
-                  className="rounded-lg bg-[#9146FF] px-3 py-2 text-sm font-medium text-white hover:opacity-90"
+                  className={buttonClass('primary', 'md')}
                 >
                   {bot ? 'Reconnect' : 'Connect bot account'}
                 </a>
@@ -218,19 +219,19 @@ export function TwitchOverview({
                     type="button"
                     disabled={pending}
                     onClick={() => disconnect('bot')}
-                    className="rounded-lg border border-white/10 px-3 py-2 text-sm text-white/70 hover:text-white disabled:opacity-50"
+                    className={buttonClass('secondary', 'md')}
                   >
                     Disconnect
                   </button>
                 )}
               </div>
-              <p className="text-xs text-white/40">
+              <p className="text-xs text-[var(--color-fg-muted)]">
                 Twitch signs in whoever is logged in on twitch.tv in this browser, so log in there
                 as the bot first (or use a private window).
               </p>
             </>
           ) : (
-            <p className="text-xs text-white/45">
+            <p className="text-xs text-[var(--color-fg-muted)]">
               {bot
                 ? 'Every server on this bot shares this account, so only the bot’s owner can change it.'
                 : 'Not connected yet. Every server on this bot shares one account, so ask the bot’s owner to connect it.'}
@@ -240,8 +241,8 @@ export function TwitchOverview({
 
         <GlassCard className="flex flex-col gap-3 p-5">
           <div>
-            <h3 className="text-sm font-semibold text-white/90">Broadcaster</h3>
-            <p className="text-xs text-white/50">
+            <h3 className="text-sm font-semibold text-[var(--color-fg)]">Broadcaster</h3>
+            <p className="text-xs text-[var(--color-fg-muted)]">
               {broadcaster
                 ? `${broadcaster.displayName} is connected.`
                 : 'Optional. The streamer connects once to unlock sub/bits/hype/poll alerts, channel point rewards and !settitle / !setgame.'}
@@ -256,25 +257,25 @@ export function TwitchOverview({
             {channel ? (
               <a
                 href={connectUrl('broadcaster')}
-                className="rounded-lg border border-[#9146FF]/60 px-3 py-2 text-sm font-medium text-white hover:bg-[#9146FF]/20"
+                className={buttonClass('secondary', 'md')}
               >
                 {broadcaster ? 'Reconnect' : `Connect ${channel}`}
               </a>
             ) : (
-              <p className="text-xs text-white/45">Set the channel first.</p>
+              <p className="text-xs text-[var(--color-fg-muted)]">Set the channel first.</p>
             )}
             {broadcaster && (
               <button
                 type="button"
                 disabled={pending}
                 onClick={() => disconnect('broadcaster')}
-                className="rounded-lg border border-white/10 px-3 py-2 text-sm text-white/70 hover:text-white disabled:opacity-50"
+                className={buttonClass('secondary', 'md')}
               >
                 Disconnect
               </button>
             )}
           </div>
-          <p className="text-xs text-white/40">
+          <p className="text-xs text-[var(--color-fg-muted)]">
             Must be signed in to Twitch as {channel ?? 'the streamer'}.
           </p>
         </GlassCard>
@@ -300,13 +301,13 @@ export function TwitchOverview({
                 type="button"
                 disabled={pending}
                 onClick={saveChannel}
-                className="rounded-lg bg-[var(--color-brand)] px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                className={buttonClass('primary', 'md')}
               >
                 Save
               </button>
             </div>
           </Field>
-          {channelMessage && <p className="mt-1 text-xs text-white/55">{channelMessage}</p>}
+          {channelMessage && <p className="mt-1 text-xs text-[var(--color-fg-muted)]">{channelMessage}</p>}
         </div>
       </GlassCard>
 
@@ -315,10 +316,10 @@ export function TwitchOverview({
           <Link
             key={path}
             href={`/servers/${guildId}/twitch${path}`}
-            className="glass rounded-xl px-4 py-3 transition-colors hover:bg-white/[0.04]"
+            className="glass rounded-xl px-4 py-3 transition-colors hover:bg-[var(--color-surface-raised)]"
           >
-            <p className="text-sm font-medium text-white/90">{title}</p>
-            <p className="text-xs text-white/45">{subtitle}</p>
+            <p className="text-sm font-medium text-[var(--color-fg)]">{title}</p>
+            <p className="text-xs text-[var(--color-fg-muted)]">{subtitle}</p>
           </Link>
         ))}
       </div>

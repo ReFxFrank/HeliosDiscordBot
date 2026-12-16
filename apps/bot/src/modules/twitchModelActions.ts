@@ -1,4 +1,5 @@
 import {
+  BONK_ACTION_QUEUE_MAX,
   bonkHotkeyEvent,
   bonkHotkeyMissing,
   bonkOverlayKey,
@@ -102,6 +103,10 @@ export function modelActionProblem(
   const problem = bonkOverlayProblem(status, now);
   if (problem || !status) return problem;
   if (!status.model) return 'no model is loaded in VTube Studio right now.';
+  // The overlay plays one action at a time and holds only a few waiting.
+  if ((status.queued ?? 0) >= BONK_ACTION_QUEUE_MAX) {
+    return 'the model is busy, try again in a moment.';
+  }
   if (bonkHotkeyMissing(status, action.hotkey)) {
     return `the model in VTube Studio doesn’t have the “${action.hotkey.name}” hotkey right now.`;
   }

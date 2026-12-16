@@ -12,9 +12,9 @@ export const dynamic = 'force-dynamic';
 function Stat({ label, value, sub }: { label: string; value: string; sub?: ReactNode }) {
   return (
     <GlassCard className="flex flex-col gap-0.5 p-4">
-      <span className="text-xs text-white/45">{label}</span>
-      <span className="text-2xl font-semibold tabular-nums text-white/90">{value}</span>
-      {sub && <span className="text-xs text-white/40">{sub}</span>}
+      <span className="text-xs text-[var(--color-fg-muted)]">{label}</span>
+      <span className="text-2xl font-semibold tabular-nums text-[var(--color-fg)]">{value}</span>
+      {sub && <span className="text-xs text-[var(--color-fg-muted)]">{sub}</span>}
     </GlassCard>
   );
 }
@@ -39,7 +39,7 @@ export default async function TwitchPointsPage({ params }: { params: Promise<{ i
         spend them on mini-games and raffles. The commands (!points, !gamble, !heist…) are listed on{' '}
         <Link
           href={`/servers/${id}/twitch/defaults`}
-          className="text-white/75 underline-offset-2 hover:underline"
+          className="text-[var(--color-fg-secondary)] underline-offset-2 hover:underline"
         >
           Default Commands
         </Link>
@@ -52,7 +52,7 @@ export default async function TwitchPointsPage({ params }: { params: Promise<{ i
           sub={
             <Link
               href={`/servers/${id}/twitch/points/viewers`}
-              className="text-white/55 hover:text-white"
+              className="text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
             >
               See the leaderboard →
             </Link>

@@ -3,6 +3,7 @@ import { embedSpecSchema, type EmbedSpec } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildChannels } from '../../../../lib/discord-guild';
 import { EmbedsManager, type SavedEmbedDTO } from '../../../../components/embeds-manager';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,14 +29,19 @@ export default async function EmbedsPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Embed Builder</h2>
-        <p className="text-sm text-white/50">
-          Design rich embeds with a live preview and post them to any channel — rules, read-me,
-          FAQs, announcements. Deploying a posted embed again <span className="text-white/70">edits
-          the original message in place</span>, so pinned posts stay pinned.
-        </p>
-      </div>
+      <PageHeader
+        title="Embed Builder"
+        description={
+          <>
+            Design rich embeds with a live preview and post them to any channel — rules, read-me,
+            FAQs, announcements. Deploying a posted embed again{' '}
+            <span className="text-[var(--color-fg-secondary)]">
+              edits the original message in place
+            </span>
+            , so pinned posts stay pinned.
+          </>
+        }
+      />
       <EmbedsManager guildId={id} embeds={embeds} channels={channels} />
     </div>
   );

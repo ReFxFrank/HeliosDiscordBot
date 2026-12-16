@@ -5,6 +5,7 @@ import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { SettingsForm } from '../../../../components/settings-form';
 import { ConfigTransfer } from '../../../../components/config-transfer';
+import { PageHeader } from '../../../../components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,12 +30,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-lg font-semibold text-white/90">Server settings</h2>
-        <p className="text-sm text-white/50">
-          Bot masters, language, timezone, and legacy prefix.
-        </p>
-      </div>
+      <PageHeader
+        title="Server settings"
+        description={
+          <>
+            Bot masters, language, timezone, and legacy prefix.
+          </>
+        }
+      />
       <SettingsForm
         guildId={id}
         initialSettings={{

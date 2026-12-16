@@ -685,6 +685,7 @@ describe('Twitch model actions', () => {
       label: 'Shake',
       hotkey: { id: 'ffcf66d18fb44cefb50bc8dcd9fd2fa3', name: 'Anim Shake' },
       kind: 'other',
+      length: 5,
       expression: { mode: 'timed', seconds: 30 },
       command: { enabled: false, name: '', permission: 'everyone', cost: 0, userCooldown: 30 },
       reward: { enabled: false, title: '' },
@@ -694,6 +695,16 @@ describe('Twitch model actions', () => {
       follows: false,
       raids: false,
     });
+  });
+
+  it('keeps an animation length within 0.5 to 60 seconds', () => {
+    const lengthOk = (length: number) =>
+      twitchChatConfigSchema.safeParse({ modelActions: { actions: [action('a1', { length })] } })
+        .success;
+    expect(lengthOk(0.5)).toBe(true);
+    expect(lengthOk(60)).toBe(true);
+    expect(lengthOk(0.4)).toBe(false);
+    expect(lengthOk(61)).toBe(false);
   });
 
   it('checks hotkeys and command names', () => {
@@ -862,6 +873,7 @@ describe('Twitch model actions', () => {
       permission: 'everyone',
       cost: 0,
     });
+    expect([gift, shake, headpat, bitDrop].map((entry) => entry?.length)).toEqual([4.5, 8, 5, 9]);
     expect(headpat?.command).toMatchObject({ enabled: true, name: 'headpat', cost: 0 });
     expect(bitDrop?.bits).toEqual({ enabled: true, min: 100 });
     expect(hairOff).toMatchObject({
