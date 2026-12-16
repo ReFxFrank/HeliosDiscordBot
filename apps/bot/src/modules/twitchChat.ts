@@ -1,7 +1,9 @@
 import {
+  REWARD_REDEMPTION_KEEP_DAYS,
   TWITCH_BOT_ACCOUNT_ID,
   bindUnboundTwitchBroadcaster,
   prisma,
+  pruneRewardRedemptions,
   twitchChannelOwner,
 } from '@refx/database';
 import {
@@ -324,6 +326,11 @@ export class TwitchChatService implements ChatRuntime {
     if (Date.now() - this.lastPrune > 6 * 3_600_000) {
       this.lastPrune = Date.now();
       void pruneModLog();
+      void pruneRewardRedemptions(
+        new Date(Date.now() - REWARD_REDEMPTION_KEEP_DAYS * 86_400_000),
+      ).catch((err: unknown) =>
+        this.ctx.logger.warn({ err }, 'Twitch reward redemption prune failed'),
+      );
     }
     const wanted: { guildId: string; config: TwitchChatConfig }[] = [];
     for (const guildId of this.ctx.client.guilds.cache.keys()) {

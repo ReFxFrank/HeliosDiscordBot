@@ -30,6 +30,8 @@ describe('pickDeletableChannels', () => {
   });
 
   it('refuses non-strings and non-arrays', () => {
+    // A snowflake sent as a number (losing precision) is exactly what's being refused.
+    // eslint-disable-next-line no-loss-of-precision
     expect(pickDeletableChannels([111111111111111111], OURS).ok).toBe(false);
     expect(pickDeletableChannels('111111111111111111', OURS).ok).toBe(false);
     expect(pickDeletableChannels(null, OURS).ok).toBe(false);

@@ -129,41 +129,42 @@ model Guild {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  moduleConfigs          GuildModuleConfig[]
-  auditLogs              DashboardAuditLog[]
-  cases                  ModerationCase[]
-  userLevels             UserLevel[]
-  rolePanels             ReactionRolePanel[]
-  starboard              StarboardMessage[]
-  giveaways              Giveaway[]
-  reminders              Reminder[]
-  scheduledMessages      ScheduledMessage[]
-  tickets                Ticket[]
-  customCommands         CustomCommand[]
-  suggestions            Suggestion[]
-  polls                  Poll[]
-  afkUsers               Afk[]
-  birthdays              Birthday[]
-  inviteUses             InviteUse[]
-  tempVoiceChannels      TempVoiceChannel[]
-  socialSubscriptions    SocialSubscription[]
-  userAchievements       UserAchievement[]
-  memberStats            MemberStat[]
-  insightsDays           GuildInsightsDay[]
-  applicationForms       ApplicationForm[]
-  channelLocks           ChannelLock[]
-  mediaAssets            MediaAsset[]
-  savedEmbeds            SavedEmbed[]
-  twitchQuotes           TwitchQuote[]
-  twitchCounters         TwitchCounter[]
-  twitchBonkCalibrations TwitchBonkCalibration[]
-  twitchModLogs          TwitchModLog[]
-  twitchSongRequests     TwitchSongRequest[]
-  twitchStreams          TwitchStream[]
-  twitchViewers          TwitchViewer[]
-  twitchTtsMessages      TwitchTtsMessage[]
-  twitchCheckIns         TwitchCheckIn[]
-  overlayLinks           OverlayLink[]
+  moduleConfigs           GuildModuleConfig[]
+  auditLogs               DashboardAuditLog[]
+  cases                   ModerationCase[]
+  userLevels              UserLevel[]
+  rolePanels              ReactionRolePanel[]
+  starboard               StarboardMessage[]
+  giveaways               Giveaway[]
+  reminders               Reminder[]
+  scheduledMessages       ScheduledMessage[]
+  tickets                 Ticket[]
+  customCommands          CustomCommand[]
+  suggestions             Suggestion[]
+  polls                   Poll[]
+  afkUsers                Afk[]
+  birthdays               Birthday[]
+  inviteUses              InviteUse[]
+  tempVoiceChannels       TempVoiceChannel[]
+  socialSubscriptions     SocialSubscription[]
+  userAchievements        UserAchievement[]
+  memberStats             MemberStat[]
+  insightsDays            GuildInsightsDay[]
+  applicationForms        ApplicationForm[]
+  channelLocks            ChannelLock[]
+  mediaAssets             MediaAsset[]
+  savedEmbeds             SavedEmbed[]
+  twitchQuotes            TwitchQuote[]
+  twitchCounters          TwitchCounter[]
+  twitchBonkCalibrations  TwitchBonkCalibration[]
+  twitchModLogs           TwitchModLog[]
+  twitchSongRequests      TwitchSongRequest[]
+  twitchStreams           TwitchStream[]
+  twitchViewers           TwitchViewer[]
+  twitchTtsMessages       TwitchTtsMessage[]
+  twitchCheckIns          TwitchCheckIn[]
+  twitchRewardRedemptions TwitchRewardRedemption[]
+  overlayLinks            OverlayLink[]
 
   @@index([ownerId])
 }
@@ -904,7 +905,7 @@ model TwitchBonkCalibration {
 model TwitchModLog {
   id        String   @id @default(cuid())
   guildId   String
-  /// filter | blocked_term | nuke | rollback | command | quote | counter | points | tts | other
+  /// filter | blocked_term | nuke | rollback | command | quote | counter | points | tts | reward | other
   kind      String
   /// The chatter acted on (or who acted, for chat management commands).
   userLogin String?
@@ -1138,4 +1139,44 @@ model TwitchCheckIn {
   @@unique([guildId, streamKey, userId])
   @@index([guildId, userId, createdAt])
   @@index([guildId, createdAt])
+}
+
+enum TwitchRewardRedemptionStatus {
+  PENDING
+  DONE
+  REFUNDED
+}
+
+/// A viewer redeemed one of the bot's rewards (paid with loyalty points) from chat.
+model TwitchRewardRedemption {
+  id          String                       @id @default(cuid())
+  guildId     String
+  /// The reward's id in the TWITCH_CHAT config (it may since have been renamed or deleted).
+  rewardId    String
+  rewardTitle String
+  command     String
+  /// Loyalty points paid (given back on a refund).
+  cost        Int
+  /// The viewer's Twitch user id.
+  userId      String
+  login       String
+  displayName String
+  /// What the viewer typed after the command, cleaned.
+  input       String?
+  /// Twitch's id of the live stream it was redeemed in (null while offline).
+  streamId    String?
+  status      TwitchRewardRedemptionStatus @default(PENDING)
+  createdAt   DateTime                     @default(now())
+  resolvedAt  DateTime?
+  /// Who marked it done or refunded it: "dashboard:<discord id>", or "auto" (skips the queue).
+  resolvedBy  String?
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  /// The queue (pending, newest first) and the recent list.
+  @@index([guildId, status, createdAt])
+  /// Per-stream and per-viewer-per-stream limits, and cooldowns.
+  @@index([guildId, rewardId, streamId, userId])
+  @@index([guildId, rewardId, createdAt])
+  @@index([guildId, rewardId, userId, createdAt])
 }

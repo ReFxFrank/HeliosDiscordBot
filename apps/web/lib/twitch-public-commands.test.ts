@@ -153,6 +153,47 @@ describe('buildSections: commands that don’t work right now', () => {
     expect(model?.commands[2]?.notes).toEqual(['50 flies', 'Live only', '30s cooldown per viewer']);
   });
 
+  it('lists the switched-on rewards after Points, with !rewards among the Points commands', () => {
+    const sections = buildSections(
+      config({
+        points: { enabled: true, name: 'Ribbits' },
+        rewards: {
+          rewards: [
+            {
+              id: 'survivor',
+              title: 'Choose My Survivor',
+              command: 'survivor',
+              description: 'Pick who I play next match!',
+              cost: 1500,
+              input: 'required',
+              inputHint: 'survivor’s name',
+              cooldown: 1200,
+              perStream: 5,
+              perUserPerStream: 1,
+            },
+            { id: 'nap', title: 'Nap', command: 'nap', cost: 0, enabled: false },
+          ],
+        },
+      }),
+    );
+    const ids = sections.map((s) => s.id);
+    expect(ids.indexOf('rewards')).toBe(ids.indexOf('points') + 1);
+    expect(sections.find((s) => s.id === 'points')?.commands.map((c) => c.name)).toContain(
+      'rewards',
+    );
+    const rewards = sections.find((s) => s.id === 'rewards');
+    expect(rewards?.commands).toEqual([
+      expect.objectContaining({
+        name: 'survivor',
+        usage: '<survivor’s name>',
+        permission: null,
+        parts: [{ kind: 'text', text: 'Pick who I play next match!' }],
+        notes: ['1,500 Ribbits', 'Live only', '20m cooldown', '5 per stream', '1 per viewer per stream'],
+      }),
+    ]);
+    expect(names({ rewards: { enabled: false, rewards: [{ id: 'a', title: 'A', command: 'a', cost: 0 }] } })).not.toContain('a');
+  });
+
   it('lists the !ribbit check-in under Points while check-ins are on, even with points off', () => {
     expect(names({ points: { enabled: true } })).not.toContain('ribbit');
     const section = buildSections(

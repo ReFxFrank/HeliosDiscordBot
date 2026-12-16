@@ -21,3 +21,4 @@ export * from './polly';
 export * from './twitchAccount';
 export * from './twitchSongs';
 export * from './twitchCheckIns';
+export * from './twitchRewards';

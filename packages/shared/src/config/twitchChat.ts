@@ -673,6 +673,16 @@ export const TWITCH_DEFAULTS = [
     desc: 'Enter the running raffle; buy more tickets for better odds.',
     cooldown: 0,
   },
+  // Rewards: only answers while the Rewards page has a switched-on reward
+  // (Points may be off when they're all free).
+  {
+    key: 'rewards',
+    name: 'rewards',
+    permission: 'everyone',
+    group: 'Points',
+    desc: 'Lists the rewards you can redeem with points and what they cost.',
+    cooldown: 10,
+  },
   // Check-in: only answers while check-ins are on (Points may be off). No shared
   // cooldown: everyone checks in at once when the stream starts, and each
   // viewer is limited to once per stream anyway.
@@ -2119,6 +2129,309 @@ export const TWITCH_MODEL_ACTION_SUGGESTIONS: readonly Omit<TwitchModelAction, '
   return action;
 });
 
+// ── Rewards ─────────────────────────────────────────────────────────────────
+
+/**
+ * Rewards: the bot's own redeemables, paid with loyalty points instead of
+ * Twitch channel points. A viewer types the reward's command ("!hydrate",
+ * "!survivor Meg"); the bot charges them, records the redemption (in the
+ * streamer's queue on the Rewards page, or straight to done) and announces it
+ * in chat.
+ */
+
+/** Most rewards a channel can set up. */
+export const TWITCH_REWARDS_MAX = 50;
+/** Longest viewer text a redemption keeps (more is cut off). */
+export const TWITCH_REWARD_INPUT_MAX = 200;
+/** Longest announcement template (the sent message is cut to fit Twitch's limit anyway). */
+export const TWITCH_REWARD_MESSAGE_MAX = 300;
+/** Longest cooldown: a week. */
+export const TWITCH_REWARD_COOLDOWN_MAX = 604_800;
+/** Highest per-stream limit (0 = no limit). */
+export const TWITCH_REWARD_LIMIT_MAX = 10_000;
+
+/** Whether a reward takes text from the viewer (Twitch's "require viewer to enter text"). */
+export const TWITCH_REWARD_INPUTS = ['none', 'optional', 'required'] as const;
+export type TwitchRewardInput = (typeof TWITCH_REWARD_INPUTS)[number];
+export const TWITCH_REWARD_INPUT_LABELS: Record<TwitchRewardInput, string> = {
+  none: 'No text',
+  optional: 'Text is optional',
+  required: 'Text is required',
+};
+
+export const TWITCH_REWARD_DEFAULT_MESSAGE = '$(user) redeemed $(reward)! $(input)';
+
+/** The variables an announcement can use (only these; nothing else is filled in). */
+export const TWITCH_REWARD_VARIABLES = [
+  { token: '$(user)', desc: 'Who redeemed it' },
+  { token: '$(reward)', desc: 'The reward’s name' },
+  { token: '$(cost)', desc: 'What it cost' },
+  { token: '$(currency)', desc: 'What points are called here' },
+  { token: '$(input)', desc: 'What the viewer typed after the command' },
+] as const;
+
+const rewardSeconds = z.number().int().min(0).max(TWITCH_REWARD_COOLDOWN_MAX).default(0);
+const rewardLimit = z.number().int().min(0).max(TWITCH_REWARD_LIMIT_MAX).default(0);
+
+export const twitchRewardSchema = z.object({
+  id,
+  enabled: z.boolean().default(true),
+  /** Shown in chat and on the dashboard; emoji are fine (Twitch's limit is 45 too). */
+  title: z.string().trim().min(1, 'Give the reward a name.').max(45, 'Keep the name to 45 characters.'),
+  /** The chat command that redeems it (!name). */
+  command: twitchCommandName,
+  aliases: z.array(twitchCommandName).max(5, 'Five other names at most.').default([]),
+  description: z.string().trim().max(200, 'Keep the description to 200 characters.').default(''),
+  /** Loyalty points it costs (0 = free; needs Points on). */
+  cost: pointAmount(100),
+  /**
+   * Whether the role pricing (VIP discount, mods free) applies. Off = everyone
+   * pays the cost above.
+   */
+  discounts: z.boolean().default(true),
+  input: z.enum(TWITCH_REWARD_INPUTS).default('none'),
+  /** What the viewer should type, for the usage reply ("survivor's name"). */
+  inputHint: z.string().trim().max(40, 'Keep the hint to 40 characters.').default(''),
+  /** Posted in chat when someone redeems it. */
+  message: z
+    .string()
+    .trim()
+    .min(1, 'Write the chat announcement.')
+    .max(TWITCH_REWARD_MESSAGE_MAX, `Keep the announcement to ${TWITCH_REWARD_MESSAGE_MAX} characters.`)
+    .default(TWITCH_REWARD_DEFAULT_MESSAGE),
+  /** Seconds between redemptions by anyone. */
+  cooldown: rewardSeconds,
+  /** Seconds before the same viewer can redeem it again (mods and the broadcaster skip it). */
+  userCooldown: rewardSeconds,
+  /** Redemptions per stream, by anyone (0 = no limit). */
+  perStream: rewardLimit,
+  /** Redemptions per stream by one viewer (0 = no limit). */
+  perUserPerStream: rewardLimit,
+  whenLive: z.boolean().default(true),
+  whenOffline: z.boolean().default(false),
+  /** Mark redemptions done straight away instead of waiting in the queue. */
+  skipQueue: z.boolean().default(false),
+});
+export type TwitchReward = z.infer<typeof twitchRewardSchema>;
+export type TwitchRewardInputValues = z.input<typeof twitchRewardSchema>;
+
+/** Biggest VIP discount, in percent (a VIP always pays at least 1 for a paid reward). */
+export const TWITCH_REWARD_VIP_DISCOUNT_MAX = 90;
+
+/**
+ * Role pricing for every reward with `discounts` on. Subs don't get a price
+ * here: they earn more points instead (the Points page's sub multiplier).
+ */
+export const twitchRewardPricingSchema = z
+  .object({
+    /** Percent off for VIPs (0 = they pay the full cost). */
+    vipDiscount: z
+      .number()
+      .int('Use a whole number of percent.')
+      .min(0, `Use 0 to ${TWITCH_REWARD_VIP_DISCOUNT_MAX} percent.`)
+      .max(TWITCH_REWARD_VIP_DISCOUNT_MAX, `Use 0 to ${TWITCH_REWARD_VIP_DISCOUNT_MAX} percent.`)
+      .default(0),
+    /** Moderators and the broadcaster redeem for nothing. */
+    modsFree: z.boolean().default(true),
+  })
+  .default({});
+export type TwitchRewardPricing = z.infer<typeof twitchRewardPricingSchema>;
+
+const rewardsSchema = z
+  .object({
+    enabled: z.boolean().default(true),
+    pricing: twitchRewardPricingSchema,
+    rewards: z
+      .array(twitchRewardSchema)
+      .max(TWITCH_REWARDS_MAX, `${TWITCH_REWARDS_MAX} rewards at most.`)
+      .default([]),
+  })
+  .default({});
+export type TwitchRewardsConfig = z.infer<typeof rewardsSchema>;
+
+/** Whether a reward's command answers right now (the feature and the reward are on). */
+export function rewardActive(
+  section: Pick<TwitchRewardsConfig, 'enabled'>,
+  reward: Pick<TwitchReward, 'enabled'>,
+): boolean {
+  return section.enabled && reward.enabled;
+}
+
+/** The roles that change what a reward costs, from the chatter's badges. */
+export interface TwitchRewardRoles {
+  broadcaster: boolean;
+  moderator: boolean;
+  vip: boolean;
+}
+
+/**
+ * The roles for a chatter's level (twitchLevelFromBadges: the highest badge
+ * wins, so a moderator is never also counted as a VIP).
+ */
+export function twitchRewardRoles(level: TwitchPermission): TwitchRewardRoles {
+  return {
+    broadcaster: level === 'broadcaster',
+    moderator: level === 'moderator',
+    vip: level === 'vip',
+  };
+}
+
+/**
+ * What this viewer pays for a reward: free rewards stay free; a reward with
+ * `discounts` off costs everyone the same; mods and the broadcaster pay 0
+ * when `modsFree` is on; VIPs pay the cost less `vipDiscount` percent,
+ * rounded up and never below 1; everyone else pays the cost.
+ */
+export function rewardPrice(
+  reward: Pick<TwitchReward, 'cost' | 'discounts'>,
+  pricing: TwitchRewardPricing,
+  roles: TwitchRewardRoles,
+): number {
+  const cost = Number.isFinite(reward.cost) ? Math.max(0, Math.trunc(reward.cost)) : 0;
+  if (cost === 0) return 0;
+  if (!reward.discounts) return cost;
+  if ((roles.broadcaster || roles.moderator) && pricing.modsFree) return 0;
+  const discount = Number.isFinite(pricing.vipDiscount)
+    ? Math.min(TWITCH_REWARD_VIP_DISCOUNT_MAX, Math.max(0, Math.trunc(pricing.vipDiscount)))
+    : 0;
+  if (roles.vip && discount > 0) return Math.max(1, Math.ceil((cost * (100 - discount)) / 100));
+  return cost;
+}
+
+/** "VIPs 20% off, mods free", "Mods free", or "" when there are no perks. */
+export function rewardPerks(pricing: TwitchRewardPricing): string {
+  const parts: string[] = [];
+  if (pricing.vipDiscount > 0) parts.push(`VIPs ${pricing.vipDiscount}% off`);
+  if (pricing.modsFree) parts.push(parts.length > 0 ? 'mods free' : 'Mods free');
+  return parts.join(', ');
+}
+
+/** A reward's command and aliases. */
+export const rewardNames = (reward: Pick<TwitchReward, 'command' | 'aliases'>): string[] => [
+  reward.command,
+  ...reward.aliases,
+];
+
+/**
+ * The switched-on reward whose command or alias is `name` (with or without
+ * "!", any case), or null. Going live, cooldowns and limits are the bot's job.
+ */
+export function rewardByCommand(
+  config: { rewards: TwitchRewardsConfig },
+  name: string,
+): TwitchReward | null {
+  const wanted = name.trim().toLowerCase().replace(/^!+/, '');
+  if (!wanted) return null;
+  const section = config.rewards;
+  return (
+    section.rewards.find(
+      (reward) => rewardActive(section, reward) && rewardNames(reward).includes(wanted),
+    ) ?? null
+  );
+}
+
+/** Control characters, zero-width and direction marks: shown as nothing, or reorder text. */
+const INVISIBLE_CHARS = new RegExp(
+  `[${(
+    [
+      [0x00, 0x1f],
+      [0x7f, 0x9f],
+      [0x200b, 0x200f],
+      [0x2028, 0x202e],
+      [0x2060, 0x206f],
+      [0xfeff, 0xfeff],
+    ] as const
+  )
+    .map(([from, to]) => `${String.fromCharCode(from)}-${String.fromCharCode(to)}`)
+    .join('')}]`,
+  'g',
+);
+
+/**
+ * What a viewer typed for a reward, made safe to post: control characters
+ * and runs of spaces become one space, leading "/" "." "\" (Twitch chat
+ * commands) are dropped, and it's cut to TWITCH_REWARD_INPUT_MAX characters.
+ */
+export function cleanRewardInput(raw: string): string {
+  const text = raw
+    .replace(INVISIBLE_CHARS, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[\s/.\\]+/, '');
+  const chars = Array.from(text);
+  return chars.length > TWITCH_REWARD_INPUT_MAX
+    ? chars.slice(0, TWITCH_REWARD_INPUT_MAX).join('').trimEnd()
+    : text;
+}
+
+export interface TwitchRewardMessageValues {
+  user: string;
+  reward: string;
+  cost: number;
+  currency: string;
+  input: string;
+}
+
+/**
+ * The chat announcement for a redemption. Only $(user), $(reward), $(cost),
+ * $(currency) and $(input) are filled in, in one pass, so text a viewer typed
+ * is never read as a variable. Extra spaces (an empty $(input)) are tidied,
+ * a leading "/" or "." is dropped so it can't be a chat command, and it's
+ * cut to Twitch's message limit. A leading "!" is dropped too, unless the
+ * template itself starts with one: a variable (the viewer's text, mostly)
+ * mustn't make the announcement another bot's command.
+ */
+export function renderRewardMessage(template: string, values: TwitchRewardMessageValues): string {
+  const ownBang = /^\s*!/.test(template);
+  const filled: Record<string, string> = {
+    user: values.user,
+    reward: values.reward,
+    cost: Math.trunc(values.cost).toLocaleString('en-US'),
+    currency: values.currency,
+    input: values.input,
+  };
+  const text = template
+    .replace(/\$\((user|reward|cost|currency|input)\)/gi, (_, key: string) => filled[key.toLowerCase()] ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(ownBang ? /^[\s/.\\]+/ : /^[\s/.\\!]+/, '');
+  const chars = Array.from(text);
+  return chars.length > TWITCH_MESSAGE_MAX
+    ? `${chars.slice(0, TWITCH_MESSAGE_MAX - 1).join('').trimEnd()}…`
+    : text;
+}
+
+/**
+ * The !rewards reply: each switched-on reward's command and base cost, in one
+ * chat message. Rewards that don't fit end as "and 3 more". With `pricing`,
+ * ". VIPs 20% off, mods free." is added when a listed paid reward takes the
+ * role discounts and it still fits.
+ */
+export function rewardsListMessage(
+  rewards: readonly (Pick<TwitchReward, 'command' | 'cost' | 'title'> &
+    Partial<Pick<TwitchReward, 'discounts'>>)[],
+  currency: string,
+  maxLength = 480,
+  pricing?: TwitchRewardPricing,
+): string {
+  if (rewards.length === 0) return 'There are no rewards to redeem right now.';
+  const item = (reward: Pick<TwitchReward, 'command' | 'cost'>) =>
+    `!${reward.command} (${reward.cost > 0 ? `${reward.cost.toLocaleString('en-US')}` : 'free'})`;
+  const build = (items: string[], more: number) =>
+    `Rewards (${currency}): ${items.join(' · ')}${more > 0 ? ` and ${more} more` : ''}`;
+  const items: string[] = [];
+  for (const [index, reward] of rewards.entries()) {
+    const next = [...items, item(reward)];
+    if (items.length > 0 && build(next, rewards.length - index - 1).length > maxLength) break;
+    items.push(item(reward));
+  }
+  const message = build(items, rewards.length - items.length);
+  const discounted = rewards.some((reward) => reward.cost > 0 && reward.discounts !== false);
+  const perks = pricing && discounted ? rewardPerks(pricing) : '';
+  const withPerks = perks ? `${message}. ${perks}.` : message;
+  return (withPerks.length <= maxLength ? withPerks : message).slice(0, TWITCH_MESSAGE_MAX);
+}
+
 // ── Whole config ────────────────────────────────────────────────────────────
 
 export const twitchChatConfigSchema = z.preprocess(
@@ -2187,6 +2500,7 @@ export const twitchChatConfigSchema = z.preprocess(
       bonk: bonkSchema,
       checkIn: checkInSchema,
       modelActions: modelActionsSchema,
+      rewards: rewardsSchema,
     })
     .superRefine((config, ctx) => {
       const defaultNames = new Map<string, TwitchDefaultKey>();
@@ -2209,11 +2523,33 @@ export const twitchChatConfigSchema = z.preprocess(
           modelActionNames.set(action.command.name, action.label);
         }
       }
+      // Reward commands and aliases that answer right now, by name (to their
+      // title), reported from the custom command's and model action's side too.
+      const rewardTitles = new Map<string, string>();
+      for (const reward of config.rewards.rewards) {
+        if (!rewardActive(config.rewards, reward)) continue;
+        for (const name of rewardNames(reward)) {
+          if (!rewardTitles.has(name)) rewardTitles.set(name, reward.title);
+        }
+      }
       const customNames = new Map<string, string>();
       config.commands.forEach((command, index) => {
         for (const name of [command.name, ...command.aliases]) {
           const owner = defaultNames.get(name);
           const actionLabel = modelActionNames.get(name);
+          const rewardTitle = rewardTitles.get(name);
+          if (
+            rewardTitle !== undefined &&
+            actionLabel === undefined &&
+            owner === undefined &&
+            command.enabled
+          ) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['commands', index, 'name'],
+              message: `!${name} is the “${rewardTitle}” reward’s command (Rewards page). Pick another name, or switch that reward off first.`,
+            });
+          }
           // A default owning the name is already reported (for both sides).
           if (actionLabel !== undefined && owner === undefined && command.enabled) {
             ctx.addIssue({
@@ -2430,6 +2766,12 @@ export const twitchChatConfigSchema = z.preprocess(
               path: at(index, 'command', 'name'),
               message: `!${name} is a custom command. Switch that command off or pick another name.`,
             });
+          } else if (rewardTitles.has(name)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'command', 'name'),
+              message: `!${name} is the “${rewardTitles.get(name)}” reward’s command (Rewards page). Pick another name.`,
+            });
           }
           const other = actionNames.get(name);
           if (other !== undefined && other !== action.id) {
@@ -2445,6 +2787,70 @@ export const twitchChatConfigSchema = z.preprocess(
               code: z.ZodIssueCode.custom,
               path: at(index, 'command', 'cost'),
               message: `Turn on Points to charge for !${name}, or set the cost to 0.`,
+            });
+          }
+        });
+      }
+      {
+        const section = config.rewards;
+        const at = (index: number, ...path: (string | number)[]) => [
+          'rewards',
+          'rewards',
+          index,
+          ...path,
+        ];
+        const liveCustomNames = new Set<string>();
+        for (const command of config.commands) {
+          if (!command.enabled) continue;
+          for (const name of [command.name, ...command.aliases]) liveCustomNames.add(name);
+        }
+        const ids = new Set<string>();
+        const taken = new Map<string, string>();
+        section.rewards.forEach((reward, index) => {
+          if (ids.has(reward.id)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'id'),
+              message: 'Two rewards share an id.',
+            });
+          }
+          ids.add(reward.id);
+          if (!reward.whenLive && !reward.whenOffline) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'whenLive'),
+              message: 'Let it work while live, offline or both.',
+            });
+          }
+          // The rest only matters while the reward can actually be redeemed.
+          if (!rewardActive(section, reward)) return;
+          const names = rewardNames(reward);
+          names.forEach((name, position) => {
+            const path = position === 0 ? at(index, 'command') : at(index, 'aliases', position - 1);
+            const owner = defaultNames.get(name);
+            const actionLabel = modelActionNames.get(name);
+            const problem =
+              owner !== undefined
+                ? owner === 'checkin'
+                  ? `!${name} is the check-in command (Points page). Pick another name.`
+                  : `!${name} is a default command (turn that off first).`
+                : actionLabel !== undefined
+                  ? `!${name} is the “${actionLabel}” model action’s command (Model page). Pick another name.`
+                  : liveCustomNames.has(name)
+                    ? `!${name} is a custom command. Switch that command off or pick another name.`
+                    : names.indexOf(name) !== position
+                      ? `!${name} is listed twice.`
+                      : taken.has(name) && taken.get(name) !== reward.id
+                        ? `!${name} is used by two rewards.`
+                        : null;
+            if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path, message: problem });
+            if (!taken.has(name)) taken.set(name, reward.id);
+          });
+          if (reward.cost > 0 && !points.enabled) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'cost'),
+              message: `Turn on Points to charge for !${reward.command}, or set the cost to 0.`,
             });
           }
         });
@@ -2484,6 +2890,7 @@ export const TWITCH_SECTIONS = [
   'bonk',
   'checkIn',
   'modelActions',
+  'rewards',
 ] as const satisfies readonly (keyof TwitchChatConfig)[];
 export type TwitchSection = (typeof TWITCH_SECTIONS)[number];
 
@@ -2504,10 +2911,15 @@ export function twitchDefaultAvailable(
       barrageCommand: { enabled: boolean };
     };
     checkIn?: { enabled: boolean };
+    rewards?: { enabled: boolean; rewards: readonly { enabled: boolean }[] };
   },
 ): boolean {
-  // Checked before the group: it's listed under Points but works without them.
+  // Checked before the group: these are listed under Points but work without them.
   if (doc.key === 'checkin') return config.checkIn?.enabled === true;
+  if (doc.key === 'rewards') {
+    const rewards = config.rewards;
+    return rewards?.enabled === true && rewards.rewards.some((reward) => reward.enabled);
+  }
   if (doc.group === 'Points') return config.points.enabled;
   if (doc.group === 'TTS') return config.tts.enabled && config.tts.command.enabled;
   if (doc.group === 'Bonk') {
@@ -2592,6 +3004,10 @@ export function twitchChatConfigProblems(config: unknown): string[] {
     if (section === 'modelActions' && index === 'actions' && typeof issue.path[2] === 'number') {
       const label = data.modelActions?.actions?.[issue.path[2]]?.label;
       return `Model action “${label || issue.path[2] + 1}”: ${issue.message}`;
+    }
+    if (section === 'rewards' && index === 'rewards' && typeof issue.path[2] === 'number') {
+      const title = data.rewards?.rewards?.[issue.path[2]]?.title;
+      return `Reward “${title || issue.path[2] + 1}”: ${issue.message}`;
     }
     return issue.message;
   });

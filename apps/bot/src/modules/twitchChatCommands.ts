@@ -3,6 +3,8 @@ import {
   TWITCH_PERMISSIONS,
   modelActionByCommand,
   modelActionCommandActive,
+  rewardActive,
+  rewardByCommand,
   twitchCanUse,
   twitchDefaultAvailable,
   twitchLevelFromBadges,
@@ -51,6 +53,7 @@ import {
 import type { ChannelState, ChatEvent, ChatRuntime, Chatter } from './twitchChatRuntime';
 import { handleBonkCommand } from './twitchBonk';
 import { handleModelActionCommand } from './twitchModelActions';
+import { handleRewardCommand, rewardInputText, rewardsReply } from './twitchRewards';
 import { handleCheckIn } from './twitchCheckIn';
 import { handlePointsCommand } from './twitchChatPoints';
 import { handleSongCommand } from './twitchChatSongs';
@@ -324,6 +327,19 @@ async function runCommand(
     )
       return true;
     await handleModelActionCommand(rt, state, chatter, action);
+    return true;
+  }
+  // Rewards (paid with loyalty points) likewise: the config refuses a
+  // switched-on custom command, default or model action with the same name.
+  const reward = rewardByCommand(state.config, name);
+  if (reward) {
+    // Shared Chat: a partner channel's viewers can't redeem this channel's rewards.
+    if (
+      event?.source_broadcaster_user_id &&
+      event.source_broadcaster_user_id !== state.broadcasterId
+    )
+      return true;
+    await handleRewardCommand(rt, state, chatter, reward, rewardInputText(event, args));
     return true;
   }
   const command = state.config.commands.find(
@@ -690,6 +706,9 @@ async function runDefault(
           names.push(`!${action.command.name}`);
         }
       }
+      for (const reward of config.rewards.rewards) {
+        if (rewardActive(config.rewards, reward)) names.push(`!${reward.command}`);
+      }
       await say(
         names.length
           ? `Commands: ${names.join(', ')}`.slice(0, 480)
@@ -896,6 +915,9 @@ async function runDefault(
     case 'raffle':
     case 'join':
       await handlePointsCommand(rt, state, chatter, key, args);
+      return;
+    case 'rewards':
+      await say(rewardsReply(config));
       return;
     case 'tts':
       // Shared Chat: a partner channel's viewers can't have messages read on

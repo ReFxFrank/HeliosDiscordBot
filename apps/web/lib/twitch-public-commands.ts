@@ -2,6 +2,7 @@ import {
   TWITCH_DEFAULTS,
   TWITCH_PERMISSION_LABELS,
   modelActionCommandActive,
+  rewardActive,
   twitchDefaultAvailable,
   twitchPermissionRank,
   type TwitchChatConfig,
@@ -121,6 +122,11 @@ export function buildSections(config: TwitchChatConfig, now = Date.now()): Publi
       };
     });
     if (commands.length > 0) sections.push({ id: group.toLowerCase(), title, commands });
+    // Rewards (paid with points) right after the points commands.
+    if (group === 'Points') {
+      const rewards = rewardCommands(config);
+      if (rewards.length > 0) sections.push({ id: 'rewards', title: 'Rewards', commands: rewards });
+    }
     // Model actions' commands go right after Bonk's (both play on the streamer's model).
     if (group === 'Bonk') {
       const model = modelCommands(config);
@@ -153,6 +159,39 @@ function modelCommands(config: TwitchChatConfig): PublicCommand[] {
           section.liveOnly ? 'Live only' : null,
           // Mods skip it, like Bonk's.
           cooldown ? `${cooldown} per viewer` : null,
+        ].filter((n): n is string => Boolean(n)),
+      };
+    });
+}
+
+/** The rewards viewers can redeem right now, in the order they're listed. */
+function rewardCommands(config: TwitchChatConfig): PublicCommand[] {
+  const section = config.rewards;
+  const currency = config.points.name.trim() || 'points';
+  return section.rewards
+    .filter((reward) => rewardActive(section, reward))
+    .map((reward) => {
+      const cooldown = cooldownNote(reward.cooldown);
+      const perViewer = cooldownNote(reward.userCooldown);
+      return {
+        key: `reward:${reward.id}`,
+        name: reward.command,
+        aliases: [...reward.aliases],
+        usage:
+          reward.input === 'none'
+            ? ''
+            : `${reward.input === 'optional' ? '[' : '<'}${reward.inputHint || 'text'}${reward.input === 'optional' ? ']' : '>'}`,
+        ...permission('everyone'),
+        parts: [{ kind: 'text', text: reward.description || `Redeem “${reward.title}”.` }],
+        notes: [
+          reward.cost > 0 ? `${reward.cost.toLocaleString('en-US')} ${currency}` : 'Free',
+          !reward.whenLive ? 'Offline only' : !reward.whenOffline ? 'Live only' : null,
+          cooldown,
+          perViewer ? `${perViewer} per viewer` : null,
+          reward.perStream > 0 ? `${reward.perStream.toLocaleString('en-US')} per stream` : null,
+          reward.perUserPerStream > 0
+            ? `${reward.perUserPerStream.toLocaleString('en-US')} per viewer per stream`
+            : null,
         ].filter((n): n is string => Boolean(n)),
       };
     });

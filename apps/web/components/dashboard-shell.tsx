@@ -6,6 +6,7 @@ import {
   BellRing,
   Calculator,
   Coins,
+  Gift,
   Hammer,
   Hash,
   KeyRound,
@@ -128,6 +129,7 @@ export function DashboardShell({
         label: 'Loyalty',
         items: [
           { href: t('/points'), label: 'Points', icon: icon(Coins) },
+          { href: t('/rewards'), label: 'Rewards', icon: icon(Gift) },
           { href: t('/points/viewers'), label: 'Viewers', icon: icon(Trophy) },
         ],
       },

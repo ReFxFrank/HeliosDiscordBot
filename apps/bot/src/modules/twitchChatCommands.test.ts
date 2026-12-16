@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { twitchChatConfigSchema, type TwitchCommand } from '@refx/shared';
 import { handleChatMessage, whisperOnCooldown } from './twitchChatCommands';
 import { handleModelActionCommand } from './twitchModelActions';
+import { handleRewardCommand } from './twitchRewards';
 import type { ChannelState, ChatRuntime, Chatter } from './twitchChatRuntime';
 
 // Nothing here touches the database or Redis; these keep the imports offline.
@@ -12,6 +13,10 @@ vi.mock('../services/redis', () => ({
 }));
 
 vi.mock('./twitchModelActions', () => ({ handleModelActionCommand: vi.fn(async () => undefined) }));
+vi.mock('./twitchRewards', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  handleRewardCommand: vi.fn(async () => undefined),
+}));
 
 const chatter: Chatter = { id: 'u1', login: 'viewer', name: 'Viewer', level: 'everyone' };
 
@@ -181,6 +186,104 @@ describe('model action commands in chat', () => {
       expect.anything(),
       'custom shake',
       'say',
+    );
+  });
+});
+
+describe('reward commands in chat', () => {
+  const survivor = {
+    id: 'survivor',
+    title: 'Choose My Survivor',
+    command: 'survivor',
+    aliases: ['surv'],
+    cost: 0,
+    input: 'required',
+  };
+
+  function chat(config: Record<string, unknown>, text: string, extra: Record<string, unknown> = {}) {
+    const say = vi.fn(async () => undefined);
+    const respond = vi.fn(async () => undefined);
+    const state = {
+      guildId: 'g1',
+      login: 'chan',
+      broadcasterId: 'b1',
+      live: true,
+      cooldowns: new Map(),
+      timerLines: new Map(),
+      history: { add: vi.fn() },
+      config: twitchChatConfigSchema.parse({ channel: 'chan', ...config }),
+    } as unknown as ChannelState;
+    const rt = {
+      say,
+      respond,
+      variables: () => ({ user: 'Chan', args: [], channel: 'chan' }),
+    } as unknown as ChatRuntime;
+    const event = {
+      broadcaster_user_id: 'b1',
+      broadcaster_user_login: 'chan',
+      chatter_user_id: 'b1',
+      chatter_user_login: 'chan',
+      chatter_user_name: 'Chan',
+      message_id: 'm1',
+      message: { text },
+      badges: [{ set_id: 'broadcaster', id: '1', info: '' }],
+      ...extra,
+    };
+    return { state, rt, say, respond, run: () => handleChatMessage(rt, state, event) };
+  }
+
+  beforeEach(() => vi.mocked(handleRewardCommand).mockClear());
+
+  it('redeems by command or alias with the text after it, before custom commands', async () => {
+    const { state, rt, respond, run } = chat(
+      {
+        rewards: { rewards: [survivor] },
+        commands: [{ id: 'c1', name: 'surv', response: 'custom', enabled: false }],
+      },
+      '!SURV  Meg Thomas',
+    );
+    await expect(run()).resolves.toBe(false);
+    expect(handleRewardCommand).toHaveBeenCalledWith(
+      rt,
+      state,
+      expect.objectContaining({ id: 'b1' }),
+      expect.objectContaining({ id: 'survivor' }),
+      'Meg Thomas',
+    );
+    expect(respond).not.toHaveBeenCalled();
+  });
+
+  it('ignores Shared Chat messages from a partner channel', async () => {
+    const { run } = chat({ rewards: { rewards: [survivor] } }, '!survivor Meg', {
+      source_broadcaster_user_id: 'p1',
+    });
+    await run();
+    expect(handleRewardCommand).not.toHaveBeenCalled();
+  });
+
+  it('leaves the name to a custom command while rewards are off', async () => {
+    const { respond, run } = chat(
+      {
+        rewards: { enabled: false, rewards: [survivor] },
+        commands: [{ id: 'c1', name: 'survivor', response: 'custom' }],
+      },
+      '!survivor',
+    );
+    await run();
+    expect(handleRewardCommand).not.toHaveBeenCalled();
+    expect(respond).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'custom', 'say');
+  });
+
+  it('lists the rewards for !rewards', async () => {
+    const { say, run } = chat(
+      { points: { enabled: true, name: 'Ribbits' }, rewards: { rewards: [{ ...survivor, cost: 1500 }] } },
+      '!rewards',
+    );
+    await run();
+    // Base prices; mods redeem free by default.
+    expect(say).toHaveBeenCalledWith(
+      expect.anything(),
+      'Rewards (Ribbits): !survivor (1,500). Mods free.',
     );
   });
 });

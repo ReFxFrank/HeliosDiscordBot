@@ -105,6 +105,9 @@ export function DefaultsEditor({
                     {doc.key === 'checkin' && !twitchDefaultAvailable(doc, config) && (
                       <Badge tone="warn">check-ins off on the Points page</Badge>
                     )}
+                    {doc.key === 'rewards' && !twitchDefaultAvailable(doc, config) && (
+                      <Badge tone="warn">no rewards on the Rewards page</Badge>
+                    )}
                     {'broadcaster' in doc && (
                       <Badge tone={broadcasterConnected ? 'purple' : 'warn'}>
                         {broadcasterConnected ? 'broadcaster connected' : 'needs broadcaster'}
