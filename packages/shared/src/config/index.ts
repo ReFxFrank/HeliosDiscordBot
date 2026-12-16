@@ -42,6 +42,7 @@ export * from './verification';
 export * from './applications';
 export * from './fivem';
 export * from './twitchChat';
+export * from './twitchHomepage';
 export * from './jobRoles';
 export * from './serverTemplates';
 

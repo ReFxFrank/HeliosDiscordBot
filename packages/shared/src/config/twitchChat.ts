@@ -14,6 +14,7 @@ import {
   TWITCH_MODEL_EXPRESSION_MODES,
   type TwitchBonkSoundRef,
 } from '../twitchBonk';
+import { twitchHomepageSchema } from './twitchHomepage';
 
 /**
  * Twitch Chat module: a Fossabot-style bot in the streamer's Twitch chat.
@@ -2501,6 +2502,7 @@ export const twitchChatConfigSchema = z.preprocess(
       checkIn: checkInSchema,
       modelActions: modelActionsSchema,
       rewards: rewardsSchema,
+      homepage: twitchHomepageSchema,
     })
     .superRefine((config, ctx) => {
       const defaultNames = new Map<string, TwitchDefaultKey>();
@@ -2891,6 +2893,7 @@ export const TWITCH_SECTIONS = [
   'checkIn',
   'modelActions',
   'rewards',
+  'homepage',
 ] as const satisfies readonly (keyof TwitchChatConfig)[];
 export type TwitchSection = (typeof TWITCH_SECTIONS)[number];
 

@@ -26,6 +26,7 @@ import { writeAuditLog } from './audit';
 import type { ActionResult } from './config-core';
 import { getRedis, publishConfigUpdate } from './redis';
 import { applyTwitchChatConfig } from './twitch-channel-claim';
+import { forgetHomepageCache } from './homepage';
 
 export interface TwitchChatStatus {
   checkedAt: string;
@@ -124,7 +125,11 @@ async function writeTwitchConfig(
   // lock. Keeping the saved channel is never checked, so a server can always
   // edit its other settings.
   const result = await applyTwitchChatConfig(guildId, next, userId);
-  if (result.ok) revalidatePath(`/servers/${guildId}/twitch`, 'layout');
+  if (result.ok) {
+    revalidatePath(`/servers/${guildId}/twitch`, 'layout');
+    // The public homepage shows the Homepage section (and which pages are on).
+    forgetHomepageCache();
+  }
   return result;
 }
 
