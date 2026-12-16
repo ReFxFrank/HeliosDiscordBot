@@ -44,6 +44,8 @@ import {
   type DurationUnit,
   type Reward,
 } from './rewards-form';
+import { ViewerSiteCard } from './viewer-site-card';
+import type { ViewerSiteAccess } from '../../lib/viewer-site';
 
 /** A cooldown typed in seconds, minutes or hours, saved as seconds. */
 function DurationInput({
@@ -135,6 +137,7 @@ function RewardEditor({
   issues,
   pointsOff,
   pointsHref,
+  siteOn,
   first,
   last,
   full,
@@ -143,6 +146,8 @@ function RewardEditor({
   onMove,
 }: {
   reward: Reward;
+  /** The viewer site is switched on (as edited). */
+  siteOn: boolean;
   currency: string;
   pricing: TwitchRewardPricing;
   issues: string[];
@@ -343,6 +348,16 @@ function RewardEditor({
           onChange={(skipQueue) => onChange({ skipQueue })}
         />
       </div>
+      <SwitchRow
+        title="Allow on the website"
+        hint={
+          siteOn
+            ? 'Listed on your viewer site, where signed-in viewers can redeem it. Same cost, limits and cooldowns as chat.'
+            : 'Only matters while the viewer site (below) is on.'
+        }
+        checked={reward.allowWeb}
+        onChange={(allowWeb) => onChange({ allowWeb })}
+      />
 
       <div className="flex flex-wrap items-center gap-2 border-t border-[var(--color-line)] pt-3">
         <button
@@ -385,10 +400,15 @@ export function RewardsEditor({
   guildId,
   config,
   moduleEnabled,
+  siteUrl = null,
+  siteAccess = 'missing',
 }: {
   guildId: string;
   config: TwitchChatConfig;
   moduleEnabled: boolean;
+  /** The viewer site's public address, or null with no channel. */
+  siteUrl?: string | null;
+  siteAccess?: ViewerSiteAccess;
 }) {
   const { value, update, bar } = useSection(
     guildId,
@@ -489,6 +509,7 @@ export function RewardsEditor({
                     issues={problems}
                     pointsOff={pointsOff}
                     pointsHref={pointsHref}
+                    siteOn={value.viewerSite}
                     first={index === 0}
                     last={index === value.rewards.length - 1}
                     full={full}
@@ -573,6 +594,15 @@ export function RewardsEditor({
           </span>
         </p>
       </Card>
+
+      <ViewerSiteCard
+        guildId={guildId}
+        config={config}
+        value={value}
+        siteUrl={siteUrl}
+        siteAccess={siteAccess}
+        onToggle={(viewerSite) => update((prev) => ({ ...prev, viewerSite }))}
+      />
 
       <Card className="sticky bottom-4 z-10 p-4">{bar}</Card>
     </div>

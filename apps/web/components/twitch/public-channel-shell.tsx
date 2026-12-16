@@ -1,15 +1,16 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { BRAND, type TwitchChatConfig } from '@refx/shared';
+import { BRAND, viewerSiteOpen, type TwitchChatConfig } from '@refx/shared';
 import { guildIconUrl } from '../../lib/discord';
 import { BrandMark } from '../ui/brand-mark';
 import { FrogField, PerchedFrog } from './leaderboard/frog-field';
 import { nunito, publicTheme } from './public-theme';
 
-type Page = 'commands' | 'emotes';
+type Page = 'commands' | 'emotes' | 'rewards' | 'me';
 
 /**
- * Frame of the public channel pages (/commands, /emotes): the leaderboard's
+ * Frame of the public channel pages (/commands, /emotes, the viewer rewards
+ * site at /c/<channel>): the leaderboard's
  * themed backdrop, header, a hero with the server icon and links between the
  * channel's public pages, then the page itself. Needs leaderboard.css and
  * commands.css loaded by the page.
@@ -33,6 +34,8 @@ export function PublicChannelShell({
   const iconUrl = guildIconUrl(guild.id, guild.icon, 128);
   const guildName = guild.name ?? channel;
   const links = [
+    page !== 'rewards' &&
+      viewerSiteOpen(config) && { href: `/c/${encodeURIComponent(channel)}`, label: 'Rewards' },
     page !== 'commands' && { href: `/commands/${guild.id}`, label: 'Commands' },
     page !== 'emotes' &&
       config.defaults.emotes.enabled && { href: `/emotes/${guild.id}`, label: 'Emotes' },

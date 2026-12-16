@@ -1,4 +1,4 @@
-import { twitchChatConfigSchema, type TwitchPermission } from '@refx/shared';
+import { rewardsListMessage, twitchChatConfigSchema, type TwitchPermission } from '@refx/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { compileBlockedTerms } from '../lib/twitchChat/filters';
 import type { ChannelState, ChatEvent, Chatter, ChatRuntime } from './twitchChatRuntime';
@@ -37,97 +37,109 @@ const fake = vi.hoisted(() => ({
   locks: new Map<string, Promise<void>>(),
 }));
 
-vi.mock('@refx/database', () => {
-  type Tx = { release: (() => void)[] };
-  const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
-  return {
-    prisma: {
-      $transaction: async <T>(fn: (tx: Tx) => Promise<T>): Promise<T> => {
-        const rows = fake.rows.map((row) => ({ ...row }));
-        const balances = new Map(fake.balances);
-        const tx: Tx = { release: [] };
-        try {
-          return await fn(tx);
-        } catch (err) {
-          fake.rows.splice(0, fake.rows.length, ...rows);
-          fake.balances.clear();
-          for (const [id, points] of balances) fake.balances.set(id, points);
-          throw err;
-        } finally {
-          for (const release of tx.release) release();
-        }
-      },
-    },
-    lockReward: async (tx: Tx, guildId: string, rewardId: string) => {
-      const key = `${guildId}:${rewardId}`;
-      const held = fake.locks.get(key) ?? Promise.resolve();
-      let release!: () => void;
-      const mine = new Promise<void>((resolve) => (release = resolve));
-      fake.locks.set(
-        key,
-        held.then(() => mine),
-      );
-      tx.release.push(release);
-      await held;
-    },
-    rewardUsage: async (
-      _tx: unknown,
-      q: { guildId: string; rewardId: string; userId: string; streamId: string | null },
-    ) => {
-      // A real round trip yields, so another redemption could slip in here without the lock.
-      await tick();
-      const counted = fake.rows.filter(
-        (row) =>
-          row.guildId === q.guildId && row.rewardId === q.rewardId && row.status !== 'REFUNDED',
-      );
-      const latest = (rows: Row[]) =>
-        rows.reduce<Date | null>((at, row) => (!at || row.createdAt > at ? row.createdAt : at), null);
-      const mine = counted.filter((row) => row.userId === q.userId);
-      const since = fake.offlineSince;
-      const inStream = (rows: Row[]) =>
-        rows.filter((row) =>
-          q.streamId
-            ? row.streamId === q.streamId
-            : row.streamId === null && (!since || row.createdAt >= since),
-        ).length;
-      return {
-        lastAt: latest(counted),
-        userLastAt: latest(mine),
-        streamCount: inStream(counted),
-        userStreamCount: inStream(mine),
-      };
-    },
-    createRedemption: async (
-      _tx: unknown,
-      data: Omit<Row, 'id' | 'status' | 'createdAt'> & { done: boolean; at?: Date },
-    ) => {
-      await tick();
-      if (fake.hooks.failInsert) throw new Error('insert failed');
-      const row: Row = {
-        id: `r${fake.rows.length + 1}`,
-        guildId: data.guildId,
-        rewardId: data.rewardId,
-        userId: data.userId,
-        cost: data.cost,
-        input: data.input,
-        streamId: data.streamId,
-        status: data.done ? 'DONE' : 'PENDING',
-        createdAt: data.at ?? new Date(),
-      };
-      fake.rows.push(row);
-      return { id: row.id, createdAt: row.createdAt };
-    },
-  };
-});
-vi.mock('./twitchPointsData', () => ({
-  spendPoints: vi.fn(async (_g: string, id: string, amount: number) => {
+const spend = vi.hoisted(() =>
+  vi.fn(async (_g: string, id: string, amount: number) => {
     const have = fake.balances.get(id) ?? 0;
     if (amount <= 0) return have;
     if (have < amount) return null;
     fake.balances.set(id, have - amount);
     return have - amount;
   }),
-}));
+);
+
+// The chat command redeems through the shared redeemReward with the
+// database's rewardRedeemStore(): this is that store, over the fake above.
+vi.mock('@refx/database', () => {
+  type Release = () => void;
+  const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const lockReward = async (release: Release[], guildId: string, rewardId: string) => {
+    const key = `${guildId}:${rewardId}`;
+    const held = fake.locks.get(key) ?? Promise.resolve();
+    let done!: () => void;
+    const mine = new Promise<void>((resolve) => (done = resolve));
+    fake.locks.set(
+      key,
+      held.then(() => mine),
+    );
+    release.push(done);
+    await held;
+  };
+  const rewardUsage = async (q: {
+    guildId: string;
+    rewardId: string;
+    userId: string;
+    streamId: string | null;
+  }) => {
+    // A real round trip yields, so another redemption could slip in here without the lock.
+    await tick();
+    const counted = fake.rows.filter(
+      (row) =>
+        row.guildId === q.guildId && row.rewardId === q.rewardId && row.status !== 'REFUNDED',
+    );
+    const latest = (rows: Row[]) =>
+      rows.reduce<Date | null>((at, row) => (!at || row.createdAt > at ? row.createdAt : at), null);
+    const mine = counted.filter((row) => row.userId === q.userId);
+    const since = fake.offlineSince;
+    const inStream = (rows: Row[]) =>
+      rows.filter((row) =>
+        q.streamId
+          ? row.streamId === q.streamId
+          : row.streamId === null && (!since || row.createdAt >= since),
+      ).length;
+    return {
+      lastAt: latest(counted),
+      userLastAt: latest(mine),
+      streamCount: inStream(counted),
+      userStreamCount: inStream(mine),
+    };
+  };
+  const createRedemption = async (
+    data: Omit<Row, 'id' | 'status' | 'createdAt'> & { done: boolean; at?: Date },
+  ) => {
+    await tick();
+    if (fake.hooks.failInsert) throw new Error('insert failed');
+    const row: Row = {
+      id: `r${fake.rows.length + 1}`,
+      guildId: data.guildId,
+      rewardId: data.rewardId,
+      userId: data.userId,
+      cost: data.cost,
+      input: data.input,
+      streamId: data.streamId,
+      status: data.done ? 'DONE' : 'PENDING',
+      createdAt: data.at ?? new Date(),
+    };
+    fake.rows.push(row);
+    return { id: row.id, createdAt: row.createdAt };
+  };
+  const store = {
+    transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
+      const rows = fake.rows.map((row) => ({ ...row }));
+      const balances = new Map(fake.balances);
+      const release: Release[] = [];
+      try {
+        return await fn({
+          lockReward: (guildId: string, rewardId: string) => lockReward(release, guildId, rewardId),
+          findByKey: async () => null,
+          rewardUsage,
+          spendPoints: spend,
+          createRedemption,
+        });
+      } catch (err) {
+        fake.rows.splice(0, fake.rows.length, ...rows);
+        fake.balances.clear();
+        for (const [id, points] of balances) fake.balances.set(id, points);
+        throw err;
+      } finally {
+        for (const done of release) done();
+      }
+    },
+    findByKey: async () => null,
+    isDuplicateKey: () => false,
+  };
+  return { prisma: {}, rewardRedeemStore: () => store };
+});
+vi.mock('./twitchPointsData', () => ({ spendPoints: spend }));
 
 const person = (id: string, level: TwitchPermission = 'everyone'): Chatter => ({
   id,
@@ -580,6 +592,49 @@ describe('reward helpers', () => {
     const vip = setup([HYDRATE], { rewards: { rewards: [HYDRATE], pricing: { vipDiscount: 20 } } });
     expect(rewardsReply(vip.state.config)).toBe(
       'Rewards (Ribbits): !hydrate (250). VIPs 20% off, mods free.',
+    );
+  });
+
+  it('adds the viewer site link to !rewards only while the site is open', () => {
+    const url = (path: string) => `https://thesleepyfroggo.com${path}`;
+    const web = { ...HYDRATE, allowWeb: true };
+    // Site on with a reward allowed on it: the link goes on the end.
+    const open = setup([web, SURVIVOR], { rewards: { viewerSite: true, rewards: [web, SURVIVOR] } });
+    expect(rewardsReply(open.state.config, url)).toBe(
+      'Rewards (Ribbits): !hydrate (250) · !survivor (1,500). Mods free. Or redeem at https://thesleepyfroggo.com/c/chan',
+    );
+    // No perks line: a full stop before the link.
+    const plain = setup([web], {
+      rewards: { viewerSite: true, rewards: [web], pricing: { modsFree: false } },
+    });
+    expect(rewardsReply(plain.state.config, url)).toBe(
+      'Rewards (Ribbits): !hydrate (250). Or redeem at https://thesleepyfroggo.com/c/chan',
+    );
+    // Site off, no reward allowed on it, or no dashboard address: no link.
+    const off = setup([web], { rewards: { viewerSite: false, rewards: [web] } });
+    expect(rewardsReply(off.state.config, url)).not.toContain('redeem at');
+    const none = setup([HYDRATE], { rewards: { viewerSite: true, rewards: [HYDRATE] } });
+    expect(rewardsReply(none.state.config, url)).not.toContain('redeem at');
+    expect(rewardsReply(open.state.config, () => null)).not.toContain('redeem at');
+    expect(rewardsReply(open.state.config)).not.toContain('redeem at');
+  });
+
+  it('shortens a long !rewards list so the site link always fits', () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({
+      ...HYDRATE,
+      id: `r${i}`,
+      command: `reward${i}`,
+      aliases: [],
+      allowWeb: true,
+    }));
+    const { state } = setup(many, { rewards: { viewerSite: true, rewards: many } });
+    const reply = rewardsReply(state.config, (path) => `https://thesleepyfroggo.com${path}`);
+    expect(reply.length).toBeLessThanOrEqual(480);
+    expect(reply).toMatch(/ and \d+ more(\. Mods free)?\. Or redeem at https:\/\/thesleepyfroggo\.com\/c\/chan$/);
+    // Without a link the list keeps its full usual length, as before the site.
+    const closed = setup(many, { rewards: { viewerSite: false, rewards: many } });
+    expect(rewardsReply(closed.state.config, (path) => `https://thesleepyfroggo.com${path}`)).toBe(
+      rewardsListMessage(many, 'Ribbits', undefined, closed.state.config.rewards.pricing),
     );
   });
 });

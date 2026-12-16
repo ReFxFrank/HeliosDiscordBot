@@ -8,7 +8,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const db = vi.hoisted(() => ({
   resolveRedemption: vi.fn(),
+  redemptionBeingChecked: vi.fn(async () => false),
   modLog: vi.fn(async () => ({})),
+  signOutAllViewers: vi.fn(async () => 1_765_900_000_000),
 }));
 const assertCanManage = vi.hoisted(() => vi.fn(async () => undefined));
 const writeAuditLog = vi.hoisted(() => vi.fn(async () => undefined));
@@ -16,6 +18,8 @@ const writeAuditLog = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@refx/database', () => ({
   resolveRedemption: db.resolveRedemption,
+  redemptionBeingChecked: db.redemptionBeingChecked,
+  signOutAllViewers: db.signOutAllViewers,
   prisma: { twitchModLog: { create: db.modLog } },
 }));
 vi.mock('./auth-guards', () => ({
@@ -24,7 +28,7 @@ vi.mock('./auth-guards', () => ({
 }));
 vi.mock('./audit', () => ({ writeAuditLog }));
 
-import { rewardQueueAction } from './twitch-rewards-actions';
+import { rewardQueueAction, signOutAllViewersAction } from './twitch-rewards-actions';
 
 const ID = 'cm0000000000000000000001';
 const RESOLVED = {
@@ -78,7 +82,9 @@ describe('rewardQueueAction', () => {
   it('marks one done', async () => {
     db.resolveRedemption.mockResolvedValue({ ...RESOLVED, balance: null, refunded: 0 });
     await expect(rewardQueueAction('guild-1', ID, 'done')).resolves.toEqual({ ok: true });
-    expect(db.resolveRedemption).toHaveBeenCalledWith(expect.objectContaining({ status: 'DONE' }));
+    expect(db.resolveRedemption).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'DONE', onlyScreened: true }),
+    );
     expect(writeAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({ after: expect.objectContaining({ refunded: 0 }) }),
     );
@@ -119,6 +125,23 @@ describe('rewardQueueAction', () => {
     expect(db.modLog).not.toHaveBeenCalled();
   });
 
+  it('won’t mark a web redemption done while the bot is still checking it', async () => {
+    db.resolveRedemption.mockResolvedValue(null);
+    db.redemptionBeingChecked.mockResolvedValueOnce(true);
+    await expect(rewardQueueAction('guild-1', ID, 'done')).resolves.toEqual({
+      ok: false,
+      error: 'The bot is still checking that web redemption. Try again in a few seconds.',
+    });
+    expect(db.redemptionBeingChecked).toHaveBeenCalledWith('guild-1', ID);
+    expect(writeAuditLog).not.toHaveBeenCalled();
+    // A refund never waits for the check.
+    db.resolveRedemption.mockResolvedValue(RESOLVED);
+    await rewardQueueAction('guild-1', ID, 'refund');
+    expect(db.resolveRedemption).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ onlyScreened: true }),
+    );
+  });
+
   it('refuses unknown actions and ids before touching the database', async () => {
     await expect(rewardQueueAction('guild-1', ID, 'delete' as never)).resolves.toMatchObject({
       ok: false,
@@ -133,5 +156,23 @@ describe('rewardQueueAction', () => {
     assertCanManage.mockRejectedValueOnce(new Error('forbidden'));
     await expect(rewardQueueAction('guild-2', ID, 'refund')).rejects.toThrow('forbidden');
     expect(db.resolveRedemption).not.toHaveBeenCalled();
+  });
+});
+
+describe('signOutAllViewersAction', () => {
+  it('checks access, then moves this server’s session epoch and logs it', async () => {
+    await expect(signOutAllViewersAction('guild-1')).resolves.toEqual({ ok: true });
+    expect(assertCanManage).toHaveBeenCalledWith({ user: { id: 'manager' } }, 'guild-1');
+    expect(db.signOutAllViewers).toHaveBeenCalledWith('guild-1', 'dashboard:manager');
+    expect(writeAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ guildId: 'guild-1', action: 'twitch.rewards.viewers.signout' }),
+    );
+  });
+
+  it('does nothing for someone who can’t manage the server', async () => {
+    db.signOutAllViewers.mockClear();
+    assertCanManage.mockRejectedValueOnce(new Error('forbidden'));
+    await expect(signOutAllViewersAction('guild-1')).rejects.toThrow('forbidden');
+    expect(db.signOutAllViewers).not.toHaveBeenCalled();
   });
 });

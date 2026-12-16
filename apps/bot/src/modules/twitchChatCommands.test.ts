@@ -286,4 +286,22 @@ describe('reward commands in chat', () => {
       'Rewards (Ribbits): !survivor (1,500). Mods free.',
     );
   });
+
+  it('ends !rewards with the viewer site link while the site is open', async () => {
+    const { say, rt, run } = chat(
+      {
+        points: { enabled: true, name: 'Ribbits' },
+        rewards: { viewerSite: true, rewards: [{ ...survivor, cost: 1500, allowWeb: true }] },
+      },
+      '!rewards',
+    );
+    const dashboardUrl = vi.fn((path: string) => `https://thesleepyfroggo.com${path}`);
+    (rt as unknown as { dashboardUrl: typeof dashboardUrl }).dashboardUrl = dashboardUrl;
+    await run();
+    expect(dashboardUrl).toHaveBeenCalledWith('/c/chan');
+    expect(say).toHaveBeenCalledWith(
+      expect.anything(),
+      'Rewards (Ribbits): !survivor (1,500). Mods free. Or redeem at https://thesleepyfroggo.com/c/chan',
+    );
+  });
 });

@@ -16,6 +16,8 @@ import {
   rewardSummary,
   rewardsProblem,
   toDurationUnit,
+  viewerSiteStatus,
+  webRewardCount,
   type Reward,
 } from './rewards-form';
 
@@ -69,6 +71,7 @@ describe('rewards form', () => {
     expect(rewardSummary(reward({ cost: 0, whenLive: false, whenOffline: true }))).toBe(
       '!hydrate · free · offline only',
     );
+    expect(rewardSummary(reward({ allowWeb: true }))).toBe('!hydrate · 250 points · on the website');
     expect([0, 45, 300, 330, 3600, 5400, 86_400].map(durationLabel)).toEqual([
       'none',
       '45s',
@@ -108,6 +111,7 @@ describe('rewards form', () => {
     expect(parseAliases(' water, !Sip  drink ')).toEqual(['water', 'sip', 'drink']);
     const prepared = prepareRewards({
       enabled: true,
+      viewerSite: false,
       pricing: PRICING,
       rewards: [
         reward({ title: ' Hydrate ', command: '!Hydrate', aliases: ['WATER', 'water', 'hydrate', ''] }),
@@ -121,7 +125,7 @@ describe('rewards form', () => {
   });
 
   it('catches empty boxes before the schema does', () => {
-    const check = (over: Partial<Reward>) => rewardsProblem({ enabled: true, pricing: PRICING, rewards: [reward(over)] });
+    const check = (over: Partial<Reward>) => rewardsProblem({ enabled: true, viewerSite: false, pricing: PRICING, rewards: [reward(over)] });
     expect(check({})).toBeNull();
     expect(check({ title: ' ' })).toBe('Give every reward a name.');
     expect(check({ command: '' })).toBe('Hydrate🫗: give it a chat command.');
@@ -131,12 +135,13 @@ describe('rewards form', () => {
     expect(
       rewardsProblem({
         enabled: true,
+        viewerSite: false,
         pricing: PRICING,
         rewards: Array.from({ length: TWITCH_REWARDS_MAX + 1 }, (_, i) => reward({ id: `r${i}` })),
       }),
     ).toBe(`${TWITCH_REWARDS_MAX} rewards at most.`);
     const vip = (vipDiscount: number) =>
-      rewardsProblem({ enabled: true, pricing: { vipDiscount, modsFree: true }, rewards: [reward()] });
+      rewardsProblem({ enabled: true, viewerSite: false, pricing: { vipDiscount, modsFree: true }, rewards: [reward()] });
     expect(vip(90)).toBeNull();
     for (const bad of [Number.NaN, 91, -5, 12.5]) {
       expect(vip(bad)).toBe('VIP discount: use a whole number from 0 to 90 percent.');
@@ -171,6 +176,7 @@ describe('rewards form', () => {
     });
     const issues = rewardIssues(config, {
       enabled: true,
+      viewerSite: false,
       pricing: PRICING,
       rewards: [reward(), reward({ id: 'ok', command: 'free', cost: 0 })],
     });
@@ -179,5 +185,44 @@ describe('rewards form', () => {
       '!hydrate is a custom command. Switch that command off or pick another name.',
       'Turn on Points to charge for !hydrate, or set the cost to 0.',
     ]);
+  });
+});
+
+describe('the viewer site card', () => {
+  const base = twitchChatConfigSchema.parse({ channel: 'thesleepyfroggo', points: { enabled: true } });
+  const section = (over: Partial<Reward> = {}, extra: Record<string, unknown> = {}) =>
+    ({ ...base.rewards, viewerSite: true, rewards: [reward(over)], ...extra }) as typeof base.rewards;
+
+  it('is open with a channel, Points on and one reward allowed on the website', () => {
+    expect(viewerSiteStatus(base, section({ allowWeb: true }))).toEqual({ open: true, problem: null });
+  });
+
+  it('says what keeps it closed, first thing first', () => {
+    expect(viewerSiteStatus(base, section({ allowWeb: true }, { viewerSite: false }))).toEqual({
+      open: false,
+      problem: null,
+    });
+    expect(viewerSiteStatus({ ...base, channel: null }, section({ allowWeb: true })).problem).toMatch(
+      /Twitch channel/,
+    );
+    expect(
+      viewerSiteStatus({ ...base, points: { ...base.points, enabled: false } }, section({ allowWeb: true }))
+        .problem,
+    ).toMatch(/points are off/);
+    expect(viewerSiteStatus(base, section({ allowWeb: true }, { enabled: false })).problem).toMatch(
+      /switched off/,
+    );
+    expect(viewerSiteStatus(base, section()).problem).toMatch(/Allow on the website/);
+    // A switched-off reward doesn't count, even when allowed on the web.
+    expect(viewerSiteStatus(base, section({ allowWeb: true, enabled: false })).open).toBe(false);
+  });
+
+  it('counts the switched-on rewards that are on the website', () => {
+    const rewards = [
+      reward({ id: 'a', allowWeb: true }),
+      reward({ id: 'b' }),
+      reward({ id: 'c', allowWeb: true, enabled: false }),
+    ];
+    expect(webRewardCount({ ...base.rewards, viewerSite: false, rewards })).toEqual({ shown: 1, total: 2 });
   });
 });

@@ -4,6 +4,7 @@ import {
   TWITCH_BOT_SCOPES,
   TWITCH_BROADCASTER_OPTIONAL_SCOPES,
   TWITCH_BROADCASTER_SCOPES,
+  TWITCH_BROADCASTER_VIEWER_SITE_SCOPES,
 } from '@refx/shared';
 import {
   TwitchBotOwnerOnlyError,
@@ -52,7 +53,11 @@ export async function GET(request: Request): Promise<Response> {
     // callback only checks the required list), so older connections keep working.
     scope: (role === 'bot'
       ? [...TWITCH_BOT_SCOPES]
-      : [...TWITCH_BROADCASTER_SCOPES, ...TWITCH_BROADCASTER_OPTIONAL_SCOPES]
+      : [
+          ...TWITCH_BROADCASTER_SCOPES,
+          ...TWITCH_BROADCASTER_OPTIONAL_SCOPES,
+          ...TWITCH_BROADCASTER_VIEWER_SITE_SCOPES,
+        ]
     ).join(' '),
     state,
     force_verify: 'true',

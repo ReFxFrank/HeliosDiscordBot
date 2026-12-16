@@ -1,4 +1,10 @@
-import { Prisma, prisma } from '@refx/database';
+import {
+  Prisma,
+  balanceOf,
+  grantPoints as grantPointsUpTo,
+  prisma,
+  spendPoints,
+} from '@refx/database';
 import { TWITCH_POINTS_MAX } from '@refx/shared';
 
 /**
@@ -45,29 +51,17 @@ export async function findViewerByLogin(guildId: string, login: string): Promise
   });
 }
 
-export async function balanceOf(guildId: string, userId: string): Promise<number> {
-  return (await getViewer(guildId, userId))?.points ?? 0;
-}
+// The balance helpers live in @refx/database (the web app spends points too).
+export { balanceOf, spendPoints };
 
-/** Add (or with a negative delta, take) points; returns the new balance. */
-export async function grantPoints(
+/** Add (or with a negative delta, take) points, up to TWITCH_POINTS_MAX; returns the new balance. */
+export function grantPoints(
   guildId: string,
   viewer: ViewerRef,
   delta: number,
   tx: Prisma.TransactionClient = prisma,
 ): Promise<number> {
-  const amount = Math.trunc(delta);
-  const rows = await tx.$queryRaw<{ points: number }[]>`
-    INSERT INTO "TwitchViewer" ("guildId", "userId", "login", "displayName", "points", "lastSeen", "updatedAt")
-    VALUES (${guildId}, ${viewer.id}, ${viewer.login.toLowerCase()}, ${viewer.name},
-            GREATEST(0, LEAST(${amount}::bigint, ${TWITCH_POINTS_MAX}::bigint))::int, NOW(), NOW())
-    ON CONFLICT ("guildId", "userId") DO UPDATE SET
-      "points" = GREATEST(0, LEAST("TwitchViewer"."points"::bigint + ${amount}::bigint, ${TWITCH_POINTS_MAX}::bigint))::int,
-      "login" = EXCLUDED."login",
-      "displayName" = EXCLUDED."displayName",
-      "updatedAt" = NOW()
-    RETURNING "points"`;
-  return rows[0]?.points ?? 0;
+  return grantPointsUpTo(guildId, viewer, delta, TWITCH_POINTS_MAX, tx);
 }
 
 /** Set a balance outright; returns it. */
@@ -90,21 +84,6 @@ export async function setPoints(
     select: { points: true },
   });
   return row.points;
-}
-
-/** Take `amount` if the viewer has it. Returns the new balance, or null when short. */
-export async function spendPoints(
-  guildId: string,
-  userId: string,
-  amount: number,
-  tx: Prisma.TransactionClient = prisma,
-): Promise<number | null> {
-  if (amount <= 0) return balanceOf(guildId, userId);
-  const rows = await tx.$queryRaw<{ points: number }[]>`
-    UPDATE "TwitchViewer" SET "points" = "points" - ${amount}, "updatedAt" = NOW()
-    WHERE "guildId" = ${guildId} AND "userId" = ${userId} AND "points" >= ${amount}
-    RETURNING "points"`;
-  return rows[0]?.points ?? null;
 }
 
 /** Take `amount` from both, or from neither. */

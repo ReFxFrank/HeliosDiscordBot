@@ -63,6 +63,20 @@ describe('resolveRedemption', () => {
     expect(refunds).toHaveLength(0);
   });
 
+  it('only marks a checked redemption done when asked (chat, or web the bot screened)', async () => {
+    const { db, updateMany } = fakeClient();
+    await resolveRedemption({ ...input('DONE'), onlyScreened: true }, db);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: {
+        id: ROW.id,
+        guildId: 'g1',
+        status: 'PENDING',
+        OR: [{ source: 'CHAT' }, { screenedAt: { not: null } }],
+      },
+      data: expect.objectContaining({ status: 'DONE' }),
+    });
+  });
+
   it('gives the points back once, however many times refund is clicked', async () => {
     const status = { value: 'PENDING' };
     const { db, refunds } = fakeClient(status);

@@ -9,6 +9,7 @@ import {
 import {
   TWITCH_BOT_SCOPES,
   TWITCH_BROADCASTER_SCOPES,
+  TWITCH_REWARD_NUDGE_CHANNEL,
   type TwitchChatConfig,
   type TwitchResponseType,
 } from '@refx/shared';
@@ -73,6 +74,7 @@ import { ttsOnCheer, ttsOnNotification } from './twitchChatTts';
 import { bonkOnChannelEvent, bonkOnCheer, bonkOnNotification } from './twitchBonk';
 import { modelOnChannelEvent, modelOnCheer, modelOnNotification } from './twitchModelActions';
 import { TTS_CONTROLS, TwitchTts, type TtsCommandResult, type TtsControl } from './twitchTts';
+import { OUTBOX_TICK_MS, TwitchRewardOutbox } from './twitchRewardOutbox';
 import {
   addCounter,
   findQuote,
@@ -238,6 +240,9 @@ export class TwitchChatService implements ChatRuntime {
   private ttsTimer: NodeJS.Timeout | null = null;
   private readonly adWarnings: TwitchAdWarnings;
   private adWarningTimer: NodeJS.Timeout | null = null;
+  /** Rewards redeemed on the viewer site: checked, announced or refunded here. */
+  private readonly rewardOutbox: TwitchRewardOutbox;
+  private rewardOutboxTimer: NodeJS.Timeout | null = null;
   private syncing: Promise<void> | null = null;
   private resyncQueued = false;
   private readonly sendBudget = new SendBudget();
@@ -253,6 +258,7 @@ export class TwitchChatService implements ChatRuntime {
     this.points = new TwitchPoints(this);
     this.tts = new TwitchTts(this);
     this.adWarnings = new TwitchAdWarnings(this);
+    this.rewardOutbox = new TwitchRewardOutbox(this);
     this.socket = new EventSubSocket(
       {
         onSession: (sessionId, migrated) => this.onBotSession(sessionId, migrated),
@@ -272,8 +278,11 @@ export class TwitchChatService implements ChatRuntime {
       if (module === 'TWITCH_CHAT') this.requestSync();
     });
     void subscriber.subscribe(TWITCH_COMMAND_CHANNEL).catch(() => undefined);
+    void subscriber.subscribe(TWITCH_REWARD_NUDGE_CHANNEL).catch(() => undefined);
     subscriber.on('message', (channel, raw) => {
       if (channel === TWITCH_COMMAND_CHANNEL) void this.onDashboardCommand(raw);
+      // Only a nudge: the outbox reads the rows themselves, whatever it says.
+      else if (channel === TWITCH_REWARD_NUDGE_CHANNEL) void this.runRewardOutbox();
     });
     this.requestSync();
     this.syncTimer = setInterval(() => this.requestSync(), SYNC_INTERVAL_MS);
@@ -282,6 +291,7 @@ export class TwitchChatService implements ChatRuntime {
     this.pointsTimer = setInterval(() => void this.runPoints(), POINTS_TICK_MS);
     this.ttsTimer = setInterval(() => void this.runTts(), TTS_TICK_MS);
     this.adWarningTimer = setInterval(() => void this.runAdWarnings(), AD_WARNING_TICK_MS);
+    this.rewardOutboxTimer = setInterval(() => void this.runRewardOutbox(), OUTBOX_TICK_MS);
   }
 
   async stop(): Promise<void> {
@@ -291,6 +301,7 @@ export class TwitchChatService implements ChatRuntime {
     if (this.pointsTimer) clearInterval(this.pointsTimer);
     if (this.ttsTimer) clearInterval(this.ttsTimer);
     if (this.adWarningTimer) clearInterval(this.adWarningTimer);
+    if (this.rewardOutboxTimer) clearInterval(this.rewardOutboxTimer);
     // Stop taking events first so nothing new is buffered, then write what is.
     this.socket.stop();
     for (const socket of this.ownerSockets.values()) socket.stop();
@@ -797,11 +808,11 @@ export class TwitchChatService implements ChatRuntime {
 
   // ── Sending & moderation ──────────────────────────────────────────────────
 
-  async say(state: ChannelState, message: string, replyTo?: string): Promise<void> {
-    if (!this.bot.id || !message.trim()) return;
+  async say(state: ChannelState, message: string, replyTo?: string): Promise<boolean> {
+    if (!this.bot.id || !message.trim()) return false;
     if (!this.sendBudget.take(state.broadcasterId, Date.now())) {
       this.ctx.logger.warn({ channel: state.login }, 'Twitch chat send skipped (rate limit)');
-      return;
+      return false;
     }
     const result = await this.helix.sendMessage(state.broadcasterId, this.bot.id, message, replyTo);
     if (!result.ok)
@@ -809,6 +820,7 @@ export class TwitchChatService implements ChatRuntime {
         { channel: state.login, reason: result.reason },
         'Twitch chat send failed',
       );
+    return result.ok;
   }
 
   async respond(
@@ -819,16 +831,25 @@ export class TwitchChatService implements ChatRuntime {
     options: { publicFallback?: boolean } = {},
   ): Promise<void> {
     if (!message.trim()) return;
-    if (!chatter || type === 'say') return this.say(state, message);
-    if (type === 'reply' && chatter.messageId) return this.say(state, message, chatter.messageId);
+    if (!chatter || type === 'say') {
+      await this.say(state, message);
+      return;
+    }
+    if (type === 'reply' && chatter.messageId) {
+      await this.say(state, message, chatter.messageId);
+      return;
+    }
     if (type === 'whisper') {
       if (chatter.id && (await this.helix.whisper(this.bot.id, chatter.id, message))) return;
       // A private-only message (a cooldown notice) never ends up in chat.
       if (options.publicFallback === false) return;
       // Whispers need a phone-verified bot account; fall back to a reply.
-      if (chatter.id) return this.say(state, message, chatter.messageId);
+      if (chatter.id) {
+        await this.say(state, message, chatter.messageId);
+        return;
+      }
     }
-    return this.say(state, `@${chatter.name}, ${message}`);
+    await this.say(state, `@${chatter.name}, ${message}`);
   }
 
   async punish(
@@ -1083,6 +1104,15 @@ export class TwitchChatService implements ChatRuntime {
   }
 
   // ── Ad break warnings ─────────────────────────────────────────────────────
+
+  /**
+   * Web redemptions: check, announce or refund. Until the bot account is
+   * known nothing could be posted, so only stale rows are refunded then.
+   */
+  private async runRewardOutbox(): Promise<void> {
+    // tick() never throws and runs again if nudged while busy.
+    await this.rewardOutbox.tick(this.bot.id ? [...this.channels.values()] : []);
+  }
 
   private async runAdWarnings(): Promise<void> {
     // tick() skips while the previous one runs, and logs its own failures.

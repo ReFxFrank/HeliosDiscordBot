@@ -89,6 +89,8 @@ describe('Twitch rewards settings', () => {
   it('defaults to on with no rewards, so saved settings without them still load', () => {
     expect(twitchChatConfigSchema.parse({}).rewards).toEqual({
       enabled: true,
+      // The viewer site is opt in.
+      viewerSite: false,
       pricing: { vipDiscount: 0, modsFree: true },
       rewards: [],
     });
@@ -124,6 +126,8 @@ describe('Twitch rewards settings', () => {
       whenLive: true,
       whenOffline: false,
       skipQueue: false,
+      // Opt in per reward for the viewer site.
+      allowWeb: false,
     });
   });
 

@@ -917,7 +917,7 @@ async function runDefault(
       await handlePointsCommand(rt, state, chatter, key, args);
       return;
     case 'rewards':
-      await say(rewardsReply(config));
+      await say(rewardsReply(config, (path) => rt.dashboardUrl(path)));
       return;
     case 'tts':
       // Shared Chat: a partner channel's viewers can't have messages read on

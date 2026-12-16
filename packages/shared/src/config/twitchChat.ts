@@ -2211,6 +2211,11 @@ export const twitchRewardSchema = z.object({
   whenOffline: z.boolean().default(false),
   /** Mark redemptions done straight away instead of waiting in the queue. */
   skipQueue: z.boolean().default(false),
+  /**
+   * Listed on the viewer rewards site and redeemable there. Opt in per
+   * reward; it only matters while the site is on.
+   */
+  allowWeb: z.boolean().default(false),
 });
 export type TwitchReward = z.infer<typeof twitchRewardSchema>;
 export type TwitchRewardInputValues = z.input<typeof twitchRewardSchema>;
@@ -2240,6 +2245,12 @@ export type TwitchRewardPricing = z.infer<typeof twitchRewardPricingSchema>;
 const rewardsSchema = z
   .object({
     enabled: z.boolean().default(true),
+    /**
+     * The viewer rewards site (/c/<channel>): anyone can browse the rewards
+     * with allowWeb on, and viewers sign in with Twitch to redeem them. Off =
+     * every viewer page and route answers 404.
+     */
+    viewerSite: z.boolean().default(false),
     pricing: twitchRewardPricingSchema,
     rewards: z
       .array(twitchRewardSchema)
@@ -2255,6 +2266,32 @@ export function rewardActive(
   reward: Pick<TwitchReward, 'enabled'>,
 ): boolean {
   return section.enabled && reward.enabled;
+}
+
+/** Whether a reward is listed and redeemable on the viewer site (when the site is open). */
+export function rewardOnWeb(
+  section: Pick<TwitchRewardsConfig, 'enabled' | 'viewerSite'>,
+  reward: Pick<TwitchReward, 'enabled' | 'allowWeb'>,
+): boolean {
+  return rewardActive(section, reward) && section.viewerSite && reward.allowWeb;
+}
+
+/** The rewards the viewer site lists, in the dashboard's order. */
+export function webRewards(rewards: TwitchRewardsConfig): TwitchReward[] {
+  return rewards.rewards.filter((reward) => rewardOnWeb(rewards, reward));
+}
+
+/**
+ * Whether the viewer site is open: a channel is set, Points are on, the site
+ * is switched on and at least one switched-on reward is allowed on it. Closed
+ * = every viewer page and route answers 404, and web redeems are refused.
+ */
+export function viewerSiteOpen(config: {
+  channel: string | null;
+  points: { enabled: boolean };
+  rewards: TwitchRewardsConfig;
+}): boolean {
+  return Boolean(config.channel) && config.points.enabled && webRewards(config.rewards).length > 0;
 }
 
 /** The roles that change what a reward costs, from the chatter's badges. */
@@ -2362,6 +2399,22 @@ export function cleanRewardInput(raw: string): string {
   return chars.length > TWITCH_REWARD_INPUT_MAX
     ? chars.slice(0, TWITCH_REWARD_INPUT_MAX).join('').trimEnd()
     : text;
+}
+
+/**
+ * Whether text typed for a reward is longer than a redemption keeps, counted
+ * the way cleanRewardInput counts it (after tidying, in characters). Chat cuts
+ * it; the viewer site refuses it, so nobody pays for text that got cut.
+ */
+export function rewardInputTooLong(raw: string): boolean {
+  // Far past the limit whatever tidying does: no need to look closer.
+  if (raw.length > TWITCH_REWARD_INPUT_MAX * 8) return true;
+  const text = raw
+    .replace(INVISIBLE_CHARS, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[\s/.\\]+/, '');
+  return Array.from(text).length > TWITCH_REWARD_INPUT_MAX;
 }
 
 export interface TwitchRewardMessageValues {
@@ -2983,6 +3036,15 @@ export const TWITCH_BROADCASTER_SCOPES = [
  * feature just says to reconnect (managing the TTS channel point reward).
  */
 export const TWITCH_BROADCASTER_OPTIONAL_SCOPES = ['channel:manage:redemptions'] as const;
+
+/**
+ * Broadcaster scopes for the viewer rewards site, asked for on connect but not
+ * required: who is a moderator or VIP (role pricing for web redeems) and who
+ * is banned or timed out (the bot's check of web redemptions). Without them
+ * web redeems cost everyone the base price, and the bot refunds web redeems
+ * because it can't check bans.
+ */
+export const TWITCH_BROADCASTER_VIEWER_SITE_SCOPES = ['moderation:read', 'channel:read:vips'] as const;
 
 /** Readable problems for the dashboard (the schema covers the rest). */
 export function twitchChatConfigProblems(config: unknown): string[] {

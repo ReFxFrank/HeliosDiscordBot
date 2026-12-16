@@ -1,12 +1,17 @@
-import { createRedemption, lockReward, prisma, rewardUsage } from '@refx/database';
+import { rewardRedeemStore } from '@refx/database';
 import {
-  cleanRewardInput,
+  checkRewardRedeem,
+  redeemReward,
   renderRewardMessage,
   rewardActive,
   rewardPrice,
   rewardsListMessage,
   twitchPermissionRank,
   twitchRewardRoles,
+  viewerSiteOpen,
+  type RewardRedeemRefusal,
+  type RewardRedeemRequest,
+  type RewardRedeemResult,
   type TwitchChatConfig,
   type TwitchPermission,
   type TwitchReward,
@@ -14,7 +19,6 @@ import {
 import { findBlockedTerm } from '../lib/twitchChat/filters';
 import { formatPoints } from '../lib/twitchChat/points';
 import type { ChannelState, ChatEvent, Chatter, ChatRuntime } from './twitchChatRuntime';
-import { spendPoints } from './twitchPointsData';
 
 /**
  * Rewards: the bot's own redeemables, paid with loyalty points instead of
@@ -23,12 +27,15 @@ import { spendPoints } from './twitchPointsData';
  * Rewards page, or done straight away for rewards that skip it) and posts the
  * reward's announcement in chat.
  *
- * Cooldowns and per-stream limits are read from the redemption rows, so they
- * hold across bot restarts. The checks, the charge and the new row happen in
- * one transaction under a lock per reward: two viewers redeeming at once are
- * handled one after the other, and if anything fails the charge is rolled
- * back with it (the viewer keeps their points). None of this may break the
- * rest of chat handling, so the entry point catches.
+ * The redeem itself is redeemReward (@refx/shared, with the database side
+ * from @refx/database), the same one the viewer site uses: the same gates,
+ * role pricing, cooldowns and per-stream limits, read from the redemption
+ * rows, so they hold across bot restarts and are shared with web redeems. The
+ * checks, the charge and the new row happen in one transaction under a lock
+ * per reward: two viewers redeeming at once are handled one after the other,
+ * and if anything fails the charge is rolled back with it (the viewer keeps
+ * their points). None of this may break the rest of chat handling, so the
+ * entry point catches.
  */
 
 /** One error reply per person this often, so spam can't drain the send budget. */
@@ -83,87 +90,6 @@ export function formatWait(seconds: number): string {
   return `${Math.floor(s / 86_400)}d${hours ? ` ${hours}h` : ''}`;
 }
 
-export type RedeemResult =
-  /** `balance` is null when nothing was charged (a free redemption). */
-  | { ok: true; id: string; balance: number | null }
-  | { ok: false; reason: 'cooldown' | 'userCooldown'; seconds: number }
-  | { ok: false; reason: 'streamLimit' | 'userLimit' | 'short' };
-
-export interface RedeemRequest {
-  guildId: string;
-  reward: TwitchReward;
-  /**
-   * What this viewer pays (rewardPrice: the cost after role pricing). It's
-   * what the redemption row stores, so a refund gives back exactly this.
-   */
-  price: number;
-  viewer: { id: string; login: string; name: string };
-  input: string | null;
-  streamId: string | null;
-  /** Mods and the broadcaster skip the per-viewer cooldown. */
-  skipUserCooldown: boolean;
-  now?: number;
-}
-
-/**
- * Check the cooldowns and limits, charge and record the redemption, all in
- * one transaction under the reward's lock. When the insert (or anything else)
- * fails, the transaction rolls back and the charge with it, then it throws.
- */
-export async function redeemReward(request: RedeemRequest): Promise<RedeemResult> {
-  const { guildId, reward, viewer, input, streamId } = request;
-  const price = Math.max(0, Math.trunc(request.price));
-  return prisma.$transaction(async (tx) => {
-    await lockReward(tx, guildId, reward.id);
-    const usage = await rewardUsage(tx, {
-      guildId,
-      rewardId: reward.id,
-      userId: viewer.id,
-      streamId,
-    });
-    const now = request.now ?? Date.now();
-    const left = (at: Date | null, seconds: number) =>
-      at && seconds > 0 ? (at.getTime() + seconds * 1000 - now) / 1000 : 0;
-    const channelWait = left(usage.lastAt, reward.cooldown);
-    if (channelWait > 0) return { ok: false, reason: 'cooldown', seconds: channelWait };
-    if (!request.skipUserCooldown) {
-      const userWait = left(usage.userLastAt, reward.userCooldown);
-      if (userWait > 0) return { ok: false, reason: 'userCooldown', seconds: userWait };
-    }
-    // Live, the counts are this stream's; offline, the offline redemptions
-    // since the last stream ended (see rewardUsage).
-    if (reward.perStream > 0 && usage.streamCount >= reward.perStream) {
-      return { ok: false, reason: 'streamLimit' };
-    }
-    if (reward.perUserPerStream > 0 && usage.userStreamCount >= reward.perUserPerStream) {
-      return { ok: false, reason: 'userLimit' };
-    }
-    // Free (a free reward, or a mod with mods free): nothing to charge.
-    let balance: number | null = null;
-    if (price > 0) {
-      balance = await spendPoints(guildId, viewer.id, price, tx);
-      if (balance === null) return { ok: false, reason: 'short' };
-    }
-    const row = await createRedemption(tx, {
-      guildId,
-      rewardId: reward.id,
-      rewardTitle: reward.title,
-      command: reward.command,
-      // What was charged, not the base cost: refunds give back exactly this.
-      cost: price,
-      userId: viewer.id,
-      login: viewer.login,
-      displayName: viewer.name,
-      input,
-      streamId,
-      done: reward.skipQueue,
-      // The clock the cooldowns above were checked against.
-      at: new Date(now),
-    });
-    return { ok: true, id: row.id, balance };
-  });
-}
-
 /** A viewer typed a reward's command. Never throws. */
 export async function handleRewardCommand(
   rt: ChatRuntime,
@@ -194,37 +120,55 @@ async function runRewardCommand(
   const name = `!${reward.command}`;
   const currency = config.points.name;
   const staff = isStaff(chatter.level);
-  // This viewer's price: role pricing from their badges (VIPs pay less, mods
-  // and the broadcaster can redeem free). Limits and cooldowns still apply.
-  const cost = rewardPrice(reward, config.rewards.pricing, twitchRewardRoles(chatter.level));
   const fail = async (message: string) => {
     if (mayComplain(state, chatter.id)) await rt.respond(state, chatter, message, 'mention');
   };
 
-  if (state.live ? !reward.whenLive : !reward.whenOffline) {
-    return void (await fail(
-      `${reward.title} can only be redeemed while the stream is ${state.live ? 'offline' : 'live'}.`,
-    ));
-  }
+  let screened: { input: string; blocked: boolean } | null = null;
+  const request: RewardRedeemRequest = {
+    guildId: state.guildId,
+    config,
+    reward,
+    viewer: { userId: chatter.id, login: chatter.login, displayName: chatter.name },
+    // Role pricing from their badges (VIPs pay less, mods and the
+    // broadcaster can redeem free). Limits and cooldowns still apply.
+    roles: twitchRewardRoles(chatter.level),
+    input: rawInput,
+    source: 'CHAT',
+    live: state.live,
+    streamId: null,
+    // The message already went through blocked terms on its way in (staff
+    // skip them); checked again here because the bot posts this text itself.
+    // Once per text: the checks run again inside redeemReward, and the
+    // regex terms have one time budget per message.
+    screen: (input) => {
+      if (screened?.input !== input) {
+        const blocked =
+          !staff &&
+          Boolean(
+            state.blocked &&
+              findBlockedTerm(
+                state.blocked,
+                input,
+                `${state.broadcasterId}:reward:${chatter.messageId ?? input}`,
+              ),
+          );
+        screened = { input, blocked };
+      }
+      return screened.blocked;
+    },
+  };
+  // This viewer’s price, for the replies (redeemReward works it out the same way).
+  const cost = rewardPrice(reward, config.rewards.pricing, request.roles);
+  const context = { reward, name, currency, live: state.live, price: cost };
 
-  const typed = cleanRewardInput(rawInput);
-  const input = reward.input === 'none' || !typed ? null : typed;
-  if (reward.input === 'required' && !input) {
-    const price = cost > 0 ? ` (costs ${formatPoints(cost)} ${currency})` : '';
-    return void (await fail(`Usage: ${name} <${reward.inputHint || 'text'}>${price}`));
-  }
-  // The message already went through blocked terms on its way in (staff
-  // skip them); checked again here because the bot posts this text itself.
-  if (
-    input &&
-    !staff &&
-    state.blocked &&
-    findBlockedTerm(state.blocked, input, `${state.broadcasterId}:reward:${chatter.messageId ?? input}`)
-  ) {
-    return void (await fail('that text isn’t allowed here. Nothing was charged.'));
-  }
-  if (cost > 0 && !config.points.enabled) {
-    return void (await fail(`${name} needs Points switched on.`));
+  // The checks that need no database first, so the replies come before the
+  // throttle and the stream lookup, as they always have.
+  const checked = checkRewardRedeem(request);
+  if (!checked.ok) {
+    const message = refusalMessage(checked, context);
+    if (message) await fail(message);
+    return;
   }
   if (!mayAttempt(state, reward.id, chatter.id)) return;
 
@@ -233,21 +177,10 @@ async function runRewardCommand(
   const streamId = state.live
     ? (state.liveStream?.id ?? (await rt.stream(state))?.id ?? null)
     : null;
-  if (state.live && !streamId && (reward.perStream > 0 || reward.perUserPerStream > 0)) {
-    return void (await fail('I can’t see the stream yet, try again in a minute.'));
-  }
 
-  let result: RedeemResult;
+  let result: RewardRedeemResult;
   try {
-    result = await redeemReward({
-      guildId: state.guildId,
-      reward,
-      price: cost,
-      viewer: { id: chatter.id, login: chatter.login, name: chatter.name },
-      input,
-      streamId,
-      skipUserCooldown: staff,
-    });
+    result = await redeemReward(rewardRedeemStore(), { ...request, streamId });
   } catch (err) {
     // The charge was part of the same transaction, so it was rolled back too.
     rt.ctx.logger.warn(
@@ -258,32 +191,9 @@ async function runRewardCommand(
   }
 
   if (!result.ok) {
-    switch (result.reason) {
-      case 'cooldown':
-        return void (await fail(
-          `${reward.title} is on cooldown. Try again in ${formatWait(result.seconds)}.`,
-        ));
-      case 'userCooldown':
-        return void (await fail(
-          `you can redeem ${reward.title} again in ${formatWait(result.seconds)}.`,
-        ));
-      case 'streamLimit':
-        return void (await fail(
-          state.live
-            ? `${reward.title} can’t be redeemed again this stream.`
-            : `${reward.title} can’t be redeemed again until after the next stream.`,
-        ));
-      case 'userLimit':
-        return void (await fail(
-          state.live
-            ? `you’ve redeemed ${reward.title} as many times as you can this stream.`
-            : `you’ve redeemed ${reward.title} as many times as you can until after the next stream.`,
-        ));
-      case 'short':
-        return void (await fail(
-          `you need ${formatPoints(cost)} ${currency} to redeem ${reward.title}.`,
-        ));
-    }
+    const message = refusalMessage(result, context);
+    if (message) await fail(message);
+    return;
   }
 
   await rt.say(
@@ -293,21 +203,82 @@ async function runRewardCommand(
       reward: reward.title,
       cost,
       currency,
-      input: input ?? '',
+      input: result.input ?? '',
     }),
   );
 }
 
+/** The chat reply for a refused redeem (null: stay quiet). */
+function refusalMessage(
+  result: { reason: RewardRedeemRefusal; retryAfterMs?: number },
+  context: { reward: TwitchReward; name: string; currency: string; live: boolean; price: number },
+): string | null {
+  const { reward, name, currency, live, price } = context;
+  const seconds = (result.retryAfterMs ?? 0) / 1000;
+  switch (result.reason) {
+    case 'live_only':
+    case 'offline_only':
+      return `${reward.title} can only be redeemed while the stream is ${live ? 'offline' : 'live'}.`;
+    case 'input_required':
+      // This viewer’s own price (VIPs pay less, mods may be free).
+      return `Usage: ${name} <${reward.inputHint || 'text'}>${
+        price > 0 ? ` (costs ${formatPoints(price)} ${currency})` : ''
+      }`;
+    case 'blocked':
+      return 'that text isn’t allowed here. Nothing was charged.';
+    case 'points_off':
+      return `${name} needs Points switched on.`;
+    case 'no_stream':
+      return 'I can’t see the stream yet, try again in a minute.';
+    case 'cooldown':
+      return `${reward.title} is on cooldown. Try again in ${formatWait(seconds)}.`;
+    case 'user_cooldown':
+      return `you can redeem ${reward.title} again in ${formatWait(seconds)}.`;
+    case 'stream_limit':
+      return live
+        ? `${reward.title} can’t be redeemed again this stream.`
+        : `${reward.title} can’t be redeemed again until after the next stream.`;
+    case 'user_stream_limit':
+      return live
+        ? `you’ve redeemed ${reward.title} as many times as you can this stream.`
+        : `you’ve redeemed ${reward.title} as many times as you can until after the next stream.`;
+    case 'short':
+      return `you need ${formatPoints(price)} ${currency} to redeem ${reward.title}.`;
+    default:
+      // 'disabled' and the web-only reasons: nothing to say in chat.
+      return null;
+  }
+}
+
+/** The longest !rewards reply (Twitch's own limit is 500). */
+const REWARDS_REPLY_MAX = 480;
+
 /**
  * The !rewards reply: every switched-on reward with its command and base
- * cost, and the role perks ("VIPs 20% off, mods free") when they fit.
+ * cost, and the role perks ("VIPs 20% off, mods free") when they fit. While
+ * the viewer site is open and its address is known, it ends with "Or redeem
+ * at <link>" (the list is shortened first so the link always fits).
+ * `dashboardUrl` turns a path into a full address (the runtime's, null when
+ * the dashboard's address isn't set); it's only asked while the site is open.
  */
-export function rewardsReply(config: Pick<TwitchChatConfig, 'rewards' | 'points'>): string {
+export function rewardsReply(
+  config: Pick<TwitchChatConfig, 'rewards' | 'points' | 'channel'>,
+  dashboardUrl?: (path: string) => string | null,
+): string {
   const section = config.rewards;
-  return rewardsListMessage(
-    section.rewards.filter((reward) => rewardActive(section, reward)),
-    config.points.name.trim() || 'points',
-    undefined,
-    section.pricing,
-  );
+  const rewards = section.rewards.filter((reward) => rewardActive(section, reward));
+  const currency = config.points.name.trim() || 'points';
+  const siteUrl =
+    dashboardUrl && config.channel && viewerSiteOpen(config) ? dashboardUrl(viewerSitePath(config.channel)) : null;
+  const link = siteUrl ? ` Or redeem at ${siteUrl}` : '';
+  // Without a link, the list keeps its usual length (rewardsListMessage's default).
+  const max = link ? REWARDS_REPLY_MAX - link.length - 1 : undefined;
+  const list = rewardsListMessage(rewards, currency, max, section.pricing);
+  if (!link) return list;
+  return `${list}${/[.!?]$/.test(list) ? '' : '.'}${link}`;
+}
+
+/** The viewer site's path for a channel (the bot prefixes the dashboard's base URL). */
+export function viewerSitePath(channel: string): string {
+  return `/c/${encodeURIComponent(channel)}`;
 }

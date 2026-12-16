@@ -334,6 +334,55 @@ export class TwitchHelix {
     return res.status === 200;
   }
 
+  /**
+   * Whether a user is banned or timed out in a channel right now. Twitch only
+   * answers this for the broadcaster's own token (moderation:read or
+   * moderator:manage:banned_users). `banned` is null when Twitch didn't
+   * answer; `status` says why (0 = unreachable).
+   */
+  async banState(
+    broadcasterId: string,
+    userId: string,
+    now = Date.now(),
+  ): Promise<{ status: number; banned: boolean | null }> {
+    const res = await this.request<{ data: { user_id: string; expires_at: string }[] }>(
+      'GET',
+      '/moderation/banned',
+      { query: { broadcaster_id: broadcasterId, user_id: userId } },
+    );
+    if (res.status !== 200 || !res.data) return { status: res.status, banned: null };
+    const banned = res.data.data.some((row) => {
+      if (row.user_id !== userId) return false;
+      // "" = a permanent ban; otherwise a timeout until expires_at.
+      if (!row.expires_at) return true;
+      const until = Date.parse(row.expires_at);
+      return !Number.isFinite(until) || until > now;
+    });
+    return { status: 200, banned };
+  }
+
+  /**
+   * Whether the user holds a role in the channel (broadcaster token):
+   * moderator (moderation:read), VIP (channel:read:vips) or subscriber
+   * (channel:read:subscriptions). `listed` is null when Twitch didn't answer;
+   * `status` says why (0 = unreachable).
+   */
+  async channelRole(
+    role: 'moderator' | 'vip' | 'subscriber',
+    broadcasterId: string,
+    userId: string,
+  ): Promise<{ status: number; listed: boolean | null }> {
+    const path =
+      role === 'moderator' ? '/moderation/moderators' : role === 'vip' ? '/channels/vips' : '/subscriptions';
+    const res = await this.request<{ data: { user_id: string }[] }>('GET', path, {
+      query: { broadcaster_id: broadcasterId, user_id: userId },
+    });
+    if (res.status !== 200 || !res.data || !Array.isArray(res.data.data)) {
+      return { status: res.status, listed: null };
+    }
+    return { status: 200, listed: res.data.data.some((row) => row.user_id === userId) };
+  }
+
   async unban(broadcasterId: string, moderatorId: string, userId: string): Promise<boolean> {
     const res = await this.request('DELETE', '/moderation/bans', {
       query: { broadcaster_id: broadcasterId, moderator_id: moderatorId, user_id: userId },

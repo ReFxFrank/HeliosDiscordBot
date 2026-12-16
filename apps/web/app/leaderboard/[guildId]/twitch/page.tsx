@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Crown, ExternalLink, Trophy } from 'lucide-react';
-import { BRAND, twitchChatConfigSchema } from '@refx/shared';
+import { BRAND, twitchChatConfigSchema, viewerSiteOpen } from '@refx/shared';
 import { prisma } from '@refx/database';
 import { guildIconUrl } from '../../../../lib/discord';
 import { formatWatchTime } from '../../../../lib/twitch-points';
@@ -319,6 +319,14 @@ export default async function PublicTwitchLeaderboardPage({
                   twitch.tv/{channel}
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
+                {viewerSiteOpen(config) && (
+                  <>
+                    {' · '}
+                    <Link href={`/c/${encodeURIComponent(channel)}`} prefetch={false}>
+                      Rewards
+                    </Link>
+                  </>
+                )}
               </p>
             </div>
           </div>

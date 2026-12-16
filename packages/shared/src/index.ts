@@ -12,4 +12,5 @@ export * from './media';
 export * from './polls';
 export * from './twitchTts';
 export * from './twitchBonk';
+export * from './twitchRewardRedeem';
 export * from './config';

@@ -1,7 +1,13 @@
-import type { Prisma, PrismaClient, TwitchRewardRedemptionStatus } from '@prisma/client';
+import type {
+  Prisma,
+  PrismaClient,
+  TwitchRewardRedemptionSource,
+  TwitchRewardRedemptionStatus,
+} from '@prisma/client';
 // Circular with ./index, which is fine: `prisma` is only read when a function
 // is called (as a parameter default), long after both modules have loaded.
 import { prisma } from './index';
+import { spendPoints } from './twitchPoints';
 
 /**
  * Rewards: viewers redeem the bot's own rewards with loyalty points from chat.
@@ -117,24 +123,118 @@ export interface NewRedemption {
    * so a clock difference with the database can't shorten or stretch cooldowns.
    */
   at?: Date;
+  /** Chat (the default) or the viewer site. */
+  source?: TwitchRewardRedemptionSource;
+  /** The viewer site's key for this click; null from chat. */
+  idempotencyKey?: string | null;
+  /**
+   * The text was already checked (chat checks blocked terms before saving).
+   * Web redemptions are saved unchecked and wait for the bot's outbox.
+   */
+  screened?: boolean;
 }
 
 export function createRedemption(
   db: Db,
   data: NewRedemption,
 ): Promise<{ id: string; createdAt: Date }> {
-  const { done, at, ...row } = data;
+  const { done, at, source = 'CHAT', idempotencyKey = null, screened = source === 'CHAT', ...row } =
+    data;
   const createdAt = at ?? new Date();
   return db.twitchRewardRedemption.create({
     data: {
       ...row,
       login: row.login.toLowerCase(),
       createdAt,
+      source,
+      idempotencyKey,
+      screenedAt: screened ? createdAt : null,
       status: done ? 'DONE' : 'PENDING',
       ...(done ? { resolvedAt: createdAt, resolvedBy: 'auto' } : {}),
     },
     select: { id: true, createdAt: true },
   });
+}
+
+export interface RedemptionByKey {
+  id: string;
+  rewardId: string;
+  userId: string;
+  status: TwitchRewardRedemptionStatus;
+}
+
+/** The redemption a viewer-site key already made in this server, or null. */
+export function findRedemptionByKey(
+  db: Db,
+  guildId: string,
+  idempotencyKey: string,
+): Promise<RedemptionByKey | null> {
+  return db.twitchRewardRedemption.findUnique({
+    where: { guildId_idempotencyKey: { guildId, idempotencyKey } },
+    select: { id: true, rewardId: true, userId: true, status: true },
+  });
+}
+
+/** Postgres refused a duplicate of a unique key (Prisma's P2002). */
+export function isUniqueViolation(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { code?: unknown }).code === 'P2002'
+  );
+}
+
+/**
+ * The live stream as the database last saw it (the bot records streams), for
+ * redeems that don't come from chat: live when a stream has no end yet, with
+ * Twitch's id for it (null until the bot learns it).
+ */
+export async function openTwitchStream(
+  guildId: string,
+  db: Db = prisma,
+): Promise<{ live: boolean; streamId: string | null }> {
+  const open = await db.twitchStream.findFirst({
+    where: { guildId, endedAt: null },
+    orderBy: { startedAt: 'desc' },
+    select: { streamId: true },
+  });
+  return { live: Boolean(open), streamId: open?.streamId ?? null };
+}
+
+/**
+ * The database side of redeemReward (@refx/shared): one interactive
+ * transaction holding the reward's lock, the usage counts, the conditional
+ * spend and the insert. The bot's chat command and the web app's redeem both
+ * use it, so they share cooldowns and limits.
+ */
+export function rewardRedeemStore(db: PrismaClient = prisma) {
+  return {
+    transaction: <T>(
+      fn: (tx: {
+        lockReward(guildId: string, rewardId: string): Promise<void>;
+        findByKey(guildId: string, key: string): Promise<RedemptionByKey | null>;
+        rewardUsage(query: {
+          guildId: string;
+          rewardId: string;
+          userId: string;
+          streamId: string | null;
+        }): Promise<RewardUsage>;
+        spendPoints(guildId: string, userId: string, amount: number): Promise<number | null>;
+        createRedemption(row: NewRedemption): Promise<{ id: string }>;
+      }) => Promise<T>,
+    ): Promise<T> =>
+      db.$transaction((tx) =>
+        fn({
+          lockReward: (guildId, rewardId) => lockReward(tx, guildId, rewardId),
+          findByKey: (guildId, key) => findRedemptionByKey(tx, guildId, key),
+          rewardUsage: (query) => rewardUsage(tx, query),
+          spendPoints: (guildId, userId, amount) => spendPoints(guildId, userId, amount, tx),
+          createRedemption: (row) => createRedemption(tx, row),
+        }),
+      ),
+    findByKey: (guildId: string, key: string) => findRedemptionByKey(db, guildId, key),
+    isDuplicateKey: isUniqueViolation,
+  };
 }
 
 export interface ResolvedRedemption {
@@ -168,14 +268,32 @@ export async function resolveRedemption(
     by: string;
     /** Highest balance a viewer can hold (TWITCH_POINTS_MAX). */
     pointsMax: number;
+    /** Why it was refunded, for the viewer's history (default "mod"). */
+    refundReason?: string;
+    /**
+     * Only a redemption that was checked: chat ones, and web ones the bot has
+     * screened. The dashboard's Done uses it, so a mod can't mark a web
+     * redemption done while the bot may still refund it.
+     */
+    onlyScreened?: boolean;
   },
   db: PrismaClient = prisma,
 ): Promise<ResolvedRedemption | null> {
   const { guildId, id, status, by, pointsMax } = input;
   return db.$transaction(async (tx) => {
     const { count } = await tx.twitchRewardRedemption.updateMany({
-      where: { id, guildId, status: 'PENDING' },
-      data: { status, resolvedAt: new Date(), resolvedBy: by },
+      where: {
+        id,
+        guildId,
+        status: 'PENDING',
+        ...(input.onlyScreened ? { OR: [{ source: 'CHAT' as const }, { screenedAt: { not: null } }] } : {}),
+      },
+      data: {
+        status,
+        resolvedAt: new Date(),
+        resolvedBy: by,
+        ...(status === 'REFUNDED' ? { refundReason: input.refundReason ?? 'mod' } : {}),
+      },
     });
     if (count !== 1) return null;
     const row = await tx.twitchRewardRedemption.findUnique({
@@ -191,32 +309,44 @@ export async function resolveRedemption(
       },
     });
     if (!row) return null;
-    let balance: number | null = null;
-    let refunded = 0;
-    if (status === 'REFUNDED' && row.cost > 0) {
-      const amount = Math.trunc(row.cost);
-      // The balance before, locked so nothing else changes it until the
-      // refund lands: the difference is what was really given back (the cap
-      // can make it less than the cost).
-      const before = await tx.$queryRaw<{ points: number }[]>`
-        SELECT "points" FROM "TwitchViewer"
-        WHERE "guildId" = ${guildId} AND "userId" = ${row.userId}
-        FOR UPDATE`;
-      const rows = await tx.$queryRaw<{ points: number }[]>`
-        INSERT INTO "TwitchViewer" ("guildId", "userId", "login", "displayName", "points", "lastSeen", "updatedAt")
-        VALUES (${guildId}, ${row.userId}, ${row.login}, ${row.displayName},
-                LEAST(${amount}::bigint, ${pointsMax}::bigint)::int, NOW(), NOW())
-        ON CONFLICT ("guildId", "userId") DO UPDATE SET
-          "points" = LEAST("TwitchViewer"."points"::bigint + ${amount}::bigint, ${pointsMax}::bigint)::int,
-          "updatedAt" = NOW()
-        RETURNING "points"`;
-      balance = rows[0]?.points ?? null;
-      if (balance !== null) {
-        refunded = Math.min(amount, Math.max(0, balance - (before[0]?.points ?? 0)));
-      }
-    }
-    return { ...row, balance, refunded };
+    if (status !== 'REFUNDED') return { ...row, balance: null, refunded: 0 };
+    return { ...row, ...(await givePointsBack(tx, guildId, row, pointsMax)) };
   });
+}
+
+/**
+ * Give a refunded redemption's points back, inside the transaction that
+ * marked it refunded. Returns the balance after (null when nothing went back)
+ * and what really went back: less than the cost when the viewer's balance hit
+ * the points cap.
+ */
+export async function givePointsBack(
+  tx: Prisma.TransactionClient,
+  guildId: string,
+  row: { userId: string; login: string; displayName: string; cost: number },
+  pointsMax: number,
+): Promise<{ balance: number | null; refunded: number }> {
+  if (row.cost <= 0) return { balance: null, refunded: 0 };
+  const amount = Math.trunc(row.cost);
+  // The balance before, locked so nothing else changes it until the
+  // refund lands: the difference is what was really given back (the cap
+  // can make it less than the cost).
+  const before = await tx.$queryRaw<{ points: number }[]>`
+    SELECT "points" FROM "TwitchViewer"
+    WHERE "guildId" = ${guildId} AND "userId" = ${row.userId}
+    FOR UPDATE`;
+  const rows = await tx.$queryRaw<{ points: number }[]>`
+    INSERT INTO "TwitchViewer" ("guildId", "userId", "login", "displayName", "points", "lastSeen", "updatedAt")
+    VALUES (${guildId}, ${row.userId}, ${row.login}, ${row.displayName},
+            LEAST(${amount}::bigint, ${pointsMax}::bigint)::int, NOW(), NOW())
+    ON CONFLICT ("guildId", "userId") DO UPDATE SET
+      "points" = LEAST("TwitchViewer"."points"::bigint + ${amount}::bigint, ${pointsMax}::bigint)::int,
+      "updatedAt" = NOW()
+    RETURNING "points"`;
+  const balance = rows[0]?.points ?? null;
+  const refunded =
+    balance === null ? 0 : Math.min(amount, Math.max(0, balance - (before[0]?.points ?? 0)));
+  return { balance, refunded };
 }
 
 const QUEUE_SELECT = {
@@ -233,6 +363,9 @@ const QUEUE_SELECT = {
   createdAt: true,
   resolvedAt: true,
   resolvedBy: true,
+  source: true,
+  screenedAt: true,
+  refundReason: true,
 } as const;
 
 export type RedemptionListRow = Prisma.TwitchRewardRedemptionGetPayload<{

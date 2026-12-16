@@ -8,6 +8,8 @@ import {
   renderRewardMessage,
   rewardPrice,
   twitchChatConfigSchema,
+  viewerSiteOpen,
+  webRewards,
   type TwitchChatConfig,
   type TwitchReward,
   type TwitchRewardPricing,
@@ -43,6 +45,7 @@ export const blankReward = (id: string): Reward => ({
   whenLive: true,
   whenOffline: false,
   skipQueue: false,
+  allowWeb: false,
 });
 
 /** Every command name and alias the rewards use. */
@@ -143,6 +146,7 @@ export function rewardSummary(reward: Reward, currency = 'points'): string {
   }
   if (!reward.whenLive) parts.push('offline only');
   else if (reward.whenOffline) parts.push('live and offline');
+  if (reward.allowWeb) parts.push('on the website');
   return parts.join(' · ');
 }
 
@@ -272,4 +276,38 @@ export function rewardIssues(config: TwitchChatConfig, section: Rewards): Map<nu
     out.set(index, messages);
   }
   return out;
+}
+
+/**
+ * The viewer site card's status for the settings as edited: whether the site
+ * would be open, and if not, the first thing keeping it closed (the same
+ * gates as viewerSiteOpen, which the site itself checks).
+ */
+export function viewerSiteStatus(
+  config: Pick<TwitchChatConfig, 'channel' | 'points'>,
+  section: Rewards,
+): { open: boolean; problem: string | null } {
+  if (!section.viewerSite) return { open: false, problem: null };
+  if (!config.channel) {
+    return { open: false, problem: 'Set the Twitch channel on the Overview page first.' };
+  }
+  if (!config.points.enabled) {
+    return { open: false, problem: 'Loyalty points are off. The site needs them: turn them on on the Points page.' };
+  }
+  if (!section.enabled) return { open: false, problem: 'Rewards are switched off above.' };
+  if (webRewards(section).length === 0) {
+    return {
+      open: false,
+      problem: 'No rewards are on the website yet. Open a reward and switch on “Allow on the website”.',
+    };
+  }
+  return { open: viewerSiteOpen({ ...config, rewards: section }), problem: null };
+}
+
+/** How many switched-on rewards the site lists, for the card ("3 of 5 rewards"). */
+export function webRewardCount(section: Rewards): { shown: number; total: number } {
+  return {
+    shown: webRewards({ ...section, viewerSite: true }).length,
+    total: section.rewards.filter((reward) => reward.enabled).length,
+  };
 }

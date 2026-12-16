@@ -225,3 +225,16 @@ export function shardIdForGuild(guildId: string, shardCount: number): number {
 export interface FivemRefreshPayload {
   repost?: boolean;
 }
+
+/**
+ * Web -> bot: a viewer redeemed a reward on the viewer site. Only a nudge so
+ * the bot checks and announces it straight away: the redemption row (an
+ * unscreened WEB row) is the source of truth, and the bot's outbox tick finds
+ * it anyway if this message is lost or the bot is down.
+ */
+export const TWITCH_REWARD_NUDGE_CHANNEL = 'twitchchat:reward';
+
+export interface TwitchRewardNudge {
+  guildId: string;
+  redemptionId: string;
+}

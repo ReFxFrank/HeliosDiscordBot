@@ -42,6 +42,46 @@ export interface RewardQueueItem {
   ago: string;
   /** Who resolved it, for the recent list ("Auto", "Dashboard"…); null while pending. */
   resolvedBy: string | null;
+  /** Typed in chat, or redeemed on the viewer site. */
+  source: 'CHAT' | 'WEB';
+  /**
+   * A web redemption the bot hasn't checked yet (blocked terms, bans): it
+   * may still be refunded automatically, so Done waits until it's checked.
+   */
+  checking: boolean;
+  /** Why it was refunded, for the recent list (null unless refunded with a reason). */
+  refundReason: string | null;
+}
+
+/** Whether a redemption row is a web one the bot hasn't checked yet. */
+export function redemptionChecking(row: {
+  source: 'CHAT' | 'WEB';
+  screenedAt: Date | null;
+  status: 'PENDING' | 'DONE' | 'REFUNDED';
+}): boolean {
+  return row.source === 'WEB' && !row.screenedAt && row.status !== 'REFUNDED';
+}
+
+/**
+ * Why a redemption was refunded, as the streamer reads it in the recent list.
+ * Null for a mod's refund (the "Dashboard" note already says who) and for
+ * none. Unlike the viewer's page, this can say "banned".
+ */
+export function refundReasonLabel(reason: string | null): string | null {
+  switch (reason) {
+    case 'blocked':
+      return 'Blocked text';
+    case 'banned':
+      return 'Banned or timed out';
+    case 'stream_ended':
+      return 'Stream ended first';
+    case 'not_processed':
+      return 'Not checked in time';
+    case 'unchecked':
+      return 'Ban check unavailable (reconnect the broadcaster)';
+    default:
+      return null;
+  }
 }
 
 /** Redemption ids are Prisma cuids. */
@@ -60,6 +100,7 @@ export function viewerLabel(displayName: string, login: string): string {
 export function resolvedByLabel(resolvedBy: string | null): string | null {
   if (!resolvedBy) return null;
   if (resolvedBy === 'auto') return 'Skipped the queue';
+  if (resolvedBy === 'bot') return 'Refunded by the bot';
   if (resolvedBy.startsWith('dashboard:')) return 'Dashboard';
   return resolvedBy.slice(0, 40);
 }

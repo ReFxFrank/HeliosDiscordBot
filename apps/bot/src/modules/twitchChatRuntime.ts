@@ -92,7 +92,8 @@ export interface ChatRuntime {
   points: TwitchPoints;
   /** Text to speech: the queue the OBS overlay plays, refunds, mod controls. */
   tts: TwitchTts;
-  say(state: ChannelState, message: string, replyTo?: string): Promise<void>;
+  /** True when Twitch took the message (false: no bot, the send budget, or Twitch refused). */
+  say(state: ChannelState, message: string, replyTo?: string): Promise<boolean>;
   /**
    * Answer a chatter the way a command is set to. A whisper that can't be
    * delivered falls back to a chat reply unless `publicFallback` is false.

@@ -1,7 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { prisma, resolveRedemption } from '@refx/database';
+import {
+  prisma,
+  redemptionBeingChecked,
+  resolveRedemption,
+  signOutAllViewers,
+} from '@refx/database';
 import { TWITCH_POINTS_MAX } from '@refx/shared';
 import { assertCanManage, requireSession } from './auth-guards';
 import { writeAuditLog } from './audit';
@@ -39,9 +44,18 @@ export async function rewardQueueAction(
     status: action === 'done' ? 'DONE' : 'REFUNDED',
     by: `dashboard:${session.user.id}`,
     pointsMax: TWITCH_POINTS_MAX,
+    // A web redemption the bot hasn't checked may still be refunded by it:
+    // Done waits for the check (Refund doesn't need to).
+    ...(action === 'done' ? { onlyScreened: true } : {}),
   });
   if (!resolved) {
     revalidatePath(page(guildId));
+    if (action === 'done' && (await redemptionBeingChecked(guildId, id).catch(() => false))) {
+      return {
+        ok: false,
+        error: 'The bot is still checking that web redemption. Try again in a few seconds.',
+      };
+    }
     return { ok: false, error: 'That redemption isn’t waiting any more.' };
   }
 
@@ -86,6 +100,27 @@ export async function rewardQueueAction(
       })
       .catch((err: unknown) => console.error('Reward mod log write failed', { guildId, id, err })),
   ]);
+  revalidatePath(page(guildId));
+  return { ok: true };
+}
+
+/**
+ * Sign every viewer out of this server’s viewer rewards site: sessions
+ * issued before now stop working here on their next request (they still work
+ * on other servers’ sites). Viewers just sign in with Twitch again.
+ */
+export async function signOutAllViewersAction(guildId: string): Promise<ActionResult> {
+  const session = await requireSession();
+  await assertCanManage(session, guildId);
+  const by = `dashboard:${session.user.id}`;
+  const since = await signOutAllViewers(guildId, by);
+  await writeAuditLog({
+    guildId,
+    userId: session.user.id,
+    action: 'twitch.rewards.viewers.signout',
+    module: 'TWITCH_CHAT',
+    after: { since: new Date(since).toISOString() },
+  }).catch((err: unknown) => console.error('Viewer sign-out audit log write failed', { guildId, err }));
   revalidatePath(page(guildId));
   return { ok: true };
 }

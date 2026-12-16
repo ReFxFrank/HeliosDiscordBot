@@ -1,0 +1,137 @@
+import { createHash } from 'node:crypto';
+import { getRedis } from './redis';
+
+/**
+ * Rate limits for the viewer rewards site. Fixed windows in Redis, like the
+ * dashboard's, but with a choice of how to fail when Redis can't answer:
+ *
+ * - spending (redeem) fails CLOSED: no answer from Redis means no redeem, so
+ *   an outage can't be used to script redeems past the limit;
+ * - signing in fails OPEN: it spends nothing, and the per-request work behind
+ *   it (one Twitch round trip) is bounded by Twitch's own limits.
+ *
+ * IPs are hashed before they go into a key (as for the public pages).
+ */
+
+export interface LimitWindow {
+  limit: number;
+  seconds: number;
+}
+
+interface CounterStore {
+  incr(key: string): Promise<number>;
+  expire(key: string, seconds: number): Promise<number>;
+}
+
+const REDIS_TIMEOUT_MS = 500;
+
+/** Per viewer and server: a person clicking Redeem never gets near this. */
+export const VIEWER_REDEEM_LIMITS: readonly LimitWindow[] = [
+  { limit: 6, seconds: 60 },
+  { limit: 30, seconds: 3600 },
+];
+/** Per IP across viewers (many accounts from one script). */
+export const VIEWER_REDEEM_IP_LIMITS: readonly LimitWindow[] = [{ limit: 20, seconds: 60 }];
+/**
+ * Per IP, every call of the redeem action, signed in or not (counted before
+ * anything is read, so a script can't make it hit the database for free).
+ * Far above what Redeem itself allows (VIEWER_REDEEM_IP_LIMITS).
+ */
+export const VIEWER_ACTION_IP_LIMITS: readonly LimitWindow[] = [{ limit: 60, seconds: 60 }];
+/** Per IP, for /api/viewer/login and (separately) /api/viewer/callback. */
+export const VIEWER_SIGNIN_IP_LIMITS: readonly LimitWindow[] = [{ limit: 10, seconds: 60 }];
+
+/** An IP as it goes into a key: hashed, never stored as is. */
+export function hashIp(ip: string): string {
+  return createHash('sha256').update(ip).digest('base64url').slice(0, 16);
+}
+
+/** The Redis key for one window of one limit right now. */
+export function viewerLimitKey(scope: string, id: string, window: LimitWindow, now = Date.now()): string {
+  const bucket = Math.floor(now / (window.seconds * 1000));
+  return `ratelimit:${scope}:${id}:${window.seconds}:${bucket}`;
+}
+
+/**
+ * Count one request against every window; false when any is over. On a Redis
+ * error or timeout it answers `!failClosed`. Never throws.
+ */
+export async function takeViewerLimit(
+  store: CounterStore,
+  scope: string,
+  id: string,
+  windows: readonly LimitWindow[],
+  options: { failClosed: boolean; now?: number },
+): Promise<boolean> {
+  const now = options.now ?? Date.now();
+  const counting = (async () => {
+    let allowed = true;
+    for (const window of windows) {
+      const key = viewerLimitKey(scope, id, window, now);
+      const count = await store.incr(key);
+      if (count === 1) await store.expire(key, window.seconds + 5);
+      if (count > window.limit) allowed = false;
+    }
+    return allowed;
+  })();
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(!options.failClosed), REDIS_TIMEOUT_MS);
+    counting.then(
+      (allowed) => {
+        clearTimeout(timer);
+        resolve(allowed);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(!options.failClosed);
+      },
+    );
+  });
+}
+
+/** Sign-in and its callback, per IP (fails open; no IP = nothing to key on, allowed). */
+export function viewerSignInAllowed(
+  step: 'login' | 'callback',
+  ip: string | null,
+  store: CounterStore = getRedis(),
+): Promise<boolean> {
+  if (!ip) return Promise.resolve(true);
+  return takeViewerLimit(store, `viewer-${step}`, hashIp(ip), VIEWER_SIGNIN_IP_LIMITS, {
+    failClosed: false,
+  });
+}
+
+/**
+ * Any call of the redeem action, per IP, before the site or the session is
+ * read. Fails closed, like the redeem limit it sits in front of.
+ */
+export function viewerActionAllowed(ip: string | null, store: CounterStore = getRedis()): Promise<boolean> {
+  if (!ip) return Promise.resolve(true);
+  return takeViewerLimit(store, 'viewer-action-ip', hashIp(ip), VIEWER_ACTION_IP_LIMITS, {
+    failClosed: true,
+  });
+}
+
+/**
+ * A redeem, per viewer on this server and per IP. Fails closed: refused when
+ * Redis can't count it.
+ */
+export async function viewerRedeemAllowed(
+  guildId: string,
+  twitchUserId: string,
+  ip: string | null,
+  store: CounterStore = getRedis(),
+): Promise<boolean> {
+  const viewer = await takeViewerLimit(
+    store,
+    'viewer-redeem',
+    `${guildId}:${twitchUserId}`,
+    VIEWER_REDEEM_LIMITS,
+    { failClosed: true },
+  );
+  if (!viewer) return false;
+  if (!ip) return true;
+  return takeViewerLimit(store, 'viewer-redeem-ip', hashIp(ip), VIEWER_REDEEM_IP_LIMITS, {
+    failClosed: true,
+  });
+}

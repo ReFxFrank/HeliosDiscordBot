@@ -164,6 +164,7 @@ model Guild {
   twitchTtsMessages       TwitchTtsMessage[]
   twitchCheckIns          TwitchCheckIn[]
   twitchRewardRedemptions TwitchRewardRedemption[]
+  twitchViewerEpoch       TwitchViewerSessionEpoch?
   overlayLinks            OverlayLink[]
 
   @@index([ownerId])
@@ -1147,36 +1148,76 @@ enum TwitchRewardRedemptionStatus {
   REFUNDED
 }
 
-/// A viewer redeemed one of the bot's rewards (paid with loyalty points) from chat.
+/// Where a reward was redeemed: a chat command, or the viewer rewards site.
+enum TwitchRewardRedemptionSource {
+  CHAT
+  WEB
+}
+
+/// A viewer redeemed one of the bot's rewards (paid with loyalty points), from chat or the viewer site.
 model TwitchRewardRedemption {
-  id          String                       @id @default(cuid())
-  guildId     String
+  id             String                       @id @default(cuid())
+  guildId        String
   /// The reward's id in the TWITCH_CHAT config (it may since have been renamed or deleted).
-  rewardId    String
-  rewardTitle String
-  command     String
+  rewardId       String
+  rewardTitle    String
+  command        String
   /// Loyalty points paid (given back on a refund).
-  cost        Int
+  cost           Int
   /// The viewer's Twitch user id.
-  userId      String
-  login       String
-  displayName String
+  userId         String
+  login          String
+  displayName    String
   /// What the viewer typed after the command, cleaned.
-  input       String?
+  input          String?
   /// Twitch's id of the live stream it was redeemed in (null while offline).
-  streamId    String?
-  status      TwitchRewardRedemptionStatus @default(PENDING)
-  createdAt   DateTime                     @default(now())
-  resolvedAt  DateTime?
-  /// Who marked it done or refunded it: "dashboard:<discord id>", or "auto" (skips the queue).
-  resolvedBy  String?
+  streamId       String?
+  status         TwitchRewardRedemptionStatus @default(PENDING)
+  createdAt      DateTime                     @default(now())
+  resolvedAt     DateTime?
+  /// Who marked it done or refunded it: "dashboard:<discord id>", "auto" (skips the queue) or "bot" (the web outbox).
+  resolvedBy     String?
+  source         TwitchRewardRedemptionSource @default(CHAT)
+  /// The viewer site's key for one click: a retried or double-clicked redeem
+  /// finds this row instead of paying twice. Null from chat.
+  idempotencyKey String?
+  /// When the text passed the checks (blocked terms; for the web, bans too).
+  /// Chat redemptions are checked before they're saved; web ones wait for the bot.
+  screenedAt     DateTime?
+  /// When the bot posted the chat announcement for a web redemption.
+  announcedAt    DateTime?
+  /// Why it was refunded, for the viewer's history ("blocked", "banned",
+  /// "stream_ended", "not_processed", "unchecked", "mod").
+  refundReason   String?
+  /// The bot's claim on an unscreened web redemption while it checks and announces it.
+  leaseUntil     DateTime?
+  attempts       Int                          @default(0)
 
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
 
+  /// One redemption per key per server (any number of nulls).
+  @@unique([guildId, idempotencyKey])
   /// The queue (pending, newest first) and the recent list.
   @@index([guildId, status, createdAt])
   /// Per-stream and per-viewer-per-stream limits, and cooldowns.
   @@index([guildId, rewardId, streamId, userId])
   @@index([guildId, rewardId, createdAt])
   @@index([guildId, rewardId, userId, createdAt])
+  /// A viewer's own history on the viewer site.
+  @@index([guildId, userId, createdAt])
+  /// The bot's outbox: pending web redemptions it hasn't checked yet.
+  @@index([source, status, screenedAt])
+}
+
+/// When the dashboard last signed every viewer out of this server's viewer
+/// rewards site: a viewer session issued before `since` no longer works here.
+/// No row = never.
+model TwitchViewerSessionEpoch {
+  guildId   String   @id
+  since     DateTime
+  /// "dashboard:<discord id>".
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
 }

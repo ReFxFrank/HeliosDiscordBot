@@ -1,0 +1,567 @@
+/*
+ * Viewer rewards site (/c/<channel> and /c/<channel>/me). Builds on the
+ * leaderboard's .tlb shell (theme colours, panels, the frog and lily layer on
+ * thesleepyfroggo); everything here is .trw-*. Mobile first: most viewers come
+ * from a chat link on a phone, so one column, big tap targets, and two
+ * columns of cards from 640px.
+ */
+
+.trw-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* ── Buttons ────────────────────────────────────────────────────────────── */
+
+.trw-btn {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--tlb-border);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.24);
+  padding: 10px 18px;
+  color: var(--tlb-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+.trw-btn:disabled,
+.trw-btn[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.85;
+}
+.trw-btn-primary {
+  border-color: transparent;
+  color: #10170f;
+  background: linear-gradient(180deg, var(--tlb-accent), var(--tlb-accent-strong));
+}
+.tlb[data-theme='brand'] .trw-btn-primary {
+  color: #fff;
+  background: var(--color-brand-strong);
+}
+.trw-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.trw-btn-primary:disabled {
+  opacity: 0.55;
+}
+.trw-btn-ghost {
+  background: transparent;
+}
+.trw-btn-ghost:hover:not(:disabled) {
+  color: var(--tlb-text);
+  background: rgba(255, 255, 255, 0.05);
+}
+.trw-btn-twitch {
+  border-color: transparent;
+  color: #fff;
+  background: #9146ff;
+}
+.trw-btn-twitch:hover {
+  background: #a970ff;
+}
+.trw-btn:focus-visible,
+.trw-link-button:focus-visible {
+  outline: 2px solid var(--tlb-accent);
+  outline-offset: 2px;
+}
+
+.trw-link-button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding: 8px 12px;
+  color: var(--tlb-accent);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.trw-link-button:hover:not(:disabled) {
+  background: var(--tlb-accent-soft);
+}
+.trw-link-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ── Account strip ──────────────────────────────────────────────────────── */
+
+.trw-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.trw-viewer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.trw-viewer-who {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.trw-viewer-name {
+  color: var(--tlb-muted);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.trw-viewer-name strong {
+  color: var(--tlb-text);
+}
+.trw-balance {
+  color: var(--tlb-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+.trw-balance strong {
+  color: var(--tlb-accent);
+  font-size: 22px;
+  font-weight: 800;
+}
+.trw-viewer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.trw-viewer-pitch {
+  margin: 0;
+  flex: 1 1 14rem;
+  color: var(--tlb-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.trw-viewer-note {
+  margin: 0;
+  flex-basis: 100%;
+  color: var(--tlb-faint);
+  font-size: 13px;
+}
+.trw-notice {
+  margin: 0;
+  border: 1px solid rgba(234, 180, 166, 0.35);
+  border-radius: 12px;
+  background: rgba(234, 180, 166, 0.08);
+  padding: 8px 12px;
+  color: #f0c4b8;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* ── Toolbar ────────────────────────────────────────────────────────────── */
+
+.trw-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.trw-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--tlb-border);
+  border-radius: 999px;
+  padding: 4px 12px;
+  color: var(--tlb-faint);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.trw-live[data-live] {
+  border-color: rgba(242, 109, 109, 0.4);
+  color: #f6a3a3;
+}
+.trw-perks {
+  color: var(--tlb-faint);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ── Reward cards ───────────────────────────────────────────────────────── */
+
+.trw-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 640px) {
+  .trw-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.trw-grid > li {
+  display: flex;
+}
+.trw-card {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+.trw-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trw-card-title {
+  margin: 0;
+  color: var(--tlb-text);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.trw-price {
+  display: flex;
+  flex-shrink: 0;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  color: var(--tlb-accent);
+  font-size: 17px;
+  white-space: nowrap;
+}
+.trw-price strong {
+  font-weight: 800;
+}
+.trw-price-unit {
+  color: var(--tlb-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.trw-price-base {
+  color: var(--tlb-faint);
+  font-size: 13px;
+  font-weight: 700;
+}
+.trw-desc {
+  margin: 0;
+  color: var(--tlb-text);
+  opacity: 0.88;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.trw-chat {
+  margin: 0;
+  color: var(--tlb-faint);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.trw-chat code,
+.trw-chat-arg {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.trw-chat code {
+  color: var(--tlb-accent);
+}
+.trw-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--tlb-border);
+  border-radius: 999px;
+  padding: 2px 10px;
+  color: var(--tlb-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.trw-badge[data-tone='accent'] {
+  border-color: var(--tlb-accent-line);
+  background: var(--tlb-accent-soft);
+  color: var(--tlb-accent);
+}
+.trw-badge[data-tone='warning'] {
+  border-color: rgba(232, 162, 59, 0.4);
+  color: #f0c27a;
+}
+.trw-badge-icon {
+  width: 12px;
+  height: 12px;
+}
+.trw-card-foot {
+  display: flex;
+  margin-top: auto;
+  padding-top: 2px;
+}
+.trw-card-foot .trw-btn {
+  width: 100%;
+}
+
+/* The confirm sheet replaces the button in place. */
+.trw-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+  border-top: 1px solid var(--tlb-border);
+  padding-top: 12px;
+}
+.trw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.trw-field label {
+  color: var(--tlb-text);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.trw-field-hint {
+  color: var(--tlb-faint);
+  font-weight: 600;
+}
+.trw-field textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--tlb-border);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  padding: 10px 12px;
+  color: var(--tlb-text);
+  font: inherit;
+  /* 16px: iOS zooms the page into smaller text fields on focus. */
+  font-size: 16px;
+  line-height: 1.4;
+  outline: none;
+}
+.trw-field textarea::placeholder {
+  color: var(--tlb-faint);
+}
+.trw-field textarea:focus-visible {
+  border-color: var(--tlb-accent-line);
+  box-shadow: 0 0 0 3px var(--tlb-accent-soft);
+}
+.trw-field textarea[aria-invalid] {
+  border-color: rgba(242, 109, 109, 0.55);
+}
+.trw-counter {
+  align-self: flex-end;
+  color: var(--tlb-faint);
+  font-size: 12px;
+  font-weight: 700;
+}
+.trw-counter[data-over] {
+  color: #f6a3a3;
+}
+.trw-confirm {
+  margin: 0;
+  color: var(--tlb-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.trw-confirm strong {
+  color: var(--tlb-text);
+}
+.trw-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.trw-result {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.trw-result:empty {
+  display: none;
+}
+.trw-result[data-ok='true'] {
+  color: var(--tlb-accent);
+}
+.trw-result[data-ok='false'] {
+  color: #f0c4b8;
+}
+
+/* ── My page ────────────────────────────────────────────────────────────── */
+
+.trw-standing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+  padding: 16px;
+}
+.trw-stats {
+  display: grid;
+  flex: 1 1 16rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.trw-stats > div {
+  min-width: 0;
+  border-radius: 12px;
+  background: var(--tlb-row);
+  padding: 10px 12px;
+}
+.trw-stats dt {
+  color: var(--tlb-faint);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.trw-stats dd {
+  margin: 2px 0 0;
+  color: var(--tlb-text);
+  font-size: 18px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.trw-standing-note {
+  margin: 0;
+  flex-basis: 100%;
+  color: var(--tlb-muted);
+  font-size: 13.5px;
+}
+
+.trw-history {
+  padding: 14px 8px 8px;
+}
+.trw-section-title {
+  margin: 0 8px 10px;
+  color: var(--tlb-accent);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.trw-empty {
+  margin: 0;
+  padding: 24px 12px 28px;
+  color: var(--tlb-muted);
+  font-size: 14px;
+  text-align: center;
+}
+.trw-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trw-history-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 12px;
+  background: var(--tlb-row);
+  padding: 10px 12px;
+}
+.trw-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.trw-history-title {
+  min-width: 0;
+  color: var(--tlb-text);
+  font-size: 14.5px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.trw-pill {
+  flex-shrink: 0;
+  border: 1px solid var(--tlb-border);
+  border-radius: 999px;
+  padding: 1px 9px;
+  color: var(--tlb-muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+.trw-pill[data-tone='accent'] {
+  border-color: var(--tlb-accent-line);
+  background: var(--tlb-accent-soft);
+  color: var(--tlb-accent);
+}
+.trw-pill[data-tone='warning'] {
+  border-color: rgba(232, 162, 59, 0.4);
+  color: #f0c27a;
+}
+.trw-history-input {
+  margin: 0;
+  color: var(--tlb-text);
+  opacity: 0.85;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.trw-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  color: var(--tlb-faint);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trw-btn {
+    transition: none;
+  }
+}
+
+/* ── Error page (error.tsx) ─────────────────────────────────────────────── */
+
+.trw-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 20px 30px;
+  text-align: center;
+}
+.trw-error-title {
+  margin: 0;
+  color: var(--tlb-text);
+  font-size: 20px;
+  font-weight: 800;
+}
+.trw-error-text {
+  margin: 0;
+  max-width: 28rem;
+  color: var(--tlb-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}

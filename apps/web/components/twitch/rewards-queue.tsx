@@ -9,6 +9,7 @@ import {
   REWARDS_QUEUE_REFRESH_MS,
   hiddenPendingNote,
   refundConfirmText,
+  refundReasonLabel,
   resolvedByLabel,
   viewerLabel,
   type RewardQueueItem,
@@ -36,6 +37,9 @@ function ItemRow({
           </span>
           <span>{item.cost > 0 ? `${item.cost.toLocaleString('en-US')} ${currency}` : 'free'}</span>
           <span>{item.ago}</span>
+          <Badge tone={item.source === 'WEB' ? 'info' : 'neutral'}>
+            {item.source === 'WEB' ? 'Web' : 'Chat'}
+          </Badge>
         </p>
         <p className="text-sm text-[var(--color-fg)]">
           <span className="font-medium">{item.rewardTitle}</span>
@@ -117,14 +121,24 @@ export function RewardsQueue({
         ) : (
           pending.map((item) => (
             <ItemRow key={item.id} item={item} currency={currency}>
-              <button
-                type="button"
-                disabled={busy && working === item.id}
-                onClick={() => act(item, 'done')}
-                className={buttonClass('secondary', 'sm')}
-              >
-                <Check className="h-4 w-4" aria-hidden /> Done
-              </button>
+              {item.checking ? (
+                // The bot checks web text and bans first, and may refund it
+                // itself: Done waits until it has (Refund doesn't).
+                <span title="The bot is checking the text and whether the viewer is banned. It may refund it itself.">
+                  <Badge tone="info" dot>
+                    Checking…
+                  </Badge>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy && working === item.id}
+                  onClick={() => act(item, 'done')}
+                  className={buttonClass('secondary', 'sm')}
+                >
+                  <Check className="h-4 w-4" aria-hidden /> Done
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busy && working === item.id}
@@ -145,12 +159,25 @@ export function RewardsQueue({
         ) : (
           recent.map((item) => {
             const by = resolvedByLabel(item.resolvedBy);
+            const why = refundReasonLabel(item.refundReason);
             return (
               <ItemRow key={item.id} item={item} currency={currency}>
-                {by && <span className="text-xs text-[var(--color-fg-subtle)]">{by}</span>}
-                <Badge tone={item.status === 'REFUNDED' ? 'warning' : 'success'}>
-                  {item.status === 'REFUNDED' ? 'Refunded' : 'Done'}
-                </Badge>
+                {by && (
+                  <span className="text-xs text-[var(--color-fg-subtle)]">
+                    {by}
+                    {why && `: ${why}`}
+                  </span>
+                )}
+                {item.checking ? (
+                  // Skips the queue, but the bot hasn't checked it yet.
+                  <Badge tone="info" dot>
+                    Checking…
+                  </Badge>
+                ) : (
+                  <Badge tone={item.status === 'REFUNDED' ? 'warning' : 'success'}>
+                    {item.status === 'REFUNDED' ? 'Refunded' : 'Done'}
+                  </Badge>
+                )}
               </ItemRow>
             );
           })

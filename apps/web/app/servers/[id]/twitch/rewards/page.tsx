@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import {
   pendingRedemptionCount,
   pendingRedemptions,
@@ -6,7 +7,12 @@ import {
 } from '@refx/database';
 import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { ttsAgo } from '../../../../../lib/twitch-tts';
-import { REWARDS_QUEUE_SHOWN, type RewardQueueItem } from '../../../../../lib/twitch-rewards';
+import {
+  REWARDS_QUEUE_SHOWN,
+  redemptionChecking,
+  type RewardQueueItem,
+} from '../../../../../lib/twitch-rewards';
+import { viewerSiteAccess, viewerSiteUrl } from '../../../../../lib/viewer-site';
 import { RewardsEditor } from '../../../../../components/twitch/rewards-editor';
 import { RewardsQueue } from '../../../../../components/twitch/rewards-queue';
 import { PageHeader } from '../../../../../components/twitch/ui';
@@ -16,11 +22,13 @@ export const dynamic = 'force-dynamic';
 export default async function TwitchRewardsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { config, enabled } = await loadTwitchPage(id);
-  const [pending, pendingTotal, recent] = await Promise.all([
+  const [pending, pendingTotal, recent, access] = await Promise.all([
     pendingRedemptions(id, REWARDS_QUEUE_SHOWN),
     pendingRedemptionCount(id),
     recentRedemptions(id, 50),
+    viewerSiteAccess(id, config.channel),
   ]);
+  const siteUrl = config.channel ? viewerSiteUrl(config.channel, (await headers()).get('host')) : null;
 
   const now = new Date();
   const item = (row: RedemptionListRow): RewardQueueItem => ({
@@ -34,6 +42,9 @@ export default async function TwitchRewardsPage({ params }: { params: Promise<{ 
     status: row.status,
     ago: ttsAgo(row.createdAt, now),
     resolvedBy: row.resolvedBy,
+    source: row.source,
+    checking: redemptionChecking(row),
+    refundReason: row.status === 'REFUNDED' ? row.refundReason : null,
   });
 
   return (
@@ -52,7 +63,13 @@ export default async function TwitchRewardsPage({ params }: { params: Promise<{ 
         recent={recent.map(item)}
       />
 
-      <RewardsEditor guildId={id} config={config} moduleEnabled={enabled} />
+      <RewardsEditor
+        guildId={id}
+        config={config}
+        moduleEnabled={enabled}
+        siteUrl={siteUrl}
+        siteAccess={access}
+      />
     </div>
   );
 }
