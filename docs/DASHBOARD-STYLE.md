@@ -16,6 +16,12 @@ route returns 404 unless `DASHBOARD_PREVIEW=1` and `NODE_ENV` isn't
 production. Options: `?sidebar=twitch`, `?setup=1` (quick setup card),
 `?empty=1` (empty moderation list).
 
+The public streamer homepage ("/" when `HOMEPAGE_CHANNEL` is set) has its own
+fixture preview at `/dev-preview/home` (`?state=live|offline|unknown`,
+`?clips=0`, `?pages=0`, `?rewards=1`, `?empty=1`) and its editor at
+`/dev-preview/home/editor`. The homepage does not use these tokens: it has its
+own light cream palette, scoped under `.hp` in `components/home/home.css`.
+
 ## Tokens
 
 Use them as `bg-[var(--color-surface)]` (the codebase's existing style) or as

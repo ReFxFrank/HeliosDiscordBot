@@ -8,7 +8,7 @@ import { Nunito } from 'next/font/google';
 /** Rounded type for the cosy themes; self-hosted by Next at build time. */
 export const nunito = Nunito({
   subsets: ['latin'],
-  weight: ['600', '700', '800'],
+  weight: ['400', '500', '600', '700', '800'],
   variable: '--font-nunito',
   display: 'swap',
 });

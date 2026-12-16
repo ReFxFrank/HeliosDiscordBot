@@ -7,6 +7,7 @@ import {
   Calculator,
   Coins,
   Gift,
+  Globe,
   Hammer,
   Hash,
   KeyRound,
@@ -135,7 +136,10 @@ export function DashboardShell({
       },
       {
         label: 'Setup',
-        items: [{ href: t('/integrations'), label: 'Integrations', icon: icon(Plug) }],
+        items: [
+          { href: t('/integrations'), label: 'Integrations', icon: icon(Plug) },
+          { href: t('/homepage'), label: 'Homepage', icon: icon(Globe) },
+        ],
       },
     ];
 
