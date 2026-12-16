@@ -13,4 +13,5 @@ export * from './polls';
 export * from './twitchTts';
 export * from './twitchBonk';
 export * from './twitchRewardRedeem';
+export * from './twitchTtsWeb';
 export * from './config';

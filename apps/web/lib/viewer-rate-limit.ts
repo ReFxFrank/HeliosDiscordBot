@@ -135,3 +135,29 @@ export async function viewerRedeemAllowed(
     failClosed: true,
   });
 }
+
+/** Per viewer and server, for TTS from the website (one message waits at a time anyway). */
+export const VIEWER_TTS_LIMITS: readonly LimitWindow[] = [
+  { limit: 4, seconds: 60 },
+  { limit: 30, seconds: 3600 },
+];
+/** Per IP across viewers, for TTS from the website. */
+export const VIEWER_TTS_IP_LIMITS: readonly LimitWindow[] = [{ limit: 10, seconds: 60 }];
+
+/**
+ * A TTS message from the website, per viewer on this server and per IP.
+ * Fails closed like a redeem: refused when Redis can't count it.
+ */
+export async function viewerTtsAllowed(
+  guildId: string,
+  twitchUserId: string,
+  ip: string | null,
+  store: CounterStore = getRedis(),
+): Promise<boolean> {
+  const viewer = await takeViewerLimit(store, 'viewer-tts', `${guildId}:${twitchUserId}`, VIEWER_TTS_LIMITS, {
+    failClosed: true,
+  });
+  if (!viewer) return false;
+  if (!ip) return true;
+  return takeViewerLimit(store, 'viewer-tts-ip', hashIp(ip), VIEWER_TTS_IP_LIMITS, { failClosed: true });
+}

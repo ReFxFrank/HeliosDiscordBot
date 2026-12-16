@@ -20,9 +20,9 @@ import {
   type TwitchPermission,
 } from '@refx/shared';
 import { checkFilters, findBlockedTerm } from '../lib/twitchChat/filters';
-import type { TwitchHelix } from '../lib/twitchChat/helix';
 import { writeModLog, type ModLogEntry } from './twitchChatData';
 import type { ChannelState, ChatRuntime } from './twitchChatRuntime';
+import { TwitchViewerChecks, type ChatCheck } from './twitchViewerChecks';
 
 /**
  * The outbox for rewards redeemed on the viewer site (/c/<channel>). The web
@@ -43,7 +43,10 @@ import type { ChannelState, ChatRuntime } from './twitchChatRuntime';
  * 4. checks the viewer isn't banned or timed out (Twitch's ban list, with the
  *    broadcaster's token). When no token can read it the redemption is
  *    refunded ("unchecked"): web text is never announced for someone whose
- *    ban state is unknown;
+ *    ban state is unknown. A redemption with text is then checked the way
+ *    Twitch checks a chat message before the bot ever sees it: the chat modes
+ *    (emote-, subscribers-, followers-only) and AutoMod
+ *    (TwitchViewerChecks.chatCheck), refunded "unchecked" when nobody can ask;
  * 5. on a pass marks it screened, then posts the reward's announcement,
  *    built here from the config (never from anything the browser sent). An
  *    announcement that didn't go out (the send budget, Twitch) is sent again
@@ -70,16 +73,6 @@ const BATCH = 25;
 export const ANNOUNCE_LEASE_MS = 15_000;
 /** An announcement that didn't go out is tried again for this long after the row passed. */
 export const ANNOUNCE_RETRY_WINDOW_MS = 10 * 60_000;
-/** A channel whose ban list can't be read isn't asked again for this long. */
-const UNCHECKABLE_MS = 10 * 60_000;
-/** Scopes that let a token read the channel's ban list. */
-const BAN_SCOPES = ['moderation:read', 'moderator:manage:banned_users'];
-/** Scopes that let a token read who holds each role (the filters' exemptions). */
-const ROLE_SCOPES = {
-  moderator: ['moderation:read', 'channel:manage:moderators'],
-  vip: ['channel:read:vips', 'channel:manage:vips'],
-  subscriber: ['channel:read:subscriptions'],
-} as const;
 
 /** The database side, swappable in tests. */
 export interface RewardOutboxStore {
@@ -173,17 +166,24 @@ export function redemptionStreamEnded(
   return open.streamId !== null && open.streamId !== row.streamId;
 }
 
-type BanCheck = 'clear' | 'banned' | 'unchecked' | 'retry';
+/** What a chat check that refused the text is refunded as. */
+const CHAT_REFUND: Partial<Record<ChatCheck, RewardRefundReason>> = {
+  held: 'blocked',
+  emote_only: 'emote_only',
+  subscribers_only: 'subscribers_only',
+  followers_only: 'followers_only',
+  unchecked: 'unchecked',
+};
 
 export class TwitchRewardOutbox {
   private running: Promise<void> | null = null;
   private again: ChannelState[] | null = null;
-  /** broadcasterId → until when its ban list isn't asked for (no usable token). */
-  private readonly uncheckable = new Map<string, number>();
 
   constructor(
     private readonly rt: ChatRuntime,
     private readonly store: RewardOutboxStore = databaseOutboxStore,
+    /** Twitch's view of the viewer (level, bans); shared with the TTS outbox. */
+    private readonly checks: TwitchViewerChecks = new TwitchViewerChecks(rt),
   ) {}
 
   /**
@@ -289,20 +289,32 @@ export class TwitchRewardOutbox {
       streams.set(row.guildId, open);
     }
     if (redemptionStreamEnded(row, open)) return this.refund(state, row, 'stream_ended', now);
+    // The viewer's level, asked of Twitch at most once and only when needed.
+    let level: Promise<TwitchPermission | 'retry'> | null = null;
+    const levelOf = () => (level ??= this.checks.viewerLevel(state, row.userId));
     // Checked as an ordinary viewer first; only text that would be refused
     // asks Twitch who they are (a mod's or a subscriber's may be allowed).
     if (webTextRefused(state, row)) {
-      const level = await this.viewerLevel(state, row.userId);
+      const known = await levelOf();
       // Twitch didn't answer: keep the lease, so it's asked again when it runs out.
-      if (level === 'retry') return;
-      if (webTextRefused(state, row, level)) return this.refund(state, row, 'blocked', now);
+      if (known === 'retry') return;
+      if (webTextRefused(state, row, known)) return this.refund(state, row, 'blocked', now);
     }
 
-    const ban = await this.banCheck(state, row.userId);
+    const ban = await this.checks.banCheck(state, row.userId);
     if (ban === 'retry') return;
     if (ban === 'banned') return this.refund(state, row, 'banned', now);
     // Nobody can tell whether they're banned: never announce their text.
     if (ban === 'unchecked') return this.refund(state, row, 'unchecked', now);
+
+    // Text goes out in the announcement: what Twitch would have done to it in chat.
+    const text = row.input?.trim();
+    if (text) {
+      const chat = await this.checks.chatCheck(state, { id: row.id, userId: row.userId, text }, levelOf);
+      if (chat === 'retry') return;
+      const refusal = CHAT_REFUND[chat];
+      if (refusal) return this.refund(state, row, refusal, now);
+    }
 
     // Exactly one caller gets past this, so it's announced once at most; it
     // holds the row while it sends, and a send that fails is tried again.
@@ -329,70 +341,6 @@ export class TwitchRewardOutbox {
       { channel: state.login, id: row.id },
       'Twitch reward outbox: the announcement wasn’t sent; trying again',
     );
-  }
-
-  /**
-   * A token that can make a call needing one of these scopes in this channel:
-   * the broadcaster's, or the bot's own on its own channel. Scopes are
-   * checked first: Twitch answers a missing one with 401, which would make
-   * every call refresh the token.
-   */
-  private async channelHelix(state: ChannelState, scopes: readonly string[]): Promise<TwitchHelix | null> {
-    const owner = await this.rt.broadcasterHelix(state);
-    const account = owner ? await owner.account() : null;
-    if (owner && account?.scopes.some((scope) => scopes.includes(scope))) return owner;
-    if (this.rt.bot.id && this.rt.bot.id === state.broadcasterId) {
-      const bot = await this.rt.helix.account();
-      if (bot?.scopes.some((scope) => scopes.includes(scope))) return this.rt.helix;
-    }
-    return null;
-  }
-
-  /**
-   * The viewer's level in the channel, as chat would read it from badges.
-   * A role Twitch can't be asked about (a scope missing) counts as not held,
-   * so the text is checked more strictly, never less; 'retry' when Twitch
-   * didn't answer.
-   */
-  private async viewerLevel(state: ChannelState, userId: string): Promise<TwitchPermission | 'retry'> {
-    if (userId === state.broadcasterId) return 'broadcaster';
-    for (const role of ['moderator', 'vip', 'subscriber'] as const) {
-      const helix = await this.channelHelix(state, ROLE_SCOPES[role]);
-      if (!helix) continue;
-      const result = await helix.channelRole(role, state.broadcasterId, userId);
-      if (result.listed) return role;
-      if (result.listed === null && (result.status === 0 || result.status === 429 || result.status >= 500)) {
-        return 'retry';
-      }
-    }
-    return 'everyone';
-  }
-
-  private async banCheck(state: ChannelState, userId: string): Promise<BanCheck> {
-    if (userId === state.broadcasterId) return 'clear';
-    const until = this.uncheckable.get(state.broadcasterId) ?? 0;
-    if (until > Date.now()) return 'unchecked';
-    const helix = await this.channelHelix(state, BAN_SCOPES);
-    if (!helix) {
-      this.uncheckable.set(state.broadcasterId, Date.now() + UNCHECKABLE_MS);
-      this.rt.ctx.logger.warn(
-        { channel: state.login },
-        'Twitch reward outbox: no token can read the ban list (reconnect the broadcaster); refunding web redeems',
-      );
-      return 'unchecked';
-    }
-    const result = await helix.banState(state.broadcasterId, userId);
-    if (result.banned !== null) return result.banned ? 'banned' : 'clear';
-    // Twitch didn't answer: keep the lease, so it's asked again when it runs out.
-    if (result.status === 0 || result.status === 429 || result.status >= 500) return 'retry';
-    // Refused (a scope was taken away, the token needs reconnecting): not
-    // asked again for a while, and refunded meanwhile.
-    this.uncheckable.set(state.broadcasterId, Date.now() + UNCHECKABLE_MS);
-    this.rt.ctx.logger.warn(
-      { channel: state.login, status: result.status },
-      'Twitch reward outbox: Twitch refused the ban check; refunding web redeems for now',
-    );
-    return 'unchecked';
   }
 
   private async refund(

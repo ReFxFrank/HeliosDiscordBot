@@ -37,7 +37,7 @@ export async function GET(request: Request): Promise<Response> {
   if (!/^\d{17,20}$/.test(guildId)) return notFound();
   // Off, unknown, or not a server with the site: the same 404 as everything else.
   if (!twitchConfigured() || !process.env.AUTH_SECRET) return notFound();
-  if (!(await loadViewerSite(guildId))) return notFound();
+  if (!(await loadViewerSite(guildId, 'any'))) return notFound();
 
   const state = randomBytes(24).toString('hex');
   const authorize = new URL('https://id.twitch.tv/oauth2/authorize');

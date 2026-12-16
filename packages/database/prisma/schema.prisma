@@ -164,6 +164,7 @@ model Guild {
   twitchTtsMessages       TwitchTtsMessage[]
   twitchCheckIns          TwitchCheckIn[]
   twitchRewardRedemptions TwitchRewardRedemption[]
+  twitchTtsWebRequests    TwitchTtsWebRequest[]
   twitchViewerEpoch       TwitchViewerSessionEpoch?
   overlayLinks            OverlayLink[]
 
@@ -1119,6 +1120,63 @@ model TwitchTtsMessage {
 
   @@index([guildId, status, createdAt])
   @@index([settled, status])
+}
+
+/// Where a TTS message sent on the viewer site stands: CHECKING until the bot
+/// has screened it, QUEUED once it's in the TTS queue (TwitchTtsMessage, whose
+/// status says the rest), REFUNDED when it never got there.
+enum TwitchTtsWebStatus {
+  CHECKING
+  QUEUED
+  REFUNDED
+}
+
+/// A TTS message a viewer sent (and paid for) on the viewer site
+/// (/c/<channel>/tts). The bot screens it like a web reward redeem, then puts
+/// it through the TTS queue like !tts; a refusal before the queue is refunded
+/// here, anything after it by the queue's own settlement.
+model TwitchTtsWebRequest {
+  id             String             @id @default(cuid())
+  guildId        String
+  /// The viewer's Twitch user id.
+  userId         String
+  login          String
+  displayName    String
+  /// The text as typed, tidied (the bot cleans it further when it reads it).
+  text           String
+  /// The voice the viewer picked (one of the voices the streamer allows).
+  voice          String
+  /// Loyalty points charged (what a refund gives back).
+  cost           Int
+  /// A mod or the broadcaster when sent: skips the per-viewer cooldown, as in chat.
+  staff          Boolean            @default(false)
+  /// Twitch's id of the live stream it was sent in (null while offline).
+  streamId       String?
+  status         TwitchTtsWebStatus @default(CHECKING)
+  /// Why it was refunded before the queue (blocked, banned, stream_ended,
+  /// not_processed, unchecked, refused).
+  refundReason   String?
+  /// The TTS queue's own words for a refused refund.
+  refundDetail   String?
+  /// The TwitchTtsMessage it became (QUEUED).
+  ttsMessageId   String?
+  /// The page's key for one click: a retry or double click finds this row instead of paying twice.
+  idempotencyKey String
+  /// The bot's claim while it checks and queues it, then while it says so in chat.
+  leaseUntil     DateTime?
+  attempts       Int                @default(0)
+  createdAt      DateTime           @default(now())
+  resolvedAt     DateTime?
+  /// When the bot said in chat that it came from the website (null: not yet, retried for a while).
+  announcedAt    DateTime?
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, idempotencyKey])
+  /// The viewer's own list, and the cooldown.
+  @@index([guildId, userId, createdAt])
+  /// The bot's outbox (CHECKING rows, oldest first).
+  @@index([status, createdAt])
 }
 
 /// A viewer's !ribbit check-in: at most one per viewer per stream.

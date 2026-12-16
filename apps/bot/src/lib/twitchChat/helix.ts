@@ -383,6 +383,82 @@ export class TwitchHelix {
     return { status: 200, listed: res.data.data.some((row) => row.user_id === userId) };
   }
 
+  /**
+   * Whether Twitch would let this text into the channel's chat (Check AutoMod
+   * Status; the broadcaster's own token with moderation:read). `permitted` is
+   * false when AutoMod would hold it; null when Twitch didn't answer, and
+   * `status` says why (0 = unreachable).
+   */
+  async automodPermitted(
+    broadcasterId: string,
+    msgId: string,
+    text: string,
+  ): Promise<{ status: number; permitted: boolean | null }> {
+    const res = await this.request<{ data: { msg_id: string; is_permitted: boolean }[] }>(
+      'POST',
+      '/moderation/enforcements/status',
+      { query: { broadcaster_id: broadcasterId }, body: { data: [{ msg_id: msgId, msg_text: text }] } },
+    );
+    if (res.status !== 200 || !res.data || !Array.isArray(res.data.data)) {
+      return { status: res.status, permitted: null };
+    }
+    const row = res.data.data.find((entry) => entry.msg_id === msgId);
+    return { status: 200, permitted: typeof row?.is_permitted === 'boolean' ? row.is_permitted : null };
+  }
+
+  /**
+   * The channel's chat modes (Get Chat Settings; any user token). `settings`
+   * is null when Twitch didn't answer; `status` says why (0 = unreachable).
+   */
+  async chatModes(broadcasterId: string): Promise<{
+    status: number;
+    settings: {
+      emoteOnly: boolean;
+      subscribersOnly: boolean;
+      followersOnly: boolean;
+      /** How long a viewer must have followed in followers-only mode. */
+      followMinutes: number;
+    } | null;
+  }> {
+    const res = await this.request<{
+      data: {
+        emote_mode?: boolean;
+        subscriber_mode?: boolean;
+        follower_mode?: boolean;
+        follower_mode_duration?: number | null;
+      }[];
+    }>('GET', '/chat/settings', { query: { broadcaster_id: broadcasterId } });
+    const row = res.status === 200 && Array.isArray(res.data?.data) ? res.data.data[0] : undefined;
+    if (!row) return { status: res.status === 200 ? 502 : res.status, settings: null };
+    return {
+      status: 200,
+      settings: {
+        emoteOnly: row.emote_mode === true,
+        subscribersOnly: row.subscriber_mode === true,
+        followersOnly: row.follower_mode === true,
+        followMinutes: Math.max(0, Number(row.follower_mode_duration) || 0),
+      },
+    };
+  }
+
+  /**
+   * When `userId` followed the channel (the bot's moderator token,
+   * moderator:read:followers): `at` is null when they don't follow, undefined
+   * when Twitch didn't answer, and `status` says why (0 = unreachable).
+   */
+  async followState(broadcasterId: string, userId: string): Promise<{ status: number; at: Date | null | undefined }> {
+    const res = await this.request<{ data: { user_id: string; followed_at: string }[] }>(
+      'GET',
+      '/channels/followers',
+      { query: { broadcaster_id: broadcasterId, user_id: userId } },
+    );
+    if (res.status !== 200 || !res.data || !Array.isArray(res.data.data)) return { status: res.status, at: undefined };
+    const row = res.data.data.find((entry) => entry.user_id === userId);
+    const at = row ? Date.parse(row.followed_at) : NaN;
+    // An unreadable date counts as just now: the stricter answer.
+    return { status: 200, at: row ? (Number.isFinite(at) ? new Date(at) : new Date()) : null };
+  }
+
   async unban(broadcasterId: string, moderatorId: string, userId: string): Promise<boolean> {
     const res = await this.request('DELETE', '/moderation/bans', {
       query: { broadcaster_id: broadcasterId, moderator_id: moderatorId, user_id: userId },

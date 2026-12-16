@@ -238,3 +238,15 @@ export interface TwitchRewardNudge {
   guildId: string;
   redemptionId: string;
 }
+
+/**
+ * Web -> bot: a viewer sent a TTS message on the viewer site. Only a nudge,
+ * like TWITCH_REWARD_NUDGE_CHANNEL: the TwitchTtsWebRequest row is the source
+ * of truth, and the bot's outbox tick finds it anyway.
+ */
+export const TWITCH_TTS_NUDGE_CHANNEL = 'twitchchat:tts';
+
+export interface TwitchTtsNudge {
+  guildId: string;
+  requestId: string;
+}

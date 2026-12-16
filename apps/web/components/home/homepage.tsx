@@ -63,7 +63,7 @@ function clipLength(seconds: number): string {
 function PondPageArt({ page }: { page: PondPage }) {
   if (page.key === 'leaderboard') return <Frog awake className="hp-page-art" />;
   if (page.key === 'emotes') return <Blossom className="hp-page-art" />;
-  if (page.key === 'rewards') return <StarSticker className="hp-page-art" />;
+  if (page.key === 'rewards' || page.key === 'tts') return <StarSticker className="hp-page-art" />;
   return <Leaf className="hp-page-art" />;
 }
 

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { UserRound } from 'lucide-react';
 import { viewerRedemptions, viewerStanding } from '@refx/database';
-import { rewardRefundLabel } from '@refx/shared';
+import { rewardRefundLabel, viewerTtsOpen } from '@refx/shared';
 import { PublicChannelShell } from '../../../../components/twitch/public-channel-shell';
 import { TwitchAvatar } from '../../../../components/twitch/leaderboard/twitch-avatar';
 import { publicPageAllowed } from '../../../../lib/public-rate-limit';
@@ -82,6 +82,7 @@ export default async function ViewerMePage({
         viewer={null}
         balance={0}
         currency={currency}
+        ttsOpen={viewerTtsOpen(config)}
         notice={notice}
       />,
     );
@@ -117,6 +118,7 @@ export default async function ViewerMePage({
         viewer={{ name: viewer.name, login: viewer.login }}
         balance={standing.points}
         currency={currency}
+        ttsOpen={viewerTtsOpen(config)}
         notice={notice}
         ignored={loginIgnored(config.points.ignored, viewer.login)}
       />

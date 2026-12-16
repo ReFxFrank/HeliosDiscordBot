@@ -1,4 +1,4 @@
-import { prisma } from '@refx/database';
+import { markTtsWebQueued, prisma } from '@refx/database';
 import { TTS_ACTIVE_STATUSES, type TtsSource, type TtsStatus } from '@refx/shared';
 import { grantPoints, type ViewerRef } from './twitchPointsData';
 
@@ -51,8 +51,23 @@ export function createTtsMessage(data: {
   cost: number;
   redemptionId: string | null;
   rewardId: string | null;
-}): Promise<{ id: string; createdAt: Date }> {
-  return prisma.twitchTtsMessage.create({ data, select: { id: true, createdAt: true } });
+}, webRequestId?: string): Promise<{ id: string; createdAt: Date }> {
+  if (!webRequestId) return prisma.twitchTtsMessage.create({ data, select: { id: true, createdAt: true } });
+  // A website request becomes this message in the same transaction, or not
+  // at all (it was refunded meanwhile): it's never both queued and refunded.
+  return prisma.$transaction(async (tx) => {
+    const row = await tx.twitchTtsMessage.create({ data, select: { id: true, createdAt: true } });
+    if (!(await markTtsWebQueued(tx, webRequestId, row.id))) throw new TtsWebRequestGone();
+    return row;
+  });
+}
+
+/** The website request was refunded (or queued) before its message could be saved. */
+export class TtsWebRequestGone extends Error {
+  constructor() {
+    super('The website TTS request was already settled.');
+    this.name = 'TtsWebRequestGone';
+  }
 }
 
 /** 1-based place in line: everything active that came in no later than this one. */

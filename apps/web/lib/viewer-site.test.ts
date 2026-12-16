@@ -86,6 +86,27 @@ describe('which site an address opens', () => {
     expect(await viewerSiteByChannel('thesleepyfroggo')).toBeNull();
   });
 
+  it('opens the TTS page only with TTS on the website on, and 404s the same way otherwise', async () => {
+    const tts = { enabled: true, web: { enabled: true } };
+    // TTS on the website, no reward on it: the TTS page opens, the catalogue doesn't.
+    fake.channels.set(A, channelOf(A, { tts }, [{ allowWeb: false }]));
+    expect((await viewerSiteByChannel('thesleepyfroggo', 'tts'))?.guild.id).toBe(A);
+    expect(await viewerSiteByChannel('thesleepyfroggo')).toBeNull();
+    expect((await loadViewerSite(A, 'any'))?.guild.id).toBe(A);
+    // The website option off, TTS off, or the viewer site off: no TTS page.
+    fake.channels.set(A, channelOf(A, { tts: { enabled: true, web: { enabled: false } } }));
+    expect(await viewerSiteByChannel('thesleepyfroggo', 'tts')).toBeNull();
+    expect((await viewerSiteByChannel('thesleepyfroggo'))?.guild.id).toBe(A);
+    fake.channels.set(A, channelOf(A, { tts: { enabled: false, web: { enabled: true } } }));
+    expect(await viewerSiteByChannel('thesleepyfroggo', 'tts')).toBeNull();
+    const siteOff = channelOf(A, { tts });
+    siteOff.config.rewards.viewerSite = false;
+    fake.channels.set(A, siteOff);
+    expect(await viewerSiteByChannel('thesleepyfroggo', 'tts')).toBeNull();
+    expect(await loadViewerSite(A, 'tts')).toBeNull();
+    expect(await loadViewerSite(A, 'any')).toBeNull();
+  });
+
   it('never opens a server that names the channel but doesn’t own it', async () => {
     // B's settings name the same channel, but A holds it: no site for B by id,
     // so sign-in, the state endpoint and Redeem all refuse it.
@@ -117,8 +138,17 @@ describe('what the broadcaster token allows on the site', () => {
     expect(viewerSiteAccessFor(null)).toBe('missing');
     expect(viewerSiteAccessFor(['moderation:read', 'channel:read:vips'])).toBe('ok');
     expect(
-      viewerSiteAccessFor(['channel:manage:moderators', 'channel:manage:vips', 'moderator:manage:banned_users']),
+      viewerSiteAccessFor([
+        'moderation:read',
+        'channel:manage:moderators',
+        'channel:manage:vips',
+        'moderator:manage:banned_users',
+      ]),
     ).toBe('ok');
+    // Mods, VIPs and bans readable, but AutoMod can't be asked without moderation:read.
+    expect(
+      viewerSiteAccessFor(['channel:manage:moderators', 'channel:manage:vips', 'moderator:manage:banned_users']),
+    ).toBe('reconnect');
     // Connected before the site's scopes were asked for.
     expect(viewerSiteAccessFor(['channel:manage:redemptions'])).toBe('reconnect');
     expect(viewerSiteAccessFor(['moderation:read'])).toBe('reconnect');

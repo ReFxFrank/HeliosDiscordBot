@@ -165,6 +165,12 @@ function setup(
     /** Who Twitch lists in each role. */
     roles?: Partial<Record<'moderator' | 'vip' | 'subscriber', string[]>>;
     exempt?: string;
+    /** Twitch's chat modes (all off by default). */
+    modes?: { emoteOnly?: boolean; subscribersOnly?: boolean; followersOnly?: boolean; followMinutes?: number };
+    /** What AutoMod says (true = let through), or a status when Twitch doesn't answer. */
+    automod?: boolean | number;
+    /** The bot's own token's scopes (for a channel the bot account streams on). */
+    botScopes?: string[];
   } = {},
 ) {
   const config = twitchChatConfigSchema.parse({
@@ -210,6 +216,16 @@ function setup(
   const banState = vi.fn(async (_b: string, userId: string) =>
     options.banned ? options.banned(userId) : { status: 200, banned: false },
   );
+  const automodPermitted = vi.fn(async () =>
+    typeof options.automod === 'number'
+      ? { status: options.automod, permitted: null }
+      : { status: 200, permitted: options.automod ?? true },
+  );
+  const chatModes = vi.fn(async () => ({
+    status: 200,
+    settings: { emoteOnly: false, subscribersOnly: false, followersOnly: false, followMinutes: 0, ...(options.modes ?? {}) },
+  }));
+  const followState = vi.fn(async () => ({ status: 200, at: null }));
   const owner =
     options.scopes === null
       ? null
@@ -219,12 +235,20 @@ function setup(
           }),
           banState,
           channelRole,
+          automodPermitted,
         };
   const logged: string[] = [];
   const rt = {
     ctx: { logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } },
     bot: { id: 'bot1', login: 'hopps' },
-    helix: { banState, channelRole, account: async () => ({ scopes: ['moderator:manage:banned_users'] }) },
+    helix: {
+      banState,
+      channelRole,
+      chatModes,
+      followState,
+      automodPermitted,
+      account: async () => ({ scopes: options.botScopes ?? ['moderator:manage:banned_users'] }),
+    },
     broadcasterHelix: vi.fn(async () => owner),
     say: vi.fn(async (_s: unknown, message: string) => {
       if (!sendOk) return false;
@@ -241,7 +265,7 @@ function setup(
   const failSends = (fail: boolean) => {
     sendOk = !fail;
   };
-  return { ...fake, state, said, logged, banState, channelRole, rt, outbox, failSends };
+  return { ...fake, state, said, logged, banState, channelRole, automodPermitted, chatModes, rt, outbox, failSends };
 }
 
 beforeEach(() => {
@@ -343,13 +367,47 @@ describe('the web redemption outbox', () => {
     expect(said).toEqual([]);
   });
 
-  it('uses the bot token on its own channel only when it can read bans', async () => {
-    const { add, outbox, state, said, rt, banState } = setup({ scopes: null });
+  it('uses the bot token on its own channel only when it can read bans and ask AutoMod', async () => {
+    const { add, outbox, state, said, rt, banState } = setup({
+      scopes: null,
+      botScopes: ['moderator:manage:banned_users', 'moderation:read'],
+    });
     (rt.bot as { id: string }).id = 'b1';
     add();
     await outbox.tick([state]);
     expect(banState).toHaveBeenCalledWith('b1', '42');
     expect(said).toHaveLength(1);
+
+    // Bans only: a redeem without text is announced, text is refunded.
+    const bansOnly = setup({ scopes: null });
+    (bansOnly.rt.bot as { id: string }).id = 'b1';
+    bansOnly.add({ input: null });
+    bansOnly.add({ userId: '7', login: 'other', displayName: 'Other' });
+    await bansOnly.outbox.tick([bansOnly.state]);
+    expect(bansOnly.rows.map((row) => row.refundReason)).toEqual([null, 'unchecked']);
+    expect(bansOnly.said).toHaveLength(1);
+  });
+
+  it('refunds text AutoMod would hold or chat modes wouldn’t let through; text-less redeems skip both', async () => {
+    const held = setup({ automod: false });
+    held.add();
+    held.add({ input: null });
+    await held.outbox.tick([held.state]);
+    expect(held.rows.map((row) => row.refundReason)).toEqual(['blocked', null]);
+    expect(held.automodPermitted).toHaveBeenCalledTimes(1);
+    expect(held.automodPermitted).toHaveBeenCalledWith('b1', 'r1', 'hello pond');
+
+    const subs = setup({ modes: { subscribersOnly: true }, roles: { subscriber: ['8'] } });
+    subs.add();
+    subs.add({ userId: '8', login: 'sub', displayName: 'Sub' });
+    await subs.outbox.tick([subs.state]);
+    expect(subs.rows.map((row) => row.refundReason)).toEqual(['subscribers_only', null]);
+    expect(subs.logged[0]).toContain('chat is subscribers-only right now');
+
+    const down = setup({ automod: 503 });
+    down.add();
+    await down.outbox.tick([down.state]);
+    expect(down.rows[0]).toMatchObject({ status: 'PENDING', screenedAt: null, refundReason: null });
   });
 
   it('runs the channel spam filters on web text, as chat would', async () => {

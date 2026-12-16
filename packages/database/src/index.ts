@@ -23,5 +23,6 @@ export * from './twitchSongs';
 export * from './twitchCheckIns';
 export * from './twitchRewards';
 export * from './twitchRewardWeb';
+export * from './twitchTtsWeb';
 export * from './twitchPoints';
 export * from './twitchViewerSessions';

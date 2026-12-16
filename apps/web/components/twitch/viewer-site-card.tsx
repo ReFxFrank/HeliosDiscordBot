@@ -125,9 +125,9 @@ export function ViewerSiteCard({
           <Link href={overview} className="underline">
             Overview page
           </Link>{' '}
-          for VIP and mod prices and the ban check on the website. Until then everyone pays the
-          base price there (you stay free), and because the bot can’t tell whether a viewer is
-          banned or timed out, it gives back every web redeem instead of announcing it.
+          for VIP and mod prices and the ban and AutoMod checks on the website. Until then everyone
+          pays the base price there (you stay free), and because the bot can’t check bans or
+          AutoMod, it gives back web redeems instead of announcing them.
         </p>
       )}
 

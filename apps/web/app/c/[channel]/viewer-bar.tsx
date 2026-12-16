@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { History, LayoutGrid } from 'lucide-react';
+import { History, LayoutGrid, Mic } from 'lucide-react';
 import { viewerLoginHref } from '../../../lib/viewer-rewards';
 import { viewerSitePath } from '../../../lib/viewer-site';
 import { SignOutButton } from './sign-out-button';
@@ -19,16 +19,22 @@ export function ViewerBar({
   currency,
   notice,
   ignored = false,
+  rewardsOpen = true,
+  ttsOpen = false,
 }: {
   guildId: string;
   channel: string;
-  page: 'rewards' | 'me';
+  page: 'rewards' | 'me' | 'tts';
   viewer: { name: string; login: string } | null;
   balance: number;
   currency: string;
   notice: string | null;
   /** The signed-in login is on the Points page's ignored list (bots): it can't redeem. */
   ignored?: boolean;
+  /** The rewards catalogue is open (its links show). */
+  rewardsOpen?: boolean;
+  /** The TTS page is open (its link shows). */
+  ttsOpen?: boolean;
 }) {
   return (
     <section className="tlb-panel trw-viewer" aria-label="Your account">
@@ -54,15 +60,27 @@ export function ViewerBar({
                 My redemptions
               </Link>
             ) : (
-              <Link href={viewerSitePath(channel)} prefetch={false} className="trw-link-button">
-                <LayoutGrid aria-hidden className="trw-icon" />
-                All rewards
+              rewardsOpen && (
+                <Link href={viewerSitePath(channel)} prefetch={false} className="trw-link-button">
+                  <LayoutGrid aria-hidden className="trw-icon" />
+                  All rewards
+                </Link>
+              )
+            )}
+            {page !== 'tts' && ttsOpen && (
+              <Link href={viewerSitePath(channel, 'tts')} prefetch={false} className="trw-link-button">
+                <Mic aria-hidden className="trw-icon" />
+                Send a TTS
               </Link>
             )}
             <SignOutButton />
           </div>
           {ignored && (
-            <p className="trw-viewer-note">This account is set to be ignored here, so it can’t redeem rewards.</p>
+            <p className="trw-viewer-note">
+              {page === 'tts'
+                ? 'This account is set to be ignored here, so it can’t send TTS.'
+                : 'This account is set to be ignored here, so it can’t redeem rewards.'}
+            </p>
           )}
         </div>
       ) : (
@@ -70,7 +88,9 @@ export function ViewerBar({
           <p className="trw-viewer-pitch">
             {page === 'me'
               ? `Sign in with Twitch to see your ${currency} and your redemptions.`
-              : `Anyone can look. Sign in with Twitch to see your ${currency} and redeem.`}
+              : page === 'tts'
+                ? `Sign in with Twitch to see your ${currency} and send a TTS.`
+                : `Anyone can look. Sign in with Twitch to see your ${currency} and redeem.`}
           </p>
           <a className="trw-btn trw-btn-twitch" href={viewerLoginHref(guildId, page)}>
             Sign in with Twitch

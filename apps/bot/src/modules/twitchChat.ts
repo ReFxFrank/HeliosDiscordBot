@@ -10,6 +10,7 @@ import {
   TWITCH_BOT_SCOPES,
   TWITCH_BROADCASTER_SCOPES,
   TWITCH_REWARD_NUDGE_CHANNEL,
+  TWITCH_TTS_NUDGE_CHANNEL,
   type TwitchChatConfig,
   type TwitchResponseType,
 } from '@refx/shared';
@@ -75,6 +76,8 @@ import { bonkOnChannelEvent, bonkOnCheer, bonkOnNotification } from './twitchBon
 import { modelOnChannelEvent, modelOnCheer, modelOnNotification } from './twitchModelActions';
 import { TTS_CONTROLS, TwitchTts, type TtsCommandResult, type TtsControl } from './twitchTts';
 import { OUTBOX_TICK_MS, TwitchRewardOutbox } from './twitchRewardOutbox';
+import { TTS_OUTBOX_TICK_MS, TwitchTtsOutbox } from './twitchTtsOutbox';
+import { TwitchViewerChecks } from './twitchViewerChecks';
 import {
   addCounter,
   findQuote,
@@ -243,6 +246,9 @@ export class TwitchChatService implements ChatRuntime {
   /** Rewards redeemed on the viewer site: checked, announced or refunded here. */
   private readonly rewardOutbox: TwitchRewardOutbox;
   private rewardOutboxTimer: NodeJS.Timeout | null = null;
+  /** TTS sent on the viewer site: checked, then queued like !tts, or refunded here. */
+  private readonly ttsOutbox: TwitchTtsOutbox;
+  private ttsOutboxTimer: NodeJS.Timeout | null = null;
   private syncing: Promise<void> | null = null;
   private resyncQueued = false;
   private readonly sendBudget = new SendBudget();
@@ -258,7 +264,10 @@ export class TwitchChatService implements ChatRuntime {
     this.points = new TwitchPoints(this);
     this.tts = new TwitchTts(this);
     this.adWarnings = new TwitchAdWarnings(this);
-    this.rewardOutbox = new TwitchRewardOutbox(this);
+    // One view of Twitch's ban lists for both, so a channel without a usable token is asked once.
+    const viewerChecks = new TwitchViewerChecks(this);
+    this.rewardOutbox = new TwitchRewardOutbox(this, undefined, viewerChecks);
+    this.ttsOutbox = new TwitchTtsOutbox(this, undefined, viewerChecks);
     this.socket = new EventSubSocket(
       {
         onSession: (sessionId, migrated) => this.onBotSession(sessionId, migrated),
@@ -279,10 +288,12 @@ export class TwitchChatService implements ChatRuntime {
     });
     void subscriber.subscribe(TWITCH_COMMAND_CHANNEL).catch(() => undefined);
     void subscriber.subscribe(TWITCH_REWARD_NUDGE_CHANNEL).catch(() => undefined);
+    void subscriber.subscribe(TWITCH_TTS_NUDGE_CHANNEL).catch(() => undefined);
     subscriber.on('message', (channel, raw) => {
       if (channel === TWITCH_COMMAND_CHANNEL) void this.onDashboardCommand(raw);
       // Only a nudge: the outbox reads the rows themselves, whatever it says.
       else if (channel === TWITCH_REWARD_NUDGE_CHANNEL) void this.runRewardOutbox();
+      else if (channel === TWITCH_TTS_NUDGE_CHANNEL) void this.runTtsOutbox();
     });
     this.requestSync();
     this.syncTimer = setInterval(() => this.requestSync(), SYNC_INTERVAL_MS);
@@ -292,6 +303,7 @@ export class TwitchChatService implements ChatRuntime {
     this.ttsTimer = setInterval(() => void this.runTts(), TTS_TICK_MS);
     this.adWarningTimer = setInterval(() => void this.runAdWarnings(), AD_WARNING_TICK_MS);
     this.rewardOutboxTimer = setInterval(() => void this.runRewardOutbox(), OUTBOX_TICK_MS);
+    this.ttsOutboxTimer = setInterval(() => void this.runTtsOutbox(), TTS_OUTBOX_TICK_MS);
   }
 
   async stop(): Promise<void> {
@@ -302,6 +314,7 @@ export class TwitchChatService implements ChatRuntime {
     if (this.ttsTimer) clearInterval(this.ttsTimer);
     if (this.adWarningTimer) clearInterval(this.adWarningTimer);
     if (this.rewardOutboxTimer) clearInterval(this.rewardOutboxTimer);
+    if (this.ttsOutboxTimer) clearInterval(this.ttsOutboxTimer);
     // Stop taking events first so nothing new is buffered, then write what is.
     this.socket.stop();
     for (const socket of this.ownerSockets.values()) socket.stop();
@@ -1112,6 +1125,15 @@ export class TwitchChatService implements ChatRuntime {
   private async runRewardOutbox(): Promise<void> {
     // tick() never throws and runs again if nudged while busy.
     await this.rewardOutbox.tick(this.bot.id ? [...this.channels.values()] : []);
+  }
+
+  /**
+   * Web TTS: check, then queue like !tts, or refund. Until the bot account is
+   * known nothing could be posted, so only stale requests are refunded then.
+   */
+  private async runTtsOutbox(): Promise<void> {
+    // tick() never throws and runs again if nudged while busy.
+    await this.ttsOutbox.tick(this.bot.id ? [...this.channels.values()] : []);
   }
 
   private async runAdWarnings(): Promise<void> {

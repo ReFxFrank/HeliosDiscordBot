@@ -8,12 +8,15 @@ import {
   pollyMonthlyCharLimit,
   pollySynthesize,
   pollyUsageChars,
+  pruneTtsWebRequests,
+  refundTtsWebRequest,
 } from '@refx/database';
 import {
   TTS_ENGINE_KEY,
   TTS_FALLBACK_VOICE,
   TTS_POLLY_USAGE_TTL_SECONDS,
   TWITCH_DEFAULT_LOOKALIKES,
+  TWITCH_POINTS_MAX,
   TWITCH_TTS_MAX_AGE_MINUTES,
   ttsAudioKey,
   ttsLanguageVoice,
@@ -21,6 +24,7 @@ import {
   ttsPiperVoice,
   ttsPollyUsageKey,
   ttsVoiceInfo,
+  ttsWebVoices,
   type TtsEngineStatus,
   type TtsSource,
   type TwitchChatConfig,
@@ -54,6 +58,7 @@ import {
   skipPlaying,
   unclaimSettlement,
   unsettledRows,
+  TtsWebRequestGone,
   TTS_TERMINAL_STATUSES,
 } from './twitchTtsData';
 
@@ -140,6 +145,17 @@ export interface TtsEnqueueInput {
   bypassLive?: boolean;
   /** Skip the per-viewer cooldown (mods using !tts). */
   exempt?: boolean;
+  /**
+   * The voice a viewer picked on the website: used when it's still one the
+   * settings let viewers pick (ttsWebVoices), else the settings' voice.
+   */
+  voice?: string;
+  /**
+   * Sent from the viewer site: `cost` was charged there. A refusal refunds it
+   * through the request row (once, with the reason for the viewer's list),
+   * and the message row is linked to the request when it's saved.
+   */
+  web?: { requestId: string };
 }
 
 export type TtsEnqueueResult =
@@ -540,6 +556,7 @@ const SOURCE_LABEL: Record<TtsSource, string> = {
   bits: 'Cheer',
   resub: 'Resub',
   test: 'Dashboard test',
+  web: 'Website',
 };
 
 function quote(text: string): string {
@@ -949,7 +966,7 @@ export class TwitchTts {
     let trackedGuild: string | null = null;
     const reject = async (reason: string, log = true): Promise<TtsEnqueueResult> => {
       release();
-      const refunded = await this.refund(state, input);
+      const refunded = await this.refund(state, input, reason);
       if (log) {
         await this.writeLog(state, {
           action: 'rejected',
@@ -1035,13 +1052,17 @@ export class TwitchTts {
       );
       const userName = nameBlocked ? HIDDEN_NAME : shownName;
 
+      // A website message reads in the voice the viewer picked, while it's still allowed.
+      const voice =
+        input.voice && (ttsWebVoices(config) as string[]).includes(input.voice) ? input.voice : config.voice;
+
       let speech: TtsSpeech;
       try {
         speech = await this.speakMessage({
           name: nameBlocked ? HIDDEN_NAME : input.user.name,
           login: nameBlocked ? '' : input.user.login,
           text,
-          voice: config.voice,
+          voice,
           speed: config.speed,
           announceName: config.announceName,
           language,
@@ -1086,9 +1107,11 @@ export class TwitchTts {
           cost: Math.max(0, input.cost ?? 0),
           redemptionId: input.redemption?.id ?? null,
           rewardId: input.redemption?.rewardId ?? null,
-        });
+        }, input.web?.requestId);
       } catch (err) {
         await this.redis.del(ttsAudioKey(id)).catch(() => undefined);
+        // Refunded (or queued by another bot) while it was being made: nothing to give back here.
+        if (err instanceof TtsWebRequestGone) return await reject('Already handled.', false);
         throw err;
       }
 
@@ -1125,9 +1148,25 @@ export class TwitchTts {
   }
 
   /** Hand back what a refused message cost. True when something went back. */
-  private async refund(state: ChannelState, input: TtsEnqueueInput): Promise<boolean> {
+  private async refund(state: ChannelState, input: TtsEnqueueInput, reason: string): Promise<boolean> {
     let refunded = false;
     const cost = Math.max(0, input.cost ?? 0);
+    if (input.web) {
+      // Through the request row: once, whoever gets there first (the outbox's stale sweep too).
+      try {
+        const back = await refundTtsWebRequest({
+          id: input.web.requestId,
+          reason: 'refused',
+          detail: reason,
+          pointsMax: TWITCH_POINTS_MAX,
+        });
+        return back !== null && back.refunded > 0;
+      } catch (err) {
+        // The request stays unchecked: the outbox tries it again, or refunds it as not processed.
+        this.logger.warn({ err, channel: state.login }, 'Twitch TTS website refund failed');
+        return false;
+      }
+    }
     if (cost > 0) {
       try {
         await grantPoints(state.guildId, input.user, cost);
@@ -1266,6 +1305,9 @@ export class TwitchTts {
         this.lastPrune = Date.now();
         await pruneTtsMessages(new Date(Date.now() - KEEP_MS)).catch((err: unknown) =>
           this.logger.warn({ err }, 'Twitch TTS prune failed'),
+        );
+        await pruneTtsWebRequests(new Date(Date.now() - KEEP_MS)).catch((err: unknown) =>
+          this.logger.warn({ err }, 'Twitch TTS website prune failed'),
         );
       }
     })().finally(() => {

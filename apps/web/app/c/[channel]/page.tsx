@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Gift, Radio } from 'lucide-react';
 import { balanceOf, openTwitchStream, rewardSiteUsage } from '@refx/database';
-import { BRAND, rewardPerks, webRewards } from '@refx/shared';
+import { BRAND, rewardPerks, viewerTtsOpen, webRewards } from '@refx/shared';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
 import { publicPageAllowed } from '../../../lib/public-rate-limit';
 import { NO_ROLES, viewerRewardRoles } from '../../../lib/viewer-roles';
@@ -120,6 +120,7 @@ export default async function ViewerRewardsPage({
         viewer={viewer ? { name: viewer.name, login: viewer.login } : null}
         balance={balance}
         currency={currency}
+        ttsOpen={viewerTtsOpen(config)}
         notice={signInNotice(Array.isArray(signin) ? signin[0] : signin)}
         ignored={ignored}
       />

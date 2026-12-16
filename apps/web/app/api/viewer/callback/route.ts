@@ -9,6 +9,7 @@ import {
   twitchIdentity,
   viewerRedirectUri,
   viewerReturnPage,
+  viewerReturnTarget,
 } from '../../../../lib/viewer-oauth';
 import { viewerSignInAllowed } from '../../../../lib/viewer-rate-limit';
 import {
@@ -19,7 +20,7 @@ import {
   viewerCookiesSecure,
   viewerSessionCookieOptions,
 } from '../../../../lib/viewer-session';
-import { loadViewerSite, viewerSitePath } from '../../../../lib/viewer-site';
+import { loadViewerSite, viewerSitePartOpen, viewerSitePath } from '../../../../lib/viewer-site';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,7 +52,7 @@ export async function GET(request: Request): Promise<Response> {
   // The cookie is ours, but its value can be edited in the browser.
   const guildId = /^\d{17,20}$/.test(rawGuildId) ? rawGuildId : '';
   const to = viewerReturnPage(rawTo);
-  const site = guildId ? await loadViewerSite(guildId) : null;
+  const site = guildId ? await loadViewerSite(guildId, 'any') : null;
   const base = dashboardBase(request);
   const secure = viewerCookiesSecure(base);
 
@@ -69,7 +70,11 @@ export async function GET(request: Request): Promise<Response> {
   /** Back to the site, with a note for the page ("signin=expired"…). */
   const back = (result: string | null) => {
     if (!site) return clearState(notFound());
-    const target = `${base}${viewerSitePath(site.channel, to)}${result ? `?signin=${result}` : ''}`;
+    const page = viewerReturnTarget(to, {
+      rewards: viewerSitePartOpen(site.config, 'rewards'),
+      tts: viewerSitePartOpen(site.config, 'tts'),
+    });
+    const target = `${base}${viewerSitePath(site.channel, page)}${result ? `?signin=${result}` : ''}`;
     return clearState(NextResponse.redirect(target));
   };
 

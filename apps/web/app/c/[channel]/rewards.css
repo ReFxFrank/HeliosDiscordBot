@@ -565,3 +565,97 @@
   font-size: 14px;
   line-height: 1.5;
 }
+
+/* ── Text to speech (/c/<channel>/tts) ──────────────────────────────────── */
+
+.trw-tts {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+.trw-tts-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.trw-tts-title {
+  margin: 0;
+  color: var(--tlb-text);
+  font-size: 17px;
+  font-weight: 800;
+}
+.trw-tts-lead {
+  margin: 0;
+  color: var(--tlb-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.trw-tts-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.trw-field select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--tlb-border);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  padding: 8px 12px;
+  color: var(--tlb-text);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+.trw-field select:focus-visible {
+  border-color: var(--tlb-accent-line);
+  box-shadow: 0 0 0 3px var(--tlb-accent-soft);
+}
+.trw-field select option {
+  background: #14201a;
+  color: #eef5ee;
+}
+.trw-voice-fixed {
+  margin: 0;
+  color: var(--tlb-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+.trw-tts-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.trw-tts-foot .trw-btn {
+  width: 100%;
+}
+.trw-tts-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--tlb-row);
+  padding: 10px 12px;
+  color: var(--tlb-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+@media (min-width: 640px) {
+  .trw-tts {
+    padding: 20px;
+  }
+  .trw-tts-foot {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .trw-tts-foot .trw-btn {
+    width: auto;
+    min-width: 220px;
+  }
+}

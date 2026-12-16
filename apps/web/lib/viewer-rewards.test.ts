@@ -216,6 +216,10 @@ describe('messages', () => {
     expect(historyStatus({ ...row, status: 'REFUNDED', refundReason: 'mod' }, rewardRefundLabel).note).toBe(
       'refunded by a mod',
     );
+    // Chat was in a mode the viewer couldn't talk in (the bot's Twitch check of web text).
+    expect(
+      historyStatus({ ...row, status: 'REFUNDED', refundReason: 'followers_only' }, rewardRefundLabel).note,
+    ).toBe('chat is followers-only right now');
   });
 
   it('greets a new viewer with how to earn, and says when nothing was redeemed yet', () => {

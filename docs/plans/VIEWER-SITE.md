@@ -244,6 +244,17 @@ redeemReward(args: {
   3. Checks the viewer is not banned or timed out. It calls Helix
      `GET /moderation/banned?user_id=` with the bot token, which already has
      `moderator:manage:banned_users`.
+  3b. For text that goes on stream (a reward's input, a website TTS message)
+     it also does what Twitch does before a chat message ever reaches the
+     bot (`TwitchViewerChecks.chatCheck`): the chat modes from
+     `GET /chat/settings` (emote-, subscribers-, followers-only with its
+     minimum follow time, via `GET /channels/followers`; mods skip all, VIPs
+     skip followers- and subscribers-only) and AutoMod via
+     `POST /moderation/enforcements/status` (broadcaster token,
+     `moderation:read`; mods are never held). Refunded `blocked`,
+     `emote_only`, `subscribers_only`, `followers_only`, or `unchecked` when
+     no token can ask; the lease is kept when Twitch doesn't answer.
+     Verified email/phone and minimum account age can't be read by the API.
   4. On a fail, it **refunds** in one transaction: `grantPoints(+cost)` plus
      `status=REFUNDED` plus `refundReason`.
   5. On a pass, it sets `screenedAt` and `say()`s the reward's `message`

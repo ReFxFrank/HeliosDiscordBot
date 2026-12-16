@@ -124,6 +124,7 @@ export const TTS_SOURCE_LABELS: Record<TtsSource, string> = {
   bits: 'Bits',
   resub: 'Resub',
   test: 'Test',
+  web: 'Website',
 };
 
 export function ttsStatusLabel(status: string): string {

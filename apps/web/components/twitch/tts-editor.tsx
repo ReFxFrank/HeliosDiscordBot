@@ -28,6 +28,8 @@ import { GlassCard } from '../ui/glass-card';
 import { Field, inputClass } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { OverlayLinkField } from './overlay-link-field';
+import type { ViewerSiteAccess } from '../../lib/viewer-site';
+import { TtsWebCard } from './tts-web-card';
 import { Badge, NumberInput, ToggleRow, useSection } from './ui';
 import { buttonClass } from '../ui/button';
 
@@ -404,6 +406,8 @@ export function TtsEditor({
   overlayUrl,
   rewardAccess,
   polly,
+  siteUrl,
+  siteAccess,
 }: {
   guildId: string;
   config: TwitchChatConfig;
@@ -411,6 +415,10 @@ export function TtsEditor({
   rewardAccess: TtsRewardAccess;
   /** Whether the Amazon Polly voices work here, and this month's usage. */
   polly: TtsPollyInfo;
+  /** The viewer site's TTS page (https://…/c/<channel>/tts), or null without a channel. */
+  siteUrl: string | null;
+  /** What the broadcaster's token lets the bot check for website TTS (bans, AutoMod, roles). */
+  siteAccess: ViewerSiteAccess;
 }) {
   const {
     value: tts,
@@ -435,7 +443,7 @@ export function TtsEditor({
 
   const set = <K extends keyof Tts>(key: K, next: Tts[K]) =>
     update((prev) => ({ ...prev, [key]: next }));
-  const patch = <K extends 'command' | 'reward' | 'bits' | 'resub'>(
+  const patch = <K extends 'command' | 'reward' | 'bits' | 'resub' | 'web'>(
     key: K,
     change: Partial<Tts[K]>,
   ) => update((prev) => ({ ...prev, [key]: { ...prev[key], ...change } }));
@@ -738,6 +746,16 @@ export function TtsEditor({
           </TriggerCard>
         </div>
       </GlassCard>
+
+      <TtsWebCard
+        guildId={guildId}
+        config={config}
+        tts={tts}
+        onChange={(web) => set('web', web)}
+        siteUrl={siteUrl}
+        siteAccess={siteAccess}
+        pollyReady={polly.configured && polly.ok !== false}
+      />
 
       <GlassCard className="flex flex-col gap-4 p-5">
         <CardTitle

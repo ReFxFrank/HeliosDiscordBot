@@ -317,13 +317,34 @@ export async function redeemReward(
 // ── Refunds ─────────────────────────────────────────────────────────────────
 
 /**
+ * Refunds of web text (a reward's input, a TTS message) because Twitch's chat
+ * was in a mode the viewer couldn't have talked in: they'd never have got the
+ * text into chat, so the website doesn't let it through either.
+ */
+export const WEB_CHAT_MODE_REASONS = ['emote_only', 'subscribers_only', 'followers_only'] as const;
+
+/** A chat-mode refund as the viewer reads it; null for any other reason. */
+export function chatModeRefundLabel(reason: string | null | undefined): string | null {
+  switch (reason) {
+    case 'emote_only':
+      return 'chat is emote-only right now';
+    case 'subscribers_only':
+      return 'chat is subscribers-only right now';
+    case 'followers_only':
+      return 'chat is followers-only right now';
+    default:
+      return null;
+  }
+}
+
+/**
  * Why a redemption was refunded (TwitchRewardRedemption.refundReason). "mod"
  * is the dashboard queue's refund; the rest are the bot's checks of web
  * redemptions (the outbox).
  */
 export const REWARD_REFUND_REASONS = [
   'mod',
-  /** The text has a blocked term, a link or too many mentions. */
+  /** The text has a blocked term, a link or too many mentions, or AutoMod would hold it. */
   'blocked',
   /** The viewer is banned or timed out in the channel. */
   'banned',
@@ -331,8 +352,10 @@ export const REWARD_REFUND_REASONS = [
   'stream_ended',
   /** The bot couldn't check it in time (it was offline, or Twitch was). */
   'not_processed',
-  /** No token can read the channel's ban list, so the bot can't check the viewer. */
+  /** No token can read the channel's ban list or ask AutoMod, so the bot can't check it. */
   'unchecked',
+  /** Chat is in a mode the viewer couldn't talk in (web text only; see chatModeRefundLabel). */
+  ...WEB_CHAT_MODE_REASONS,
 ] as const;
 export type RewardRefundReason = (typeof REWARD_REFUND_REASONS)[number];
 
@@ -355,6 +378,6 @@ export function rewardRefundLabel(reason: string | null | undefined): string | n
     case 'unchecked':
       return 'couldn’t be checked right now';
     default:
-      return null;
+      return chatModeRefundLabel(reason);
   }
 }

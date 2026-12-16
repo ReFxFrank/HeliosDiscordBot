@@ -1701,8 +1701,45 @@ const ttsSchema = z
       .default({}),
     /** Resub messages are read out. */
     resub: z.object({ enabled: z.boolean().default(false) }).default({}),
+    /**
+     * Text to speech from the viewer site (/c/<channel>/tts): a signed-in
+     * viewer types a message, picks a voice and pays what !tts costs them
+     * (ttsPrice: the Rewards page's role pricing). It goes through the same
+     * queue, checks and refunds as !tts. Off = the page answers 404.
+     */
+    web: z
+      .object({
+        enabled: z.boolean().default(false),
+        /**
+         * Voices viewers may pick besides the main voice above (which they can
+         * always pick). [] = only the main voice.
+         */
+        voices: z
+          .array(z.enum(TTS_VOICE_IDS))
+          .max(TTS_VOICE_IDS.length)
+          .transform((voices) => [...new Set(voices)])
+          .default([]),
+      })
+      .default({}),
   })
   .default({});
+
+/**
+ * The voices a viewer may pick on the website, the main voice first, then the
+ * streamer's other picks in the list's order (no repeats).
+ */
+export function ttsWebVoices(tts: {
+  voice: TwitchTtsVoice;
+  web: { voices: readonly TwitchTtsVoice[] };
+}): TwitchTtsVoice[] {
+  const picked = new Set<string>(tts.web.voices);
+  return [
+    tts.voice,
+    ...TWITCH_TTS_VOICES.filter((voice) => voice.id !== tts.voice && picked.has(voice.id)).map(
+      (voice) => voice.id,
+    ),
+  ];
+}
 
 // ── Bonk ────────────────────────────────────────────────────────────────────
 
@@ -2416,6 +2453,66 @@ export function rewardInputTooLong(raw: string): boolean {
     .trim()
     .replace(/^[\s/.\\]+/, '');
   return Array.from(text).length > TWITCH_REWARD_INPUT_MAX;
+}
+
+// ── Text to speech on the viewer site ───────────────────────────────────────
+
+/**
+ * Whether the viewer site's TTS page (/c/<channel>/tts) is open: a channel is
+ * set, Points are on, the viewer site is switched on (Rewards page), and TTS
+ * and its website option are on. Closed = the page answers 404 and web TTS
+ * is refused. It doesn't need a reward on the web, nor the !tts command on in
+ * chat (it only borrows its price).
+ */
+export function viewerTtsOpen(config: {
+  channel: string | null;
+  points: { enabled: boolean };
+  rewards: { viewerSite: boolean };
+  tts: { enabled: boolean; web: { enabled: boolean } };
+}): boolean {
+  return (
+    Boolean(config.channel) &&
+    config.points.enabled &&
+    config.rewards.viewerSite &&
+    config.tts.enabled &&
+    config.tts.web.enabled
+  );
+}
+
+/**
+ * What a TTS message costs this viewer, in chat (!tts) and on the website
+ * alike: the !tts cost with the Rewards page's role pricing (VIP discount,
+ * mods and the broadcaster free), the same rules as a reward with discounts
+ * on. A refund gives back exactly this.
+ */
+export function ttsPrice(
+  config: { tts: { command: { cost: number } }; rewards: { pricing: TwitchRewardPricing } },
+  roles: TwitchRewardRoles,
+): number {
+  return rewardPrice({ cost: config.tts.command.cost, discounts: true }, config.rewards.pricing, roles);
+}
+
+/** Longest text the website reads before deciding it's too long (whatever tidying would leave). */
+const TTS_WEB_READ_MAX = TWITCH_TTS_MAX_CHARS * 8;
+
+/**
+ * A TTS message typed on the website, tidied the way it's counted: NFC,
+ * invisible and control characters as spaces, runs of spaces as one, trimmed.
+ * The bot cleans it further when it reads it (as it does a chat message).
+ */
+export function tidyTtsText(raw: string): string {
+  return raw
+    .slice(0, TTS_WEB_READ_MAX)
+    .normalize('NFC')
+    .replace(INVISIBLE_CHARS, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** How many characters a website TTS message counts as (the page's counter shows the same). */
+export function ttsTextLength(raw: string): number {
+  if (raw.length > TTS_WEB_READ_MAX) return TTS_WEB_READ_MAX;
+  return Array.from(tidyTtsText(raw)).length;
 }
 
 export interface TwitchRewardMessageValues {

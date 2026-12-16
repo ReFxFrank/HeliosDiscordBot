@@ -1,4 +1,9 @@
-import { twitchPermissionRank, type TwitchPermission } from '@refx/shared';
+import {
+  ttsPrice,
+  twitchPermissionRank,
+  twitchRewardRoles,
+  type TwitchPermission,
+} from '@refx/shared';
 import { formatPoints } from '../lib/twitchChat/points';
 import { textFromFragments } from '../lib/twitchChat/tts';
 import type { ChannelState, ChatEvent, Chatter, ChatRuntime } from './twitchChatRuntime';
@@ -86,7 +91,9 @@ async function runTtsCommand(
   // Mods' controls work with the paid command off; nothing else does.
   if (!config.enabled || !config.command.enabled) return;
 
-  const cost = config.command.cost;
+  // The !tts cost with the Rewards page's role pricing (VIPs' discount, mods
+  // free), the same price the website charges; a refund gives back exactly this.
+  const cost = ttsPrice(state.config, twitchRewardRoles(chatter.level));
   if (!text) {
     return void (await fail(
       cost > 0

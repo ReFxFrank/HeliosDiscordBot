@@ -198,6 +198,23 @@ describe('pondPages', () => {
       ),
     ).toBe(false);
   });
+
+  it('adds the TTS page when TTS on the website is open, after the rewards', () => {
+    const tts = config({
+      channel: 'thesleepyfroggo',
+      points: { enabled: true, name: 'Ribbits' },
+      rewards: { enabled: true, viewerSite: true },
+      tts: { enabled: true, web: { enabled: true } },
+    });
+    const on = pondPages(GUILD, 'thesleepyfroggo', tts, true);
+    expect(on.slice(0, 2).map((p) => p.key)).toEqual(['rewards', 'tts']);
+    expect(on[1]).toMatchObject({ href: '/c/thesleepyfroggo/tts', title: 'Pond TTS' });
+    expect(on[1]?.description).toContain('Ribbits');
+    // Not without the instance's viewer site, nor with the website option off.
+    expect(pondPages(GUILD, 'thesleepyfroggo', tts, false).some((p) => p.key === 'tts')).toBe(false);
+    const off = config({ ...tts, tts: { enabled: true, web: { enabled: false } } });
+    expect(pondPages(GUILD, 'thesleepyfroggo', off, true).some((p) => p.key === 'tts')).toBe(false);
+  });
 });
 
 describe('channelExtras (Twitch failures never break the page)', () => {

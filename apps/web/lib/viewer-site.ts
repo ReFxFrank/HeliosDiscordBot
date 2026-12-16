@@ -4,7 +4,7 @@ import {
   twitchChannelLogin,
   twitchChannelOwner,
 } from '@refx/database';
-import { viewerSiteOpen } from '@refx/shared';
+import { viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
 import { loadPublicChannel } from './twitch-public-channel';
 
 /**
@@ -17,10 +17,24 @@ import { loadPublicChannel } from './twitch-public-channel';
 
 export type ViewerSite = NonNullable<Awaited<ReturnType<typeof loadPublicChannel>>>;
 
+/**
+ * Which part of the site a caller needs open: the rewards catalogue
+ * (viewerSiteOpen), the TTS page (viewerTtsOpen), or either (sign-in and its
+ * callback, which serve both).
+ */
+export type ViewerSitePart = 'rewards' | 'tts' | 'any';
+
+/** Whether that part of the site is open by these settings. */
+export function viewerSitePartOpen(config: TwitchChatConfig, part: ViewerSitePart): boolean {
+  if (part === 'rewards') return viewerSiteOpen(config);
+  if (part === 'tts') return viewerTtsOpen(config);
+  return viewerSiteOpen(config) || viewerTtsOpen(config);
+}
+
 /** A server's site, open by its own settings (not yet checked against the channel's owner). */
-async function openSite(guildId: string): Promise<ViewerSite | null> {
+async function openSite(guildId: string, part: ViewerSitePart): Promise<ViewerSite | null> {
   const channel = await loadPublicChannel(guildId);
-  if (!channel || !viewerSiteOpen(channel.config)) return null;
+  if (!channel || !viewerSitePartOpen(channel.config, part)) return null;
   return channel;
 }
 
@@ -30,8 +44,11 @@ async function openSite(guildId: string): Promise<ViewerSite | null> {
  * /c/<channel> would pick it. Another server that merely names the same
  * channel has no site, so nobody can spend in it.
  */
-export async function loadViewerSite(guildId: string): Promise<ViewerSite | null> {
-  const site = await openSite(guildId);
+export async function loadViewerSite(
+  guildId: string,
+  part: ViewerSitePart = 'rewards',
+): Promise<ViewerSite | null> {
+  const site = await openSite(guildId, part);
   if (!site) return null;
   const owner = await twitchChannelOwner(prisma, site.channel);
   return owner?.guildId === guildId ? site : null;
@@ -42,18 +59,21 @@ export async function loadViewerSite(guildId: string): Promise<ViewerSite | null
  * (twitchChannelOwner, the same rule the bot uses to pick a server), and only
  * while its settings still name that channel.
  */
-export async function viewerSiteByChannel(channel: string): Promise<ViewerSite | null> {
+export async function viewerSiteByChannel(
+  channel: string,
+  part: ViewerSitePart = 'rewards',
+): Promise<ViewerSite | null> {
   const login = twitchChannelLogin(channel);
   if (!login) return null;
   const owner = await twitchChannelOwner(prisma, login);
   if (!owner) return null;
-  const site = await openSite(owner.guildId);
+  const site = await openSite(owner.guildId, part);
   return site && site.channel === login ? site : null;
 }
 
 /** The site's own paths (relative; prefix with dashboardBase for a full URL). */
-export function viewerSitePath(channel: string, page: 'rewards' | 'me' = 'rewards'): string {
-  return `/c/${encodeURIComponent(channel)}${page === 'me' ? '/me' : ''}`;
+export function viewerSitePath(channel: string, page: 'rewards' | 'me' | 'tts' = 'rewards'): string {
+  return `/c/${encodeURIComponent(channel)}${page === 'rewards' ? '' : `/${page}`}`;
 }
 
 /**
@@ -65,6 +85,7 @@ export function viewerSiteUrl(
   channel: string,
   host: string | null,
   env: Partial<Record<string, string>> = process.env,
+  page: 'rewards' | 'tts' = 'rewards',
 ): string | null {
   const raw = env.DASHBOARD_URL || env.AUTH_URL || (host ? `https://${host}` : '');
   let origin: string;
@@ -73,26 +94,29 @@ export function viewerSiteUrl(
   } catch {
     return null;
   }
-  return `${origin}${viewerSitePath(channel)}`;
+  return `${origin}${viewerSitePath(channel, page)}`;
 }
 
 /**
  * Whether the broadcaster's token can do the viewer site's extras: list mods
- * and VIPs (role pricing on the web) and read bans (the bot's check of web
- * redemptions). 'missing' = no broadcaster connected to this server;
- * 'reconnect' = connected before those scopes were asked for.
+ * and VIPs (role pricing on the web), read bans and ask AutoMod (the bot's
+ * checks of web text before it goes on stream). 'missing' = no broadcaster
+ * connected to this server; 'reconnect' = connected before those scopes were
+ * asked for.
  */
 export type ViewerSiteAccess = 'ok' | 'reconnect' | 'missing';
 
 const MOD_SCOPES = ['moderation:read', 'channel:manage:moderators'];
 const VIP_SCOPES = ['channel:read:vips', 'channel:manage:vips'];
 const BAN_SCOPES = ['moderation:read', 'moderator:manage:banned_users'];
+/** Check AutoMod Status takes only this one. */
+const AUTOMOD_SCOPES = ['moderation:read'];
 
 /** What a broadcaster token's scopes allow on the viewer site. */
 export function viewerSiteAccessFor(scopes: readonly string[] | null): ViewerSiteAccess {
   if (!scopes) return 'missing';
   const has = (any: string[]) => scopes.some((scope) => any.includes(scope));
-  return has(MOD_SCOPES) && has(VIP_SCOPES) && has(BAN_SCOPES) ? 'ok' : 'reconnect';
+  return has(MOD_SCOPES) && has(VIP_SCOPES) && has(BAN_SCOPES) && has(AUTOMOD_SCOPES) ? 'ok' : 'reconnect';
 }
 
 /** The broadcaster account bound to this server, the one viewer-roles uses. */

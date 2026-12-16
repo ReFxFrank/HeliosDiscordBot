@@ -17,6 +17,7 @@ import { TtsEditor, type TtsRewardAccess } from '../../../../../components/twitc
 import { TtsQueue, type TtsQueueItem } from '../../../../../components/twitch/tts-queue';
 import { PageHeader } from '../../../../../components/twitch/ui';
 import { GlassCard } from '../../../../../components/ui/glass-card';
+import { viewerSiteAccess, viewerSiteUrl } from '../../../../../lib/viewer-site';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,7 +62,7 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
     cost: true,
     createdAt: true,
   } as const;
-  const [active, history, engineRaw, overlayBeat, paused, owner, pollyUsed] = await Promise.all([
+  const [active, history, engineRaw, overlayBeat, paused, owner, pollyUsed, siteAccess] = await Promise.all([
     prisma.twitchTtsMessage.findMany({
       where: { guildId: id, status: { in: [...TTS_ACTIVE_STATUSES] } },
       orderBy: { createdAt: 'asc' },
@@ -91,6 +92,8 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
       .get(ttsPollyUsageKey())
       .then((v) => (v === null ? 0 : Math.max(0, Number(v) || 0)))
       .catch(() => null),
+    // Whether the bot can check website TTS (bans, AutoMod) and price it by role.
+    viewerSiteAccess(id, config.channel),
   ]);
 
   const now = new Date();
@@ -130,8 +133,8 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
     <div className="flex flex-col gap-5">
       <PageHeader title="Text to Speech">
         Viewers’ messages are read aloud on stream by a free voice that runs on this server or a
-        classic Amazon Polly voice like Brian: with !tts (paid with points), a channel point reward,
-        bits cheers or resub messages. Mods can type !tts skip, pause, resume or clear in chat.
+        classic Amazon Polly voice like Brian: with !tts (paid with points), the viewer website, a
+        channel point reward, bits cheers or resub messages. Mods can type !tts skip, pause, resume or clear in chat.
       </PageHeader>
 
       <GlassCard className="grid gap-3 p-4 sm:grid-cols-3">
@@ -189,6 +192,8 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
         overlayUrl={`${base}/overlay/tts/${await overlayLinkKey(id, 'tts')}`}
         rewardAccess={rewardAccess}
         polly={polly}
+        siteUrl={config.channel ? viewerSiteUrl(config.channel, host || null, process.env, 'tts') : null}
+        siteAccess={siteAccess}
       />
 
       <p className="text-center text-xs text-[var(--color-fg-subtle)]">

@@ -61,4 +61,5 @@ export type TtsStatus =
 /** Statuses that count towards the queue limit. */
 export const TTS_ACTIVE_STATUSES = ['pending', 'queued', 'playing'] as const;
 
-export type TtsSource = 'command' | 'reward' | 'bits' | 'resub' | 'test';
+/** Where a message came from; 'web' = the viewer site's TTS page. */
+export type TtsSource = 'command' | 'reward' | 'bits' | 'resub' | 'test' | 'web';

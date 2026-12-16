@@ -13,10 +13,23 @@ export function viewerRedirectUri(request: Request): string {
 }
 
 /** The pages a sign-in may come back to (anything else is the catalogue). */
-export const VIEWER_RETURN_PAGES = ['rewards', 'me'] as const;
+export const VIEWER_RETURN_PAGES = ['rewards', 'me', 'tts'] as const;
 export type ViewerReturnPage = (typeof VIEWER_RETURN_PAGES)[number];
 export const viewerReturnPage = (value: unknown): ViewerReturnPage =>
-  value === 'me' ? 'me' : 'rewards';
+  value === 'me' || value === 'tts' ? value : 'rewards';
+
+/**
+ * Where a sign-in really lands: the page asked for when that part of the site
+ * is open, else the part that is (a site with only TTS on has no catalogue,
+ * one with TTS off has no TTS page).
+ */
+export function viewerReturnTarget(
+  to: ViewerReturnPage,
+  open: { rewards: boolean; tts: boolean },
+): ViewerReturnPage {
+  if (to === 'tts') return open.tts || !open.rewards ? 'tts' : 'rewards';
+  return open.rewards || !open.tts ? to : 'tts';
+}
 
 /** Equal state strings, compared in constant time. */
 export function sameState(a: string, b: string): boolean {

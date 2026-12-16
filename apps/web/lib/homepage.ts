@@ -3,6 +3,7 @@ import { prisma, twitchChannelOwner } from '@refx/database';
 import {
   twitchChatConfigSchema,
   twitchHomepageSchema,
+  viewerTtsOpen,
   type TwitchChatConfig,
   type TwitchHomepageConfig,
 } from '@refx/shared';
@@ -35,7 +36,7 @@ export const HOMEPAGE_TWITCH_BUDGET_MS = 1_200;
 export const MIN_CLIPS = 3;
 
 export interface PondPage {
-  key: 'commands' | 'emotes' | 'leaderboard' | 'rewards';
+  key: 'commands' | 'emotes' | 'leaderboard' | 'rewards' | 'tts';
   href: string;
   title: string;
   description: string;
@@ -53,7 +54,7 @@ export interface HomepageSource {
 export function pondPages(
   guildId: string,
   channel: string,
-  config: Pick<TwitchChatConfig, 'defaults' | 'points' | 'rewards'>,
+  config: Pick<TwitchChatConfig, 'channel' | 'defaults' | 'points' | 'rewards' | 'tts'>,
   viewerSite: boolean,
 ): PondPage[] {
   const currency = config.points.name || 'points';
@@ -64,6 +65,15 @@ export function pondPages(
       href: `/c/${encodeURIComponent(channel)}`,
       title: 'Pond rewards',
       description: `Earn ${currency} while you watch and spend them on perks.`,
+    });
+  }
+  // The TTS page, when it's open (TTS and its website option on, and the site).
+  if (viewerSite && viewerTtsOpen(config)) {
+    pages.push({
+      key: 'tts',
+      href: `/c/${encodeURIComponent(channel)}/tts`,
+      title: 'Pond TTS',
+      description: `Send a message to be read aloud on stream with your ${currency}.`,
     });
   }
   if (config.points.enabled && config.points.publicLeaderboard) {

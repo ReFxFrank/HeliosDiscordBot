@@ -159,6 +159,31 @@ describe('/api/viewer/callback', () => {
     expect(cookieHeader(res).find((line) => line.startsWith('hopps_viewer_oauth='))).toMatch(/Max-Age=0/);
   });
 
+  it('goes back to the TTS page, or to the part of the site that is open', async () => {
+    twitchTokenRequest.mockResolvedValue({ access_token: 'tok', refresh_token: 'ref', expires_in: 3600 });
+    cookieValue = `${STATE}.${GUILD}.tts`;
+    site.config = { ...OPEN, tts: { enabled: true, web: { enabled: true } } };
+    twitchAnswers();
+    expect((await get(callback, `/api/viewer/callback?state=${STATE}&code=abc`)).headers.get('location')).toBe(
+      back(null, '/tts'),
+    );
+    // TTS on the website switched off meanwhile: the catalogue instead.
+    fetchMock.mockReset();
+    site.config = OPEN;
+    twitchAnswers();
+    expect((await get(callback, `/api/viewer/callback?state=${STATE}&code=abc`)).headers.get('location')).toBe(
+      back(null),
+    );
+    // Only TTS open: a viewer coming from the catalogue lands on the TTS page.
+    fetchMock.mockReset();
+    cookieValue = `${STATE}.${GUILD}.rewards`;
+    site.config = { ...OPEN, rewards: { ...OPEN.rewards, rewards: [] }, tts: { enabled: true, web: { enabled: true } } };
+    twitchAnswers();
+    expect((await get(callback, `/api/viewer/callback?state=${STATE}&code=abc`)).headers.get('location')).toBe(
+      back(null, '/tts'),
+    );
+  });
+
   it('refuses a state mismatch or a missing state cookie before touching Twitch', async () => {
     cookieValue = `${'b'.repeat(48)}.${GUILD}.rewards`;
     const res = await get(callback, `/api/viewer/callback?state=${STATE}&code=abc`);
