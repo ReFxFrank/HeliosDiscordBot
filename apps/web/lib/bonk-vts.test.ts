@@ -431,6 +431,63 @@ describe('VtsClient', () => {
     expect(sockets.length).toBe(2);
   });
 
+  it('never says “connected, no model” as the connection goes (the overlay would take it as an unload)', async () => {
+    vi.useFakeTimers();
+    const sockets: FakeSocket[] = [];
+    const storage = memoryStorage();
+    storage.setItem('refx-bonk:vts-token', 'tok');
+    let revoked = false;
+    const handler: Handler = (message) => {
+      if (revoked && message.messageType === 'InjectParameterDataRequest') {
+        return answer(message, 'APIError', { errorID: 50, message: 'Access was revoked.' });
+      }
+      switch (message.messageType) {
+        case 'AuthenticationRequest':
+          return answer(message, 'AuthenticationResponse', { authenticated: true });
+        case 'CurrentModelRequest':
+          return answer(message, 'CurrentModelResponse', {
+            modelLoaded: true,
+            modelName: 'Hopps',
+            modelID: 'abc123',
+            modelPosition: { positionX: 0, positionY: 0, rotation: 0, size: 0 },
+          });
+        default:
+          return answer(message, 'OK', {});
+      }
+    };
+    const seen: string[] = [];
+    const vts = new VtsClient({
+      port: 8001,
+      storage,
+      WebSocketImpl: fakeVts({ handler, sockets }),
+      onChange: () => seen.push(`${vts.connected ? 'connected' : vts.state} ${vts.model?.id ?? 'none'}`),
+    });
+    client = vts;
+    const goes = async (drop: () => void) => {
+      await vi.advanceTimersByTimeAsync(3_200);
+      expect(vts.model?.id).toBe('abc123');
+      seen.length = 0;
+      drop();
+      await vi.advanceTimersByTimeAsync(2);
+      // It stopped counting as connected before the model went (logged in
+      // again later, it's "connected, no model" until the model is read: fine).
+      const away = seen.findIndex((line) => !line.startsWith('connected'));
+      expect(away).toBeGreaterThanOrEqual(0);
+      expect(seen.slice(0, away)).not.toContain('connected none');
+    };
+    vts.start();
+    // VTube Studio closes the socket.
+    await goes(() => sockets.at(-1)!.close());
+    // The plugin is revoked.
+    await goes(() => {
+      revoked = true;
+      vts.inject([{ id: 'FaceAngleX', value: 1 }]);
+    });
+    revoked = false;
+    // The port setting changes.
+    await goes(() => vts.setPort(8002));
+  });
+
   it('an auth error during the Allow popup does not reconnect', async () => {
     vi.useFakeTimers();
     const sockets: FakeSocket[] = [];

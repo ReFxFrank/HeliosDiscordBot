@@ -2119,7 +2119,7 @@ export const TWITCH_MODEL_ACTION_SUGGESTIONS: readonly Omit<TwitchModelAction, '
       label: 'Hair off',
       hotkey: { id: '59905eb600ae413b83355a62c5a0aa09', name: 'EXP - Hair OFF' },
       kind: 'expression',
-      expression: { mode: 'timed', seconds: 30 },
+      expression: { mode: 'timed', seconds: 15 },
       command: { enabled: true, name: 'hairoff', permission: 'moderator', cost: 0 },
     },
   ] satisfies Omit<TwitchModelActionInput, 'id'>[]

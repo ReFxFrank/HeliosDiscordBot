@@ -417,7 +417,7 @@ describe('model action hotkeys', () => {
     expect(modelActionDefaultsForHotkey({ name: 'Anim Gift', type: 'TriggerAnimation' })).toEqual({
       kind: 'animation',
       length: 4.5,
-      expression: { mode: 'timed', seconds: 30 },
+      expression: { mode: 'timed', seconds: 15 },
     });
     expect(
       modelActionDefaultsForHotkey({ name: 'INTERACT - Squeeze', type: 'ToggleExpression' }),
@@ -428,7 +428,7 @@ describe('model action hotkeys', () => {
     ).toBe(3);
     expect(
       modelActionDefaultsForHotkey({ name: 'EXP - Hair OFF', type: 'ToggleExpression' }),
-    ).toMatchObject({ kind: 'expression', expression: { mode: 'timed', seconds: 30 } });
+    ).toMatchObject({ kind: 'expression', expression: { mode: 'timed', seconds: 15 } });
     expect(modelActionDefaultsForHotkey({ name: 'Foo', type: 'MoveModel' }).kind).toBe('other');
   });
 

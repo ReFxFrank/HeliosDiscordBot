@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BONK_OFF_VERIFY_MS, bonkTimedStorageKey } from '../../../../lib/bonk-hotkeys';
 import type * as SoundsModule from '../../../../lib/bonk-sounds';
 import { BonkEngine, describeBonkEvent, readBonkSettings, readBonkSoundEvent } from './bonker';
 
@@ -584,6 +585,20 @@ describe('BonkEngine model actions (hotkey events)', () => {
     });
   });
 
+  it('still switches Hair off back after VTube Studio drops the connection for a moment', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push(hairOff);
+    await vi.advanceTimersByTimeAsync(1_500);
+    // VTube Studio closes the socket (a hitch, a restart of its API).
+    vts.down = true;
+    for (const socket of vts.sockets) socket.close();
+    await vi.advanceTimersByTimeAsync(1_000);
+    vts.down = false;
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(vts.presses.map((press) => press.data.active)).toEqual([true, false]);
+  });
+
   it('switches a timed expression back off when the browser source closes', async () => {
     makeEngine().start();
     await vi.advanceTimersByTimeAsync(1_500);
@@ -592,6 +607,133 @@ describe('BonkEngine model actions (hotkey events)', () => {
     windowListeners.get('pagehide')?.({ persisted: false });
     await vi.advanceTimersByTimeAsync(10);
     expect(vts.presses.map((press) => press.data.active)).toEqual([true, false]);
+  });
+
+  describe('Hair off across a reload', () => {
+    const TIMED_KEY = bonkTimedStorageKey(URL);
+    const keep = (over: Record<string, unknown>) =>
+      storage.setItem(
+        TIMED_KEY,
+        JSON.stringify([
+          { modelId: 'abc123', hotkeyId: HAIR_OFF.hotkeyID, name: HAIR_OFF.name, file: HAIR_OFF.file, ...over },
+        ]),
+      );
+    const switches = () => vts.presses.map((press) => press.data.active);
+
+    it('pressed as a bare hotkey (Play on the Model page), it switches back after 15 s', async () => {
+      makeEngine().start();
+      await vi.advanceTimersByTimeAsync(1_500);
+      api.push({ ...hairOff, kind: 'other', expression: undefined });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(switches()).toEqual([true]);
+      expect(storage.map.has(TIMED_KEY)).toBe(true);
+      // Switched on within a poll of the push, so off no sooner than 16.5 s in.
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(switches()).toEqual([true]);
+      await vi.advanceTimersByTimeAsync(3_500);
+      expect(switches()).toEqual([true, false]);
+      expect(storage.map.has(TIMED_KEY)).toBe(false);
+    });
+
+    it('switches off at once one that came due while the overlay was closed', async () => {
+      keep({ offAt: Date.now() - 5_000 });
+      makeEngine().start();
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(vts.presses).toEqual([
+        { type: 'ExpressionActivationRequest', data: { expressionFile: HAIR_OFF.file, active: false } },
+      ]);
+      expect(storage.map.has(TIMED_KEY)).toBe(false);
+    });
+
+    it('switches one not due yet off when it is due', async () => {
+      keep({ offAt: Date.now() + 8_000 });
+      makeEngine().start();
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(vts.presses).toEqual([]);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(switches()).toEqual([false]);
+      expect(storage.map.has(TIMED_KEY)).toBe(false);
+    });
+
+    it('drops one kept for another model', async () => {
+      keep({ modelId: 'another-model', offAt: Date.now() - 5_000 });
+      makeEngine().start();
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(vts.presses).toEqual([]);
+      expect(storage.map.has(TIMED_KEY)).toBe(false);
+    });
+
+    it('a reload right after the source closed sends the switch-off again', async () => {
+      makeEngine().start();
+      await vi.advanceTimersByTimeAsync(1_500);
+      api.push(hairOff);
+      await vi.advanceTimersByTimeAsync(1_500);
+      windowListeners.get('pagehide')?.({ persisted: false });
+      engine?.stop();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(switches()).toEqual([true, false]);
+      // In case that one didn't get out before the page went.
+      expect(storage.map.has(TIMED_KEY)).toBe(true);
+      makeEngine().start();
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(switches()).toEqual([true, false, false]);
+      expect(storage.map.has(TIMED_KEY)).toBe(false);
+    });
+
+    it('a toggle-only one kept is switched off by its expression’s file, only while it’s on', async () => {
+      keep({ file: null, offAt: Date.now() - 5_000 });
+      vts.expressions = [{ name: 'Hair OFF', file: HAIR_OFF.file, active: false }];
+      makeEngine().start();
+      await vi.advanceTimersByTimeAsync(1_500);
+      // Off already: nothing is pressed (a press would switch it on).
+      expect(vts.presses).toEqual([]);
+      expect(storage.map.has(TIMED_KEY)).toBe(false);
+      engine?.stop();
+
+      keep({ file: null, offAt: Date.now() - 5_000 });
+      vts.expressions = [{ name: 'Hair OFF', file: HAIR_OFF.file, active: true }];
+      makeEngine().start();
+      while (vts.presses.length === 0) await vi.advanceTimersByTimeAsync(10);
+      expect(vts.presses).toEqual([
+        { type: 'ExpressionActivationRequest', data: { expressionFile: HAIR_OFF.file, active: false } },
+      ]);
+      expect(storage.map.has(TIMED_KEY)).toBe(false);
+    });
+
+    it('still switches Hair off back when storage refuses', async () => {
+      const { getItem, setItem } = storage;
+      storage.getItem = (key: string) => {
+        if (key === TIMED_KEY) throw new Error('SecurityError');
+        return getItem(key);
+      };
+      storage.setItem = (key: string, value: string) => {
+        if (key === TIMED_KEY) throw new Error('QuotaExceededError');
+        setItem(key, value);
+      };
+      makeEngine().start();
+      await vi.advanceTimersByTimeAsync(1_500);
+      api.push(hairOff);
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(switches()).toEqual([true]);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(switches()).toEqual([true, false]);
+    });
+
+    it('sends the switch-off again while VTube Studio still says it’s on', async () => {
+      makeEngine().start();
+      await vi.advanceTimersByTimeAsync(1_500);
+      api.push(hairOff);
+      await vi.advanceTimersByTimeAsync(1_500);
+      vts.expressions = [{ name: HAIR_OFF.name, file: HAIR_OFF.file, active: true }];
+      while (switches().length < 2) await vi.advanceTimersByTimeAsync(10);
+      expect(switches()).toEqual([true, false]);
+      await vi.advanceTimersByTimeAsync(BONK_OFF_VERIFY_MS + 50);
+      expect(switches()).toEqual([true, false, false]);
+      // It took this time.
+      vts.expressions = [{ name: HAIR_OFF.name, file: HAIR_OFF.file, active: false }];
+      await vi.advanceTimersByTimeAsync(BONK_OFF_VERIFY_MS * 4);
+      expect(switches()).toEqual([true, false, false]);
+    });
   });
 
   it('reads the list again for a hotkey added since, and skips unknown ones', async () => {

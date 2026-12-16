@@ -331,7 +331,7 @@ export const TWITCH_MODEL_KNOWN_LENGTHS: Readonly<Record<string, number>> = {
 /** Seconds an INTERACT expression stays on before it switches itself off. */
 export const TWITCH_MODEL_INTERACT_SECONDS = 3;
 /** Seconds any other expression stays on by default. */
-export const TWITCH_MODEL_EXPRESSION_SECONDS = 30;
+export const TWITCH_MODEL_EXPRESSION_SECONDS = 15;
 
 /** A known animation's length by hotkey name (ignoring case), or the default. */
 export function modelHotkeyLength(name: string): number {
@@ -344,7 +344,7 @@ export function modelHotkeyLength(name: string): number {
 
 /**
  * Sensible action settings for a hotkey from the live list: animations get
- * their known length, plain expressions switch off after 30 s, and INTERACT
+ * their known length, plain expressions switch off after 15 s, and INTERACT
  * expressions (squeeze and friends) after 3 s so they never stay on.
  */
 export function modelActionDefaultsForHotkey(hotkey: { name: string; type: string }): {
