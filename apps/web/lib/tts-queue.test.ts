@@ -213,6 +213,34 @@ describe('the queue page’s gate, links and sign-in', () => {
     expect(viewerReturnTarget('tts', { rewards: true, tts: false })).toBe('rewards');
   });
 
+  it('opens the mods’ Frog Deck with a channel, the viewer site and mods allowed on the deck', () => {
+    const site = { viewerSite: true };
+    expect(viewerSitePartOpen(config({ rewards: site, deck: { modsEnabled: true } }), 'deck')).toBe(true);
+    expect(viewerSitePartOpen(config({ rewards: site, deck: { modsEnabled: false } }), 'deck')).toBe(false);
+    expect(viewerSitePartOpen(config({ rewards: { viewerSite: false }, deck: { modsEnabled: true } }), 'deck')).toBe(false);
+    expect(
+      viewerSitePartOpen(twitchChatConfigSchema.parse({ rewards: site, deck: { modsEnabled: true } }), 'deck'),
+    ).toBe(false);
+    expect(viewerSitePartOpen(config({ rewards: site, deck: { modsEnabled: true } }), 'any')).toBe(true);
+  });
+
+  it('brings a mod back to the Frog Deck after signing in, when it is open', () => {
+    expect(viewerReturnPage('deck')).toBe('deck');
+    expect(viewerReturnTarget('deck', { rewards: true, tts: true, deck: true })).toBe('deck');
+    expect(viewerReturnTarget('deck', { rewards: true, tts: true, deck: false })).toBe('rewards');
+    expect(viewerReturnTarget('deck', { rewards: false, tts: true })).toBe('tts');
+    expect(viewerReturnTarget('rewards', { rewards: false, tts: false, deck: true })).toBe('deck');
+    expect(viewerReturnTarget('rewards', { rewards: true, tts: true, deck: true })).toBe('rewards');
+  });
+
+  it('links to /c/<channel>/deck, or /deck for the homepage channel', () => {
+    expect(viewerSitePath('frog_1', 'deck', 'thesleepyfroggo')).toBe('/c/frog_1/deck');
+    expect(viewerSitePath('thesleepyfroggo', 'deck', 'thesleepyfroggo')).toBe('/deck');
+    expect(viewerSiteUrl('frog_1', null, { DASHBOARD_URL: 'https://thesleepyfroggo.com' }, 'deck')).toBe(
+      'https://thesleepyfroggo.com/c/frog_1/deck',
+    );
+  });
+
   it('links to /c/<channel>/tts/queue, or /tts/queue for the homepage channel', () => {
     expect(viewerSitePath('frog_1', 'ttsqueue', 'thesleepyfroggo')).toBe('/c/frog_1/tts/queue');
     expect(viewerSitePath('thesleepyfroggo', 'ttsqueue', 'thesleepyfroggo')).toBe('/tts/queue');

@@ -8,6 +8,13 @@
  * item helpers. Nothing here imports the config schema (it imports this).
  */
 
+import {
+  DECK_EVENT_MAX_AGE_MS,
+  parseDeckObsStatus,
+  type DeckObsStatus,
+  type TwitchBonkDeckEvent,
+} from './twitchDeck';
+
 // ── Items and sounds ────────────────────────────────────────────────────────
 
 /** Items drawn for the overlay, served from /bonk/<id>.svg. */
@@ -447,7 +454,8 @@ export type TwitchBonkEventBody =
   | TwitchBonkReload
   | TwitchBonkSoundEvent
   | TwitchBonkHotkeyEvent
-  | TwitchBonkModelResetEvent;
+  | TwitchBonkModelResetEvent
+  | TwitchBonkDeckEvent;
 export type TwitchBonkEvent = TwitchBonkEventBody & {
   /** Increasing per channel; overlays ask for events after the last one they saw. */
   seq: number;
@@ -539,6 +547,8 @@ export function bonkEventsAfter(
     }
     if (!event || typeof event.seq !== 'number' || typeof event.at !== 'number') continue;
     if (event.seq <= after || now - event.at > BONK_EVENT_MAX_AGE_MS) continue;
+    // Frog Deck presses (End Stream…) go stale sooner: a late one must never go off.
+    if (event.type === 'deck' && now - event.at > DECK_EVENT_MAX_AGE_MS) continue;
     events.push(event);
   }
   return events.sort((a, b) => a.seq - b.seq);
@@ -589,6 +599,11 @@ export interface TwitchBonkOverlayStatus {
   hotkeysTruncated?: boolean;
   /** Model actions waiting behind the one playing (the bot refuses new ones at the cap). */
   queued?: number;
+  /**
+   * OBS as the overlay sees it, for the Frog Deck (state "off" when its link
+   * has no OBS part). Missing from overlays from before the deck.
+   */
+  obs?: DeckObsStatus;
 }
 
 /** Most model actions the overlay keeps waiting; more are dropped. */
@@ -617,6 +632,7 @@ export function parseBonkOverlayStatus(raw: string | null): TwitchBonkOverlaySta
         : null;
     const step = value.calibration?.step;
     const hotkeys = parseBonkHotkeyList(value.hotkeys);
+    const obs = parseDeckObsStatus(value.obs);
     // Cut here (too many entries) or already cut by the overlay.
     const truncated =
       hotkeys !== null &&
@@ -646,6 +662,7 @@ export function parseBonkOverlayStatus(raw: string | null): TwitchBonkOverlaySta
       ...(typeof value.queued === 'number' && Number.isFinite(value.queued)
         ? { queued: Math.min(Math.max(Math.floor(value.queued), 0), 1000) }
         : {}),
+      ...(obs ? { obs } : {}),
     };
   } catch {
     return null;

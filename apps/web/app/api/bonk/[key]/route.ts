@@ -1,7 +1,9 @@
 import { prisma, verifyOverlayLinkKey } from '@refx/database';
 import {
   BONK_CALIBRATING_TTL_SECONDS,
+  BONK_DECK_CLAIM_TTL_SECONDS,
   bonkCalibratingKey,
+  bonkDeckClaimKey,
   bonkEventsAfter,
   bonkEventsKey,
   bonkOverlayKey,
@@ -27,6 +29,7 @@ import {
   type HelixChannelEmote,
 } from '../../../../lib/twitch-bonk';
 import type {
+  BonkDeckClaimResponse,
   BonkDeliveredEvent,
   BonkOverlaySettings,
   BonkPollResponse,
@@ -47,7 +50,10 @@ export const dynamic = 'force-dynamic';
  *   fresh heartbeat with a more useful one (BONK_HEARTBEAT_LUA). On closing,
  *   the overlay sends one last poll as a beacon (text/plain body) with
  *   vts "offline", which replaces its own heartbeat at once.
+ *   `holder` says whether this copy's report is now the stored heartbeat.
  * POST {action: "settings"}: everything the overlay needs to throw things.
+ * POST {action: "deck-claim", id}: claim a Frog Deck press before carrying it
+ *   out; `claimed` is true for the first copy only (bonkDeckClaimKey).
  * POST {action: "calibration", modelId, modelName, data}: save where a model's
  *   head is. Only while a calibration started from the dashboard is running
  *   (bonkCalibratingKey), and once per start.
@@ -167,6 +173,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ key
         .catch(() => null),
       loadSettingsInput(guildId),
     ]);
+    const heartbeatResult = results?.[0];
     const seqResult = results?.[1];
     const listResult = results?.[2];
     if (!seqResult || !listResult || seqResult[0] || listResult[0]) {
@@ -186,8 +193,26 @@ export async function POST(request: Request, { params }: { params: Promise<{ key
       seq,
       events: await deliver(events),
       settingsVersion: bonkSettingsVersion(withEmoteStamp(input)),
+      holder: Boolean(heartbeatResult && !heartbeatResult[0] && Number(heartbeatResult[1]) === 1),
     };
     return json(response);
+  }
+
+  if (body.action === 'deck-claim') {
+    let answer: string | null;
+    try {
+      answer = await getRedis().set(
+        bonkDeckClaimKey(guildId, body.id),
+        '1',
+        'EX',
+        BONK_DECK_CLAIM_TTL_SECONDS,
+        'NX',
+      );
+    } catch {
+      return json({ error: 'Try again' }, 503);
+    }
+    const claim: BonkDeckClaimResponse = { claimed: answer === 'OK' };
+    return json(claim);
   }
 
   if (body.action === 'settings') {

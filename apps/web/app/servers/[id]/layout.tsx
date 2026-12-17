@@ -53,6 +53,10 @@ export default async function GuildLayout({
     if (slugModule && globallyOff.has(slugModule)) notFound();
   }
 
+  // The Frog Deck's full-screen page (a tablet, a second screen, an OBS dock)
+  // is the deck alone: same access check above, no sidebar.
+  if (/^\/servers\/[^/]+\/twitch\/deck\/screen\/?$/.test(pathname)) return <>{children}</>;
+
   return (
     <DashboardShell
       guildId={id}

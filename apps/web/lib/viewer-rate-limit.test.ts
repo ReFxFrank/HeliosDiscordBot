@@ -4,6 +4,7 @@ vi.mock('./redis', () => ({ getRedis: () => ({}) }));
 
 const {
   VIEWER_REDEEM_LIMITS,
+  deckPressAllowed,
   hashIp,
   takeViewerLimit,
   viewerActionAllowed,
@@ -104,5 +105,15 @@ describe('viewer limits', () => {
     expect(await viewerSignInAllowed('login', '1.2.3.4', broken)).toBe(true);
     expect([...store.counts.keys()].some((key) => key.includes('1.2.3.4'))).toBe(false);
     expect([...store.counts.keys()][0]).toContain(hashIp('1.2.3.4'));
+  });
+
+  it('keeps the streamer’s Frog Deck presses apart from the mods’, and fails closed', async () => {
+    const store = counterStore();
+    const mods = [];
+    for (let i = 0; i < 11; i++) mods.push(await deckPressAllowed('g1', 'mod', store));
+    expect(mods.filter(Boolean)).toHaveLength(10);
+    // The mods used up their window; the dashboard still has all of its own.
+    expect(await deckPressAllowed('g1', 'dashboard', store)).toBe(true);
+    expect(await deckPressAllowed('g1', 'dashboard', broken)).toBe(false);
   });
 });

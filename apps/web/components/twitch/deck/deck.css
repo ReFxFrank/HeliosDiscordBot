@@ -1,0 +1,619 @@
+/*
+ * The Frog Deck: a cream panel with a thick cocoa outline, a frog in the
+ * title bar, vines, flowers and a mushroom around it, and chunky square
+ * buttons in pink, sage and cream with a darker bottom edge that press down.
+ * The palette and fonts are the homepage's (home.css, pond.css), copied as
+ * --fd-* so the panel looks the same inside the dark dashboard, on the
+ * cream mods' page and full screen. Everything is scoped under .fd.
+ */
+
+.fd {
+  --fd-bg: #fbf3e4;
+  --fd-bg-sage: #e4efd6;
+  --fd-bg-blush: #f9e3dc;
+  --fd-surface: #fffaf0;
+  --fd-text: #2b1a15;
+  --fd-text-2: #5a3b31;
+  --fd-text-3: #7a5a4d;
+  --fd-outline: #4a2c24;
+  --fd-line: #e4d3b8;
+  --fd-sage: #8dbb73;
+  --fd-sage-ink: #3f6b36;
+  --fd-sage-deep: #2f5a2b;
+  --fd-blush: #eab4a6;
+  --fd-berry: #9b4a3c;
+  --fd-live: #c0392b;
+  --fd-display: var(--font-fredoka), 'Fredoka', ui-rounded, 'Nunito', system-ui, sans-serif;
+  --fd-body: var(--font-nunito), 'Nunito', ui-rounded, system-ui, sans-serif;
+  container: fd / inline-size;
+  color: var(--fd-text);
+  color-scheme: light;
+  font-family: var(--fd-body);
+  position: relative;
+  width: 100%;
+}
+
+.fd *,
+.fd *::before,
+.fd *::after {
+  box-sizing: border-box;
+}
+
+.fd-panel {
+  position: relative;
+  margin-top: 18px;
+  padding: clamp(14px, 3.2cqi, 30px);
+  padding-top: clamp(12px, 2.6cqi, 22px);
+  border: 4px solid var(--fd-outline);
+  border-radius: 30px;
+  background:
+    radial-gradient(circle at 12% 8%, var(--fd-bg-blush) 0 70px, transparent 160px),
+    radial-gradient(circle at 92% 96%, var(--fd-bg-sage) 0 90px, transparent 200px), var(--fd-bg);
+  box-shadow:
+    0 6px 0 var(--fd-outline),
+    0 22px 44px rgba(43, 26, 21, 0.28);
+}
+
+/* A sage stitch just inside the outline. */
+.fd-panel::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 2.5px dashed rgba(111, 158, 93, 0.55);
+  border-radius: 23px;
+  pointer-events: none;
+}
+
+/* ── Decorations ─────────────────────────────────────────────────────────── */
+
+.fd-deco {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+}
+.fd-vine {
+  top: -26px;
+  left: 18px;
+  width: clamp(120px, 26cqi, 230px);
+}
+.fd-vine-right {
+  top: -22px;
+  right: 22px;
+  left: auto;
+  width: clamp(90px, 18cqi, 170px);
+  transform: scaleX(-1);
+}
+.fd-flower-a {
+  top: -14px;
+  left: clamp(140px, 30cqi, 260px);
+  width: 30px;
+}
+.fd-flower-b {
+  bottom: -12px;
+  left: -10px;
+  width: 34px;
+}
+.fd-flower-c {
+  top: 46%;
+  right: -14px;
+  width: 26px;
+}
+.fd-mushroom {
+  bottom: -16px;
+  right: 18px;
+  width: clamp(34px, 6cqi, 48px);
+}
+.fd-sparkle-a {
+  top: -10px;
+  right: 34%;
+  width: 18px;
+}
+.fd-sparkle-b {
+  bottom: 18px;
+  left: -9px;
+  width: 14px;
+}
+
+/* ── Title bar ───────────────────────────────────────────────────────────── */
+
+.fd-titlebar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: clamp(12px, 2.6cqi, 22px);
+}
+.fd-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--fd-display);
+  font-weight: 700;
+  font-size: clamp(1.35rem, 3.4cqi, 2rem);
+  line-height: 1.1;
+  color: var(--fd-text);
+  letter-spacing: 0.01em;
+}
+.fd-title-frog {
+  width: clamp(38px, 6cqi, 54px);
+  height: auto;
+  flex-shrink: 0;
+}
+.fd-title small {
+  display: block;
+  font-family: var(--fd-body);
+  font-weight: 600;
+  font-size: 0.78rem;
+  color: var(--fd-text-3);
+  letter-spacing: 0;
+}
+.fd-titlebar-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.fd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 2px solid var(--fd-outline);
+  border-radius: 999px;
+  background: var(--fd-surface);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--fd-text-2);
+  white-space: nowrap;
+}
+.fd-pill::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c9b79a;
+  box-shadow: 0 0 0 2px rgba(74, 44, 36, 0.15);
+}
+.fd-pill[data-tone='good']::before {
+  background: #4f9a3f;
+}
+.fd-pill[data-tone='warn']::before {
+  background: #e0a32e;
+}
+.fd-pill[data-tone='bad']::before {
+  background: var(--fd-live);
+}
+.fd-pill[data-live='true'] {
+  background: var(--fd-live);
+  color: #fffaf0;
+}
+.fd-pill[data-live='true']::before {
+  background: #fffaf0;
+}
+
+.fd-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 2.5px solid var(--fd-outline);
+  border-radius: 999px;
+  background: var(--fd-surface);
+  color: var(--fd-text);
+  font-family: var(--fd-display);
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--fd-outline);
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.08s ease;
+}
+.fd-tool:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 var(--fd-outline);
+}
+.fd-tool:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--fd-outline);
+}
+.fd-tool:focus-visible {
+  outline: 3px solid var(--fd-sage-ink);
+  outline-offset: 2px;
+}
+.fd-tool[data-primary='true'] {
+  background: var(--fd-sage-ink);
+  color: #fffaf0;
+}
+.fd-tool svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+
+.fd-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--fd-cols, 4), minmax(0, 1fr));
+  gap: clamp(10px, 2.4cqi, 20px);
+  padding-bottom: 6px;
+}
+
+/* Wide decks fold to fewer columns on a phone, so buttons stay big enough to hit. */
+@container fd (max-width: 560px) {
+  .fd-grid[data-cols='5'],
+  .fd-grid[data-cols='6'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container fd (max-width: 400px) {
+  .fd-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.fd-cell {
+  position: relative;
+  min-width: 0;
+}
+
+.fd-btn {
+  --fd-face: #f4b9c4;
+  --fd-edge: #c9848f;
+  --fd-ink: #4a2c24;
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5%;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 9% 7%;
+  border: 3px solid var(--fd-outline);
+  border-radius: 22%;
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.45) 0 18%, transparent 46%),
+    var(--fd-face);
+  color: var(--fd-ink);
+  font-family: var(--fd-display);
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow:
+    inset 0 -7px 0 var(--fd-edge),
+    0 5px 0 var(--fd-outline);
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.08s ease,
+    filter 0.15s ease;
+}
+.fd-btn:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 -7px 0 var(--fd-edge),
+    0 7px 0 var(--fd-outline);
+}
+.fd-btn:active,
+.fd-btn[data-down='true'] {
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 -3px 0 var(--fd-edge),
+    0 1px 0 var(--fd-outline);
+}
+.fd-btn:focus-visible {
+  outline: 4px solid var(--fd-sage-ink);
+  outline-offset: 3px;
+}
+.fd-btn[data-busy='true'] {
+  cursor: progress;
+  filter: saturate(0.85) brightness(0.97);
+}
+
+.fd-btn-icon {
+  width: 40%;
+  height: 40%;
+  flex-shrink: 0;
+}
+.fd-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30cqi;
+  line-height: 1;
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+}
+.fd-btn-label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+  font-size: clamp(10px, 13cqi, 21px);
+  overflow-wrap: anywhere;
+}
+.fd-btn-badge {
+  position: absolute;
+  top: 6%;
+  right: 6%;
+  padding: 1px 7px;
+  border: 2px solid var(--fd-outline);
+  border-radius: 999px;
+  background: var(--fd-surface);
+  color: var(--fd-text);
+  font-family: var(--fd-body);
+  font-size: clamp(8px, 8.5cqi, 12px);
+  font-weight: 800;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* Lit up: the scene on air, the mic muted, live, the source shown, the music playing. */
+.fd-btn[data-on='true'] {
+  box-shadow:
+    inset 0 -7px 0 var(--fd-edge),
+    0 5px 0 var(--fd-outline),
+    0 0 0 4px var(--fd-surface),
+    0 0 0 7px var(--fd-sage-ink);
+}
+.fd-btn[data-on='true'] .fd-btn-badge {
+  background: var(--fd-sage-ink);
+  color: #fffaf0;
+}
+.fd-btn[data-alert='true'][data-on='true'] {
+  box-shadow:
+    inset 0 -7px 0 var(--fd-edge),
+    0 5px 0 var(--fd-outline),
+    0 0 0 4px var(--fd-surface),
+    0 0 0 7px var(--fd-live);
+}
+.fd-btn[data-alert='true'][data-on='true'] .fd-btn-badge {
+  background: var(--fd-live);
+}
+
+/* Go Live / End Stream after the first tap. */
+.fd-btn[data-armed='true'] {
+  --fd-face: #fbd0c6;
+  --fd-edge: #d9867a;
+  box-shadow:
+    inset 0 -7px 0 var(--fd-edge),
+    0 5px 0 var(--fd-outline),
+    0 0 0 4px var(--fd-surface),
+    0 0 0 7px var(--fd-live);
+  animation: fd-armed 0.9s ease-in-out infinite;
+}
+.fd-btn[data-armed='true'] .fd-btn-label {
+  font-size: clamp(9px, 11cqi, 17px);
+  -webkit-line-clamp: 3;
+}
+@keyframes fd-armed {
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+/* ── Edit mode ───────────────────────────────────────────────────────────── */
+
+.fd-grid[data-editing='true'] .fd-btn {
+  cursor: grab;
+}
+.fd-cell[data-dragging='true'] {
+  opacity: 0.45;
+}
+.fd-cell[data-drop='true'] .fd-btn {
+  outline: 4px dashed var(--fd-sage-ink);
+  outline-offset: 4px;
+}
+.fd-edit-badge {
+  position: absolute;
+  top: 6%;
+  left: 6%;
+  display: inline-flex;
+  padding: 3px;
+  border: 2px solid var(--fd-outline);
+  border-radius: 999px;
+  background: var(--fd-surface);
+  color: var(--fd-text);
+}
+.fd-edit-badge svg {
+  width: clamp(10px, 10cqi, 15px);
+  height: clamp(10px, 10cqi, 15px);
+}
+.fd-mods-off {
+  position: absolute;
+  bottom: 13%;
+  right: 7%;
+  font-family: var(--fd-body);
+  font-size: clamp(8px, 7.5cqi, 11px);
+  font-weight: 800;
+  color: var(--fd-text-2);
+  opacity: 0.85;
+}
+.fd-moves {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.fd-move {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  border: 2px solid var(--fd-outline);
+  border-radius: 10px;
+  background: var(--fd-surface);
+  color: var(--fd-text);
+  cursor: pointer;
+}
+.fd-move:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.fd-move:focus-visible {
+  outline: 3px solid var(--fd-sage-ink);
+  outline-offset: 2px;
+}
+.fd-move svg {
+  width: 14px;
+  height: 14px;
+}
+.fd-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6%;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 3px dashed var(--fd-outline);
+  border-radius: 22%;
+  background: rgba(255, 250, 240, 0.7);
+  color: var(--fd-text-2);
+  font-family: var(--fd-display);
+  font-weight: 700;
+  font-size: clamp(11px, 2.4cqi, 18px);
+  cursor: pointer;
+}
+.fd-add:hover {
+  background: var(--fd-surface);
+}
+.fd-add:focus-visible {
+  outline: 4px solid var(--fd-sage-ink);
+  outline-offset: 3px;
+}
+.fd-add svg {
+  width: 34%;
+  height: 34%;
+}
+
+/* ── Empty deck, notes, toasts ───────────────────────────────────────────── */
+
+.fd-empty {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 12px 34px;
+  text-align: center;
+  color: var(--fd-text-2);
+}
+.fd-empty h3 {
+  margin: 0;
+  font-family: var(--fd-display);
+  font-size: 1.3rem;
+  color: var(--fd-text);
+}
+.fd-empty p {
+  margin: 0;
+  max-width: 46ch;
+  font-size: 0.95rem;
+}
+.fd-empty-frog {
+  width: 84px;
+}
+
+.fd-note {
+  position: relative;
+  z-index: 2;
+  margin: 0 0 14px;
+  padding: 9px 14px;
+  border: 2px solid var(--fd-outline);
+  border-radius: 16px;
+  background: var(--fd-surface);
+  color: var(--fd-text-2);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.fd-toasts {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: min(92%, 440px);
+  transform: translate(-50%, 50%);
+  pointer-events: none;
+}
+.fd-toast {
+  max-width: 100%;
+  padding: 8px 16px;
+  border: 2.5px solid var(--fd-outline);
+  border-radius: 999px;
+  background: var(--fd-surface);
+  color: var(--fd-text);
+  font-weight: 700;
+  font-size: 0.9rem;
+  text-align: center;
+  box-shadow: 0 4px 0 var(--fd-outline);
+  animation: fd-toast-in 0.16s ease-out;
+}
+.fd-toast[data-tone='good'] {
+  background: #e4efd6;
+}
+.fd-toast[data-tone='warn'] {
+  background: #fdf0cf;
+}
+.fd-toast[data-tone='bad'] {
+  background: #f9d9d2;
+}
+@keyframes fd-toast-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+/* ── Full screen (/deck/screen, the mods' page on a phone, an OBS dock) ──── */
+
+.fd-screen {
+  min-height: 100dvh;
+  padding: clamp(18px, 3vw, 40px) clamp(10px, 3vw, 40px) clamp(24px, 4vw, 48px);
+  background:
+    radial-gradient(circle at 0% 0%, #f9e3dc 0 120px, transparent 320px),
+    radial-gradient(circle at 100% 100%, #e4efd6 0 160px, transparent 380px), #fbf3e4;
+}
+.fd-screen .fd {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fd-btn,
+  .fd-tool {
+    transition: none;
+  }
+  .fd-btn:hover,
+  .fd-btn:active,
+  .fd-btn[data-down='true'],
+  .fd-tool:hover,
+  .fd-tool:active {
+    transform: none;
+  }
+  .fd-btn[data-armed='true'],
+  .fd-toast {
+    animation: none;
+  }
+}

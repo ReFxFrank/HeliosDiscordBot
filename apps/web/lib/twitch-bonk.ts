@@ -1,10 +1,12 @@
 import {
   BONK_OVERLAY_TTL_SECONDS,
   BONK_VTS_STATES,
+  DECK_PRESS_ID,
   bonkBitGems,
   bonkImagePath,
   bonkSoundPath,
   parseBonkHotkeyList,
+  parseDeckObsStatus,
   type TwitchBonkCalibrationStep,
   type TwitchBonkConfig,
   type TwitchBonkOverlayStatus,
@@ -40,9 +42,10 @@ export const BONK_CALIBRATION_LIMIT = 10;
 export const BONK_MAX_CALIBRATIONS = 50;
 /**
  * Biggest request body the overlay API reads. Room for a poll carrying the
- * model's hotkey list (the overlay keeps that under 24 KB).
+ * model's hotkey list (the overlay keeps that under 24 KB) and what it sees
+ * of OBS for the Frog Deck (under 16 KB).
  */
-export const BONK_MAX_BODY_BYTES = 49_152;
+export const BONK_MAX_BODY_BYTES = 65_536;
 /** An overlay copy's id (a random UUID per page load). */
 export const BONK_INSTANCE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -122,6 +125,7 @@ export function parseBonkOverlayReport(value: unknown): BonkOverlayReport | null
   const rev = calibration.rev;
   const instance = bonkInstanceId(value.instance);
   const hotkeys = parseBonkHotkeyList(value.hotkeys);
+  const obs = parseDeckObsStatus(value.obs);
   const queued =
     typeof value.queued === 'number' && Number.isFinite(value.queued)
       ? Math.min(Math.max(Math.floor(value.queued), 0), 1000)
@@ -145,6 +149,7 @@ export function parseBonkOverlayReport(value: unknown): BonkOverlayReport | null
       ? { hotkeysTruncated: true as const }
       : {}),
     ...(queued !== null ? { queued } : {}),
+    ...(obs ? { obs } : {}),
   };
 }
 
@@ -176,6 +181,11 @@ export function parseBonkOverlayRequest(body: unknown): BonkOverlayRequest | nul
     if (!modelId || !modelName || !data) return null;
     return { action, modelId, modelName, data };
   }
+  if (action === 'deck-claim') {
+    const { id } = body;
+    if (typeof id !== 'string' || !DECK_PRESS_ID.test(id)) return null;
+    return { action, id };
+  }
   return null;
 }
 
@@ -206,16 +216,19 @@ export function freshBonkOverlayStatus(
  * How useful a report is, so a second copy of the overlay (a browser tab that
  * can't reach VTube Studio, say) can't replace the OBS copy's heartbeat:
  * 4 connected with a model and calibrating, 3 connected with a model,
- * 2 connected, 1 waiting for Allow or denied, 0 connecting or offline.
+ * 2 connected, 1 waiting for Allow or denied, 0 connecting or offline. Half a
+ * point more for a copy connected to OBS, so with VTube Studio alike the copy
+ * that can carry out the Frog Deck's OBS buttons holds the heartbeat.
  */
 export function bonkOverlayRank(report: BonkOverlayReport): number {
+  const obs = report.obs?.state === 'connected' ? 0.5 : 0;
   if (report.vts === 'connected') {
-    if (!report.model) return 2;
+    if (!report.model) return 2 + obs;
     const step = report.calibration.step;
-    return step === 'step1' || step === 'step2' || step === 'saving' ? 4 : 3;
+    return (step === 'step1' || step === 'step2' || step === 'saving' ? 4 : 3) + obs;
   }
-  if (report.vts === 'authorizing' || report.vts === 'denied') return 1;
-  return 0;
+  if (report.vts === 'authorizing' || report.vts === 'denied') return 1 + obs;
+  return obs;
 }
 
 /**

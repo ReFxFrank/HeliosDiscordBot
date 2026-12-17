@@ -110,6 +110,22 @@ describe('parseBonkOverlayReport', () => {
     expect(parseBonkOverlayReport(report)).not.toHaveProperty('queued');
   });
 
+  it('carries what the overlay sees in OBS for the Frog Deck, checked', () => {
+    const obs = {
+      state: 'connected',
+      scene: 'Live',
+      scenes: ['Live', 'BRB'],
+      inputs: [{ name: 'Mic/Aux', muted: true }],
+      media: [],
+      items: [],
+      streaming: true,
+      results: [{ id: 'press-0001', ok: true, message: 'Stream ended.' }],
+    };
+    expect(parseBonkOverlayReport({ ...report, obs })?.obs).toEqual(obs);
+    expect(parseBonkOverlayReport({ ...report, obs: { state: 'pwned' } })?.obs).toBeUndefined();
+    expect(parseBonkOverlayReport(report)).not.toHaveProperty('obs');
+  });
+
   it('needs a known VTube Studio state', () => {
     expect(parseBonkOverlayReport({ ...report, vts: 'sleeping' })).toBeNull();
     expect(parseBonkOverlayReport({ ...report, vts: undefined })).toBeNull();
@@ -210,6 +226,14 @@ describe('parseBonkOverlayReport', () => {
 });
 
 describe('parseBonkOverlayRequest', () => {
+  it('reads a Frog Deck claim, with a press id only', () => {
+    const id = '0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a';
+    expect(parseBonkOverlayRequest({ action: 'deck-claim', id })).toEqual({ action: 'deck-claim', id });
+    expect(parseBonkOverlayRequest({ action: 'deck-claim', id: 'x' })).toBeNull();
+    expect(parseBonkOverlayRequest({ action: 'deck-claim', id: 'A:B/../c-0000' })).toBeNull();
+    expect(parseBonkOverlayRequest({ action: 'deck-claim' })).toBeNull();
+  });
+
   it('reads a poll', () => {
     expect(parseBonkOverlayRequest({ action: 'poll', after: 12, status: report })).toEqual({
       action: 'poll',
@@ -355,6 +379,15 @@ describe('one heartbeat, several open copies', () => {
     expect(bonkOverlayRank(status({ vts: 'denied', model: null }))).toBe(1);
     expect(bonkOverlayRank(status({ vts: 'connecting', model: null }))).toBe(0);
     expect(bonkOverlayRank(status({ vts: 'offline', model: null }))).toBe(0);
+  });
+
+  it('prefers the copy that has OBS for the Frog Deck, all else equal', () => {
+    const obs = { state: 'connected' as const, scene: 'Live', scenes: ['Live'], inputs: [], media: [], items: [], streaming: false, results: [] };
+    expect(bonkOverlayRank(status({ obs }))).toBe(3.5);
+    expect(bonkOverlayRank(status({ obs: { ...obs, state: 'unreachable' } }))).toBe(3);
+    expect(bonkOverlayRank(status({ vts: 'offline', model: null, obs }))).toBe(0.5);
+    // Never above a copy that's calibrating.
+    expect(bonkOverlayRank(status({ obs }))).toBeLessThan(bonkOverlayRank(status({ calibration: { step: 'step1', message: null } })));
   });
 
   it('writes when there is no heartbeat, or it is unreadable', () => {

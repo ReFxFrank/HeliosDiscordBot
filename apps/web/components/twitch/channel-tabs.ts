@@ -15,8 +15,11 @@ export interface PondTab {
   current?: 'page' | 'true';
 }
 
-/** 'ttsqueue' is the mods' TTS queue: never a tab of its own, it counts as part of TTS. */
-export type ChannelPage = 'commands' | 'emotes' | 'rewards' | 'me' | 'tts' | 'ttsqueue' | 'leaderboard';
+/**
+ * 'ttsqueue' is the mods' TTS queue: never a tab of its own, it counts as part
+ * of TTS. 'deck' is the mods' Frog Deck: never a tab, and no tab is current.
+ */
+export type ChannelPage = 'commands' | 'emotes' | 'rewards' | 'me' | 'tts' | 'ttsqueue' | 'deck' | 'leaderboard';
 
 /**
  * The channel's public pages as tabs for the froggo frame, the current one

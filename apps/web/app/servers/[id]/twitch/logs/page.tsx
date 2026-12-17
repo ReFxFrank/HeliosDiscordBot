@@ -18,6 +18,7 @@ const KINDS: Record<string, string> = {
   points: 'Points',
   tts: 'Text to speech',
   reward: 'Rewards',
+  deck: 'Frog Deck',
   dashboard: 'Dashboard changes',
 };
 

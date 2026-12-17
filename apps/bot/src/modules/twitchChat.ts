@@ -33,7 +33,7 @@ import {
   valorantRank,
   weather,
 } from '../lib/twitchChat/external';
-import { compileBlockedTerms } from '../lib/twitchChat/filters';
+import { compileBlockedTerms, findBlockedTerm } from '../lib/twitchChat/filters';
 import {
   TwitchHelix,
   broadcasterAccountId,
@@ -1284,6 +1284,19 @@ export class TwitchChatService implements ChatRuntime {
       if (!message) return { ok: false, message: 'Write a message.' };
       await this.say(state, message.slice(0, 500));
       return { ok: true, message: 'Sent.' };
+    }
+    if (type === 'deckSay') {
+      // A Frog Deck button (pressed by the streamer or a mod): its message is
+      // checked against the channel's blocked terms like chat is.
+      const message = String(payload.message ?? '').trim().slice(0, 300);
+      if (!message) return { ok: false, message: 'The button has no message.' };
+      if (findBlockedTerm(state.blocked, message, `deck:${state.login}`)) {
+        return { ok: false, message: 'That message has a blocked term, so the bot won’t say it.' };
+      }
+      const sent = await this.say(state, message);
+      return sent
+        ? { ok: true, message: 'Sent to chat.' }
+        : { ok: false, message: 'Twitch didn’t take the message. Try again in a moment.' };
     }
     if (type === 'shoutout') {
       const login = stripAt(String(payload.login ?? '')).toLowerCase();

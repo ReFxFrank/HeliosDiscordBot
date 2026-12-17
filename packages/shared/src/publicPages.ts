@@ -5,19 +5,20 @@
  *
  * Every channel has the long addresses:
  *   /commands/<guildId>, /emotes/<guildId>, /leaderboard/<guildId>/twitch,
- *   /c/<channel>, /c/<channel>/me, /c/<channel>/tts, /c/<channel>/tts/queue
+ *   /c/<channel>, /c/<channel>/me, /c/<channel>/tts, /c/<channel>/tts/queue,
+ *   /c/<channel>/deck
  * The channel that owns this site's homepage (HOMEPAGE_CHANNEL) gets short
  * ones instead: /commands, /emotes, /leaderboard, /rewards, /rewards/me, /tts
- * and /tts/queue (the mods' TTS approval page, never indexed or linked as a
- * tab). Its long addresses permanently redirect to the short ones, so links
+ * /tts/queue (the mods' TTS approval page) and /deck (the mods' Frog Deck);
+ * those two are never indexed or linked as a tab. Its long addresses permanently redirect to the short ones, so links
  * posted before keep working. No imports, so anything can use it cheaply.
  */
 
-export const PUBLIC_PAGES = ['commands', 'emotes', 'leaderboard', 'rewards', 'me', 'tts', 'ttsqueue'] as const;
+export const PUBLIC_PAGES = ['commands', 'emotes', 'leaderboard', 'rewards', 'me', 'tts', 'ttsqueue', 'deck'] as const;
 export type PublicPage = (typeof PUBLIC_PAGES)[number];
 
 /** The viewer site's pages (keyed by channel; the others are keyed by server id). */
-export type ViewerSitePage = Extract<PublicPage, 'rewards' | 'me' | 'tts' | 'ttsqueue'>;
+export type ViewerSitePage = Extract<PublicPage, 'rewards' | 'me' | 'tts' | 'ttsqueue' | 'deck'>;
 
 /** The homepage channel's short addresses. */
 export const SHORT_PUBLIC_PATHS: Readonly<Record<PublicPage, string>> = {
@@ -28,6 +29,7 @@ export const SHORT_PUBLIC_PATHS: Readonly<Record<PublicPage, string>> = {
   me: '/rewards/me',
   tts: '/tts',
   ttsqueue: '/tts/queue',
+  deck: '/deck',
 };
 
 const TWITCH_LOGIN = /^[a-z0-9_]{3,25}$/;
@@ -89,7 +91,7 @@ export function publicPagePath(
   homepageChannel: string | null | undefined,
   options: PublicPageOptions = {},
 ): string {
-  if (page === 'rewards' || page === 'me' || page === 'tts' || page === 'ttsqueue') {
+  if (page === 'rewards' || page === 'me' || page === 'tts' || page === 'ttsqueue' || page === 'deck') {
     return viewerSitePagePath(page, channel, homepageChannel);
   }
   const query = page === 'leaderboard' && options.sort === 'watch' ? '?sort=watch' : '';

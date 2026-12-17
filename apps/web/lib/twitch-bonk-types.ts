@@ -1,4 +1,5 @@
 import type {
+  DeckObsStatus,
   TwitchBonkCalibrationStep,
   TwitchBonkEvent,
   TwitchBonkModelHotkey,
@@ -37,12 +38,21 @@ export interface BonkOverlayReport {
   hotkeysTruncated?: boolean;
   /** Model actions waiting their turn, so the bot can refuse a paid one while the queue is full. */
   queued?: number;
+  /** OBS for the Frog Deck (state "off" when the link has no OBS part). */
+  obs?: DeckObsStatus;
 }
 
 export type BonkOverlayRequest =
   | { action: 'poll'; after: number | null; status: BonkOverlayReport }
   | { action: 'settings' }
-  | { action: 'calibration'; modelId: string; modelName: string; data: BonkCalibrationData };
+  | { action: 'calibration'; modelId: string; modelName: string; data: BonkCalibrationData }
+  /** Claim a Frog Deck press before carrying it out (only one open copy may). */
+  | { action: 'deck-claim'; id: string };
+
+/** The answer to a deck-claim: true for the one copy that gets to carry the press out. */
+export interface BonkDeckClaimResponse {
+  claimed: boolean;
+}
 
 /** A throw as the overlay gets it: raids come with the raider's emote images. */
 export type BonkDeliveredThrow = TwitchBonkThrow & { images?: string[] };
@@ -57,6 +67,11 @@ export interface BonkPollResponse {
   events: BonkDeliveredEvent[];
   /** Changes whenever the settings or calibrations do: fetch them again. */
   settingsVersion: string;
+  /**
+   * This copy's report is the stored heartbeat (the one the deck reads), so
+   * it claims Frog Deck presses first: its answers are the ones the deck sees.
+   */
+  holder?: boolean;
 }
 
 export interface BonkOverlayItem {

@@ -12,6 +12,7 @@ import {
   Hash,
   KeyRound,
   LayoutDashboard,
+  LayoutGrid,
   LineChart as LineChartIcon,
   ListChecks,
   Music,
@@ -124,6 +125,7 @@ export function DashboardShell({
           { href: t('/tts'), label: 'Text to Speech', icon: icon(AudioLines) },
           { href: t('/bonk'), label: 'Bonk', icon: icon(Hammer) },
           { href: t('/model'), label: 'Model', icon: icon(Sparkles) },
+          { href: t('/deck'), label: 'Frog Deck', icon: icon(LayoutGrid) },
         ],
       },
       {

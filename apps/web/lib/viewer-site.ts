@@ -5,6 +5,7 @@ import {
   twitchChannelOwner,
 } from '@refx/database';
 import {
+  deckModsOpen,
   viewerSiteOpen,
   viewerSitePagePath,
   viewerTtsOpen,
@@ -29,9 +30,10 @@ export type ViewerSite = NonNullable<Awaited<ReturnType<typeof loadPublicChannel
 /**
  * Which part of the site a caller needs open: the rewards catalogue
  * (viewerSiteOpen), the TTS page (viewerTtsOpen), the mods' TTS queue
- * (ttsQueueOpen), or any of them (sign-in and its callback, which serve all).
+ * (ttsQueueOpen), the mods' Frog Deck (deckModsOpen), or any of them (sign-in
+ * and its callback, which serve all).
  */
-export type ViewerSitePart = 'rewards' | 'tts' | 'ttsqueue' | 'any';
+export type ViewerSitePart = 'rewards' | 'tts' | 'ttsqueue' | 'deck' | 'any';
 
 /** The mods' TTS queue's gate (TTS on, a channel, the site switched on): see tts-queue.ts. */
 export { ttsQueueOpen };
@@ -41,7 +43,8 @@ export function viewerSitePartOpen(config: TwitchChatConfig, part: ViewerSitePar
   if (part === 'rewards') return viewerSiteOpen(config);
   if (part === 'tts') return viewerTtsOpen(config);
   if (part === 'ttsqueue') return ttsQueueOpen(config);
-  return viewerSiteOpen(config) || viewerTtsOpen(config) || ttsQueueOpen(config);
+  if (part === 'deck') return deckModsOpen(config);
+  return viewerSiteOpen(config) || viewerTtsOpen(config) || ttsQueueOpen(config) || deckModsOpen(config);
 }
 
 /** A server's site, open by its own settings (not yet checked against the channel's owner). */
@@ -107,7 +110,7 @@ export function viewerSiteUrl(
   channel: string,
   host: string | null,
   env: Partial<Record<string, string>> = process.env,
-  page: 'rewards' | 'tts' | 'ttsqueue' = 'rewards',
+  page: 'rewards' | 'tts' | 'ttsqueue' | 'deck' = 'rewards',
 ): string | null {
   const raw = env.DASHBOARD_URL || env.AUTH_URL || (host ? `https://${host}` : '');
   let origin: string;

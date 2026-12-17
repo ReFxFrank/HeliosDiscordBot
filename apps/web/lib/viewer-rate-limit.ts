@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { DECK_PRESS_LIMIT } from './frog-deck';
 import { getRedis } from './redis';
 
 /**
@@ -183,5 +184,53 @@ export function viewerTtsModAllowed(
 ): Promise<boolean> {
   return takeViewerLimit(store, 'viewer-tts-mod', `${guildId}:${twitchUserId}`, VIEWER_TTS_MOD_LIMITS, {
     failClosed: true,
+  });
+}
+
+/**
+ * Frog Deck presses per channel: enough to flick through scenes, not enough
+ * for a stuck key or a script to flood the overlay. The dashboard and the
+ * mods' deck count separately (all the mods share one bucket), so mods can
+ * never use up the streamer's own presses. Fails closed (a press is an
+ * action on stream).
+ */
+export function deckPressAllowed(
+  guildId: string,
+  kind: 'dashboard' | 'mod',
+  store: CounterStore = getRedis(),
+): Promise<boolean> {
+  return takeViewerLimit(store, 'deck-press', `${guildId}:${kind}`, [DECK_PRESS_LIMIT], {
+    failClosed: true,
+  });
+}
+
+/** Per mod and server, for pressing buttons on the mods' Frog Deck. */
+export const VIEWER_DECK_MOD_LIMITS: readonly LimitWindow[] = [
+  { limit: 30, seconds: 60 },
+  { limit: 600, seconds: 3600 },
+];
+
+/** A press on the mods' Frog Deck, per mod on this server. Fails closed. */
+export function viewerDeckModAllowed(
+  guildId: string,
+  twitchUserId: string,
+  store: CounterStore = getRedis(),
+): Promise<boolean> {
+  return takeViewerLimit(store, 'viewer-deck-mod', `${guildId}:${twitchUserId}`, VIEWER_DECK_MOD_LIMITS, {
+    failClosed: true,
+  });
+}
+
+/**
+ * The mods' deck asks for the overlay's status every two seconds while it's
+ * open: per IP, with room for a few mods in one house. Fails open (it only
+ * reads, and the page's own access check still runs).
+ */
+export const VIEWER_DECK_STATUS_IP_LIMITS: readonly LimitWindow[] = [{ limit: 120, seconds: 60 }];
+
+export function viewerDeckStatusAllowed(ip: string | null, store: CounterStore = getRedis()): Promise<boolean> {
+  if (!ip) return Promise.resolve(true);
+  return takeViewerLimit(store, 'viewer-deck-status', hashIp(ip), VIEWER_DECK_STATUS_IP_LIMITS, {
+    failClosed: false,
   });
 }

@@ -15,6 +15,21 @@ import {
   type TwitchBonkSoundRef,
 } from '../twitchBonk';
 import {
+  DECK_MEDIA_MODES,
+  DECK_MUTE_MODES,
+  DECK_OBS_NAME_MAX,
+  DECK_SOURCE_MODES,
+  DECK_STREAM_MODES,
+  TWITCH_DECK_BUTTONS_MAX,
+  TWITCH_DECK_COLUMNS_MAX,
+  TWITCH_DECK_COLUMNS_MIN,
+  TWITCH_DECK_LABEL_MAX,
+  TWITCH_DECK_SAY_MAX,
+  isDeckColor,
+  isDeckEmoji,
+  isDeckIcon,
+} from '../twitchDeck';
+import {
   REWARD_ALERT_COLOR,
   REWARD_ALERT_DEFAULT_COLOR,
   REWARD_ALERT_SECONDS_DEFAULT,
@@ -2176,6 +2191,150 @@ export const TWITCH_MODEL_ACTION_SUGGESTIONS: readonly Omit<TwitchModelAction, '
   return action;
 });
 
+// ── Frog Deck ───────────────────────────────────────────────────────────────
+
+const deckObsName = (what: string) =>
+  z.string().trim().min(1, `Pick ${what}.`).max(DECK_OBS_NAME_MAX, `That ${what.replace(/^an? /, '')} name is too long.`);
+
+/**
+ * What one deck button does. OBS actions are carried out by the Bonk overlay
+ * through OBS's WebSocket server; VTube Studio ones are the same hotkey
+ * events as model actions; "say" goes through the bot. Pressing a saved
+ * button only ever sends what is saved here (mods can't send anything else).
+ */
+export const twitchDeckActionSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('scene'), scene: deckObsName('a scene') }),
+  z.object({
+    type: z.literal('mute'),
+    input: deckObsName('an audio source'),
+    mode: z.enum(DECK_MUTE_MODES).default('toggle'),
+  }),
+  z.object({ type: z.literal('stream'), mode: z.enum(DECK_STREAM_MODES) }),
+  z.object({
+    type: z.literal('source'),
+    scene: deckObsName('a scene'),
+    source: deckObsName('a source'),
+    mode: z.enum(DECK_SOURCE_MODES).default('toggle'),
+  }),
+  z.object({
+    type: z.literal('media'),
+    input: deckObsName('a media source'),
+    mode: z.enum(DECK_MEDIA_MODES).default('toggle'),
+  }),
+  /** A VTube Studio hotkey, switched like a model action. */
+  z.object({
+    type: z.literal('hotkey'),
+    hotkey: twitchModelActionSchema.shape.hotkey,
+    kind: twitchModelActionSchema.shape.kind,
+    length: twitchModelActionSchema.shape.length,
+    expression: z
+      .object({
+        mode: z.enum(TWITCH_MODEL_EXPRESSION_MODES).default('timed'),
+        seconds: z.number().int().min(1).max(600).default(15),
+      })
+      .default({}),
+  }),
+  /** A saved model action (Model page), by its id. */
+  z.object({ type: z.literal('model-action'), actionId: id }),
+  /** Every expression off, the model action queue cleared. */
+  z.object({ type: z.literal('model-reset') }),
+  /** The bot says this in chat (refused when it has a blocked term). */
+  z.object({
+    type: z.literal('say'),
+    message: z
+      .string()
+      .trim()
+      .min(1, 'Write what the bot should say.')
+      .max(TWITCH_DECK_SAY_MAX, `Chat messages from the deck are up to ${TWITCH_DECK_SAY_MAX} characters.`),
+  }),
+]);
+export type TwitchDeckAction = z.infer<typeof twitchDeckActionSchema>;
+export type TwitchDeckActionInput = z.input<typeof twitchDeckActionSchema>;
+export type TwitchDeckActionType = TwitchDeckAction['type'];
+
+/**
+ * Whether mods may press a button when nobody chose: every button, End
+ * Stream included, except starting the stream.
+ */
+export function deckModsDefault(action: unknown): boolean {
+  const value = action as { type?: unknown; mode?: unknown } | null;
+  return !(value && value.type === 'stream' && value.mode === 'start');
+}
+
+/** Starting or ending the stream: the button has to be tapped twice. */
+export const deckActionNeedsConfirm = (action: Pick<TwitchDeckAction, 'type'>): boolean =>
+  action.type === 'stream';
+
+export const twitchDeckButtonSchema = z.preprocess(
+  (raw) =>
+    raw && typeof raw === 'object' && typeof (raw as { mods?: unknown }).mods !== 'boolean'
+      ? { ...raw, mods: deckModsDefault((raw as { action?: unknown }).action) }
+      : raw,
+  z.object({
+    id,
+    label: z
+      .string()
+      .trim()
+      .min(1, 'Give the button a label.')
+      .max(TWITCH_DECK_LABEL_MAX, `Button labels are up to ${TWITCH_DECK_LABEL_MAX} characters.`),
+    /** One of TWITCH_DECK_ICONS, or an emoji. */
+    icon: z
+      .string()
+      .trim()
+      .refine((value) => isDeckIcon(value) || isDeckEmoji(value), 'Pick an icon or one emoji.')
+      .default('star'),
+    /** "pink", "green", "cream" or "#rrggbb". */
+    color: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .refine(isDeckColor, 'Colours are pink, green, cream or #rrggbb.')
+      .default('pink'),
+    /** The channel's mods may press it on the mods' deck (when that's on). */
+    mods: z.boolean(),
+    action: twitchDeckActionSchema,
+  }),
+);
+export type TwitchDeckButton = z.infer<typeof twitchDeckButtonSchema>;
+
+const deckSchema = z
+  .object({
+    columns: z.number().int().min(TWITCH_DECK_COLUMNS_MIN).max(TWITCH_DECK_COLUMNS_MAX).default(4),
+    /**
+     * The mods' deck on the viewer site (/deck, /c/<channel>/deck): the
+     * broadcaster and Twitch mods press the buttons marked for mods.
+     */
+    modsEnabled: z.boolean().default(false),
+    buttons: z
+      .array(twitchDeckButtonSchema)
+      .max(TWITCH_DECK_BUTTONS_MAX, `A deck holds up to ${TWITCH_DECK_BUTTONS_MAX} buttons.`)
+      .default([]),
+  })
+  .superRefine((deck, ctx) => {
+    const seen = new Set<string>();
+    deck.buttons.forEach((button, index) => {
+      if (seen.has(button.id)) {
+        ctx.addIssue({ code: 'custom', path: ['buttons', index, 'id'], message: 'Two buttons share an id.' });
+      }
+      seen.add(button.id);
+    });
+  })
+  .default({});
+export type TwitchDeckConfig = z.infer<typeof deckSchema>;
+
+/**
+ * The mods' deck opens whenever the deck's mod switch is on with a channel
+ * and the viewer site switched on (its Twitch sign-in is the site's). Client
+ * safe, so the dashboard only hands out the link when it opens.
+ */
+export function deckModsOpen(config: {
+  channel: string | null;
+  rewards: { viewerSite: boolean };
+  deck: { modsEnabled: boolean };
+}): boolean {
+  return Boolean(config.channel) && config.rewards.viewerSite && config.deck.modsEnabled;
+}
+
 // ── Rewards ─────────────────────────────────────────────────────────────────
 
 /**
@@ -2718,6 +2877,7 @@ export const twitchChatConfigSchema = z.preprocess(
       bonk: bonkSchema,
       checkIn: checkInSchema,
       modelActions: modelActionsSchema,
+      deck: deckSchema,
       rewards: rewardsSchema,
       homepage: twitchHomepageSchema,
     })
@@ -3109,6 +3269,7 @@ export const TWITCH_SECTIONS = [
   'bonk',
   'checkIn',
   'modelActions',
+  'deck',
   'rewards',
   'homepage',
 ] as const satisfies readonly (keyof TwitchChatConfig)[];
@@ -3233,6 +3394,10 @@ export function twitchChatConfigProblems(config: unknown): string[] {
     if (section === 'modelActions' && index === 'actions' && typeof issue.path[2] === 'number') {
       const label = data.modelActions?.actions?.[issue.path[2]]?.label;
       return `Model action “${label || issue.path[2] + 1}”: ${issue.message}`;
+    }
+    if (section === 'deck' && index === 'buttons' && typeof issue.path[2] === 'number') {
+      const label = data.deck?.buttons?.[issue.path[2]]?.label;
+      return `Deck button “${label || issue.path[2] + 1}”: ${issue.message}`;
     }
     if (section === 'rewards' && index === 'rewards' && typeof issue.path[2] === 'number') {
       const title = data.rewards?.rewards?.[issue.path[2]]?.title;

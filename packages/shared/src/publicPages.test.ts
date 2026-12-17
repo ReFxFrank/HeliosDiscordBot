@@ -53,6 +53,8 @@ describe('publicPagePath', () => {
     expect(publicPagePath('tts', GUILD, home, home)).toBe('/tts');
     expect(publicPagePath('ttsqueue', GUILD, home, home)).toBe('/tts/queue');
     expect(viewerSitePagePath('ttsqueue', 'TheSleepyFroggo', home)).toBe('/tts/queue');
+    expect(publicPagePath('deck', GUILD, home, home)).toBe('/deck');
+    expect(viewerSitePagePath('deck', 'TheSleepyFroggo', home)).toBe('/deck');
   });
 
   it('keeps the long addresses for every other channel', () => {
@@ -67,6 +69,7 @@ describe('publicPagePath', () => {
       expect(publicPagePath('me', GUILD, 'frog_1', home)).toBe('/c/frog_1/me');
       expect(publicPagePath('tts', GUILD, 'frog_1', home)).toBe('/c/frog_1/tts');
       expect(publicPagePath('ttsqueue', GUILD, 'frog_1', home)).toBe('/c/frog_1/tts/queue');
+      expect(publicPagePath('deck', GUILD, 'frog_1', home)).toBe('/c/frog_1/deck');
     }
   });
 
@@ -74,6 +77,7 @@ describe('publicPagePath', () => {
     expect(viewerSitePagePath('rewards', 'a b', null)).toBe('/c/a%20b');
     expect(viewerSitePagePath('tts', 'a b', 'thesleepyfroggo')).toBe('/c/a%20b/tts');
     expect(viewerSitePagePath('ttsqueue', 'a b', null)).toBe('/c/a%20b/tts/queue');
+    expect(viewerSitePagePath('deck', 'a b', null)).toBe('/c/a%20b/deck');
   });
 
   it('has a distinct short address for every page, none of them taken by another route', () => {

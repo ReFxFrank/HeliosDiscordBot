@@ -2,12 +2,21 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
+  DECK_OBS_RESULTS_MAX,
+  DECK_PRESS_ID,
   TWITCH_BONK_BIT_TIERS,
   TWITCH_BONK_MAX_COUNT,
   TWITCH_BONK_MAX_SOUNDS,
   bonkGemTier,
   bonkSoundPath,
+  deckObsForReport,
+  emptyDeckObsStatus,
   isBonkSoundRef,
+  readDeckObsCommand,
+  readDeckObsHash,
+  type DeckObsResult,
+  type DeckObsState,
+  type DeckObsStatus,
   type TwitchBonkCalibrationStep,
   type TwitchBonkSoundRef,
   type TwitchBonkVtsState,
@@ -47,8 +56,10 @@ import {
 } from '../../../../lib/bonk-hotkeys';
 import { playBonkHit, preloadBonkSounds } from '../../../../lib/bonk-sounds';
 import { VtsClient, VtsError } from '../../../../lib/bonk-vts';
+import { ObsClient, type ObsClientOptions } from '../../../../lib/obs-ws';
 import type {
   BonkCalibrationData,
+  BonkDeckClaimResponse,
   BonkDeliveredEvent,
   BonkDeliveredThrow,
   BonkOverlayItem,
@@ -66,12 +77,23 @@ import type {
  * throws themselves and, while calibrating, the guide (plus a status chip with
  * ?debug=1).
  *
+ * With an OBS part in its link (#obs=<password>, see readDeckObsHash) it also
+ * carries out the Frog Deck's OBS buttons through OBS's WebSocket server and
+ * reports what OBS looks like (scenes, mutes, live) in its heartbeat. The
+ * fragment never reaches the server, so neither does the password.
+ *
  * Plain React and the lib modules only (no Next imports), so it can also run
  * in a standalone preview.
  */
 
 const POLL_MS = 1_000;
 const POST_TIMEOUT_MS = 8_000;
+/**
+ * Before claiming a Frog Deck press, a copy that isn't the heartbeat's holder
+ * waits this long, and one without OBS connected longer, so the copy whose
+ * answer the deck reads (and that can reach OBS) gets it first.
+ */
+const DECK_CLAIM_WAIT_MS = { other: 1_200, unconnected: 2_500 } as const;
 /** Items of a "single" bonk leave this far apart, so they read as one volley. */
 const VOLLEY_GAP_MS = 45;
 /** Most items waiting their turn; more are dropped. */
@@ -210,6 +232,11 @@ export interface BonkView {
     hotkeys: number | null;
     /** What the last model action did (or why it was skipped). */
     hotkeyNote: string | null;
+    /** OBS for the Frog Deck. */
+    obs: DeckObsState;
+    obsScene: string | null;
+    /** What the last Frog Deck press did. */
+    deckNote: string | null;
   };
 }
 
@@ -229,6 +256,9 @@ const INITIAL_VIEW: BonkView = {
     aim: null,
     hotkeys: null,
     hotkeyNote: null,
+    obs: 'off',
+    obsScene: null,
+    deckNote: null,
   },
 };
 
@@ -357,6 +387,10 @@ export function describeBonkEvent(event: BonkDeliveredEvent): string {
     }
     case 'model-reset':
       return `${head}${event.by ? ` (${String(event.by).slice(0, 40)})` : ''}`;
+    case 'deck': {
+      const command = readDeckObsCommand(event.obs);
+      return `${head} ${command ? command.type : '(unreadable)'}${event.by ? ` (${String(event.by).slice(0, 40)})` : ''}`;
+    }
     default:
       return head;
   }
@@ -479,11 +513,25 @@ export class BonkEngine {
   /** When the hotkey list was last read again (it's read again for an unknown hotkey). */
   private hotkeysReadAt = 0;
 
+  /** OBS, for the Frog Deck; null when the link has no OBS part. */
+  private readonly obs: ObsClient | null;
+  /** What the last Frog Deck presses did, newest last (reported for the deck's toasts). */
+  private deckResults: DeckObsResult[] = [];
+  private deckNote: string | null = null;
+  /** When an OBS change last asked for an early poll (a busy OBS mustn't poll nonstop). */
+  private obsPokeAt = 0;
+  /** The last poll said this copy's report is the stored heartbeat (it claims deck presses first). */
+  private holder = false;
+
   constructor(options: {
     layer: HTMLDivElement;
     url: string;
     debug: boolean;
     onView: (view: BonkView) => void;
+    /** The page's #fragment, which may turn on OBS control. */
+    hash?: string;
+    /** Opens the OBS socket (tests pass a fake; the browser's WebSocket otherwise). */
+    obsConnect?: ObsClientOptions['connect'];
   }) {
     this.layer = options.layer;
     this.url = options.url;
@@ -505,6 +553,16 @@ export class BonkEngine {
       // Picked up again once VTube Studio is connected with the same model.
       { storage: timedExpressionStorage(this.url) },
     );
+    const obs = readDeckObsHash(options.hash ?? '');
+    this.obs = obs
+      ? new ObsClient({
+          password: obs.password,
+          port: obs.port,
+          onChange: () => this.obsChanged(),
+          log: this.debug ? (message) => console.info(`[bonk] ${message}`) : undefined,
+          connect: options.obsConnect,
+        })
+      : null;
     // A calibration the last page load didn't finish: put that model back once it's connected.
     const kept = readKeptPose();
     if (kept) {
@@ -515,6 +573,7 @@ export class BonkEngine {
 
   start(): void {
     this.vts.start();
+    this.obs?.start();
     if (this.debug) document.addEventListener('securitypolicyviolation', this.onCsp);
     window.addEventListener('pagehide', this.onPageHide);
     // The first poll's settings version fetches the settings.
@@ -539,6 +598,7 @@ export class BonkEngine {
     for (const flyer of this.flyers) flyer.el.remove();
     this.flyers = [];
     this.streams = [];
+    this.obs?.stop();
     // Give a last move request a moment to go out before the socket closes.
     setTimeout(() => this.vts.stop(), 50);
   }
@@ -570,6 +630,7 @@ export class BonkEngine {
         calibrated: false,
         hotkeys: undefined,
         queued: 0,
+        obs: undefined,
       },
     });
     try {
@@ -644,6 +705,7 @@ export class BonkEngine {
       instance: this.instance,
       // Model actions waiting their turn: the bot refuses new ones at the cap.
       queued: this.hotkeys.waiting,
+      obs: this.obsReport(),
       // For the dashboard's Model page; left out until they've been read.
       ...(listed
         ? {
@@ -687,6 +749,7 @@ export class BonkEngine {
     });
     if (this.stopped || !reply || typeof reply.seq !== 'number') return;
     this.on = reply.on === true;
+    this.holder = reply.holder === true;
     const events = Array.isArray(reply.events) ? reply.events : [];
     if (this.after === null || reply.seq < this.after) {
       // First poll (old events aren't replayed), or the channel's counter was reset.
@@ -770,6 +833,10 @@ export class BonkEngine {
     }
     if (event.type === 'model-reset') {
       this.resetModel();
+      return;
+    }
+    if (event.type === 'deck') {
+      this.runDeck(event);
       return;
     }
     if (event.type !== 'bonk') return;
@@ -878,6 +945,93 @@ export class BonkEngine {
       .catch((error: unknown) =>
         this.noteHotkey(`Reset failed: ${error instanceof Error ? error.message : String(error)}`),
       );
+  }
+
+  // ── Frog Deck (OBS) ───────────────────────────────────────────────────────
+
+  /** The OBS part of the heartbeat ("off" without an OBS part in the link). */
+  private obsReport(): DeckObsStatus {
+    if (!this.obs) return emptyDeckObsStatus('off');
+    return deckObsForReport({ ...this.obs.status(), results: this.deckResults });
+  }
+
+  /** OBS changed (a scene, a mute, going live): let the deck know soon, at most once a second. */
+  private obsChanged(): void {
+    if (this.stopped) return;
+    if (this.debug) this.emit();
+    const now = Date.now();
+    if (now - this.obsPokeAt < 1_000) return;
+    this.obsPokeAt = now;
+    this.pollSoon();
+  }
+
+  private noteDeck(message: string): void {
+    this.deckNote = message.slice(0, 200);
+    if (this.debug) {
+      console.info(`[bonk] frog deck: ${message}`);
+      this.emit();
+    }
+  }
+
+  /**
+   * A Frog Deck press for OBS. Only a copy with OBS set up acts on it (a copy
+   * opened somewhere else, without the password, stays out of it), and only
+   * one of those: it claims the press first, so a second copy with the OBS
+   * link can't run a toggle again and undo it. The copy holding the
+   * heartbeat (whose answers the deck reads) and is connected to OBS claims
+   * at once; the others wait a moment. The answer goes into the heartbeat,
+   * matched to the press by its id. Never throws.
+   */
+  private runDeck(event: { id?: unknown; obs?: unknown; by?: unknown }): void {
+    const obs = this.obs;
+    if (!obs) {
+      this.noteDeck('Skipped a Frog Deck press: this overlay’s link has no OBS part.');
+      return;
+    }
+    const id = typeof event.id === 'string' && DECK_PRESS_ID.test(event.id) ? event.id : null;
+    if (!id) {
+      this.noteDeck('Skipped a Frog Deck press without an id.');
+      return;
+    }
+    const command = readDeckObsCommand(event.obs);
+    const wait = !obs.connected
+      ? DECK_CLAIM_WAIT_MS.unconnected
+      : this.holder
+        ? 0
+        : DECK_CLAIM_WAIT_MS.other;
+    void (async () => {
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      if (this.stopped) return;
+      const claim = await this.post<BonkDeckClaimResponse>({ action: 'deck-claim', id });
+      if (this.stopped) return;
+      if (claim?.claimed !== true) {
+        this.noteDeck(
+          claim
+            ? 'Skipped a Frog Deck press: another open copy of the overlay took it.'
+            : 'Skipped a Frog Deck press: couldn’t reach the dashboard to claim it.',
+        );
+        return;
+      }
+      if (!command) {
+        this.deckResult(id, { ok: false, message: 'That button’s OBS action couldn’t be read.' });
+        return;
+      }
+      const result = await obs
+        .run(command)
+        .catch(() => ({ ok: false, message: 'OBS didn’t answer. Try again in a moment.' }));
+      if (this.stopped) return;
+      this.noteDeck(`${command.type}: ${result.message}`);
+      this.deckResult(id, result);
+    })().catch(() => undefined);
+  }
+
+  private deckResult(id: string, result: { ok: boolean; message: string }): void {
+    this.deckResults = [
+      ...this.deckResults.filter((entry) => entry.id !== id),
+      { id, ok: result.ok, message: result.message },
+    ].slice(-DECK_OBS_RESULTS_MAX);
+    // The deck is waiting for this answer.
+    this.pollSoon();
   }
 
   // ── Throwing ──────────────────────────────────────────────────────────────
@@ -1403,6 +1557,9 @@ export class BonkEngine {
         aim,
         hotkeys: model ? (this.vts.hotkeys?.length ?? null) : null,
         hotkeyNote: this.hotkeyNote,
+        obs: this.obs ? this.obs.state : 'off',
+        obsScene: this.obs?.status().scene ?? null,
+        deckNote: this.deckNote,
       },
     });
   }
@@ -1431,6 +1588,8 @@ export function Bonker({ apiKey, debug = false, apiUrl }: BonkerProps) {
       url: apiUrl ?? `/api/bonk/${encodeURIComponent(apiKey)}`,
       debug,
       onView: setView,
+      // Read here, in the browser: the fragment (OBS's password) never goes to the server.
+      hash: window.location.hash,
     });
     engine.start();
     return () => engine.stop();
@@ -1570,6 +1729,14 @@ const VTS_LABEL: Record<TwitchBonkVtsState, string> = {
   offline: 'not found',
 };
 
+const OBS_LABEL: Record<DeckObsState, string> = {
+  off: 'off (no #obs in the link)',
+  connecting: 'connecting…',
+  connected: 'connected',
+  'auth-failed': 'wrong password',
+  unreachable: 'not found (is its WebSocket server on?)',
+};
+
 function DebugChip({ view }: { view: BonkView }) {
   const d = view.debug;
   const rows: [string, string][] = [
@@ -1588,6 +1755,10 @@ function DebugChip({ view }: { view: BonkView }) {
       `${d.hotkeys === null ? 'hotkeys not read' : `${d.hotkeys} hotkeys`}${d.hotkeyNote ? ` · ${d.hotkeyNote}` : ''}`,
     ],
   ];
+  rows.push([
+    'OBS (Frog Deck)',
+    `${OBS_LABEL[d.obs]}${d.obsScene ? ` · scene “${d.obsScene}”` : ''}${d.deckNote ? ` · ${d.deckNote}` : ''}`,
+  ]);
   if (d.problem) rows.push(['Problem', d.problem]);
   return (
     <>

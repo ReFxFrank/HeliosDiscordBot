@@ -24,8 +24,8 @@ export function ViewerBar({
 }: {
   guildId: string;
   channel: string;
-  /** 'ttsqueue' = the mods' TTS queue (no balance shown: nothing is spent there). */
-  page: 'rewards' | 'me' | 'tts' | 'ttsqueue';
+  /** 'ttsqueue' / 'deck' = the mods' TTS queue and Frog Deck (no balance shown: nothing is spent there). */
+  page: 'rewards' | 'me' | 'tts' | 'ttsqueue' | 'deck';
   viewer: { name: string; login: string } | null;
   balance: number;
   currency: string;
@@ -50,7 +50,7 @@ export function ViewerBar({
             <span className="trw-viewer-name">
               Signed in as <strong>{viewer.name}</strong>
             </span>
-            {page !== 'ttsqueue' && (
+            {page !== 'ttsqueue' && page !== 'deck' && (
               <span className="trw-balance">
                 <strong>{balance.toLocaleString('en-US')}</strong> {currency}
               </span>
@@ -95,6 +95,8 @@ export function ViewerBar({
                 ? `Sign in with Twitch to see your ${currency} and send a TTS.`
                 : page === 'ttsqueue'
                   ? 'This page is for the channel’s mods. Sign in with Twitch to approve TTS messages.'
+                  : page === 'deck'
+                    ? 'This page is for the channel’s mods. Sign in with Twitch to use the Frog Deck.'
                   : `Anyone can look. Sign in with Twitch to see your ${currency} and redeem.`}
           </p>
           <a className="trw-btn trw-btn-twitch" href={viewerLoginHref(guildId, page)}>

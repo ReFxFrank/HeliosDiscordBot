@@ -907,7 +907,7 @@ model TwitchBonkCalibration {
 model TwitchModLog {
   id        String   @id @default(cuid())
   guildId   String
-  /// filter | blocked_term | nuke | rollback | command | quote | counter | points | tts | reward | other
+  /// filter | blocked_term | nuke | rollback | command | quote | counter | points | tts | reward | deck | other
   kind      String
   /// The chatter acted on (or who acted, for chat management commands).
   userLogin String?

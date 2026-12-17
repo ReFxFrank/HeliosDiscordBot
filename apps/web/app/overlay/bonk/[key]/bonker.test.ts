@@ -153,6 +153,10 @@ class FakeApi {
   queue: Record<string, unknown>[] = [];
   polls: Record<string, unknown>[] = [];
   saved: Record<string, unknown>[] = [];
+  /** Frog Deck press ids already claimed (by any copy). */
+  claims = new Set<string>();
+  /** The poll's `holder`. */
+  holder = true;
 
   push(event: Record<string, unknown>) {
     this.seq += 1;
@@ -165,7 +169,11 @@ class FakeApi {
     if (body.action === 'poll') {
       this.polls.push(body);
       const events = body.after === null ? [] : this.queue.splice(0);
-      reply = { on: this.on, seq: this.seq, events, settingsVersion: 'v1' };
+      reply = { on: this.on, seq: this.seq, events, settingsVersion: 'v1', holder: this.holder };
+    } else if (body.action === 'deck-claim') {
+      const id = String(body.id);
+      reply = { claimed: !this.claims.has(id) };
+      this.claims.add(id);
     } else if (body.action === 'settings') {
       reply = {
         version: 'v1',
@@ -855,5 +863,137 @@ describe('BonkEngine model actions, one at a time', () => {
 
   it('describes a reset for the debug chip', () => {
     expect(describeBonkEvent({ type: 'model-reset', by: 'Dashboard', seq: 3, at: 0 })).toBe('#3 model-reset (Dashboard)');
+  });
+});
+
+describe('BonkEngine Frog Deck (OBS)', () => {
+  /** A fake OBS WebSocket server without a password that records requests. */
+  function fakeObs() {
+    const requests: { requestType: string; requestData?: Record<string, unknown> }[] = [];
+    const connect = (url: string) => {
+      expect(url).toBe('ws://127.0.0.1:4460');
+      const socket = {
+        readyState: 1,
+        onopen: null,
+        onmessage: null as ((event: { data: unknown }) => void) | null,
+        onclose: null,
+        onerror: null,
+        send(raw: string) {
+          const message = JSON.parse(raw) as { op: number; d: Record<string, unknown> };
+          const reply = (op: number, d: Record<string, unknown>) =>
+            setTimeout(() => socket.onmessage?.({ data: JSON.stringify({ op, d }) }), 1);
+          if (message.op === 1) return reply(2, { negotiatedRpcVersion: 1 });
+          const requestType = message.d.requestType as string;
+          requests.push({ requestType, requestData: message.d.requestData as Record<string, unknown> });
+          const data: Record<string, unknown> =
+            requestType === 'GetSceneList'
+              ? { currentProgramSceneName: 'Live', scenes: [{ sceneName: 'BRB' }, { sceneName: 'Live' }] }
+              : requestType === 'GetInputList'
+                ? { inputs: [] }
+                : requestType === 'GetStreamStatus'
+                  ? { outputActive: true }
+                  : requestType === 'GetSceneItemList'
+                    ? { sceneItems: [] }
+                    : {};
+          reply(7, {
+            requestType,
+            requestId: message.d.requestId,
+            requestStatus: { result: true, code: 100 },
+            responseData: data,
+          });
+        },
+        close() {},
+      };
+      setTimeout(() => socket.onmessage?.({ data: JSON.stringify({ op: 0, d: { rpcVersion: 1 } }) }), 1);
+      return socket;
+    };
+    return { requests, connect };
+  }
+
+  const lastObs = () => (api.polls.at(-1)?.status as { obs?: Record<string, unknown> } | undefined)?.obs;
+
+  it('reports OBS as off, and skips deck presses, without an OBS part in its link', async () => {
+    makeEngine().start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push({ type: 'deck', id: 'press-0001', obs: { type: 'stream', mode: 'stop' }, by: 'MossyMod (mod)' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(lastObs()).toMatchObject({ state: 'off', results: [] });
+  });
+
+  it('carries out a press in OBS and reports the answer under its id', async () => {
+    const obs = fakeObs();
+    const layer = { clientWidth: 1920, clientHeight: 1080, appendChild: () => {} } as unknown as HTMLDivElement;
+    engine = new BonkEngine({
+      layer,
+      url: URL,
+      debug: false,
+      onView: () => {},
+      hash: '#obs=&obsport=4460',
+      obsConnect: obs.connect as never,
+    });
+    engine.start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(lastObs()).toMatchObject({ state: 'connected', scene: 'Live', scenes: ['Live', 'BRB'], streaming: true });
+
+    api.push({ type: 'deck', id: 'press-0002', obs: { type: 'scene', scene: 'BRB' }, by: 'Dashboard' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(obs.requests).toContainEqual({ requestType: 'SetCurrentProgramScene', requestData: { sceneName: 'BRB' } });
+    expect(lastObs()).toMatchObject({
+      scene: 'BRB',
+      results: [{ id: 'press-0002', ok: true, message: 'Switched to “BRB”.' }],
+    });
+
+    // A command it can't read is answered, not sent.
+    const before = obs.requests.length;
+    api.push({ type: 'deck', id: 'press-0003', obs: { type: 'CallVendorRequest' }, by: 'Dashboard' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(obs.requests.length).toBe(before);
+    expect((lastObs()?.results as { id: string; ok: boolean }[]).at(-1)).toMatchObject({ id: 'press-0003', ok: false });
+  });
+
+  function obsEngine() {
+    const obs = fakeObs();
+    const layer = { clientWidth: 1920, clientHeight: 1080, appendChild: () => {} } as unknown as HTMLDivElement;
+    engine = new BonkEngine({
+      layer,
+      url: URL,
+      debug: false,
+      onView: () => {},
+      hash: '#obs=&obsport=4460',
+      obsConnect: obs.connect as never,
+    });
+    engine.start();
+    return obs;
+  }
+
+  it('leaves a press another open copy claimed alone, so a toggle never runs twice', async () => {
+    const obs = obsEngine();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.claims.add('press-0004');
+    const before = obs.requests.length;
+    api.push({ type: 'deck', id: 'press-0004', obs: { type: 'scene', scene: 'BRB' }, by: 'Dashboard' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(obs.requests.slice(before)).not.toContainEqual(
+      expect.objectContaining({ requestType: 'SetCurrentProgramScene' }),
+    );
+    expect(lastObs()).toMatchObject({ results: [] });
+  });
+
+  it('waits a moment before claiming when another copy holds the heartbeat', async () => {
+    api.holder = false;
+    const obs = obsEngine();
+    await vi.advanceTimersByTimeAsync(1_500);
+    api.push({ type: 'deck', id: 'press-0005', obs: { type: 'scene', scene: 'BRB' }, by: 'Dashboard' });
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(api.claims.has('press-0005')).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.claims.has('press-0005')).toBe(true);
+    expect(obs.requests).toContainEqual({ requestType: 'SetCurrentProgramScene', requestData: { sceneName: 'BRB' } });
+  });
+
+  it('describes deck presses for the debug chip', () => {
+    expect(
+      describeBonkEvent({ type: 'deck', id: 'press-0001', obs: { type: 'stream', mode: 'stop' }, by: 'MossyMod (mod)', seq: 4, at: 0 }),
+    ).toContain('#4');
   });
 });

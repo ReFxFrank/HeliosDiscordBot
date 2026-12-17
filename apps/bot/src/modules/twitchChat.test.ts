@@ -12,6 +12,7 @@ import {
 } from './twitchChat';
 import type { ChannelState, Chatter } from './twitchChatRuntime';
 import { redis } from '../services/redis';
+import { compileBlockedTerms } from '../lib/twitchChat/filters';
 
 // Nothing here touches the database or Redis; these keep the imports offline.
 const db = vi.hoisted(() => ({
@@ -204,6 +205,28 @@ describe('TwitchChatService.respond / say', () => {
     await service.say(stateFor('quiet'), 'alert');
     expect(sendMessage).toHaveBeenCalledTimes(41);
     expect(sendMessage).toHaveBeenLastCalledWith('quiet', 'bot1', 'alert', undefined);
+  });
+
+  it('says a Frog Deck button’s message, unless it has a blocked term', async () => {
+    const { service, sendMessage } = serviceWith(true);
+    const blocked = compileBlockedTerms(
+      twitchChatConfigSchema.parse({ blockedTerms: { terms: [{ id: 't1', phrase: 'badword' }] } }).blockedTerms,
+    );
+    const state = { broadcasterId: 'b1', login: 'froggo', blocked } as unknown as ChannelState;
+    const run = (service as unknown as {
+      runDashboardCommand(state: ChannelState, type: string, payload: Record<string, unknown>): Promise<{ ok: boolean; message: string }>;
+    }).runDashboardCommand.bind(service);
+
+    expect(await run(state, 'deckSay', { message: '  Hydrate! ' })).toEqual({ ok: true, message: 'Sent to chat.' });
+    expect(sendMessage).toHaveBeenLastCalledWith('b1', 'bot1', 'Hydrate!', undefined);
+    expect(await run(state, 'deckSay', { message: 'say badword now' })).toEqual({
+      ok: false,
+      message: 'That message has a blocked term, so the bot won’t say it.',
+    });
+    expect(await run(state, 'deckSay', { message: '   ' })).toMatchObject({ ok: false });
+    await run(state, 'deckSay', { message: 'x'.repeat(400) });
+    expect(sendMessage).toHaveBeenLastCalledWith('b1', 'bot1', 'x'.repeat(300), undefined);
+    expect(sendMessage).toHaveBeenCalledTimes(2);
   });
 });
 
