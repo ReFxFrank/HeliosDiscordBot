@@ -1,6 +1,13 @@
 import { type Prisma, prisma } from '@refx/database';
-import { parseModuleConfig, type Module, type ModuleWithSchema } from '@refx/shared';
+import {
+  parseModuleConfig,
+  withoutDeckDeviceNonces,
+  type Module,
+  type ModuleWithSchema,
+} from '@refx/shared';
 import { writeAuditLog } from './audit';
+import { storedDeckDevices, stripIncomingDeckDevices, withDeckDevices } from './deck-device-config';
+import { newMediaProblem } from './media-references';
 import { ensureGuildRow } from './guild-row';
 import { publishConfigUpdate, publishLiveCommand } from './redis';
 
@@ -80,16 +87,24 @@ export async function triggerTicketsAutoSetupIfNeeded(
  * Validate (via the module's shared zod schema) and persist a module's config
  * blob, audit it, and publish the live invalidation. Enabled state is preserved
  * — the grid toggle owns it.
+ *
+ * Twitch settings: the Frog Deck devices (`deck.devices`) belong to the
+ * server. Unless `deckDevices: 'write'` (the device actions only), the stored
+ * list is kept whatever the input says (lib/deck-device-config.ts), and the
+ * audit entry never holds a device's nonce.
  */
 export async function applyModuleConfig<M extends ModuleWithSchema>(
   guildId: string,
   module: M,
   input: unknown,
   userId: string,
+  options: { deckDevices?: 'keep' | 'write' } = {},
 ): Promise<ActionResult> {
+  const twitch = module === 'TWITCH_CHAT';
+  const keepDevices = twitch && options.deckDevices !== 'write';
   let parsed: unknown;
   try {
-    parsed = parseModuleConfig(module, input);
+    parsed = parseModuleConfig(module, keepDevices ? stripIncomingDeckDevices(input) : input);
   } catch {
     return { ok: false, error: 'Invalid configuration.' };
   }
@@ -99,6 +114,22 @@ export async function applyModuleConfig<M extends ModuleWithSchema>(
     where: { guildId_module: { guildId, module } },
     select: { config: true },
   });
+  // A sound, song or video newly added must be stored for this server (an
+  // upload already swept, or another server's file from an import, would play nothing).
+  const mediaProblem = await newMediaProblem(guildId, parsed, before?.config);
+  if (mediaProblem) return { ok: false, error: mediaProblem };
+  if (keepDevices) {
+    const devices = storedDeckDevices(before?.config);
+    if (devices.length > 0) {
+      try {
+        parsed = parseModuleConfig(module, withDeckDevices(parsed, devices));
+      } catch {
+        // Can't happen for a list that was valid when it was stored; if it
+        // ever does, the save goes through and the devices are dropped
+        // (their links stop working), never the other way round.
+      }
+    }
+  }
   await prisma.guildModuleConfig.upsert({
     where: { guildId_module: { guildId, module } },
     update: { config: asJson(parsed), updatedBy: userId },
@@ -109,8 +140,8 @@ export async function applyModuleConfig<M extends ModuleWithSchema>(
     userId,
     action: `${module}_CONFIG_UPDATED`,
     module,
-    before: before?.config ?? null,
-    after: asJson(parsed),
+    before: twitch ? withoutDeckDeviceNonces(before?.config ?? null) : (before?.config ?? null),
+    after: asJson(twitch ? withoutDeckDeviceNonces(parsed) : parsed),
   });
   await publishConfigUpdate(guildId, module);
   return { ok: true };

@@ -95,7 +95,8 @@ describe('envLimit', () => {
 
 describe('upload limits', () => {
   it('reads past the biggest file by only the form around it', () => {
-    expect(MAX_BODY_BYTES).toBe(8 * 1024 * 1024 + 64 * 1024);
+    // The biggest file is a 16 MiB WebM video.
+    expect(MAX_BODY_BYTES).toBe(16 * 1024 * 1024 + 64 * 1024);
   });
   it('has sensible defaults and env overrides', () => {
     expect(uploadsPerUserPerHour({})).toBe(30);

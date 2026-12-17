@@ -43,6 +43,7 @@ export * from './applications';
 export * from './fivem';
 export * from './twitchChat';
 export * from './twitchHomepage';
+export * from './twitchStreamAlerts';
 export * from './jobRoles';
 export * from './serverTemplates';
 

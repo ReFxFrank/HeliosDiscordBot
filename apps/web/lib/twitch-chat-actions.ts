@@ -10,6 +10,7 @@ import {
 } from '@refx/database';
 import {
   TWITCH_SECTIONS,
+  deckKeepDevices,
   twitchChatConfigProblems,
   twitchChatConfigSchema,
   type TwitchChatConfig,
@@ -87,7 +88,11 @@ export async function saveTwitchSections(
     return { ok: false, error: 'Unknown section.' };
   }
   const current = await loadConfig(guildId);
-  return writeTwitchConfig(guildId, session.user.id, { ...current, ...values });
+  // The device list belongs to the server (only the device actions change
+  // it): the deck editor's copy never has it, and a stale tab mustn't bring a
+  // removed device back. applyModuleConfig keeps the stored list too.
+  const next = values.deck ? { ...values, deck: deckKeepDevices(values.deck, current.deck) } : values;
+  return writeTwitchConfig(guildId, session.user.id, { ...current, ...next });
 }
 
 /**

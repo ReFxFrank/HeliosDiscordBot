@@ -1,6 +1,6 @@
 import { twitchChatConfigSchema } from '@refx/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { handleChannelEvent } from './twitchChatAlerts';
+import { broadcasterSubscriptions, handleChannelEvent } from './twitchChatAlerts';
 import type { ChannelState, ChatRuntime } from './twitchChatRuntime';
 
 // Redis and the modules this one reaches into, standing in for the real ones.
@@ -66,5 +66,39 @@ describe('going live and offline', () => {
     expect(state.live).toBe(false);
     expect(state.liveStream).toBeNull();
     expect(state.stream).toBeNull();
+  });
+});
+describe('broadcasterSubscriptions', () => {
+  const types = (scopes?: string[]) => broadcasterSubscriptions('b1', scopes).map(([type]) => type);
+
+  it('asks for Twitch goals only when the token holds channel:read:goals', () => {
+    expect(types()).not.toContain('channel.goal.progress');
+    expect(types(['bits:read'])).not.toContain('channel.goal.begin');
+    const withGoals = broadcasterSubscriptions('b1', ['channel:read:goals']);
+    expect(withGoals.filter(([type]) => type.startsWith('channel.goal.'))).toEqual([
+      ['channel.goal.begin', '1', { broadcaster_user_id: 'b1' }],
+      ['channel.goal.progress', '1', { broadcaster_user_id: 'b1' }],
+      ['channel.goal.end', '1', { broadcaster_user_id: 'b1' }],
+    ]);
+  });
+
+  it('asks for channel.bits.use only with bits:read', () => {
+    expect(types(['channel:read:goals'])).not.toContain('channel.bits.use');
+    expect(broadcasterSubscriptions('b1', ['bits:read'])).toContainEqual([
+      'channel.bits.use',
+      '1',
+      { broadcaster_user_id: 'b1' },
+    ]);
+  });
+
+  it('keeps the existing subscriptions either way', () => {
+    expect(types()).toHaveLength(10);
+    expect(types(['bits:read', 'channel:read:goals'])).toEqual([
+      ...types(),
+      'channel.bits.use',
+      'channel.goal.begin',
+      'channel.goal.progress',
+      'channel.goal.end',
+    ]);
   });
 });

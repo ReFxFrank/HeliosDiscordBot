@@ -13,9 +13,16 @@ export const LEGACY_OVERLAY_PREFIXES = [
   '/api/counters/',
   '/api/reward-alerts/',
   '/api/songs/',
+  '/api/stream-alerts/',
   '/api/tts/',
   '/media/',
 ] as const;
+
+/**
+ * The Frog Deck device's endpoints (/api/deck-device/<key>/<endpoint>).
+ * Canonical host only: they're not in LEGACY_OVERLAY_PREFIXES.
+ */
+export const DECK_DEVICE_API_PREFIX = '/api/deck-device/';
 
 function listEnv(name: string): string[] {
   return (process.env[name] ?? '')
@@ -79,6 +86,15 @@ export function middleware(request: NextRequest): NextResponse {
   }
 
   const headers = new Headers(request.headers);
+
+  // The Frog Deck device's API: its key is its only auth (no dashboard
+  // sign-in, no /dashboard rewrites), and the key must never end up in a
+  // header that could reach an error report.
+  if (pathname.startsWith(DECK_DEVICE_API_PREFIX)) {
+    headers.delete('x-pathname');
+    return NextResponse.next({ request: { headers } });
+  }
+
   const home = homeGuildId();
 
   // The homepage server's short dashboard address: served by the real

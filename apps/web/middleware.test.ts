@@ -33,6 +33,8 @@ describe('middleware hosts', () => {
       '/api/songs/abc',
       '/overlay/rewards/abc',
       '/api/reward-alerts/abc',
+      '/overlay/alerts/abc',
+      '/api/stream-alerts/abc',
       '/media/file',
     ]) {
       const res = run(`https://hopps.refx.gg${path}`);
@@ -68,7 +70,14 @@ describe('middleware hosts', () => {
 
   it('leaves the canonical host alone', () => {
     expect(run('https://thesleepyfroggo.com/servers/1').status).toBe(200);
-    for (const path of ['/commands', '/emotes', '/leaderboard?sort=watch', '/rewards', '/rewards/me', '/tts']) {
+    for (const path of [
+      '/commands',
+      '/emotes',
+      '/leaderboard?sort=watch',
+      '/rewards',
+      '/rewards/me',
+      '/tts',
+    ]) {
       expect(run(`https://thesleepyfroggo.com${path}`).status, path).toBe(200);
     }
     const www = run('https://www.thesleepyfroggo.com/leaderboard?sort=watch');
@@ -90,6 +99,22 @@ describe('middleware hosts', () => {
     expect(dash.headers.get('x-middleware-request-x-pathname')).toBe('/servers/1/twitch');
     const other = run('https://thesleepyfroggo.com/overlay/tts/secret', { 'x-pathname': '/evil' });
     expect(other.headers.get('x-middleware-request-x-pathname')).toBeNull();
+  });
+
+  it('lets the Frog Deck device API through untouched, on the canonical host only', () => {
+    const key = '1569957462147080303-k3v9q2m7xa-Q2xXb0VjZ3J1bl9tYXJrX2EzZmQ5wxyz';
+    const res = middleware(
+      new NextRequest(`https://thesleepyfroggo.com/api/deck-device/${key}/status`, {
+        method: 'POST',
+        headers: { host: 'thesleepyfroggo.com', 'x-pathname': '/evil' },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-middleware-rewrite')).toBeNull();
+    expect(res.headers.get('location')).toBeNull();
+    expect(res.headers.get('x-middleware-request-x-pathname')).toBeNull();
+    // Not an overlay: the old host doesn't serve it.
+    expect(run(`https://hopps.refx.gg/api/deck-device/${key}/status`).status).toBe(404);
   });
 });
 

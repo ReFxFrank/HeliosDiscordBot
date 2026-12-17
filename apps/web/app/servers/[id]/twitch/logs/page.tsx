@@ -47,7 +47,10 @@ export default async function TwitchLogsPage({
           createdAt: row.createdAt,
           kind: 'dashboard',
           action: row.action,
-          who: `Discord user ${row.userId}`,
+          // A Frog Deck device's stream presses are audited as "device:<id>".
+          who: row.userId.startsWith('device:')
+            ? 'Frog Deck device'
+            : `Discord user ${row.userId}`,
           detail: row.action.replace(/^twitch\./, '').replace(/\./g, ' '),
         }))
       : (
@@ -69,7 +72,9 @@ export default async function TwitchLogsPage({
                     ? 'dashboard'
                     : row.actor.startsWith('modpage:')
                       ? `${row.actor.slice('modpage:'.length)} (mod page)`
-                      : row.actor
+                      : row.actor.startsWith('device:')
+                        ? `${row.actor.slice('device:'.length)} (Frog Deck device)`
+                        : row.actor
                 }`
               : '',
           ]

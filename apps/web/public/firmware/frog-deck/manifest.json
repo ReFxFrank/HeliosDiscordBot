@@ -1,0 +1,16 @@
+{
+  "name": "Frog Deck",
+  "version": "1.0.0",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        {
+          "path": "frog-deck-1.0.0.bin",
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}

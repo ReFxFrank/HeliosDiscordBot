@@ -3,10 +3,20 @@
  * cookies and Authorization headers (a dashboard session is a bearer
  * credential), overlay link keys in paths (/overlay/tts/<key>,
  * /api/tts/<key>…, which let anyone drive that overlay), and query strings
- * (OAuth codes and states, tokens). The bot has a copy of this in
+ * (OAuth codes and states, tokens). Frog Deck device keys
+ * (/api/deck-device/<guildId>-<device id>-<token>) are hidden too: one lets
+ * anyone press that deck. The bot has a copy of this in
  * apps/bot/src/services/sentryScrub.ts; keep the two alike.
  */
 
+/**
+ * "<guildId>-<10 character device id>-<32 character token>", a Frog Deck
+ * device link key. Checked before OVERLAY_KEY, which can't match it (its 32
+ * characters are followed by more token characters).
+ */
+const DEVICE_KEY = /\d{17,20}-[a-z0-9]{10}-[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/g;
+/** Whatever follows /api/deck-device/, even a malformed or partial key. */
+const DEVICE_PATH = /(\/api\/deck-device\/)[^/?#\s"']+/g;
 /** "<guildId>-<32 character token>", the secret part of every overlay link. */
 const OVERLAY_KEY = /\d{17,20}-[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/g;
 /** A query parameter's value: `?code=abc` → `?code=[filtered]`. */
@@ -16,9 +26,13 @@ const SENSITIVE_HEADER =
 
 const FILTERED = '[filtered]';
 
-/** Overlay keys and query values out of any text. */
+/** Overlay and device keys and query values out of any text. */
 export function scrubText(text: string): string {
-  return text.replace(OVERLAY_KEY, '[key]').replace(QUERY_VALUE, `$1=${FILTERED}`);
+  return text
+    .replace(DEVICE_PATH, '$1[key]')
+    .replace(DEVICE_KEY, '[key]')
+    .replace(OVERLAY_KEY, '[key]')
+    .replace(QUERY_VALUE, `$1=${FILTERED}`);
 }
 
 /** A URL or path without its query string and with overlay keys hidden. */

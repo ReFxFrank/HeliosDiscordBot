@@ -1,4 +1,9 @@
-import { MEDIA_AUDIO_MAX_BYTES, MEDIA_MAX_BYTES } from '@refx/shared';
+import {
+  MEDIA_AUDIO_MAX_BYTES,
+  MEDIA_MAX_BYTES,
+  MEDIA_MUSIC_MAX_BYTES,
+  MEDIA_VIDEO_MAX_BYTES,
+} from '@refx/shared';
 import { envLimit, type Allowance } from './usage-limits';
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -12,9 +17,16 @@ type Env = Readonly<Record<string, string | undefined>>;
 /** Room for the multipart form around the file (boundaries, the `kind` field). */
 const FORM_OVERHEAD_BYTES = 64 * 1024;
 
-/** The largest upload body read: the biggest file any kind allows, plus the form. */
+/**
+ * The largest upload body read: the biggest file any kind allows (a 16 MiB
+ * WebM video today), plus the form. Any proxy in front of the dashboard, and
+ * Next's own body limit for requests that pass through the middleware
+ * (experimental.middlewareClientMaxBodySize, 10 MB unless set), must let at
+ * least this much through.
+ */
 export const MAX_BODY_BYTES =
-  Math.max(MEDIA_MAX_BYTES, MEDIA_AUDIO_MAX_BYTES) + FORM_OVERHEAD_BYTES;
+  Math.max(MEDIA_MAX_BYTES, MEDIA_AUDIO_MAX_BYTES, MEDIA_MUSIC_MAX_BYTES, MEDIA_VIDEO_MAX_BYTES) +
+  FORM_OVERHEAD_BYTES;
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;

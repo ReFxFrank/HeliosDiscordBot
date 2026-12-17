@@ -74,6 +74,13 @@ import { handleChatMessage, runNuke, shoutout } from './twitchChatCommands';
 import { flushCheckIns } from './twitchCheckIn';
 import { ttsOnCheer, ttsOnNotification } from './twitchChatTts';
 import { bonkOnChannelEvent, bonkOnCheer, bonkOnNotification } from './twitchBonk';
+import {
+  alertsOnChannelEvent,
+  alertsOnCheer,
+  alertsOnNotification,
+  seedTwitchGoals,
+  streamAlertsTick,
+} from './twitchStreamAlerts';
 import { modelOnChannelEvent, modelOnCheer, modelOnNotification } from './twitchModelActions';
 import { TTS_CONTROLS, TwitchTts, type TtsCommandResult, type TtsControl } from './twitchTts';
 import { OUTBOX_TICK_MS, TwitchRewardOutbox } from './twitchRewardOutbox';
@@ -209,6 +216,13 @@ export function justWentLive(state: ChannelState, now: number): boolean {
   return Boolean(state.live && state.liveStream && now - state.liveStream.at < HELIX_LIVE_LAG_MS);
 }
 
+/** A broadcaster token's scopes in a stable order: when it changes, their socket restarts. */
+export function ownerScopeSignature(scopes: readonly string[]): string {
+  return [...new Set(scopes)].sort().join(' ');
+}
+
+const EMPTY_SET: ReadonlySet<string> = new Set();
+
 export interface TwitchChatStatus {
   checkedAt: string;
   botLogin: string | null;
@@ -231,6 +245,10 @@ export class TwitchChatService implements ChatRuntime {
   private readonly ownerSockets = new Map<string, EventSubSocket>();
   private readonly ownerHelix = new Map<string, TwitchHelix>();
   private readonly ownerSubscribed = new Set<string>();
+  /** EventSub types each broadcaster socket is subscribed to (set per session). */
+  private readonly ownerActive = new Map<string, Set<string>>();
+  /** The scopes each broadcaster socket was started with (a change restarts it). */
+  private readonly ownerScopes = new Map<string, string>();
   private channels = new Map<string, ChannelState>();
   private subscribed = new Set<string>();
   private readonly subscribeErrors = new Map<string, string>();
@@ -272,7 +290,8 @@ export class TwitchChatService implements ChatRuntime {
     this.socket = new EventSubSocket(
       {
         onSession: (sessionId, migrated) => this.onBotSession(sessionId, migrated),
-        onNotification: (type, event) => this.onEvent(type, event as Record<string, unknown>),
+        onNotification: (type, event, messageId) =>
+          this.onEvent(type, event as Record<string, unknown>, messageId),
         onRevoked: (type, status, condition) => {
           this.ctx.logger.warn({ type, status, condition }, 'Twitch subscription revoked');
           const id = condition.broadcaster_user_id ?? condition.to_broadcaster_user_id;
@@ -587,6 +606,8 @@ export class TwitchChatService implements ChatRuntime {
     for (const socket of this.ownerSockets.values()) socket.stop();
     this.ownerSockets.clear();
     this.ownerSubscribed.clear();
+    this.ownerActive.clear();
+    this.ownerScopes.clear();
   }
 
   private async onBotSession(sessionId: string, migrated: boolean): Promise<void> {
@@ -596,18 +617,25 @@ export class TwitchChatService implements ChatRuntime {
     await this.reportStatuses();
   }
 
+  /**
+   * Subscribe; the first chat error (if any) and the types that took (202, or
+   * 409 already there). Pass `active` to see each type the moment it takes.
+   */
   private async subscribeWith(
     helix: TwitchHelix,
     sessionId: string,
     subscriptions: [string, string, Record<string, string>][],
-  ): Promise<string | null> {
+    active: Set<string> = new Set<string>(),
+  ): Promise<{ firstError: string | null; active: Set<string> }> {
     let firstError: string | null = null;
     for (const [type, version, condition] of subscriptions) {
       let res = await helix.subscribe(type, version, condition, sessionId);
       // Newer event versions may not be available everywhere yet.
       if (res.status === 400 && version !== '1')
         res = await helix.subscribe(type, '1', condition, sessionId);
-      if (res.status !== 202 && res.status !== 409) {
+      if (res.status === 202 || res.status === 409) {
+        active.add(type);
+      } else {
         this.ctx.logger.warn(
           { type, status: res.status, message: res.message },
           'Twitch subscription failed',
@@ -615,14 +643,14 @@ export class TwitchChatService implements ChatRuntime {
         if (type === 'channel.chat.message') firstError = res.message ?? `HTTP ${res.status}`;
       }
     }
-    return firstError;
+    return { firstError, active };
   }
 
   private async subscribeBot(sessionId: string): Promise<void> {
     if (!this.bot.id) return;
     for (const state of this.channels.values()) {
       if (this.subscribed.has(state.broadcasterId)) continue;
-      const error = await this.subscribeWith(
+      const { firstError: error } = await this.subscribeWith(
         this.helix,
         sessionId,
         botSubscriptions(state.broadcasterId, this.bot.id),
@@ -649,30 +677,77 @@ export class TwitchChatService implements ChatRuntime {
       if (account.guildId === null) await this.bindLegacyBroadcaster(state, account.id);
       this.ownerHelix.set(state.broadcasterId, helix);
       wanted.add(state.broadcasterId);
-      if (this.ownerSockets.has(state.broadcasterId)) continue;
+      // A reconnect that granted (or dropped) scopes restarts the socket, so
+      // new subscriptions (Twitch goals) start within one sync, no restart.
+      const scopes = [...account.scopes];
+      const signature = ownerScopeSignature(scopes);
+      const running = this.ownerSockets.get(state.broadcasterId);
+      if (running) {
+        if (this.ownerScopes.get(state.broadcasterId) === signature) continue;
+        this.ctx.logger.info(
+          { channel: state.login },
+          'Twitch broadcaster scopes changed; reconnecting their events',
+        );
+        this.stopOwner(state.broadcasterId);
+      }
       const broadcasterId = state.broadcasterId;
-      const socket = new EventSubSocket(
+      const socket: EventSubSocket = new EventSubSocket(
         {
           onSession: async (sessionId, migrated) => {
-            if (migrated) return;
+            // A socket that was replaced (scopes changed) doesn't speak for the new one.
+            const mine = () => this.ownerSockets.get(broadcasterId) === socket;
+            if (migrated || !mine()) return;
             this.ownerSubscribed.delete(broadcasterId);
-            await this.subscribeWith(helix, sessionId, broadcasterSubscriptions(broadcasterId));
+            // Each type counts as live as soon as Twitch takes it, so chat
+            // stops counting cheers the moment channel.bits.use is on (no
+            // window where both count the same cheer).
+            const active = new Set<string>();
+            this.ownerActive.set(broadcasterId, active);
+            await this.subscribeWith(
+              helix,
+              sessionId,
+              broadcasterSubscriptions(broadcasterId, scopes),
+              active,
+            );
+            if (!mine()) return;
             this.ownerSubscribed.add(broadcasterId);
+            const current = this.channels.get(broadcasterId);
+            if (current && active.has('channel.goal.progress'))
+              seedTwitchGoals(this, current, helix);
           },
-          onNotification: (type, event) => this.onEvent(type, event as Record<string, unknown>),
+          onNotification: (type, event, messageId) =>
+            this.onEvent(type, event as Record<string, unknown>, messageId),
         },
         this.ctx.logger,
       );
       this.ownerSockets.set(broadcasterId, socket);
+      this.ownerScopes.set(broadcasterId, signature);
       socket.start();
     }
-    for (const [id, socket] of this.ownerSockets) {
+    for (const id of [...this.ownerSockets.keys()]) {
       if (wanted.has(id)) continue;
-      socket.stop();
-      this.ownerSockets.delete(id);
+      this.stopOwner(id);
       this.ownerHelix.delete(id);
-      this.ownerSubscribed.delete(id);
     }
+  }
+
+  /** Stop a broadcaster's socket and forget what it was subscribed to. */
+  private stopOwner(broadcasterId: string): void {
+    this.ownerSockets.get(broadcasterId)?.stop();
+    this.ownerSockets.delete(broadcasterId);
+    this.ownerSubscribed.delete(broadcasterId);
+    this.ownerActive.delete(broadcasterId);
+    this.ownerScopes.delete(broadcasterId);
+  }
+
+  /**
+   * The EventSub types the broadcaster's own socket holds right now. None
+   * while the socket is between sessions (restart() and stop() clear its
+   * session id), so chat counts cheers again during a reconnect.
+   */
+  broadcasterEvents(state: ChannelState): ReadonlySet<string> {
+    if (!this.ownerSockets.get(state.broadcasterId)?.sessionId) return EMPTY_SET;
+    return this.ownerActive.get(state.broadcasterId) ?? EMPTY_SET;
   }
 
   /**
@@ -766,7 +841,7 @@ export class TwitchChatService implements ChatRuntime {
 
   // ── Events ────────────────────────────────────────────────────────────────
 
-  private onEvent(type: string, event: Record<string, unknown>): void {
+  private onEvent(type: string, event: Record<string, unknown>, messageId?: string): void {
     const broadcasterId = String(event.broadcaster_user_id ?? event.to_broadcaster_user_id ?? '');
     const state = this.channels.get(broadcasterId);
     if (!state) return;
@@ -817,6 +892,9 @@ export class TwitchChatService implements ChatRuntime {
             bonkOnCheer(this, state, chat);
             modelOnCheer(this, state, chat);
           }
+          // Bits count toward goals even when the message was removed (they
+          // were spent); only its text is dropped from the alert.
+          if (chat.cheer?.bits && ours) alertsOnCheer(this, state, chat, { moderated });
         }
       } else if (type === 'channel.chat.notification') {
         this.analytics.onNotification(state, event as never);
@@ -824,6 +902,7 @@ export class TwitchChatService implements ChatRuntime {
         ttsOnNotification(this, state, event as never);
         bonkOnNotification(this, state, event as never);
         modelOnNotification(this, state, event as never);
+        alertsOnNotification(this, state, event as never);
         await handleNotification(this, state, event as never);
       } else {
         this.analytics.onChannelEvent(state, type, event);
@@ -832,6 +911,8 @@ export class TwitchChatService implements ChatRuntime {
         // animations (both in the background).
         bonkOnChannelEvent(this, state, type, event);
         modelOnChannelEvent(this, state, type, event);
+        // Stream Alerts: follows, raids, Twitch goals and Bits use (background).
+        alertsOnChannelEvent(this, state, type, event, messageId);
         await handleChannelEvent(this, state, type, event);
       }
     };
@@ -1116,6 +1197,8 @@ export class TwitchChatService implements ChatRuntime {
   // ── Analytics ─────────────────────────────────────────────────────────────
 
   private async runAnalytics(): Promise<void> {
+    // Stream Alerts' total goals check Twitch's numbers (paced, in the background).
+    for (const state of this.channels.values()) streamAlertsTick(this, state);
     await this.analytics.flush();
     await this.analytics.tick([...this.channels.values()]);
   }

@@ -4,6 +4,7 @@ import type { HelixStream } from '../lib/twitchChat/helix';
 import type { BotContext } from '../framework/context';
 import {
   SendBudget,
+  ownerScopeSignature,
   TwitchChatService,
   broadcasterUsableBy,
   justWentLive,
@@ -34,12 +35,15 @@ vi.mock('@refx/database', () => ({
 vi.mock('../lib/twitchChat/eventsub', () => ({
   EventSubSocket: class {
     running = false;
+    stopped = false;
     sessionId: string | null = null;
+    constructor(readonly handlers?: unknown) {}
     start() {
       this.running = true;
     }
     stop() {
       this.running = false;
+      this.stopped = true;
     }
   },
 }));
@@ -424,5 +428,119 @@ describe('TwitchChatService.sync: one server per channel', () => {
       JSON.stringify({ guildId: 'stranger', type: 'say', requestId: 'r2' }),
     );
     expect(redisSet).not.toHaveBeenCalled();
+  });
+
+  describe('the broadcaster socket and its scopes', () => {
+    type FakeSocket = {
+      stopped: boolean;
+      sessionId: string | null;
+      handlers: { onSession(id: string, migrated: boolean): Promise<void> };
+    };
+    type Owners = {
+      ownerSockets: Map<string, FakeSocket>;
+      ownerHelix: Map<string, Record<string, unknown>>;
+    };
+
+    it('restarts it when the stored scopes change, and not when they don’t', async () => {
+      db.twitchAccount.findUnique.mockResolvedValue({ guildId: 'hopps', scopes: [] });
+      freshTwitchAccount.mockResolvedValue({
+        id: 'broadcaster:b1',
+        guildId: 'hopps',
+        scopes: ['bits:read'],
+      });
+      const { service, internals } = setup({ hopps: 'froggo' });
+      const owners = service as unknown as Owners;
+      await internals.sync();
+      const before = owners.ownerSockets.get('b1');
+      expect(before).toBeDefined();
+
+      // Same scopes (any order): the same socket keeps running.
+      await internals.sync();
+      expect(owners.ownerSockets.get('b1')).toBe(before);
+      expect(before?.stopped).toBe(false);
+
+      // A reconnect that granted channel:read:goals: a new socket asks for the goal events.
+      freshTwitchAccount.mockResolvedValue({
+        id: 'broadcaster:b1',
+        guildId: 'hopps',
+        scopes: ['channel:read:goals', 'bits:read'],
+      });
+      await internals.sync();
+      const after = owners.ownerSockets.get('b1');
+      expect(before?.stopped).toBe(true);
+      expect(after).toBeDefined();
+      expect(after).not.toBe(before);
+
+      const subscribe = vi.fn(async (type: string) => ({
+        status: type === 'channel.goal.end' ? 403 : 202,
+      }));
+      const goals = vi.fn(async () => []);
+      Object.assign(owners.ownerHelix.get('b1') ?? {}, { subscribe, goals });
+      if (after) after.sessionId = 's2';
+      await after?.handlers.onSession('s2', false);
+      const types = subscribe.mock.calls.map(([type]) => type);
+      expect(types).toContain('channel.goal.progress');
+      expect(types).toContain('channel.bits.use');
+      const active = service.broadcasterEvents(internals.channelState('b1') as ChannelState);
+      expect(active.has('channel.goal.progress')).toBe(true);
+      expect(active.has('channel.bits.use')).toBe(true);
+      expect(active.has('channel.goal.end')).toBe(false);
+      // Goals already reached are marked on the new session.
+      await vi.waitFor(() => expect(goals).toHaveBeenCalledWith('b1'));
+
+      // The old socket finishing its session late doesn’t speak for the new one.
+      await before?.handlers.onSession('s1', false);
+      expect(
+        service
+          .broadcasterEvents(internals.channelState('b1') as ChannelState)
+          .has('channel.goal.progress'),
+      ).toBe(true);
+
+      // Between sessions (restart() clears the session id) nothing counts as
+      // live, so chat counts cheers again until the next welcome.
+      if (after) after.sessionId = null;
+      expect(service.broadcasterEvents(internals.channelState('b1') as ChannelState).size).toBe(0);
+    });
+
+    it('marks each type live as soon as Twitch takes it, not after the last one', async () => {
+      db.twitchAccount.findUnique.mockResolvedValue({ guildId: 'hopps', scopes: [] });
+      freshTwitchAccount.mockResolvedValue({
+        id: 'broadcaster:b1',
+        guildId: 'hopps',
+        scopes: ['channel:read:goals', 'bits:read'],
+      });
+      const { service, internals } = setup({ hopps: 'froggo' });
+      const owners = service as unknown as Owners;
+      await internals.sync();
+      const socket = owners.ownerSockets.get('b1');
+      expect(socket).toBeDefined();
+      let releaseGoals: () => void = () => undefined;
+      const goalsGate = new Promise<void>((resolve) => {
+        releaseGoals = resolve;
+      });
+      const seen: boolean[] = [];
+      const state = internals.channelState('b1') as ChannelState;
+      const subscribe = vi.fn(async (type: string) => {
+        if (type.startsWith('channel.goal.')) {
+          seen.push(service.broadcasterEvents(state).has('channel.bits.use'));
+          await goalsGate;
+        }
+        return { status: 202 };
+      });
+      Object.assign(owners.ownerHelix.get('b1') ?? {}, { subscribe, goals: vi.fn(async () => []) });
+      if (socket) socket.sessionId = 's1';
+      const done = socket?.handlers.onSession('s1', false);
+      await vi.waitFor(() => expect(seen.length).toBeGreaterThan(0));
+      // bits.use took before the goal types: chat already stops counting cheers.
+      expect(seen[0]).toBe(true);
+      releaseGoals();
+      await done;
+      expect(service.broadcasterEvents(state).has('channel.goal.progress')).toBe(true);
+    });
+
+    it('orders scopes the same way whatever order Twitch stored them in', () => {
+      expect(ownerScopeSignature(['b', 'a', 'b'])).toBe(ownerScopeSignature(['a', 'b']));
+      expect(ownerScopeSignature(['a'])).not.toBe(ownerScopeSignature(['a', 'channel:read:goals']));
+    });
   });
 });

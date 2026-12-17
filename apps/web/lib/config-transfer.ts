@@ -9,6 +9,7 @@ import {
   MODULE_CONFIG_SCHEMAS,
   type Module,
   type ModuleWithSchema,
+  withoutDeckDeviceNonces,
 } from '@refx/shared';
 import { assertCanManage, requireSession } from './auth-guards';
 import { applyModuleConfig, applyModuleEnabled } from './config-core';
@@ -34,7 +35,12 @@ export async function exportGuildConfig(guildId: string): Promise<string> {
     select: { module: true, enabled: true, config: true },
   });
   const modules: Record<string, { enabled: boolean; config: unknown }> = {};
-  for (const row of rows) modules[row.module] = { enabled: row.enabled, config: row.config };
+  for (const row of rows) {
+    // Frog Deck device nonces make the device links: a backup file never holds
+    // them (an import keeps the server's own device list anyway).
+    const config = row.module === 'TWITCH_CHAT' ? withoutDeckDeviceNonces(row.config) : row.config;
+    modules[row.module] = { enabled: row.enabled, config };
+  }
   return JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), modules }, null, 2);
 }
 

@@ -1,5 +1,4 @@
 import {
-  DECK_HEX_COLOR,
   TWITCH_DECK_BUTTONS_MAX,
   deckModsDefault,
   modelActionDefaultsForHotkey,
@@ -240,44 +239,9 @@ export function starterDeckButtons(
 
 // ── Colours ─────────────────────────────────────────────────────────────────
 
-/** The deck's own colours: face, the darker bottom edge, and the text. */
-export const DECK_SWATCHES: Record<
-  'pink' | 'green' | 'cream',
-  { face: string; edge: string; ink: string }
-> = {
-  pink: { face: '#f4b9c4', edge: '#c9848f', ink: '#4a2c24' },
-  green: { face: '#a9cf8f', edge: '#6f9e5d', ink: '#2f3f22' },
-  cream: { face: '#fbf1de', edge: '#d8c29d', ink: '#4a2c24' },
-};
-
-function hexToRgb(hex: string): [number, number, number] {
-  const value = parseInt(hex.slice(1), 16);
-  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
-}
-
-const toHex = (rgb: [number, number, number]) =>
-  `#${rgb
-    .map((part) =>
-      Math.max(0, Math.min(255, Math.round(part)))
-        .toString(16)
-        .padStart(2, '0'),
-    )
-    .join('')}`;
-
-/** How a button of this colour looks; a custom "#rrggbb" gets its own darker edge and a readable text colour. */
-export function deckButtonColors(color: string): { face: string; edge: string; ink: string } {
-  if (color === 'pink' || color === 'green' || color === 'cream') return DECK_SWATCHES[color];
-  const hex = DECK_HEX_COLOR.test(color) ? color : DECK_SWATCHES.pink.face;
-  const rgb = hexToRgb(hex);
-  const edge = toHex([rgb[0] * 0.72, rgb[1] * 0.72, rgb[2] * 0.72]);
-  // Relative luminance (sRGB), to pick dark or light text.
-  const channel = (value: number) => {
-    const c = value / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  const luminance = 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]);
-  return { face: hex, edge, ink: luminance > 0.36 ? '#2b1a15' : '#fffaf0' };
-}
+// The swatches and colour math live in @refx/shared, so the Frog Deck device
+// (whose deck the server builds) draws exactly the same colours.
+export { DECK_SWATCHES, deckButtonColors } from '@refx/shared';
 
 // ── Before saving ───────────────────────────────────────────────────────────
 

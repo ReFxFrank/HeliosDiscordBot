@@ -1,4 +1,9 @@
 import { createHash } from 'node:crypto';
+import {
+  DECK_DEVICE_IP_LIMITS,
+  DECK_DEVICE_LIMITS,
+  type DeckDeviceEndpoint,
+} from '@refx/shared';
 import { DECK_PRESS_LIMIT } from './frog-deck';
 import { getRedis } from './redis';
 
@@ -190,17 +195,45 @@ export function viewerTtsModAllowed(
 /**
  * Frog Deck presses per channel: enough to flick through scenes, not enough
  * for a stuck key or a script to flood the overlay. The dashboard and the
- * mods' deck count separately (all the mods share one bucket), so mods can
- * never use up the streamer's own presses. Fails closed (a press is an
+ * mods' deck count separately (all the mods share one bucket), and each Frog
+ * Deck device has its own (`device:<id>`, deckDevicePressBucket), so mods
+ * can never use up the streamer's own presses. Fails closed (a press is an
  * action on stream).
  */
 export function deckPressAllowed(
   guildId: string,
-  kind: 'dashboard' | 'mod',
+  bucket: 'dashboard' | 'mod' | `device:${string}`,
   store: CounterStore = getRedis(),
 ): Promise<boolean> {
-  return takeViewerLimit(store, 'deck-press', `${guildId}:${kind}`, [DECK_PRESS_LIMIT], {
+  return takeViewerLimit(store, 'deck-press', `${guildId}:${bucket}`, [DECK_PRESS_LIMIT], {
     failClosed: true,
+  });
+}
+
+/**
+ * Every call of a Frog Deck device endpoint, per IP, before the key is
+ * looked at (DECK_DEVICE_IP_LIMITS: both devices of a 2-pack behind one
+ * router, not guessing keys). Fails open: the key check still runs.
+ */
+export function deckDeviceIpAllowed(ip: string | null, store: CounterStore = getRedis()): Promise<boolean> {
+  if (!ip) return Promise.resolve(true);
+  return takeViewerLimit(store, 'deck-device-ip', hashIp(ip), DECK_DEVICE_IP_LIMITS, {
+    failClosed: false,
+  });
+}
+
+/**
+ * One device's calls of one endpoint (DECK_DEVICE_LIMITS), once its key is
+ * good. Presses fail closed like every other press; reads fail open.
+ */
+export function deckDeviceEndpointAllowed(
+  guildId: string,
+  deviceId: string,
+  endpoint: DeckDeviceEndpoint,
+  store: CounterStore = getRedis(),
+): Promise<boolean> {
+  return takeViewerLimit(store, `deck-device-${endpoint}`, `${guildId}:${deviceId}`, DECK_DEVICE_LIMITS[endpoint], {
+    failClosed: endpoint === 'press',
   });
 }
 

@@ -94,6 +94,20 @@ export default async function DevPreviewPage({
           showQuickSetup={query.setup === '1'}
         />
 
+        <section className="flex flex-col gap-2" aria-label="Stream Alerts previews">
+          <h2 className="text-base font-semibold text-[var(--color-fg)]">Stream Alerts</h2>
+          <p className="text-sm text-[var(--color-fg-muted)]">
+            <a className="text-[var(--color-accent)]" href="/dev-preview/stream-alerts">
+              The overlay’s alerts and raid party
+            </a>{' '}
+            and{' '}
+            <a className="text-[var(--color-accent)]" href="/dev-preview/stream-alerts-dashboard">
+              the dashboard page
+            </a>
+            .
+          </p>
+        </section>
+
         <section className="flex flex-col gap-4" aria-label="Components">
           <div>
             <h2 className="text-base font-semibold text-[var(--color-fg)]">Components</h2>

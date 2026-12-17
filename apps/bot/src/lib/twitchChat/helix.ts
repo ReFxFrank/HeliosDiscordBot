@@ -45,6 +45,16 @@ export interface HelixChannel {
   title: string;
 }
 
+/** A Creator Goal from GET /goals (Helix calls the follower goal "follower"). */
+export interface HelixGoal {
+  id: string;
+  type: string;
+  description: string;
+  current_amount: number;
+  target_amount: number;
+  created_at?: string;
+}
+
 export interface HelixChatter {
   user_id: string;
   user_login: string;
@@ -194,6 +204,38 @@ export class TwitchHelix {
       query: { broadcaster_id: broadcasterId, first: '1' },
     });
     return res.data?.total ?? null;
+  }
+
+  /**
+   * The channel's subscriber count and sub points (tier 1 = 1, tier 2 = 2,
+   * tier 3 = 6), as Twitch counts them (broadcaster token,
+   * channel:read:subscriptions). Null when Twitch didn't answer.
+   */
+  async subscriptionSummary(
+    broadcasterId: string,
+  ): Promise<{ total: number; points: number } | null> {
+    const res = await this.request<{ total?: number; points?: number }>('GET', '/subscriptions', {
+      query: { broadcaster_id: broadcasterId, first: '1' },
+    });
+    const total = res.data?.total;
+    if (typeof total !== 'number' || !Number.isFinite(total)) return null;
+    const points = res.data?.points;
+    return {
+      total,
+      points: typeof points === 'number' && Number.isFinite(points) ? points : total,
+    };
+  }
+
+  /**
+   * The channel's active Creator Goals (broadcaster token, channel:read:goals).
+   * Null when Twitch didn't answer (or the scope is missing).
+   */
+  async goals(broadcasterId: string): Promise<HelixGoal[] | null> {
+    const res = await this.request<{ data: HelixGoal[] }>('GET', '/goals', {
+      query: { broadcaster_id: broadcasterId },
+    });
+    if (res.status !== 200 || !res.data || !Array.isArray(res.data.data)) return null;
+    return res.data.data;
   }
 
   /** People in chat (up to 1000 sampled) and the total. */

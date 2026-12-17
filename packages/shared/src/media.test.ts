@@ -4,10 +4,17 @@ import {
   MEDIA_AUDIO_ACCEPT,
   MEDIA_AUDIO_MAX_BYTES,
   MEDIA_MAX_BYTES,
+  MEDIA_MAX_TOTAL_BYTES_PER_GUILD,
+  MEDIA_MUSIC_MAX_BYTES,
+  MEDIA_VIDEO_ACCEPT,
+  MEDIA_VIDEO_MAX_BYTES,
+  mediaAudioKind,
   mediaPath,
   parseMediaFileName,
+  referencedMediaIds,
   sniffAudioType,
   sniffImageType,
+  sniffVideoType,
 } from './media';
 
 const bytes = (...values: (number | string)[]): Uint8Array =>
@@ -76,6 +83,84 @@ describe('sniffAudioType', () => {
   });
 });
 
+/** An EBML header with the given DocType, the way WebM and Matroska files start. */
+const EBML_START = [0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81, 0x01];
+const ebml = (docType: string): Uint8Array =>
+  bytes(...EBML_START, 0x42, 0x82, 0x80 | docType.length, docType, 0x42, 0x87, 0x81, 0x04);
+
+describe('sniffVideoType', () => {
+  it('recognises WebM from its EBML header and DocType', () => {
+    expect(sniffVideoType(ebml('webm'))).toBe('video/webm');
+  });
+
+  it('refuses Matroska, images, sounds and broken headers', () => {
+    expect(sniffVideoType(ebml('matroska'))).toBeNull();
+    expect(sniffVideoType(bytes(0x1a, 0x45, 0xdf, 0xa3))).toBeNull();
+    expect(sniffVideoType(bytes(0x89, 'PNG', 0x0d, 0x0a, 0x1a, 0x0a))).toBeNull();
+    expect(sniffVideoType(bytes('OggS', 0, 2))).toBeNull();
+    expect(sniffVideoType(bytes('<!doctype html>webm'))).toBeNull();
+    expect(sniffVideoType(new Uint8Array())).toBeNull();
+    // A DocType past the first 64 bytes isn't looked for.
+    const padding = new Array<number>(70).fill(0);
+    const late = bytes(0x1a, 0x45, 0xdf, 0xa3, ...padding, 0x42, 0x82, 0x84, 'webm');
+    expect(sniffVideoType(late)).toBeNull();
+  });
+
+  it('is a separate list from images and sounds', () => {
+    expect(sniffImageType(ebml('webm'))).toBeNull();
+    expect(sniffAudioType(ebml('webm'))).toBeNull();
+  });
+});
+
+describe('music and video limits', () => {
+  it('gives music and video room, and raises the server total', () => {
+    expect(MEDIA_MUSIC_MAX_BYTES).toBe(10 * 1024 * 1024);
+    expect(MEDIA_VIDEO_MAX_BYTES).toBe(16 * 1024 * 1024);
+    expect(MEDIA_MAX_TOTAL_BYTES_PER_GUILD).toBe(500 * 1024 * 1024);
+    expect(MEDIA_VIDEO_ACCEPT.split(',')).toEqual(['.webm', 'video/webm']);
+  });
+
+  it('tells music from sounds by size', () => {
+    expect(mediaAudioKind(MEDIA_AUDIO_MAX_BYTES)).toBe('sound');
+    expect(mediaAudioKind(MEDIA_AUDIO_MAX_BYTES + 1)).toBe('music');
+    expect(mediaAudioKind(1)).toBe('sound');
+  });
+});
+
+describe('referencedMediaIds', () => {
+  const a = 'cmhx2k9z80000abcdefghijkl';
+  const b = 'cmhx2k9z80000abcdefghijkm';
+  const c = 'cmhx2k9z80000abcdefghijkn';
+
+  it('finds every /media/ address in nested JSON, with or without the host', () => {
+    const config = {
+      bonk: { sounds: [{ url: `/media/${a}.mp3` }] },
+      streamAlerts: {
+        alerts: [{ design: { media: { url: `https://dash.example.com/media/${b}.webm` } } }],
+        raidParty: { music: { tracks: [{ url: `/media/${c}.ogg` }] } },
+      },
+      note: 'no media here',
+      count: 3,
+      empty: null,
+    };
+    expect([...referencedMediaIds(config)].sort()).toEqual([a, b, c]);
+  });
+
+  it('ignores lookalikes and stops on loops', () => {
+    const looped: Record<string, unknown> = { text: `/media/${a}.svg /media/short.png` };
+    looped.self = looped;
+    expect(referencedMediaIds(looped).size).toBe(0);
+    expect(referencedMediaIds(`/media/${a}.png and /media/${b}.wav`).size).toBe(2);
+    expect(referencedMediaIds(`/media/${a}.webmx`).size).toBe(0);
+  });
+
+  it('adds to a set it is given, so several configs can be walked', () => {
+    const ids = referencedMediaIds({ x: `/media/${a}.gif` });
+    referencedMediaIds([`/media/${b}.mp3`], ids);
+    expect([...ids].sort()).toEqual([a, b]);
+  });
+});
+
 describe('media paths', () => {
   it('round-trips an id through its public path', () => {
     const id = 'cmhx2k9z80000abcdefghijkl';
@@ -91,6 +176,8 @@ describe('media paths', () => {
     expect(mediaPath(id, 'audio/mpeg')).toBe(`/media/${id}.mp3`);
     expect(mediaPath(id, 'audio/ogg')).toBe(`/media/${id}.ogg`);
     expect(mediaPath(id, 'audio/wav')).toBe(`/media/${id}.wav`);
+    expect(mediaPath(id, 'video/webm')).toBe(`/media/${id}.webm`);
+    expect(parseMediaFileName(`${id}.webm`)).toBe(id);
   });
 
   it('reads sound file names back too', () => {
@@ -103,6 +190,8 @@ describe('media paths', () => {
     expect(parseMediaFileName('../../etc/passwd')).toBeNull();
     expect(parseMediaFileName('cmhx2k9z80000abcdefghijkl.svg')).toBeNull();
     expect(parseMediaFileName('cmhx2k9z80000abcdefghijkl.m4a')).toBeNull();
+    expect(parseMediaFileName('cmhx2k9z80000abcdefghijkl.mkv')).toBeNull();
+    expect(parseMediaFileName('cmhx2k9z80000abcdefghijkl.mp4')).toBeNull();
     expect(parseMediaFileName('cmhx2k9z80000abcdefghijkl.mp3.html')).toBeNull();
     expect(parseMediaFileName('CMHX2K9Z80000ABCDEFGHIJKL.mp3')).toBeNull();
     expect(parseMediaFileName('short.png')).toBeNull();

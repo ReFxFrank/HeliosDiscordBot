@@ -13,7 +13,7 @@ vi.mock('./redis', () => ({ getRedis: () => ({}) }));
 vi.mock('./audit', () => ({ writeAuditLog: vi.fn() }));
 vi.mock('./viewer-rate-limit', () => ({ deckPressAllowed: vi.fn(async () => true) }));
 
-const { runDeckPress, deckActor } = await import('./frog-deck-press');
+const { runDeckPress, deckActor, deckPressBucket } = await import('./frog-deck-press');
 
 const GUILD = '1569957462147080303';
 const connected: TwitchBonkOverlayStatus = {
@@ -54,6 +54,18 @@ function deps(over: Partial<Record<string, unknown>> = {}) {
 
 const MOD = { kind: 'mod' as const, twitchUserId: '77', login: 'mossymod', name: 'MossyMod' };
 const DASH = { kind: 'dashboard' as const, userId: '42' };
+const DESK = {
+  kind: 'device' as const,
+  deviceId: 'desk000001',
+  name: 'Desk deck',
+  deviceKind: 'streamer' as const,
+};
+const MOD_DEVICE = {
+  kind: 'device' as const,
+  deviceId: 'mods000002',
+  name: 'Mod deck',
+  deviceKind: 'mods' as const,
+};
 const press = (
   action: TwitchDeckAction,
   extra: Partial<Parameters<typeof runDeckPress>[0]> = {},
@@ -236,5 +248,97 @@ describe('runDeckPress', () => {
   it('names who pressed in the logs', () => {
     expect(deckActor(MOD)).toBe('modpage:mossymod');
     expect(deckActor(DASH)).toBe('dashboard:42');
+  });
+});
+
+describe('runDeckPress from a Frog Deck device', () => {
+  it('ends the stream only with the second tap, then logs and audits it as the device', async () => {
+    const first = deps();
+    expect(
+      await runDeckPress(press({ type: 'stream', mode: 'stop' }, { who: DESK }), first.d as never),
+    ).toMatchObject({ ok: false, reason: 'confirm' });
+    expect(first.pushed).toEqual([]);
+
+    const { d, pushed } = deps();
+    const result = await runDeckPress(
+      press({ type: 'stream', mode: 'stop' }, { who: DESK, confirm: true }),
+      d as never,
+    );
+    expect(result).toEqual({ ok: true, message: 'Sent to OBS.', pressId: 'press-0001' });
+    expect(pushed[0]).toMatchObject({ by: 'Desk deck (device)' });
+    expect(d.allowed).toHaveBeenCalledWith(GUILD, 'device:desk000001');
+    expect(d.modLog).toHaveBeenCalledWith({
+      guildId: GUILD,
+      kind: 'deck',
+      action: 'stream',
+      detail: 'Pressed “End Stream” (End the stream) on the device “Desk deck”',
+      actor: 'device:Desk deck',
+      data: { button: 'deck-12', via: 'device', deviceId: 'desk000001', deviceKind: 'streamer' },
+    });
+    expect(d.audit).toHaveBeenCalledWith({
+      guildId: GUILD,
+      userId: 'device:desk000001',
+      action: 'twitch.deck.stream_stop',
+      module: 'TWITCH_CHAT',
+      after: {
+        button: 'deck-12',
+        label: 'End Stream',
+        device: 'Desk deck',
+        deviceKind: 'streamer',
+      },
+    });
+  });
+
+  it('logs every device press, and audits only stream presses', async () => {
+    const { d } = deps();
+    await runDeckPress(
+      press({ type: 'scene', scene: 'BRB' }, { who: MOD_DEVICE, label: 'BRB' }),
+      d as never,
+    );
+    expect(d.modLog).toHaveBeenCalledWith(
+      expect.objectContaining({ actor: 'device:Mod deck', action: 'scene' }),
+    );
+    expect(d.audit).not.toHaveBeenCalled();
+  });
+
+  it('gives each device its own press bucket, apart from the dashboard’s and the mods’', async () => {
+    expect(deckPressBucket(DESK)).toBe('device:desk000001');
+    expect(deckPressBucket(MOD_DEVICE)).toBe('device:mods000002');
+    expect(deckPressBucket(DASH)).toBe('dashboard');
+    expect(deckPressBucket(MOD)).toBe('mod');
+    const full = new Set(['device:mods000002']);
+    const allowed = vi.fn(async (_guildId: string, bucket: string) => !full.has(bucket));
+    const { d } = deps({ allowed });
+    expect(
+      await runDeckPress(press({ type: 'scene', scene: 'BRB' }, { who: MOD_DEVICE }), d as never),
+    ).toMatchObject({ ok: false, reason: 'rate_limited' });
+    expect(
+      await runDeckPress(press({ type: 'scene', scene: 'BRB' }, { who: DESK }), d as never),
+    ).toMatchObject({ ok: true });
+  });
+
+  it('tells a mods’ device who sets things up, and her own device where', async () => {
+    const off = { ...connected, obs: { ...connected.obs!, state: 'off' as const } };
+    const mods = deps({ readStatus: vi.fn(async () => off) });
+    expect(
+      (
+        await runDeckPress(
+          press({ type: 'scene', scene: 'BRB' }, { who: MOD_DEVICE }),
+          mods.d as never,
+        )
+      ).message,
+    ).toBe('Sent, but the streamer hasn’t connected OBS or Streamlabs to the deck yet.');
+    const desk = deps({ readStatus: vi.fn(async () => off) });
+    expect(
+      (await runDeckPress(press({ type: 'scene', scene: 'BRB' }, { who: DESK }), desk.d as never))
+        .message,
+    ).toMatch(/Connect your streaming app/);
+  });
+
+  it('names the device to the bot and in the logs', async () => {
+    const { d } = deps();
+    await runDeckPress(press({ type: 'say', message: 'Hydrate!' }, { who: DESK }), d as never);
+    expect(d.say).toHaveBeenCalledWith(GUILD, 'Hydrate!', 'device:Desk deck');
+    expect(deckActor(DESK)).toBe('device:Desk deck');
   });
 });

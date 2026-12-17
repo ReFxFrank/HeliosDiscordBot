@@ -17,6 +17,7 @@ import {
   ListChecks,
   Music,
   PanelTop,
+  PartyPopper,
   Plug,
   Quote,
   Radiation,
@@ -126,6 +127,7 @@ export function DashboardShell({
         label: 'Community',
         items: [
           { href: t('/alerts'), label: 'Chat Alerts', icon: icon(BellRing) },
+          { href: t('/stream-alerts'), label: 'Stream Alerts', icon: icon(PartyPopper) },
           { href: t('/quotes'), label: 'Quotes', icon: icon(Quote) },
           { href: t('/counters'), label: 'Counters', icon: icon(Calculator) },
           { href: t('/songs'), label: 'Song Requests', icon: icon(Music) },

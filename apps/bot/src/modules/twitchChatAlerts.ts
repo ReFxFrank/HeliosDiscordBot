@@ -388,10 +388,26 @@ export function botSubscriptions(
   ];
 }
 
+/**
+ * The broadcaster socket's subscriptions. `scopes` is what the stored token
+ * holds: Bits use (Stream Alerts' bit goals, power-ups included) needs
+ * bits:read and Twitch's Creator Goals need channel:read:goals, so they're
+ * only asked for when granted (no 403 noise for older connections).
+ */
 export function broadcasterSubscriptions(
   broadcasterId: string,
+  scopes: readonly string[] = [],
 ): [string, string, Record<string, string>][] {
   const condition = { broadcaster_user_id: broadcasterId };
+  const extra: [string, string, Record<string, string>][] = [];
+  if (scopes.includes('bits:read')) extra.push(['channel.bits.use', '1', condition]);
+  if (scopes.includes('channel:read:goals')) {
+    extra.push(
+      ['channel.goal.begin', '1', condition],
+      ['channel.goal.progress', '1', condition],
+      ['channel.goal.end', '1', condition],
+    );
+  }
   return [
     ['channel.hype_train.begin', '2', condition],
     ['channel.hype_train.end', '2', condition],
@@ -403,5 +419,6 @@ export function broadcasterSubscriptions(
     ['channel.charity_campaign.donate', '1', condition],
     ['channel.ad_break.begin', '1', condition],
     ['channel.channel_points_custom_reward_redemption.add', '1', condition],
+    ...extra,
   ];
 }

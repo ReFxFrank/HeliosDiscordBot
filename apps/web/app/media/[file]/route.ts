@@ -6,17 +6,21 @@ import { MediaCache, etagMatches } from '../../../lib/media-cache';
 export const dynamic = 'force-dynamic';
 
 const MB = 1024 * 1024;
-/** Popular files stay in memory (48 MB in all; images up to their 8 MB cap). */
-const cache = new MediaCache(48 * MB, 8 * MB);
+/**
+ * Popular files stay in memory: 64 MB in all, each up to 16 MB (an image's
+ * 8 MB cap, music up to 10 MB, a WebM video up to 16 MB).
+ */
+const cache = new MediaCache(64 * MB, 16 * MB);
 
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 /**
- * Serve an uploaded image or sound. Public on purpose: Discord has to fetch
- * images to show them in a message, and the OBS overlay plays the sounds. The
- * id is unguessable, the stored type was checked from the file's bytes at
- * upload, and the file never changes, so it can be cached for good. Sounds
- * also answer byte-range requests (Safari's <audio> needs them).
+ * Serve an uploaded image, sound, music file or video. Public on purpose:
+ * Discord has to fetch images to show them in a message, and the OBS overlays
+ * play the sounds, music and videos. The id is unguessable, the stored type
+ * was checked from the file's bytes at upload, and the file never changes, so
+ * it can be cached for good. Sounds, music and videos also answer byte-range
+ * requests (Safari's <audio> needs them, and <video> seeks and streams with them).
  */
 export async function GET(
   request: Request,
@@ -49,7 +53,7 @@ export async function GET(
   if (!asset) return new Response('Not found', { status: 404 });
 
   const size = asset.data.byteLength;
-  const audio = asset.contentType.startsWith('audio/');
+  const ranged = asset.contentType.startsWith('audio/') || asset.contentType.startsWith('video/');
   const headers: Record<string, string> = {
     'Content-Type': asset.contentType,
     'Content-Length': String(size),
@@ -58,7 +62,7 @@ export async function GET(
     'X-Content-Type-Options': 'nosniff',
     'Content-Disposition': `inline; filename="${file}"`,
   };
-  if (!audio) return new Response(asset.data, { headers });
+  if (!ranged) return new Response(asset.data, { headers });
 
   headers['Accept-Ranges'] = 'bytes';
   const range = parseByteRange(request.headers.get('range'), size);

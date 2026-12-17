@@ -1,5 +1,6 @@
 import { prisma } from '@refx/database';
 import { twitchChatConfigSchema, type TwitchChatConfig } from '@refx/shared';
+import { withoutDeckDevices } from './deck-device-config';
 
 /**
  * The guild and Twitch chat config behind a public channel page (/commands,
@@ -22,5 +23,6 @@ export async function loadPublicChannel(guildId: string): Promise<{
   if (!guild || !row?.enabled) return null;
   const parsed = twitchChatConfigSchema.safeParse(row.config ?? {});
   if (!parsed.success || !parsed.data.channel) return null;
-  return { guild, config: parsed.data, channel: parsed.data.channel };
+  // Public pages never see the Frog Deck devices (their nonces make the device links).
+  return { guild, config: withoutDeckDevices(parsed.data), channel: parsed.data.channel };
 }

@@ -25,6 +25,11 @@ import {
   TWITCH_DECK_COLUMNS_MIN,
   TWITCH_DECK_LABEL_MAX,
   TWITCH_DECK_SAY_MAX,
+  DECK_DEVICE_ID,
+  DECK_DEVICE_KINDS,
+  DECK_DEVICE_NONCE,
+  TWITCH_DECK_DEVICES_MAX,
+  TWITCH_DECK_DEVICE_NAME_MAX,
   isDeckColor,
   isDeckEmoji,
   isDeckIcon,
@@ -39,6 +44,7 @@ import {
   rewardIconPath,
 } from '../twitchRewardAlerts';
 import { twitchHomepageSchema } from './twitchHomepage';
+import { twitchStreamAlertsSchema } from './twitchStreamAlerts';
 
 /**
  * Twitch Chat module: a Fossabot-style bot in the streamer's Twitch chat.
@@ -2297,6 +2303,37 @@ export const twitchDeckButtonSchema = z.preprocess(
 );
 export type TwitchDeckButton = z.infer<typeof twitchDeckButtonSchema>;
 
+/**
+ * A Frog Deck device (the Wi-Fi touchscreen): its link is
+ * https://<site>/api/deck-device/<guildId>-<id>-<token>, where the token is an
+ * HMAC over the guild, the id and `nonce` (docs/plans/FROG-DECK-DEVICE-API.md).
+ * Removing the device or rotating the nonce ("New link") revokes the link.
+ * The nonce alone can't make a link (that needs the server's secret), but it
+ * still never leaves the server: strip it with `deckDevicesPublic` before a
+ * deck goes to a page, and with `withoutDeckDeviceNonces` before a log.
+ *
+ * The list is server-owned: only the device actions change it. Saving the
+ * deck section from the editor keeps the stored list (`deckKeepDevices`), so a
+ * stale tab can't bring back a removed device.
+ */
+export const twitchDeckDeviceSchema = z.object({
+  id: z.string().regex(DECK_DEVICE_ID),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Give the device a name.')
+    .max(
+      TWITCH_DECK_DEVICE_NAME_MAX,
+      `Device names are up to ${TWITCH_DECK_DEVICE_NAME_MAX} characters.`,
+    )
+    .refine((value) => !/\p{Cc}/u.test(value), 'Device names can’t have control characters.'),
+  kind: z.enum(DECK_DEVICE_KINDS).default('streamer'),
+  nonce: z.string().regex(DECK_DEVICE_NONCE),
+  /** ISO time it was added. */
+  createdAt: z.string().datetime(),
+});
+export type TwitchDeckDevice = z.infer<typeof twitchDeckDeviceSchema>;
+
 const deckSchema = z
   .object({
     columns: z.number().int().min(TWITCH_DECK_COLUMNS_MIN).max(TWITCH_DECK_COLUMNS_MAX).default(4),
@@ -2309,6 +2346,11 @@ const deckSchema = z
       .array(twitchDeckButtonSchema)
       .max(TWITCH_DECK_BUTTONS_MAX, `A deck holds up to ${TWITCH_DECK_BUTTONS_MAX} buttons.`)
       .default([]),
+    /** Linked Frog Deck devices (server-owned; see twitchDeckDeviceSchema). */
+    devices: z
+      .array(twitchDeckDeviceSchema)
+      .max(TWITCH_DECK_DEVICES_MAX, `Up to ${TWITCH_DECK_DEVICES_MAX} devices can be linked.`)
+      .default([]),
   })
   .superRefine((deck, ctx) => {
     const seen = new Set<string>();
@@ -2317,6 +2359,24 @@ const deckSchema = z
         ctx.addIssue({ code: 'custom', path: ['buttons', index, 'id'], message: 'Two buttons share an id.' });
       }
       seen.add(button.id);
+    });
+    const deviceIds = new Set<string>();
+    const deviceNames = new Set<string>();
+    deck.devices.forEach((device, index) => {
+      if (deviceIds.has(device.id)) {
+        ctx.addIssue({ code: 'custom', path: ['devices', index, 'id'], message: 'Two devices share an id.' });
+      }
+      deviceIds.add(device.id);
+      // Names go in the logs ("device:Desk deck"), so each one says which device it was.
+      const name = device.name.toLowerCase();
+      if (deviceNames.has(name)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['devices', index, 'name'],
+          message: 'Two devices share a name.',
+        });
+      }
+      deviceNames.add(name);
     });
   })
   .default({});
@@ -2880,6 +2940,7 @@ export const twitchChatConfigSchema = z.preprocess(
       deck: deckSchema,
       rewards: rewardsSchema,
       homepage: twitchHomepageSchema,
+      streamAlerts: twitchStreamAlertsSchema,
     })
     .superRefine((config, ctx) => {
       const defaultNames = new Map<string, TwitchDefaultKey>();
@@ -3272,6 +3333,7 @@ export const TWITCH_SECTIONS = [
   'deck',
   'rewards',
   'homepage',
+  'streamAlerts',
 ] as const satisfies readonly (keyof TwitchChatConfig)[];
 export type TwitchSection = (typeof TWITCH_SECTIONS)[number];
 
@@ -3374,6 +3436,14 @@ export const TWITCH_BROADCASTER_OPTIONAL_SCOPES = ['channel:manage:redemptions']
  */
 export const TWITCH_BROADCASTER_VIEWER_SITE_SCOPES = ['moderation:read', 'channel:read:vips'] as const;
 
+/**
+ * Broadcaster scope for Stream Alerts' Twitch goals (channel.goal.* and GET
+ * /goals), asked for on connect but not required: without it the Stream
+ * Alerts page says to reconnect. Kept out of TWITCH_BROADCASTER_OPTIONAL_SCOPES,
+ * which the TTS page checks for its reward.
+ */
+export const TWITCH_BROADCASTER_GOAL_SCOPES = ['channel:read:goals'] as const;
+
 /** Readable problems for the dashboard (the schema covers the rest). */
 export function twitchChatConfigProblems(config: unknown): string[] {
   const parsed = twitchChatConfigSchema.safeParse(config);
@@ -3399,9 +3469,20 @@ export function twitchChatConfigProblems(config: unknown): string[] {
       const label = data.deck?.buttons?.[issue.path[2]]?.label;
       return `Deck button “${label || issue.path[2] + 1}”: ${issue.message}`;
     }
+    if (section === 'deck' && index === 'devices' && typeof issue.path[2] === 'number') {
+      const name = data.deck?.devices?.[issue.path[2]]?.name;
+      return `Device “${name || issue.path[2] + 1}”: ${issue.message}`;
+    }
     if (section === 'rewards' && index === 'rewards' && typeof issue.path[2] === 'number') {
       const title = data.rewards?.rewards?.[issue.path[2]]?.title;
       return `Reward “${title || issue.path[2] + 1}”: ${issue.message}`;
+    }
+    if (section === 'streamAlerts' && index === 'alerts' && typeof issue.path[2] === 'number') {
+      const name = data.streamAlerts?.alerts?.[issue.path[2]]?.name;
+      return `Stream alert “${name || issue.path[2] + 1}”: ${issue.message}`;
+    }
+    if (section === 'streamAlerts' && index === 'raidParty') {
+      return `Raid party: ${issue.message}`;
     }
     return issue.message;
   });

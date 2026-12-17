@@ -89,6 +89,13 @@ const nextConfig: NextConfig = {
   // We lint the repo with our own flat ESLint config (`pnpm lint`), so skip
   // Next's separate build-time lint pass.
   eslint: { ignoreDuringBuilds: true },
+  // The middleware matcher covers /api/servers/<id>/media, and Next copies
+  // every body that passes through middleware up to this size (10 MB by
+  // default), cutting off anything bigger. Raid party music (10 MiB) and
+  // WebM videos (16 MiB) need more: at least MAX_BODY_BYTES in
+  // lib/media-upload-limits.ts (16 MiB + 64 KiB). The proxy in front must
+  // accept as much.
+  experimental: { middlewareClientMaxBodySize: '17mb' },
   // Security headers set at the app layer so they apply behind any edge proxy
   // (the production nginx doesn't add them; browsers ignore HSTS over plain
   // http, so local dev is unaffected).

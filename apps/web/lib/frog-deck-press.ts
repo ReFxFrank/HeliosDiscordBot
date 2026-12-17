@@ -3,12 +3,16 @@ import { prisma } from '@refx/database';
 import {
   bonkOverlayKey,
   deckActionNeedsConfirm,
+  deckDeviceActor,
+  deckDeviceBy,
+  deckDevicePressBucket,
   parseBonkOverlayStatus,
   pushBonkEvent,
   twitchChatConfigSchema,
   type TwitchBonkEventBody,
   type TwitchBonkOverlayStatus,
   type TwitchChatConfig,
+  type DeckDeviceKind,
   type TwitchDeckAction,
 } from '@refx/shared';
 import { writeAuditLog } from './audit';
@@ -26,17 +30,28 @@ import { deckPressAllowed } from './viewer-rate-limit';
 
 /**
  * One Frog Deck press, after the caller has checked who is pressing (the
- * dashboard's Manage Server, or a mod asked of Twitch fresh): the stream
- * confirm flag, the channel's press limit (the dashboard's own, or the
- * mods' shared one), then the event for the Bonk overlay or
- * the message for the bot, the logs, and the toast. Server only; everything
+ * dashboard's Manage Server, a mod asked of Twitch fresh, or a Frog Deck
+ * device's key): the stream confirm flag, the channel's press limit (the
+ * dashboard's own, the mods' shared one, or the device's own), then the
+ * event for the Bonk overlay or the message for the bot, the logs, and the
+ * toast. Server only; everything
  * it touches comes in through `deps`, so it's tested without Redis or a
  * database.
  */
 
 export type DeckPresser =
   | { kind: 'dashboard'; userId: string }
-  | { kind: 'mod'; twitchUserId: string; login: string; name: string };
+  | { kind: 'mod'; twitchUserId: string; login: string; name: string }
+  /** A Frog Deck device (its key checked by /api/deck-device): `deviceKind` is streamer or mods. */
+  | { kind: 'device'; deviceId: string; name: string; deviceKind: DeckDeviceKind };
+
+/**
+ * The channel's press bucket for this presser: the dashboard's, the mods'
+ * shared one, or one per device.
+ */
+export type DeckPressBucket = 'dashboard' | 'mod' | `device:${string}`;
+export const deckPressBucket = (who: DeckPresser): DeckPressBucket =>
+  who.kind === 'device' ? (deckDevicePressBucket(who.deviceId) as `device:${string}`) : who.kind;
 
 export interface DeckPressDeps {
   /** Push an event for the Bonk overlay. */
@@ -50,10 +65,11 @@ export interface DeckPressDeps {
   /** The overlay's heartbeat when fresh. */
   readStatus(guildId: string): Promise<TwitchBonkOverlayStatus | null>;
   /**
-   * The channel's press limit for this kind of presser: the dashboard has its
-   * own bucket, so mods pressing a lot can't lock the streamer out.
+   * The channel's press limit for this presser's bucket (deckPressBucket): the
+   * dashboard has its own, so mods pressing a lot can't lock the streamer out,
+   * and each device has its own.
    */
-  allowed(guildId: string, kind: DeckPresser['kind']): Promise<boolean>;
+  allowed(guildId: string, bucket: DeckPressBucket): Promise<boolean>;
   audit(entry: Parameters<typeof writeAuditLog>[0]): Promise<void>;
   modLog(entry: {
     guildId: string;
@@ -99,7 +115,7 @@ export const prismaDeckDeps: DeckPressDeps = {
       .catch(() => null);
     return freshBonkOverlayStatus(parseBonkOverlayStatus(raw));
   },
-  allowed: (guildId, kind) => deckPressAllowed(guildId, kind),
+  allowed: (guildId, bucket) => deckPressAllowed(guildId, bucket),
   audit: writeAuditLog,
   modLog: async (entry) => {
     await prisma.twitchModLog.create({ data: entry });
@@ -117,9 +133,31 @@ export async function loadDeckConfig(guildId: string): Promise<TwitchChatConfig 
   return parsed.success ? parsed.data : null;
 }
 
-/** The log's actor, like the TTS mod page's: "dashboard:<discord id>" or "modpage:<twitch login>". */
+/**
+ * The log's actor, like the TTS mod page's: "dashboard:<discord id>",
+ * "modpage:<twitch login>" or "device:<device name>".
+ */
 export const deckActor = (who: DeckPresser) =>
-  who.kind === 'dashboard' ? `dashboard:${who.userId}` : `modpage:${who.login}`;
+  who.kind === 'dashboard'
+    ? `dashboard:${who.userId}`
+    : who.kind === 'mod'
+      ? `modpage:${who.login}`
+      : deckDeviceActor(who.name);
+
+/** Who pressed, on the overlay's debug chip. */
+const deckBy = (who: DeckPresser) =>
+  who.kind === 'dashboard'
+    ? 'Dashboard'
+    : who.kind === 'mod'
+      ? `${who.name} (mod)`
+      : deckDeviceBy(who.name);
+
+/**
+ * Whose words a note is in: the dashboard's (where things are set up) for the
+ * streamer and her own device, the mods' (who to ask) for mods and a mods' device.
+ */
+const deckAudience = (who: DeckPresser): 'dashboard' | 'mod' =>
+  who.kind === 'mod' || (who.kind === 'device' && who.deviceKind === 'mods') ? 'mod' : 'dashboard';
 
 export async function runDeckPress(
   input: {
@@ -149,14 +187,14 @@ export async function runDeckPress(
           : 'Tap again to end the stream.',
     };
   }
-  if (!(await deps.allowed(guildId, who.kind))) {
+  if (!(await deps.allowed(guildId, deckPressBucket(who)))) {
     return {
       ok: false,
       reason: 'rate_limited',
       message: 'That’s a lot of presses. Wait a few seconds.',
     };
   }
-  const by = who.kind === 'dashboard' ? 'Dashboard' : `${who.name} (mod)`;
+  const by = deckBy(who);
   const pressId = deps.newId();
   const plan = planDeckPress(action, { modelActions: input.config.modelActions, pressId, by });
   if (plan.kind === 'error') return { ok: false, reason: 'gone', message: plan.message };
@@ -186,7 +224,7 @@ export async function runDeckPress(
       return { ok: false, reason: 'error', message: 'Couldn’t send it. Try again in a moment.' };
     }
     const status = await deps.readStatus(guildId).catch(() => null);
-    const note = deckPressNote(plan, status, who.kind);
+    const note = deckPressNote(plan, status, deckAudience(who));
     result = {
       ok: true,
       message: note ?? deckSentMessage(plan, deckStatusApp(status)),
@@ -206,6 +244,45 @@ export async function runDeckPress(
             action: `twitch.deck.stream_${action.mode}`,
             module: 'TWITCH_CHAT',
             after: { button: input.buttonId, label: input.label },
+          })
+          .catch(() => undefined)
+      : undefined,
+    // A device's stream presses are audited like the streamer's (userId is a
+    // plain column: "device:<id>" names no Discord user).
+    who.kind === 'device' && action.type === 'stream'
+      ? deps
+          .audit({
+            guildId,
+            userId: `device:${who.deviceId}`,
+            action: `twitch.deck.stream_${action.mode}`,
+            module: 'TWITCH_CHAT',
+            after: {
+              button: input.buttonId,
+              label: input.label,
+              device: who.name,
+              deviceKind: who.deviceKind,
+            },
+          })
+          .catch(() => undefined)
+      : undefined,
+    // Every device press is in the mod log (Logs, Frog Deck), named by the device.
+    who.kind === 'device'
+      ? deps
+          .modLog({
+            guildId,
+            kind: 'deck',
+            action: action.type,
+            detail: `Pressed “${input.label}” (${summary}) on the device “${who.name}”`.slice(
+              0,
+              500,
+            ),
+            actor: deckActor(who),
+            data: {
+              button: input.buttonId ?? '',
+              via: 'device',
+              deviceId: who.deviceId,
+              deviceKind: who.deviceKind,
+            },
           })
           .catch(() => undefined)
       : undefined,

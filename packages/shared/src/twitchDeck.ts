@@ -99,6 +99,63 @@ export const isDeckColor = (value: unknown): value is string =>
   typeof value === 'string' &&
   ((TWITCH_DECK_COLORS as readonly string[]).includes(value) || DECK_HEX_COLOR.test(value));
 
+/** The deck's own colours: face, the darker bottom edge, and the text. */
+export const DECK_SWATCHES: Record<TwitchDeckColor, { face: string; edge: string; ink: string }> = {
+  pink: { face: '#f4b9c4', edge: '#c9848f', ink: '#4a2c24' },
+  green: { face: '#a9cf8f', edge: '#6f9e5d', ink: '#2f3f22' },
+  cream: { face: '#fbf1de', edge: '#d8c29d', ink: '#4a2c24' },
+};
+
+function hexToRgb(hex: string): [number, number, number] {
+  const value = parseInt(hex.slice(1), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+const toHex = (rgb: [number, number, number]) =>
+  `#${rgb
+    .map((part) =>
+      Math.max(0, Math.min(255, Math.round(part)))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+
+/**
+ * How a button of this colour looks (the web deck and the Frog Deck device):
+ * a custom "#rrggbb" gets its own darker edge and a readable text colour.
+ * Anything that isn't a deck colour is drawn pink.
+ */
+export function deckButtonColors(color: string): { face: string; edge: string; ink: string } {
+  if (color === 'pink' || color === 'green' || color === 'cream') return DECK_SWATCHES[color];
+  const hex = DECK_HEX_COLOR.test(color) ? color : DECK_SWATCHES.pink.face;
+  const rgb = hexToRgb(hex);
+  const edge = toHex([rgb[0] * 0.72, rgb[1] * 0.72, rgb[2] * 0.72]);
+  // Relative luminance (sRGB), to pick dark or light text.
+  const channel = (value: number) => {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]);
+  return { face: hex, edge, ink: luminance > 0.36 ? '#2b1a15' : '#fffaf0' };
+}
+
+// ── Devices (the physical Frog Deck; see twitchDeckDevice.ts) ───────────────
+
+/** Most Frog Deck devices a channel can link. */
+export const TWITCH_DECK_DEVICES_MAX = 8;
+/** Longest device name ("Desk deck"). */
+export const TWITCH_DECK_DEVICE_NAME_MAX = 24;
+/**
+ * 'streamer': every button, like the dashboard deck. 'mods': only buttons
+ * marked "Mods can press", and only while the mods' deck is switched on.
+ */
+export const DECK_DEVICE_KINDS = ['streamer', 'mods'] as const;
+export type DeckDeviceKind = (typeof DECK_DEVICE_KINDS)[number];
+/** A device's id: 10 random lowercase letters and digits (no dashes, so the key splits cleanly). */
+export const DECK_DEVICE_ID = /^[a-z0-9]{10}$/;
+/** A device's nonce: random base64url, rotated by "New link" (the old key stops working). */
+export const DECK_DEVICE_NONCE = /^[A-Za-z0-9_-]{16,64}$/;
+
 // ── OBS commands ────────────────────────────────────────────────────────────
 
 export const DECK_MUTE_MODES = ['toggle', 'mute', 'unmute'] as const;

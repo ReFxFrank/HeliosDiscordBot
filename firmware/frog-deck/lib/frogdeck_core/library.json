@@ -1,0 +1,8 @@
+{
+  "name": "frogdeck_core",
+  "version": "1.0.0",
+  "description": "Frog Deck firmware: the pure logic (wire format, links, layout, timing). No Arduino or display code, so it also builds and is unit-tested on the host.",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": [{ "owner": "bblanchon", "name": "ArduinoJson", "version": "7.4.3" }]
+}

@@ -27,7 +27,8 @@ interface Envelope {
 export interface EventSubHandlers {
   /** A session is ready. `migrated` = subscriptions carried over from before. */
   onSession: (sessionId: string, migrated: boolean) => void | Promise<void>;
-  onNotification: (type: string, event: unknown) => void;
+  /** `messageId` is EventSub's metadata.message_id (events with no id of their own dedupe on it). */
+  onNotification: (type: string, event: unknown, messageId?: string) => void;
   onRevoked?: (type: string, status: string, condition: Record<string, string>) => void;
 }
 
@@ -158,7 +159,7 @@ export class EventSubSocket {
     }
     if (type === 'notification') {
       const subType = message.payload?.subscription?.type ?? message.metadata?.subscription_type;
-      if (subType) this.handlers.onNotification(subType, message.payload?.event);
+      if (subType) this.handlers.onNotification(subType, message.payload?.event, id);
       return;
     }
     if (type === 'revocation') {

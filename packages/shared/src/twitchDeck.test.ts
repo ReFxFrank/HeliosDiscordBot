@@ -162,7 +162,7 @@ describe('the deck section', () => {
 
   it('defaults to an empty four-column deck closed to mods', () => {
     const config = twitchChatConfigSchema.parse({});
-    expect(config.deck).toEqual({ columns: 4, modsEnabled: false, buttons: [] });
+    expect(config.deck).toEqual({ columns: 4, modsEnabled: false, buttons: [], devices: [] });
   });
 
   it('holds 32 buttons and 3 to 6 columns', () => {

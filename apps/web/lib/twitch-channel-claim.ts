@@ -82,6 +82,8 @@ export async function applyTwitchChatConfig(
   guildId: string,
   input: unknown,
   userId: string,
+  /** `deckDevices: 'write'`: the Frog Deck device actions only (see applyModuleConfig). */
+  options: { deckDevices?: 'keep' | 'write' } = {},
 ): Promise<ActionResult> {
   const channel =
     input && typeof input === 'object' && !Array.isArray(input)
@@ -89,12 +91,12 @@ export async function applyTwitchChatConfig(
       : null;
   const saved = channel ? await savedTwitchSettings(guildId) : null;
   if (!channel || (saved?.channel === channel && saved.holdsClaim)) {
-    return applyModuleConfig(guildId, 'TWITCH_CHAT', input, userId);
+    return applyModuleConfig(guildId, 'TWITCH_CHAT', input, userId, options);
   }
   return withTwitchChannelLock(prisma, channel, async () => {
     const problem = await twitchChannelProblem(guildId, channel);
     if (problem) return { ok: false, error: problem };
-    return applyModuleConfig(guildId, 'TWITCH_CHAT', input, userId);
+    return applyModuleConfig(guildId, 'TWITCH_CHAT', input, userId, options);
   });
 }
 

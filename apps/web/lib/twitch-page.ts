@@ -1,8 +1,13 @@
 import { prisma } from '@refx/database';
 import { twitchChatConfigSchema, type TwitchChatConfig } from '@refx/shared';
 import { guardGuildAccess } from './auth-guards';
+import { withoutDeckDevices } from './deck-device-config';
 
-/** What every Twitch dashboard page needs: access check, settings, on/off. */
+/**
+ * What every Twitch dashboard page needs: access check, settings, on/off.
+ * Without the Frog Deck devices (their nonces make the device links): the
+ * Devices card loads its own list (lib/frog-deck-device-list.ts).
+ */
 export async function loadTwitchPage(
   guildId: string,
 ): Promise<{ config: TwitchChatConfig; enabled: boolean }> {
@@ -12,7 +17,7 @@ export async function loadTwitchPage(
     select: { config: true, enabled: true },
   });
   return {
-    config: twitchChatConfigSchema.parse(row?.config ?? {}),
+    config: withoutDeckDevices(twitchChatConfigSchema.parse(row?.config ?? {})),
     enabled: Boolean(row?.enabled),
   };
 }

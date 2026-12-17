@@ -13,6 +13,9 @@ export default tseslint.config(
       '**/generated/**',
       '**/*.config.{js,cjs,mjs}',
       '**/next-env.d.ts',
+      // The standalone Bonk kit is plain browser scripts for OBS, checked by
+      // exports/build-zip.mjs instead.
+      'exports/**',
     ],
   },
   js.configs.recommended,

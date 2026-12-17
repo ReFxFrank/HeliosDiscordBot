@@ -92,6 +92,11 @@ export interface ChatRuntime {
   helix: TwitchHelix;
   /** The broadcaster's API client, when they connected their account. */
   broadcasterHelix(state: ChannelState): Promise<TwitchHelix | null>;
+  /**
+   * The EventSub types the broadcaster's own socket is subscribed to right now
+   * (empty without one), e.g. whether channel.bits.use counts bit goals.
+   */
+  broadcasterEvents(state: ChannelState): ReadonlySet<string>;
   bot: { id: string; login: string };
   startedAt: number;
   /** Loyalty points: earning, game state, refunds. */

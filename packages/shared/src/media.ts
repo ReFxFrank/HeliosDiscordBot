@@ -1,15 +1,16 @@
 /**
  * Images uploaded from the dashboard (welcome banners, card backgrounds, embed
- * images), plus short sounds for the Bonk overlay. The dashboard stores them
- * and serves them at /media/<id>.<ext>, a public address Discord and the bot
- * can both load.
+ * images), plus short sounds for the Bonk overlay, music and transparent WebM
+ * videos for Stream Alerts and the Raid Party. The dashboard stores them and
+ * serves them at /media/<id>.<ext>, a public address Discord and the bot can
+ * both load.
  */
 
 /** Discord shows embed images up to this size without trouble; bigger ones are rarely needed. */
 export const MEDIA_MAX_BYTES = 8 * 1024 * 1024;
 /** Per server: enough for banners and backgrounds without letting one server fill the database. */
 export const MEDIA_MAX_PER_GUILD = 100;
-export const MEDIA_MAX_TOTAL_BYTES_PER_GUILD = 200 * 1024 * 1024;
+export const MEDIA_MAX_TOTAL_BYTES_PER_GUILD = 500 * 1024 * 1024;
 
 export const MEDIA_TYPES = {
   'image/png': 'png',
@@ -83,19 +84,114 @@ export function sniffAudioType(bytes: Uint8Array): MediaAudioType | null {
   return null;
 }
 
-/** The public path an uploaded image or sound is served at. */
-export function mediaPath(id: string, type: MediaType | MediaAudioType): string {
+/**
+ * Music (the Raid Party's tracks, longer alert sounds): the same MP3, Ogg and
+ * WAV types as sounds, uploaded with `kind=music`. Stored as audio, so it is
+ * told apart from a sound by size alone (no new column): an audio file over
+ * MEDIA_AUDIO_MAX_BYTES is music (see mediaAudioKind).
+ */
+export const MEDIA_MUSIC_MAX_BYTES = 10 * 1024 * 1024;
+/** Music files a server may keep, counted apart from sounds so music never crowds out Bonk sounds. */
+export const MEDIA_MUSIC_MAX_PER_GUILD = 15;
+/** What the music file chooser accepts (the same types as sounds). */
+export const MEDIA_MUSIC_ACCEPT = MEDIA_AUDIO_ACCEPT;
+
+/** Whether a stored audio file counts as a sound or as music, by its size. */
+export function mediaAudioKind(byteSize: number): 'sound' | 'music' {
+  return byteSize > MEDIA_AUDIO_MAX_BYTES ? 'music' : 'sound';
+}
+
+/**
+ * Short videos for Stream Alerts and the Raid Party: WebM only, since OBS's
+ * browser can't play H.264 and MP4 has no transparency.
+ */
+export const MEDIA_VIDEO_TYPES = {
+  'video/webm': 'webm',
+} as const;
+export type MediaVideoType = keyof typeof MEDIA_VIDEO_TYPES;
+
+/** About 10 to 15 seconds of 1080p video with transparency. */
+export const MEDIA_VIDEO_MAX_BYTES = 16 * 1024 * 1024;
+/** Videos a server may keep (unused ones are cleared after an hour, like sounds). */
+export const MEDIA_VIDEO_MAX_PER_GUILD = 30;
+
+/** What the video file chooser accepts. */
+export const MEDIA_VIDEO_ACCEPT = '.webm,video/webm';
+
+/** How far into the file the WebM DocType is looked for. */
+const WEBM_SNIFF_BYTES = 64;
+
+/**
+ * The video type from the file's first bytes: an EBML header (1A 45 DF A3)
+ * whose DocType is "webm". Matroska (.mkv) shares the header but says
+ * "matroska", so it is refused, as is anything else.
+ */
+export function sniffVideoType(bytes: Uint8Array): MediaVideoType | null {
+  const at = (index: number): number => bytes[index] ?? -1;
+  if (at(0) !== 0x1a || at(1) !== 0x45 || at(2) !== 0xdf || at(3) !== 0xa3) return null;
+  const end = Math.min(bytes.length, WEBM_SNIFF_BYTES);
+  for (let index = 4; index + 2 < end; index += 1) {
+    // The DocType element (ID 42 82), then its size as a one-byte EBML number.
+    if (at(index) !== 0x42 || at(index + 1) !== 0x82) continue;
+    const sizeByte = at(index + 2);
+    if (sizeByte < 0 || (sizeByte & 0x80) === 0) continue;
+    const size = sizeByte & 0x7f;
+    const start = index + 3;
+    if (start + size > end) return null;
+    const docType = String.fromCharCode(...bytes.subarray(start, start + size));
+    return docType === 'webm' ? 'video/webm' : null;
+  }
+  return null;
+}
+
+/** The public path an uploaded image, sound or video is served at. */
+export function mediaPath(id: string, type: MediaType | MediaAudioType | MediaVideoType): string {
   const ext =
     type in MEDIA_TYPES
       ? MEDIA_TYPES[type as MediaType]
-      : MEDIA_AUDIO_TYPES[type as MediaAudioType];
+      : type in MEDIA_AUDIO_TYPES
+        ? MEDIA_AUDIO_TYPES[type as MediaAudioType]
+        : MEDIA_VIDEO_TYPES[type as MediaVideoType];
   return `/media/${id}.${ext}`;
 }
 
 /** Split `/media/<id>.<ext>`'s last part back into the id. Null when it isn't one of ours. */
 export function parseMediaFileName(file: string): string | null {
-  const match = /^([a-z0-9]{20,40})\.(png|jpg|gif|webp|mp3|ogg|wav)$/.exec(file);
+  const match = /^([a-z0-9]{20,40})\.(png|jpg|gif|webp|mp3|ogg|wav|webm)$/.exec(file);
   return match?.[1] ?? null;
+}
+
+/** A /media/<id>.<ext> address anywhere in a string (with or without the host). */
+const MEDIA_REFERENCE =
+  /\/media\/([a-z0-9]{20,40})\.(?:png|jpg|gif|webp|mp3|ogg|wav|webm)(?![a-z0-9])/g;
+/** How deep and how wide referencedMediaIds looks, so a huge or looping value can't hang it. */
+const REFERENCE_MAX_DEPTH = 32;
+const REFERENCE_MAX_NODES = 50_000;
+
+/**
+ * The ids of every uploaded file a config mentions: each /media/<id>.<ext>
+ * found in any string, at any depth (up to a limit), in objects and arrays.
+ * The unused-media sweeper keeps these, so a sound or video used anywhere is
+ * never deleted.
+ */
+export function referencedMediaIds(value: unknown, into: Set<string> = new Set()): Set<string> {
+  let nodes = 0;
+  const seen = new Set<object>();
+  const walk = (node: unknown, depth: number): void => {
+    nodes += 1;
+    if (nodes > REFERENCE_MAX_NODES || depth > REFERENCE_MAX_DEPTH) return;
+    if (typeof node === 'string') {
+      if (!node.includes('/media/')) return;
+      for (const match of node.matchAll(MEDIA_REFERENCE)) if (match[1]) into.add(match[1]);
+      return;
+    }
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    const children = Array.isArray(node) ? node : Object.values(node);
+    for (const child of children) walk(child, depth + 1);
+  };
+  walk(value, 0);
+  return into;
 }
 
 export function formatBytes(bytes: number): string {

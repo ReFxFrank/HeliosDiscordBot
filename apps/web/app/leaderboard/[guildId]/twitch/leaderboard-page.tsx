@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { BRAND, publicPagePath, twitchChatConfigSchema } from '@refx/shared';
 import { prisma } from '@refx/database';
+import { withoutDeckDevices } from '../../../../lib/deck-device-config';
 import { getTwitchAvatars } from '../../../../lib/twitch-avatars';
 import { publicPageAllowed } from '../../../../lib/public-rate-limit';
 import {
@@ -43,7 +44,8 @@ const loadPublicBoard = cache(async (guildId: string) => {
   ]);
   if (!guild) return null;
   const parsed = twitchChatConfigSchema.safeParse(configRow?.config ?? {});
-  const config = parsed.success ? parsed.data : null;
+  // Without the Frog Deck devices: a public page never sees them.
+  const config = parsed.success ? withoutDeckDevices(parsed.data) : null;
   if (!config?.channel || !config.points.enabled || !config.points.publicLeaderboard) return null;
   return { guild, config, channel: config.channel, chatOn: configRow?.enabled ?? false };
 });

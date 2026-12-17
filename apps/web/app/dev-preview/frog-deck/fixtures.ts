@@ -5,6 +5,7 @@ import {
   type TwitchBonkOverlayStatus,
   type TwitchChatConfig,
 } from '@refx/shared';
+import type { DeckDeviceRow } from '../../../lib/frog-deck-device-admin';
 
 /**
  * DEV ONLY: made-up Frog Deck data for the previews (/dev-preview/frog-deck
@@ -13,6 +14,35 @@ import {
  */
 
 export const PREVIEW_GUILD_ID = '100000000000000001';
+
+/**
+ * Two Frog Deck devices for the Devices card (the 2-pack): hers, online on
+ * the latest firmware, and a mod's, never set up. `now`: the page's render time.
+ */
+export function previewDevices(now: number): DeckDeviceRow[] {
+  return [
+    {
+      id: 'desk000001',
+      name: 'Desk deck',
+      kind: 'streamer',
+      createdAt: new Date(now - 3 * 86_400_000).toISOString(),
+      lastSeen: now - 4_000,
+      firmware: '1.0.0',
+      driver: 'st7789',
+      masked: 'https://thesleepyfroggo.com/api/deck-device/…Q2xX',
+    },
+    {
+      id: 'mods000002',
+      name: 'Mod deck',
+      kind: 'mods',
+      createdAt: new Date(now - 86_400_000).toISOString(),
+      lastSeen: null,
+      firmware: null,
+      driver: null,
+      masked: 'https://thesleepyfroggo.com/api/deck-device/…mZQ9',
+    },
+  ];
+}
 const HOTKEY = (n: number) => `${'0'.repeat(31)}${n}`;
 
 export function previewStatus(

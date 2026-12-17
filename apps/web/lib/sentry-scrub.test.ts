@@ -20,6 +20,38 @@ describe('scrubUrl', () => {
   });
 });
 
+describe('Frog Deck device keys', () => {
+  const DEVICE_KEY = '123456789012345678-abcdefghij-AAAAbbbbCCCCddddEEEEffff0123_-b9';
+  it('hides a device key in a device API path', () => {
+    expect(scrubUrl(`https://thesleepyfroggo.com/api/deck-device/${DEVICE_KEY}/press`)).toBe(
+      'https://thesleepyfroggo.com/api/deck-device/[key]/press',
+    );
+    expect(scrubUrl(`/api/deck-device/${DEVICE_KEY}/status?x=1`)).toBe(
+      '/api/deck-device/[key]/status',
+    );
+  });
+  it('hides a device key anywhere in text, and any device API path segment', () => {
+    expect(scrubText(`bad link ${DEVICE_KEY} here`)).toBe('bad link [key] here');
+    expect(scrubText('POST /api/deck-device/not-a-real-key/hello')).toBe(
+      'POST /api/deck-device/[key]/hello',
+    );
+  });
+  it('scrubs it from a whole event', () => {
+    const event = scrubSentryEvent({
+      transaction: `POST /api/deck-device/${DEVICE_KEY}/press`,
+      request: {
+        url: `https://thesleepyfroggo.com/api/deck-device/${DEVICE_KEY}/press`,
+        headers: {
+          'x-invoke-path': `/api/deck-device/${DEVICE_KEY}/press`,
+          'next-url': `/api/deck-device/${DEVICE_KEY}/press`,
+        },
+      },
+    });
+    expect(JSON.stringify(event)).not.toContain(DEVICE_KEY.slice(30));
+    expect(event.transaction).toBe('POST /api/deck-device/[key]/press');
+  });
+});
+
 describe('scrubText', () => {
   it('hides keys and query values inside messages', () => {
     expect(scrubText(`fetch failed for /api/bonk/${KEY}?token=abc&x=1`)).toBe(

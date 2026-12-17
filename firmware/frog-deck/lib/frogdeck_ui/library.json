@@ -1,0 +1,8 @@
+{
+  "name": "frogdeck_ui",
+  "version": "1.0.0",
+  "description": "Frog Deck firmware: drawing the screens with LovyanGFX. Draws on any lgfx::LovyanGFX (the panel or a sprite), so the device and the host simulator share it.",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": [{ "owner": "lovyan03", "name": "LovyanGFX", "version": "1.3.1" }]
+}
