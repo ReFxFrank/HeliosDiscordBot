@@ -22,6 +22,7 @@ import {
 } from './rewards-form';
 
 const PRICING = { vipDiscount: 0, modsFree: true };
+const OVERLAY = { enabled: true, seconds: 6, volume: 60, showInput: true };
 
 const reward = (over: Partial<Reward> = {}): Reward => ({
   ...blankReward('reward-1'),
@@ -112,20 +113,42 @@ describe('rewards form', () => {
     const prepared = prepareRewards({
       enabled: true,
       viewerSite: false,
+      overlay: OVERLAY,
       pricing: PRICING,
       rewards: [
-        reward({ title: ' Hydrate ', command: '!Hydrate', aliases: ['WATER', 'water', 'hydrate', ''] }),
+        reward({
+          title: ' Hydrate ',
+          command: '!Hydrate',
+          aliases: ['WATER', 'water', 'hydrate', ''],
+          color: ' #3fae6a ',
+          icon: ' /media/abcdefghijklmnopqrst.png ',
+        }),
       ],
     });
     expect(prepared.rewards[0]).toMatchObject({
       title: 'Hydrate',
       command: 'hydrate',
       aliases: ['water'],
+      color: '#3FAE6A',
+      icon: '/media/abcdefghijklmnopqrst.png',
     });
   });
 
+  it('gives new rewards Twitch purple and the default icon', () => {
+    expect(blankReward('r')).toMatchObject({ color: '#9147FF', icon: '' });
+  });
+
+  it('catches empty on-screen alert boxes', () => {
+    const check = (overlay: Partial<typeof OVERLAY>) =>
+      rewardsProblem({ enabled: true, viewerSite: false, overlay: { ...OVERLAY, ...overlay }, pricing: PRICING, rewards: [] });
+    expect(check({})).toBeNull();
+    expect(check({ seconds: Number.NaN })).toBe('On-screen alerts: use 3 to 20 seconds.');
+    expect(check({ seconds: 30 })).toBe('On-screen alerts: use 3 to 20 seconds.');
+    expect(check({ volume: 101 })).toBe('On-screen alerts: use a chime volume from 0 to 100 percent.');
+  });
+
   it('catches empty boxes before the schema does', () => {
-    const check = (over: Partial<Reward>) => rewardsProblem({ enabled: true, viewerSite: false, pricing: PRICING, rewards: [reward(over)] });
+    const check = (over: Partial<Reward>) => rewardsProblem({ enabled: true, viewerSite: false, overlay: OVERLAY, pricing: PRICING, rewards: [reward(over)] });
     expect(check({})).toBeNull();
     expect(check({ title: ' ' })).toBe('Give every reward a name.');
     expect(check({ command: '' })).toBe('Hydrate🫗: give it a chat command.');
@@ -136,12 +159,13 @@ describe('rewards form', () => {
       rewardsProblem({
         enabled: true,
         viewerSite: false,
+        overlay: OVERLAY,
         pricing: PRICING,
         rewards: Array.from({ length: TWITCH_REWARDS_MAX + 1 }, (_, i) => reward({ id: `r${i}` })),
       }),
     ).toBe(`${TWITCH_REWARDS_MAX} rewards at most.`);
     const vip = (vipDiscount: number) =>
-      rewardsProblem({ enabled: true, viewerSite: false, pricing: { vipDiscount, modsFree: true }, rewards: [reward()] });
+      rewardsProblem({ enabled: true, viewerSite: false, overlay: OVERLAY, pricing: { vipDiscount, modsFree: true }, rewards: [reward()] });
     expect(vip(90)).toBeNull();
     for (const bad of [Number.NaN, 91, -5, 12.5]) {
       expect(vip(bad)).toBe('VIP discount: use a whole number from 0 to 90 percent.');
@@ -177,6 +201,7 @@ describe('rewards form', () => {
     const issues = rewardIssues(config, {
       enabled: true,
       viewerSite: false,
+      overlay: OVERLAY,
       pricing: PRICING,
       rewards: [reward(), reward({ id: 'ok', command: 'free', cost: 0 })],
     });
@@ -223,6 +248,6 @@ describe('the viewer site card', () => {
       reward({ id: 'b' }),
       reward({ id: 'c', allowWeb: true, enabled: false }),
     ];
-    expect(webRewardCount({ ...base.rewards, viewerSite: false, rewards })).toEqual({ shown: 1, total: 2 });
+    expect(webRewardCount({ ...base.rewards, viewerSite: false, overlay: OVERLAY, rewards })).toEqual({ shown: 1, total: 2 });
   });
 });

@@ -15,7 +15,8 @@ export interface PondTab {
   current?: 'page' | 'true';
 }
 
-export type ChannelPage = 'commands' | 'emotes' | 'rewards' | 'me' | 'tts' | 'leaderboard';
+/** 'ttsqueue' is the mods' TTS queue: never a tab of its own, it counts as part of TTS. */
+export type ChannelPage = 'commands' | 'emotes' | 'rewards' | 'me' | 'tts' | 'ttsqueue' | 'leaderboard';
 
 /**
  * The channel's public pages as tabs for the froggo frame, the current one
@@ -64,6 +65,7 @@ export function channelTabs(
     .map((tab): PondTab => {
       if (tab.key === page) return { ...tab, current: 'page' };
       if (page === 'me' && tab.key === 'rewards') return { ...tab, current: 'true' };
+      if (page === 'ttsqueue' && tab.key === 'tts') return { ...tab, current: 'true' };
       return tab;
     });
 }

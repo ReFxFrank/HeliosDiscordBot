@@ -161,3 +161,27 @@ export async function viewerTtsAllowed(
   if (!ip) return true;
   return takeViewerLimit(store, 'viewer-tts-ip', hashIp(ip), VIEWER_TTS_IP_LIMITS, { failClosed: true });
 }
+
+/**
+ * Per mod and server, for approving or rejecting TTS on the mods' queue page.
+ * Generous: a mod clearing a busy queue clicks fast, and each click only
+ * moves one waiting message on.
+ */
+export const VIEWER_TTS_MOD_LIMITS: readonly LimitWindow[] = [
+  { limit: 120, seconds: 60 },
+  { limit: 1500, seconds: 3600 },
+];
+
+/**
+ * An approve or reject from the mods' TTS queue, per mod on this server.
+ * Fails closed like the other actions that change something.
+ */
+export function viewerTtsModAllowed(
+  guildId: string,
+  twitchUserId: string,
+  store: CounterStore = getRedis(),
+): Promise<boolean> {
+  return takeViewerLimit(store, 'viewer-tts-mod', `${guildId}:${twitchUserId}`, VIEWER_TTS_MOD_LIMITS, {
+    failClosed: true,
+  });
+}

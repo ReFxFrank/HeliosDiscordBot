@@ -1,4 +1,7 @@
 import {
+  REWARD_ALERT_DEFAULT_COLOR,
+  REWARD_ALERT_SECONDS_MAX,
+  REWARD_ALERT_SECONDS_MIN,
   TWITCH_REWARDS_MAX,
   TWITCH_REWARD_COOLDOWN_MAX,
   TWITCH_REWARD_DEFAULT_MESSAGE,
@@ -46,6 +49,8 @@ export const blankReward = (id: string): Reward => ({
   whenOffline: false,
   skipQueue: false,
   allowWeb: false,
+  color: REWARD_ALERT_DEFAULT_COLOR,
+  icon: '',
 });
 
 /** Every command name and alias the rewards use. */
@@ -219,6 +224,8 @@ export function prepareRewards(section: Rewards): Rewards {
         description: reward.description.trim(),
         inputHint: reward.inputHint.trim(),
         message: reward.message.trim(),
+        color: reward.color.trim().toUpperCase(),
+        icon: reward.icon.trim(),
       };
     }),
   };
@@ -232,6 +239,12 @@ export function rewardsProblem(section: Rewards): string | null {
   if (section.rewards.length > TWITCH_REWARDS_MAX) return `${TWITCH_REWARDS_MAX} rewards at most.`;
   if (!isWhole(section.pricing.vipDiscount, 0, TWITCH_REWARD_VIP_DISCOUNT_MAX)) {
     return `VIP discount: use a whole number from 0 to ${TWITCH_REWARD_VIP_DISCOUNT_MAX} percent.`;
+  }
+  if (!isWhole(section.overlay.seconds, REWARD_ALERT_SECONDS_MIN, REWARD_ALERT_SECONDS_MAX)) {
+    return `On-screen alerts: use ${REWARD_ALERT_SECONDS_MIN} to ${REWARD_ALERT_SECONDS_MAX} seconds.`;
+  }
+  if (!isWhole(section.overlay.volume, 0, 100)) {
+    return 'On-screen alerts: use a chime volume from 0 to 100 percent.';
   }
   for (const reward of section.rewards) {
     if (!reward.title.trim()) return 'Give every reward a name.';

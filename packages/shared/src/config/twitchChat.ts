@@ -14,6 +14,15 @@ import {
   TWITCH_MODEL_EXPRESSION_MODES,
   type TwitchBonkSoundRef,
 } from '../twitchBonk';
+import {
+  REWARD_ALERT_COLOR,
+  REWARD_ALERT_DEFAULT_COLOR,
+  REWARD_ALERT_SECONDS_DEFAULT,
+  REWARD_ALERT_SECONDS_MAX,
+  REWARD_ALERT_SECONDS_MIN,
+  REWARD_ALERT_VOLUME_DEFAULT,
+  rewardIconPath,
+} from '../twitchRewardAlerts';
 import { twitchHomepageSchema } from './twitchHomepage';
 
 /**
@@ -2254,6 +2263,22 @@ export const twitchRewardSchema = z.object({
    * reward; it only matters while the site is on.
    */
   allowWeb: z.boolean().default(false),
+  /** The on-screen alert's colour (the block behind the icon), like Twitch's reward colour. */
+  color: z
+    .string()
+    .trim()
+    .regex(REWARD_ALERT_COLOR, 'Pick a colour like #9147FF.')
+    .default(REWARD_ALERT_DEFAULT_COLOR),
+  /**
+   * The on-screen alert's icon: an image uploaded on the Rewards page ('' =
+   * the default). Only uploads, so the overlay's Content-Security-Policy lets it load.
+   */
+  icon: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((value) => value === '' || rewardIconPath(value) !== null, 'Upload the icon on this page.')
+    .default(''),
 });
 export type TwitchReward = z.infer<typeof twitchRewardSchema>;
 export type TwitchRewardInputValues = z.input<typeof twitchRewardSchema>;
@@ -2280,6 +2305,33 @@ export const twitchRewardPricingSchema = z
   .default({});
 export type TwitchRewardPricing = z.infer<typeof twitchRewardPricingSchema>;
 
+/**
+ * The on-screen alerts (the OBS overlay at /overlay/rewards/<key>): a card
+ * for every redeem, like Twitch's channel points ones.
+ */
+export const twitchRewardOverlaySchema = z
+  .object({
+    enabled: z.boolean().default(true),
+    /** How long each alert stays up. */
+    seconds: z
+      .number()
+      .int('Use a whole number of seconds.')
+      .min(REWARD_ALERT_SECONDS_MIN, `Use ${REWARD_ALERT_SECONDS_MIN} to ${REWARD_ALERT_SECONDS_MAX} seconds.`)
+      .max(REWARD_ALERT_SECONDS_MAX, `Use ${REWARD_ALERT_SECONDS_MIN} to ${REWARD_ALERT_SECONDS_MAX} seconds.`)
+      .default(REWARD_ALERT_SECONDS_DEFAULT),
+    /** The chime's volume in percent (0 = silent). */
+    volume: z
+      .number()
+      .int('Use a whole number of percent.')
+      .min(0, 'Use 0 to 100 percent.')
+      .max(100, 'Use 0 to 100 percent.')
+      .default(REWARD_ALERT_VOLUME_DEFAULT),
+    /** Show what the viewer typed (after the blocked terms check). */
+    showInput: z.boolean().default(true),
+  })
+  .default({});
+export type TwitchRewardOverlay = z.infer<typeof twitchRewardOverlaySchema>;
+
 const rewardsSchema = z
   .object({
     enabled: z.boolean().default(true),
@@ -2290,6 +2342,7 @@ const rewardsSchema = z
      */
     viewerSite: z.boolean().default(false),
     pricing: twitchRewardPricingSchema,
+    overlay: twitchRewardOverlaySchema,
     rewards: z
       .array(twitchRewardSchema)
       .max(TWITCH_REWARDS_MAX, `${TWITCH_REWARDS_MAX} rewards at most.`)

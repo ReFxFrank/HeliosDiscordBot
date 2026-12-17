@@ -24,7 +24,8 @@ export function ViewerBar({
 }: {
   guildId: string;
   channel: string;
-  page: 'rewards' | 'me' | 'tts';
+  /** 'ttsqueue' = the mods' TTS queue (no balance shown: nothing is spent there). */
+  page: 'rewards' | 'me' | 'tts' | 'ttsqueue';
   viewer: { name: string; login: string } | null;
   balance: number;
   currency: string;
@@ -49,9 +50,11 @@ export function ViewerBar({
             <span className="trw-viewer-name">
               Signed in as <strong>{viewer.name}</strong>
             </span>
-            <span className="trw-balance">
-              <strong>{balance.toLocaleString('en-US')}</strong> {currency}
-            </span>
+            {page !== 'ttsqueue' && (
+              <span className="trw-balance">
+                <strong>{balance.toLocaleString('en-US')}</strong> {currency}
+              </span>
+            )}
           </div>
           <div className="trw-viewer-links">
             {page === 'rewards' ? (
@@ -90,7 +93,9 @@ export function ViewerBar({
               ? `Sign in with Twitch to see your ${currency} and your redemptions.`
               : page === 'tts'
                 ? `Sign in with Twitch to see your ${currency} and send a TTS.`
-                : `Anyone can look. Sign in with Twitch to see your ${currency} and redeem.`}
+                : page === 'ttsqueue'
+                  ? 'This page is for the channel’s mods. Sign in with Twitch to approve TTS messages.'
+                  : `Anyone can look. Sign in with Twitch to see your ${currency} and redeem.`}
           </p>
           <a className="trw-btn trw-btn-twitch" href={viewerLoginHref(guildId, page)}>
             Sign in with Twitch

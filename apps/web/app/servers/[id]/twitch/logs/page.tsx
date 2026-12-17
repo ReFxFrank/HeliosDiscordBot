@@ -62,7 +62,13 @@ export default async function TwitchLogsPage({
           who: [
             row.userLogin,
             row.actor && row.actor !== 'bot'
-              ? `by ${row.actor.startsWith('dashboard:') ? 'dashboard' : row.actor}`
+              ? `by ${
+                  row.actor.startsWith('dashboard:')
+                    ? 'dashboard'
+                    : row.actor.startsWith('modpage:')
+                      ? `${row.actor.slice('modpage:'.length)} (mod page)`
+                      : row.actor
+                }`
               : '',
           ]
             .filter(Boolean)

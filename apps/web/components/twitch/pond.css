@@ -1554,3 +1554,54 @@
     transform: none !important;
   }
 }
+/* ── The mods' TTS queue ─────────────────────────────────────────────────── */
+
+.hp.pond .trw-queue-note {
+  padding: 14px 18px;
+  border: 2px solid var(--pond-honey-line);
+  background: var(--pond-honey-bg);
+  color: var(--pond-honey-ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.hp.pond .trw-queue-lead {
+  margin: 0 4px 12px;
+  color: var(--hp-text-2);
+  font-size: 1rem;
+  text-align: center;
+}
+.hp.pond .trw-queue-status {
+  margin: 0 4px 10px;
+  text-align: center;
+}
+.hp.pond .trw-queue-row {
+  gap: 8px;
+}
+/* Just arrived: sage for a few seconds (#2f5a2b ring on #e4efd6). */
+.hp.pond .trw-queue-row[data-new] {
+  border-color: var(--hp-sage-ink);
+  background: var(--hp-bg-sage);
+  box-shadow: none;
+}
+.hp.pond .trw-queue-who {
+  color: var(--hp-text);
+  font-size: 1.0625rem;
+}
+.hp.pond .trw-queue-who strong {
+  font-weight: 800;
+}
+.hp.pond .trw-queue-login {
+  color: var(--hp-text-3);
+  font-size: 0.875rem;
+}
+.hp.pond .trw-queue-text {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--hp-surface);
+  color: var(--hp-text);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.hp.pond .trw-queue-decide .trw-btn {
+  min-height: 44px;
+}

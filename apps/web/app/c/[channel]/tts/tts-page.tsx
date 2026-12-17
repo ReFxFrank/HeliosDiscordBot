@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { Mic, Radio } from 'lucide-react';
+import Link from 'next/link';
+import { Mic, Radio, ShieldCheck } from 'lucide-react';
 import { balanceOf, openTwitchStream, prisma, ttsWebUsage, viewerTtsRequests } from '@refx/database';
 import { BRAND, publicPagePath, rewardPerks, ttsPrice, viewerSiteOpen } from '@refx/shared';
 import { PublicChannelShell } from '../../../../components/twitch/public-channel-shell';
@@ -19,7 +20,7 @@ import {
 import { NO_ROLES, viewerRewardRoles } from '../../../../lib/viewer-roles';
 import { loginIgnored, signInNotice, viewerLoginHref } from '../../../../lib/viewer-rewards';
 import { readViewer } from '../../../../lib/viewer-session';
-import { viewerSiteByChannel } from '../../../../lib/viewer-site';
+import { viewerSiteByChannel, viewerSitePath } from '../../../../lib/viewer-site';
 import { ttsHistoryStatus, ttsHistoryVoice, ttsSendState, ttsVoiceOptions } from '../../../../lib/viewer-tts';
 import { SlowDown } from '../../../leaderboard/slow-down';
 import { ViewerBar } from '../viewer-bar';
@@ -145,6 +146,13 @@ export async function TtsPage({ route, searchParams }: { route: ChannelRoute; se
             .filter(Boolean)
             .join(' · ')}
         </span>
+        {/* Only for the people who can use it (kept roles: it's just a link). */}
+        {tts.requireApproval && (roles.broadcaster || roles.moderator) && (
+          <Link href={viewerSitePath(channel, 'ttsqueue')} prefetch={false} className="trw-link-button">
+            <ShieldCheck aria-hidden className="trw-icon" />
+            Approve messages
+          </Link>
+        )}
       </div>
 
       <TtsForm

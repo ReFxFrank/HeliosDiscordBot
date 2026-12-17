@@ -5,18 +5,19 @@
  *
  * Every channel has the long addresses:
  *   /commands/<guildId>, /emotes/<guildId>, /leaderboard/<guildId>/twitch,
- *   /c/<channel>, /c/<channel>/me, /c/<channel>/tts
+ *   /c/<channel>, /c/<channel>/me, /c/<channel>/tts, /c/<channel>/tts/queue
  * The channel that owns this site's homepage (HOMEPAGE_CHANNEL) gets short
- * ones instead: /commands, /emotes, /leaderboard, /rewards, /rewards/me and
- * /tts. Its long addresses permanently redirect to the short ones, so links
+ * ones instead: /commands, /emotes, /leaderboard, /rewards, /rewards/me, /tts
+ * and /tts/queue (the mods' TTS approval page, never indexed or linked as a
+ * tab). Its long addresses permanently redirect to the short ones, so links
  * posted before keep working. No imports, so anything can use it cheaply.
  */
 
-export const PUBLIC_PAGES = ['commands', 'emotes', 'leaderboard', 'rewards', 'me', 'tts'] as const;
+export const PUBLIC_PAGES = ['commands', 'emotes', 'leaderboard', 'rewards', 'me', 'tts', 'ttsqueue'] as const;
 export type PublicPage = (typeof PUBLIC_PAGES)[number];
 
 /** The viewer site's pages (keyed by channel; the others are keyed by server id). */
-export type ViewerSitePage = Extract<PublicPage, 'rewards' | 'me' | 'tts'>;
+export type ViewerSitePage = Extract<PublicPage, 'rewards' | 'me' | 'tts' | 'ttsqueue'>;
 
 /** The homepage channel's short addresses. */
 export const SHORT_PUBLIC_PATHS: Readonly<Record<PublicPage, string>> = {
@@ -26,6 +27,7 @@ export const SHORT_PUBLIC_PATHS: Readonly<Record<PublicPage, string>> = {
   rewards: '/rewards',
   me: '/rewards/me',
   tts: '/tts',
+  ttsqueue: '/tts/queue',
 };
 
 const TWITCH_LOGIN = /^[a-z0-9_]{3,25}$/;
@@ -69,7 +71,9 @@ export function viewerSitePagePath(
 ): string {
   if (usesShortPublicPaths(channel, homepageChannel)) return SHORT_PUBLIC_PATHS[page];
   const base = `/c/${encodeURIComponent(channel)}`;
-  return page === 'rewards' ? base : `${base}/${page}`;
+  if (page === 'rewards') return base;
+  // The mods' approval page sits under the TTS page it moderates.
+  return page === 'ttsqueue' ? `${base}/tts/queue` : `${base}/${page}`;
 }
 
 /**
@@ -85,7 +89,7 @@ export function publicPagePath(
   homepageChannel: string | null | undefined,
   options: PublicPageOptions = {},
 ): string {
-  if (page === 'rewards' || page === 'me' || page === 'tts') {
+  if (page === 'rewards' || page === 'me' || page === 'tts' || page === 'ttsqueue') {
     return viewerSitePagePath(page, channel, homepageChannel);
   }
   const query = page === 'leaderboard' && options.sort === 'watch' ? '?sort=watch' : '';

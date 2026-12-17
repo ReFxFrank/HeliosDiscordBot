@@ -7,6 +7,12 @@ import type { RewardOutboxStore as Store } from './twitchRewardOutbox';
 // The outbox gets a fake store below; the real database is never touched.
 vi.mock('@refx/database', () => ({}));
 vi.mock('./twitchChatData', () => ({ writeModLog: vi.fn() }));
+// The on-screen alerts it pushes, instead of Redis.
+const alerts = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[] }));
+vi.mock('./twitchRewardAlerts', () => ({
+  sendRewardAlert: async (_rt: unknown, _state: unknown, redeem: Record<string, unknown>) =>
+    void alerts.sent.push(redeem),
+}));
 
 const {
   ANNOUNCE_LEASE_MS,
@@ -271,6 +277,7 @@ function setup(
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
+  alerts.sent.length = 0;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -570,6 +577,49 @@ describe('the web redemption outbox', () => {
     const second = new TwitchRewardOutbox(first.rt, first.store);
     await Promise.all([first.outbox.tick([first.state]), second.tick([first.state])]);
     expect(first.said).toHaveLength(1);
+  });
+
+  it('shows the on-screen alert once when it passes, not again with announcement retries', async () => {
+    const { add, outbox, state, said, failSends } = setup();
+    add();
+    failSends(true);
+    await outbox.tick([state]);
+    expect(alerts.sent).toEqual([
+      {
+        id: 'r1',
+        source: 'web',
+        viewer: 'FrogFan',
+        reward: expect.objectContaining({ id: 'shout', color: '#9147FF', icon: '' }),
+        title: 'Shout',
+        cost: 250,
+        input: 'hello pond',
+      },
+    ]);
+    failSends(false);
+    vi.setSystemTime(Date.now() + ANNOUNCE_LEASE_MS + 1);
+    await outbox.tick([state]);
+    expect(said).toHaveLength(1);
+    expect(alerts.sent).toHaveLength(1);
+  });
+
+  it('never shows an alert for a redemption it refunds', async () => {
+    const { add, outbox, state, rows } = setup({
+      banned: (userId) => ({ status: 200, banned: userId === '7' }),
+    });
+    add({ input: 'you B4DW0RD' });
+    add({ userId: '7', login: 'banned', displayName: 'Banned' });
+    add({ streamId: 'old-stream' });
+    await outbox.tick([state]);
+    expect(rows.map((row) => row.refundReason)).toEqual(['blocked', 'banned', 'stream_ended']);
+    expect(alerts.sent).toEqual([]);
+  });
+
+  it('shows one alert when two bots reach the same row at once', async () => {
+    const first = setup();
+    first.add();
+    const second = new TwitchRewardOutbox(first.rt, first.store);
+    await Promise.all([first.outbox.tick([first.state]), second.tick([first.state])]);
+    expect(alerts.sent).toHaveLength(1);
   });
 
   it('goes round again when nudged mid-tick, so a nudge is never lost', async () => {

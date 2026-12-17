@@ -9,14 +9,12 @@ import { applyModuleConfig, type ActionResult } from './config-core';
 import { getRedis } from './redis';
 import { runTwitchBotCommand } from './twitch-chat-actions';
 import { isTtsMessageId } from './twitch-tts';
+import { quotedTts as quoted, reviewTtsMessage } from './tts-review';
 
 const ACTIONS = ['skip', 'clear', 'pause', 'resume', 'approve', 'reject'] as const;
 export type TtsQueueAction = (typeof ACTIONS)[number];
 
 const page = (guildId: string) => `/servers/${guildId}/twitch/tts`;
-
-/** A message in quotes for the log, shortened. */
-const quoted = (text: string) => `“${text.length > 120 ? `${text.slice(0, 119)}…` : text}”`;
 
 /**
  * Queue controls from the dashboard. Refunds and channel point updates for
@@ -38,6 +36,22 @@ export async function ttsQueueAction(
     return { ok: false, error: 'Pick a message.' };
   }
 
+  if ((action === 'approve' || action === 'reject') && id) {
+    // The same core as the mods' queue page, so both behave alike.
+    const result = await reviewTtsMessage({
+      guildId,
+      id,
+      decision: action,
+      reviewer: { kind: 'dashboard', userId: session.user.id },
+    });
+    revalidatePath(page(guildId));
+    if (result.ok) return { ok: true };
+    return {
+      ok: false,
+      error: result.reason === 'gone' ? 'That message is gone.' : 'That message isn’t waiting any more.',
+    };
+  }
+
   const row = id
     ? await prisma.twitchTtsMessage.findFirst({
         where: { id, guildId },
@@ -57,12 +71,6 @@ export async function ttsQueueAction(
       action === 'pause'
         ? 'Paused text to speech (the current message finishes)'
         : 'Resumed text to speech';
-  } else if (action === 'approve' || action === 'reject') {
-    ({ count } = await prisma.twitchTtsMessage.updateMany({
-      where: { id, guildId, status: 'pending' },
-      data: { status: action === 'approve' ? 'queued' : 'rejected' },
-    }));
-    detail = `${action === 'approve' ? 'Approved' : 'Rejected'} ${quoted(row?.text ?? '')}`;
   } else if (action === 'skip') {
     ({ count } = await prisma.twitchTtsMessage.updateMany({
       where: id

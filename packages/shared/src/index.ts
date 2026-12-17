@@ -13,6 +13,7 @@ export * from './polls';
 export * from './twitchTts';
 export * from './twitchBonk';
 export * from './twitchRewardRedeem';
+export * from './twitchRewardAlerts';
 export * from './twitchTtsWeb';
 export * from './publicPages';
 export * from './config';

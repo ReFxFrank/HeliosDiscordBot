@@ -140,6 +140,12 @@ vi.mock('@refx/database', () => {
   return { prisma: {}, rewardRedeemStore: () => store };
 });
 vi.mock('./twitchPointsData', () => ({ spendPoints: spend }));
+// The on-screen alerts it pushes, instead of Redis.
+const alerts = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[] }));
+vi.mock('./twitchRewardAlerts', () => ({
+  sendRewardAlert: async (_rt: unknown, _state: unknown, redeem: Record<string, unknown>) =>
+    void alerts.sent.push(redeem),
+}));
 
 const person = (id: string, level: TwitchPermission = 'everyone'): Chatter => ({
   id,
@@ -219,6 +225,7 @@ beforeEach(() => {
   fake.locks.clear();
   fake.hooks.failInsert = false;
   fake.offlineSince = null;
+  alerts.sent.length = 0;
   vi.mocked(spendPoints).mockClear();
 });
 afterEach(() => vi.useRealTimers());
@@ -324,6 +331,56 @@ describe('redeeming a reward', () => {
     await run(person('a'), 'hydrate');
     expect(replies).toEqual(['a: !hydrate needs Points switched on.']);
     expect(fake.rows).toEqual([]);
+  });
+});
+
+describe('on-screen alerts', () => {
+  it('shows one alert per redeem, with what they paid and typed', async () => {
+    const { run } = setup([{ ...SURVIVOR, color: '#FF6905' }, HYDRATE]);
+    fake.balances.set('a', 5000);
+    await run(person('a'), 'survivor', '  Meg   Thomas ');
+    expect(alerts.sent).toEqual([
+      {
+        id: 'r1',
+        source: 'chat',
+        viewer: 'A',
+        reward: expect.objectContaining({ id: 'survivor', color: '#FF6905' }),
+        title: 'Choose My Survivor!🔦',
+        cost: 1500,
+        input: 'Meg Thomas',
+      },
+    ]);
+  });
+
+  it('sends the price actually paid: 0 for a mod who redeems free', async () => {
+    const { run } = setup();
+    await run(MOD, 'hydrate');
+    expect(alerts.sent).toEqual([expect.objectContaining({ cost: 0, viewer: 'MOD', input: null })]);
+  });
+
+  it('never shows one for a refused or failed redeem', async () => {
+    const { run } = setup();
+    fake.balances.set('a', 100);
+    fake.balances.set('b', 5000);
+    // Short of points.
+    await run(person('a'), 'survivor', 'Meg');
+    // A blocked term.
+    await run(person('b'), 'survivor', 'my badword');
+    // No text where some is needed.
+    later();
+    await run(person('b'), 'survivor', '  ');
+    // The row couldn't be saved (rolled back).
+    later();
+    fake.hooks.failInsert = true;
+    await run(person('b'), 'hydrate');
+    expect(alerts.sent).toEqual([]);
+    // On cooldown after one that went through.
+    fake.hooks.failInsert = false;
+    later();
+    await run(person('b'), 'hydrate');
+    later();
+    await run(person('a'), 'hydrate');
+    expect(alerts.sent).toHaveLength(1);
   });
 });
 

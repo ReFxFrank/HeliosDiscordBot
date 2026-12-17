@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import {
+  overlayLinkKey,
   pendingRedemptionCount,
   pendingRedemptions,
   recentRedemptions,
@@ -28,7 +29,11 @@ export default async function TwitchRewardsPage({ params }: { params: Promise<{ 
     recentRedemptions(id, 50),
     viewerSiteAccess(id, config.channel),
   ]);
-  const siteUrl = config.channel ? viewerSiteUrl(config.channel, (await headers()).get('host')) : null;
+  const host = (await headers()).get('host');
+  const siteUrl = config.channel ? viewerSiteUrl(config.channel, host) : null;
+  // The reward alerts overlay's OBS link (secret, like the other overlays').
+  const base = (process.env.AUTH_URL ?? `https://${host ?? ''}`).replace(/\/+$/, '');
+  const overlayUrl = `${base}/overlay/rewards/${await overlayLinkKey(id, 'rewards')}`;
 
   const now = new Date();
   const item = (row: RedemptionListRow): RewardQueueItem => ({
@@ -69,6 +74,7 @@ export default async function TwitchRewardsPage({ params }: { params: Promise<{ 
         moduleEnabled={enabled}
         siteUrl={siteUrl}
         siteAccess={access}
+        overlayUrl={overlayUrl}
       />
     </div>
   );

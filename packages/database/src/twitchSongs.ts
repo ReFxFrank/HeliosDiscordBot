@@ -16,8 +16,15 @@ import { prisma } from './index';
  * keep working.
  */
 
-/** What a link unlocks: the song player, the public queue, counter, points, TTS or Bonk overlays. */
-export type TwitchLinkPurpose = 'player' | 'queue' | 'counters' | 'points' | 'tts' | 'bonk';
+/** What a link unlocks: the song player, the public queue, counter, points, TTS, Bonk or reward alert overlays. */
+export type TwitchLinkPurpose =
+  | 'player'
+  | 'queue'
+  | 'counters'
+  | 'points'
+  | 'tts'
+  | 'bonk'
+  | 'rewards';
 
 /**
  * The links a streamer can reset. The queue link isn't one: it's public on
@@ -30,6 +37,7 @@ export const OVERLAY_LINK_PURPOSES: readonly OverlayLinkPurpose[] = [
   'points',
   'tts',
   'bonk',
+  'rewards',
 ];
 
 export function isOverlayLinkPurpose(value: unknown): value is OverlayLinkPurpose {

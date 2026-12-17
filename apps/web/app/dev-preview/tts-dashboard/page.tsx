@@ -10,7 +10,10 @@ import { PageHeader } from '../../../components/twitch/ui';
  * static mock settings, so its look can be checked without a database. The
  * same gate as /dev-preview. Options: ?web=off, ?site=off (the viewer site
  * switched off on the Rewards page), ?access=reconnect|missing (the
- * broadcaster can't be asked about bans or AutoMod). Saving needs a database.
+ * broadcaster can't be asked about bans or AutoMod), ?approval=1 (mods approve
+ * each message: shows the mod approval page link, or with ?site=off why there
+ * is none), ?modcheck=reconnect|missing (the approval page can't recognise
+ * mods). Saving needs a database.
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'TTS dashboard preview' };
@@ -31,6 +34,7 @@ export default async function TtsDashboardPreview({
     tts: {
       enabled: true,
       voice: 'polly-brian',
+      requireApproval: query.approval === '1',
       command: { enabled: true, cost: 2000 },
       web: { enabled: query.web !== 'off', voices: ['en_US-joe-medium', 'polly-amy'] },
     },
@@ -57,7 +61,9 @@ export default async function TtsDashboardPreview({
           rewardAccess="ok"
           polly={{ configured: true, ok: true, monthChars: 12_345, limit: 1_000_000 }}
           siteUrl="https://thesleepyfroggo.com/tts"
+          queueUrl="https://thesleepyfroggo.com/tts/queue"
           siteAccess={query.access === 'reconnect' || query.access === 'missing' ? query.access : 'ok'}
+          queueModCheck={query.modcheck === 'reconnect' || query.modcheck === 'missing' ? query.modcheck : 'ok'}
         />
       </div>
     </DashboardShell>

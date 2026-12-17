@@ -20,6 +20,7 @@ import {
 } from '@refx/shared';
 import { findBlockedTerm } from '../lib/twitchChat/filters';
 import { formatPoints } from '../lib/twitchChat/points';
+import { sendRewardAlert } from './twitchRewardAlerts';
 import type { ChannelState, ChatEvent, Chatter, ChatRuntime } from './twitchChatRuntime';
 
 /**
@@ -197,6 +198,18 @@ async function runRewardCommand(
     if (message) await fail(message);
     return;
   }
+
+  // Charged and saved: the on-screen alert, once per redeem. Not awaited, so
+  // the announcement never waits on Redis (it never throws).
+  void sendRewardAlert(rt, state, {
+    id: result.redemption.id,
+    source: 'chat',
+    viewer: chatter.name,
+    reward,
+    title: reward.title,
+    cost: result.price,
+    input: result.input,
+  });
 
   await rt.say(
     state,

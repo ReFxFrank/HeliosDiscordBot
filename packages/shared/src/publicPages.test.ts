@@ -51,6 +51,8 @@ describe('publicPagePath', () => {
     expect(publicPagePath('rewards', GUILD, home, home)).toBe('/rewards');
     expect(publicPagePath('me', GUILD, home, home)).toBe('/rewards/me');
     expect(publicPagePath('tts', GUILD, home, home)).toBe('/tts');
+    expect(publicPagePath('ttsqueue', GUILD, home, home)).toBe('/tts/queue');
+    expect(viewerSitePagePath('ttsqueue', 'TheSleepyFroggo', home)).toBe('/tts/queue');
   });
 
   it('keeps the long addresses for every other channel', () => {
@@ -64,12 +66,14 @@ describe('publicPagePath', () => {
       expect(publicPagePath('rewards', GUILD, 'frog_1', home)).toBe('/c/frog_1');
       expect(publicPagePath('me', GUILD, 'frog_1', home)).toBe('/c/frog_1/me');
       expect(publicPagePath('tts', GUILD, 'frog_1', home)).toBe('/c/frog_1/tts');
+      expect(publicPagePath('ttsqueue', GUILD, 'frog_1', home)).toBe('/c/frog_1/tts/queue');
     }
   });
 
   it('encodes the channel in the long viewer site address', () => {
     expect(viewerSitePagePath('rewards', 'a b', null)).toBe('/c/a%20b');
     expect(viewerSitePagePath('tts', 'a b', 'thesleepyfroggo')).toBe('/c/a%20b/tts');
+    expect(viewerSitePagePath('ttsqueue', 'a b', null)).toBe('/c/a%20b/tts/queue');
   });
 
   it('has a distinct short address for every page, none of them taken by another route', () => {

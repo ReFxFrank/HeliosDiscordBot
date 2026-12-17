@@ -21,6 +21,7 @@ import {
 } from '@refx/shared';
 import { checkFilters, findBlockedTerm } from '../lib/twitchChat/filters';
 import { writeModLog, type ModLogEntry } from './twitchChatData';
+import { sendRewardAlert } from './twitchRewardAlerts';
 import type { ChannelState, ChatRuntime } from './twitchChatRuntime';
 import { TwitchViewerChecks, type ChatCheck } from './twitchViewerChecks';
 
@@ -47,7 +48,8 @@ import { TwitchViewerChecks, type ChatCheck } from './twitchViewerChecks';
  *    Twitch checks a chat message before the bot ever sees it: the chat modes
  *    (emote-, subscribers-, followers-only) and AutoMod
  *    (TwitchViewerChecks.chatCheck), refunded "unchecked" when nobody can ask;
- * 5. on a pass marks it screened, then posts the reward's announcement,
+ * 5. on a pass marks it screened, pushes its on-screen alert (once; see
+ *    twitchRewardAlerts), then posts the reward's announcement,
  *    built here from the config (never from anything the browser sent). An
  *    announcement that didn't go out (the send budget, Twitch) is sent again
  *    on later ticks for ANNOUNCE_RETRY_WINDOW_MS, so every web redeem is
@@ -319,6 +321,18 @@ export class TwitchRewardOutbox {
     // Exactly one caller gets past this, so it's announced once at most; it
     // holds the row while it sends, and a send that fails is tried again.
     if (!(await this.store.pass(row.id, new Date(), ANNOUNCE_LEASE_MS))) return;
+    // The on-screen alert goes out here, once: announce() is retried while
+    // chat sends fail, and the alert mustn't repeat with it. Not awaited
+    // (it never throws), so a slow Redis can't hold up the outbox.
+    void sendRewardAlert(this.rt, state, {
+      id: row.id,
+      source: 'web',
+      viewer: row.displayName || row.login,
+      reward: state.config.rewards.rewards.find((entry) => entry.id === row.rewardId),
+      title: row.rewardTitle,
+      cost: row.cost,
+      input: row.input,
+    });
     await this.announce(state, row);
   }
 

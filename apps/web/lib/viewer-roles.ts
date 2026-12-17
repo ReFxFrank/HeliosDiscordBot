@@ -125,6 +125,22 @@ export async function viewerRewardRoles(
   userId: string,
   deps: ViewerRolesDeps = {},
 ): Promise<TwitchRewardRoles> {
+  return (await viewerRewardRolesChecked(guildId, channel, userId, deps)) ?? NO_ROLES;
+}
+
+/**
+ * The same, but null when Twitch (or the token refresh, or the database)
+ * didn't answer, for callers that tell "not a mod" apart from "couldn't
+ * check" (the mods' TTS queue page keeps retrying then). Null never lets
+ * anyone in and is never kept. No broadcaster connected is a real answer:
+ * no roles.
+ */
+export async function viewerRewardRolesChecked(
+  guildId: string,
+  channel: string,
+  userId: string,
+  deps: ViewerRolesDeps = {},
+): Promise<TwitchRewardRoles | null> {
   try {
     const account = await (deps.account ?? boundBroadcaster)(guildId, channel);
     if (!account) return NO_ROLES;
@@ -147,12 +163,12 @@ export async function viewerRewardRoles(
     const vip = moderator ? false : canVips ? await listed(get, account, '/channels/vips', userId) : false;
     // Twitch didn't answer: no roles this time, and nothing kept, so the next
     // redeem asks again.
-    if (moderator === null || vip === null) return NO_ROLES;
+    if (moderator === null || vip === null) return null;
     const value = moderator ? 'mod' : vip ? 'vip' : 'none';
     const ttl = value === 'none' ? VIEWER_ROLES_TTL_SECONDS : VIEWER_ROLES_PRIVILEGED_TTL_SECONDS;
     await within(redis.set(key, value, 'EX', ttl), REDIS_TIMEOUT_MS, null);
     return { ...NO_ROLES, moderator, vip };
   } catch {
-    return NO_ROLES;
+    return null;
   }
 }

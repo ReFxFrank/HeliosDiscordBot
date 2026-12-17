@@ -12,6 +12,9 @@ import {
   TWITCH_REWARD_MESSAGE_MAX,
   TWITCH_REWARD_VARIABLES,
   TWITCH_REWARD_VIP_DISCOUNT_MAX,
+  REWARD_ALERT_COLOR,
+  REWARD_ALERT_DEFAULT_COLOR,
+  rewardIconPath,
   twitchChatConfigProblems,
   type TwitchChatConfig,
   type TwitchRewardInput,
@@ -45,6 +48,13 @@ import {
   type Reward,
 } from './rewards-form';
 import { ViewerSiteCard } from './viewer-site-card';
+import {
+  RewardAlertPreview,
+  RewardAlertTestButton,
+  RewardAlertsCard,
+  type RewardAlertTestOverlay,
+} from './reward-alerts-card';
+import { ImageUrlField } from '../ui/image-url-field';
 import type { ViewerSiteAccess } from '../../lib/viewer-site';
 
 /** A cooldown typed in seconds, minutes or hours, saved as seconds. */
@@ -129,10 +139,101 @@ function SwitchRow({
   );
 }
 
-/** The editor for one reward. */
-function RewardEditor({
+/**
+ * How the reward looks in the on-screen alert: its colour (a picker and the
+ * hex code) and icon (an upload, like Bonk's items), with a live preview.
+ */
+function RewardAlertLook({
+  guildId,
   reward,
   currency,
+  overlay,
+  onChange,
+}: {
+  guildId: string;
+  reward: Reward;
+  currency: string;
+  overlay: RewardAlertTestOverlay;
+  onChange: (change: Partial<Reward>) => void;
+}) {
+  const colorOk = REWARD_ALERT_COLOR.test(reward.color.trim());
+  const iconProblem =
+    reward.icon.trim() && rewardIconPath(reward.icon) === null
+      ? 'Upload the icon here: links to other sites can’t be shown in OBS.'
+      : null;
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-3">
+      <div>
+        <p className="text-sm font-medium text-[var(--color-fg)]">On-screen alert</p>
+        <p className="text-xs text-[var(--color-fg-muted)]">
+          How this reward looks in the OBS alert when someone redeems it.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-[var(--color-fg)]">Colour</span>
+          <div className="flex gap-2">
+            <input
+              type="color"
+              aria-label={`${reward.title || 'Reward'} colour`}
+              className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-[var(--color-line)] bg-transparent p-1"
+              value={
+                colorOk
+                  ? reward.color.trim().toLowerCase()
+                  : REWARD_ALERT_DEFAULT_COLOR.toLowerCase()
+              }
+              onChange={(e) => onChange({ color: e.target.value.toUpperCase() })}
+            />
+            <input
+              className={`${inputClass} w-28 font-mono uppercase`}
+              aria-label={`${reward.title || 'Reward'} colour code`}
+              value={reward.color}
+              maxLength={7}
+              placeholder={REWARD_ALERT_DEFAULT_COLOR}
+              onChange={(e) => {
+                const next = e.target.value.trim();
+                onChange({ color: next && !next.startsWith('#') ? `#${next}` : next });
+              }}
+            />
+          </div>
+          {!colorOk && (
+            <span className="text-xs text-[var(--color-warning)]">
+              Use # and six digits, like #9147FF.
+            </span>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-sm font-medium text-[var(--color-fg)]">Icon</span>
+          <ImageUrlField
+            guildId={guildId}
+            value={reward.icon}
+            onChange={(icon) => onChange({ icon })}
+            placeholder="Upload an image (empty = the points icon)"
+            previewClassName="hidden"
+          />
+          {iconProblem && (
+            <span className="text-xs text-[var(--color-warning)]">{iconProblem}</span>
+          )}
+        </div>
+      </div>
+      <RewardAlertPreview reward={reward} currency={currency} showInput={overlay.showInput} />
+      <RewardAlertTestButton
+        guildId={guildId}
+        reward={reward}
+        currency={currency}
+        overlay={overlay}
+        label="Test this reward on stream"
+      />
+    </div>
+  );
+}
+
+/** The editor for one reward. */
+function RewardEditor({
+  guildId,
+  reward,
+  currency,
+  overlay,
   pricing,
   issues,
   pointsOff,
@@ -145,7 +246,10 @@ function RewardEditor({
   onDuplicate,
   onMove,
 }: {
+  guildId: string;
   reward: Reward;
+  /** The on-screen alerts' settings (as edited), for the preview and the test. */
+  overlay: RewardAlertTestOverlay;
   /** The viewer site is switched on (as edited). */
   siteOn: boolean;
   currency: string;
@@ -359,6 +463,14 @@ function RewardEditor({
         onChange={(allowWeb) => onChange({ allowWeb })}
       />
 
+      <RewardAlertLook
+        guildId={guildId}
+        reward={reward}
+        currency={currency}
+        overlay={overlay}
+        onChange={onChange}
+      />
+
       <div className="flex flex-wrap items-center gap-2 border-t border-[var(--color-line)] pt-3">
         <button
           type="button"
@@ -402,10 +514,13 @@ export function RewardsEditor({
   moduleEnabled,
   siteUrl = null,
   siteAccess = 'missing',
+  overlayUrl = null,
 }: {
   guildId: string;
   config: TwitchChatConfig;
   moduleEnabled: boolean;
+  /** The reward alerts overlay's secret OBS address (null in previews). */
+  overlayUrl?: string | null;
   /** The viewer site's public address, or null with no channel. */
   siteUrl?: string | null;
   siteAccess?: ViewerSiteAccess;
@@ -503,8 +618,10 @@ export function RewardsEditor({
                   }
                 >
                   <RewardEditor
+                    guildId={guildId}
                     reward={reward}
                     currency={currency}
+                    overlay={value.overlay}
                     pricing={value.pricing}
                     issues={problems}
                     pointsOff={pointsOff}
@@ -594,6 +711,17 @@ export function RewardsEditor({
           </span>
         </p>
       </Card>
+
+      <RewardAlertsCard
+        guildId={guildId}
+        overlayUrl={overlayUrl}
+        value={value.overlay}
+        onChange={(change) =>
+          update((prev) => ({ ...prev, overlay: { ...prev.overlay, ...change } }))
+        }
+        reward={value.rewards.find((reward) => reward.enabled) ?? value.rewards[0] ?? null}
+        currency={currency}
+      />
 
       <ViewerSiteCard
         guildId={guildId}

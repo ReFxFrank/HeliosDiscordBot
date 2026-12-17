@@ -13,20 +13,24 @@ export function viewerRedirectUri(request: Request): string {
 }
 
 /** The pages a sign-in may come back to (anything else is the catalogue). */
-export const VIEWER_RETURN_PAGES = ['rewards', 'me', 'tts'] as const;
+export const VIEWER_RETURN_PAGES = ['rewards', 'me', 'tts', 'ttsqueue'] as const;
 export type ViewerReturnPage = (typeof VIEWER_RETURN_PAGES)[number];
 export const viewerReturnPage = (value: unknown): ViewerReturnPage =>
-  value === 'me' || value === 'tts' ? value : 'rewards';
+  value === 'me' || value === 'tts' || value === 'ttsqueue' ? value : 'rewards';
 
 /**
  * Where a sign-in really lands: the page asked for when that part of the site
  * is open, else the part that is (a site with only TTS on has no catalogue,
- * one with TTS off has no TTS page).
+ * one with TTS off has no TTS page). `ttsqueue` is the mods' TTS queue,
+ * which can be the only part open (TTS on, but not on the website).
  */
 export function viewerReturnTarget(
   to: ViewerReturnPage,
-  open: { rewards: boolean; tts: boolean },
+  open: { rewards: boolean; tts: boolean; ttsqueue?: boolean },
 ): ViewerReturnPage {
+  const queue = open.ttsqueue ?? false;
+  if (to === 'ttsqueue') return queue ? 'ttsqueue' : open.tts || !open.rewards ? 'tts' : 'rewards';
+  if (!open.rewards && !open.tts && queue) return 'ttsqueue';
   if (to === 'tts') return open.tts || !open.rewards ? 'tts' : 'rewards';
   return open.rewards || !open.tts ? to : 'tts';
 }

@@ -93,6 +93,7 @@ describe('Twitch rewards settings', () => {
       // The viewer site is opt in.
       viewerSite: false,
       pricing: { vipDiscount: 0, modsFree: true },
+      overlay: { enabled: true, seconds: 6, volume: 60, showInput: true },
       rewards: [],
     });
     // Rewards saved before role pricing existed get it filled in.
@@ -129,6 +130,9 @@ describe('Twitch rewards settings', () => {
       skipQueue: false,
       // Opt in per reward for the viewer site.
       allowWeb: false,
+      // The on-screen alert's look: Twitch purple and the points icon.
+      color: '#9147FF',
+      icon: '',
     });
   });
 

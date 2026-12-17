@@ -17,6 +17,7 @@ const {
   VIEWER_ROLES_PRIVILEGED_TTL_SECONDS,
   VIEWER_ROLES_TTL_SECONDS,
   viewerRewardRoles,
+  viewerRewardRolesChecked,
   viewerRolesKey,
 } = await import('./viewer-roles');
 
@@ -127,6 +128,24 @@ describe('viewerRewardRoles', () => {
     deps.account.mockResolvedValueOnce(null as never);
     expect(await viewerRewardRoles(GUILD, 'thesleepyfroggo', '7', deps)).toEqual(NO_ROLES);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('tells “Twitch didn’t answer” apart from “no role” when asked to', async () => {
+    const failing = fakes({ status: 503 });
+    expect(await viewerRewardRolesChecked(GUILD, 'thesleepyfroggo', '7', failing.deps)).toBeNull();
+    expect(failing.redis.set).not.toHaveBeenCalled();
+    const throwing = fakes();
+    throwing.deps.account.mockRejectedValueOnce(new Error('refresh failed'));
+    expect(await viewerRewardRolesChecked(GUILD, 'thesleepyfroggo', '7', throwing.deps)).toBeNull();
+    // Real answers stay answers: not a mod, no broadcaster connected, a mod.
+    expect(await viewerRewardRolesChecked(GUILD, 'thesleepyfroggo', '9', fakes().deps)).toEqual(NO_ROLES);
+    const unbound = fakes({ mods: ['7'] });
+    unbound.deps.account.mockResolvedValueOnce(null as never);
+    expect(await viewerRewardRolesChecked(GUILD, 'thesleepyfroggo', '7', unbound.deps)).toEqual(NO_ROLES);
+    expect(await viewerRewardRolesChecked(GUILD, 'thesleepyfroggo', '7', fakes({ mods: ['7'] }).deps)).toEqual({
+      ...NO_ROLES,
+      moderator: true,
+    });
   });
 
   it('still answers when Redis hangs', async () => {

@@ -18,6 +18,8 @@ import { TtsQueue, type TtsQueueItem } from '../../../../../components/twitch/tt
 import { PageHeader } from '../../../../../components/twitch/ui';
 import { GlassCard } from '../../../../../components/ui/glass-card';
 import { viewerSiteAccess, viewerSiteUrl } from '../../../../../lib/viewer-site';
+import type { TtsModCheck } from '../../../../../lib/tts-queue';
+import { ttsModCheck } from '../../../../../lib/viewer-tts-queue';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,7 +64,7 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
     cost: true,
     createdAt: true,
   } as const;
-  const [active, history, engineRaw, overlayBeat, paused, owner, pollyUsed, siteAccess] = await Promise.all([
+  const [active, history, engineRaw, overlayBeat, paused, owner, pollyUsed, siteAccess, queueModCheck] = await Promise.all([
     prisma.twitchTtsMessage.findMany({
       where: { guildId: id, status: { in: [...TTS_ACTIVE_STATUSES] } },
       orderBy: { createdAt: 'asc' },
@@ -94,6 +96,10 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
       .catch(() => null),
     // Whether the bot can check website TTS (bans, AutoMod) and price it by role.
     viewerSiteAccess(id, config.channel),
+    // Whether the mods' approval page can recognise mods (its own, smaller check).
+    config.channel
+      ? ttsModCheck(id, config.channel).catch((): TtsModCheck => 'missing')
+      : Promise.resolve<TtsModCheck>('missing'),
   ]);
 
   const now = new Date();
@@ -193,7 +199,9 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
         rewardAccess={rewardAccess}
         polly={polly}
         siteUrl={config.channel ? viewerSiteUrl(config.channel, host || null, process.env, 'tts') : null}
+        queueUrl={config.channel ? viewerSiteUrl(config.channel, host || null, process.env, 'ttsqueue') : null}
         siteAccess={siteAccess}
+        queueModCheck={queueModCheck}
       />
 
       <p className="text-center text-xs text-[var(--color-fg-subtle)]">

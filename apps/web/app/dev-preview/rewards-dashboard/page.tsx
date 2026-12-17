@@ -127,6 +127,7 @@ export default async function RewardsDashboardPreview({
           moduleEnabled
           siteUrl="https://thesleepyfroggo.com/rewards"
           siteAccess={access}
+          overlayUrl={`http://localhost:3107/overlay/rewards/${GUILD_ID}-previewpreviewpreviewpreviewprev`}
         />
       </div>
     </DashboardShell>

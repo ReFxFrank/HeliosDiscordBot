@@ -12,6 +12,7 @@ import {
   type ViewerSitePage,
 } from '@refx/shared';
 import { homepageChannel } from './homepage-env';
+import { ttsQueueOpen } from './tts-queue';
 import { loadPublicChannel } from './twitch-public-channel';
 
 /**
@@ -27,16 +28,20 @@ export type ViewerSite = NonNullable<Awaited<ReturnType<typeof loadPublicChannel
 
 /**
  * Which part of the site a caller needs open: the rewards catalogue
- * (viewerSiteOpen), the TTS page (viewerTtsOpen), or either (sign-in and its
- * callback, which serve both).
+ * (viewerSiteOpen), the TTS page (viewerTtsOpen), the mods' TTS queue
+ * (ttsQueueOpen), or any of them (sign-in and its callback, which serve all).
  */
-export type ViewerSitePart = 'rewards' | 'tts' | 'any';
+export type ViewerSitePart = 'rewards' | 'tts' | 'ttsqueue' | 'any';
+
+/** The mods' TTS queue's gate (TTS on, a channel, the site switched on): see tts-queue.ts. */
+export { ttsQueueOpen };
 
 /** Whether that part of the site is open by these settings. */
 export function viewerSitePartOpen(config: TwitchChatConfig, part: ViewerSitePart): boolean {
   if (part === 'rewards') return viewerSiteOpen(config);
   if (part === 'tts') return viewerTtsOpen(config);
-  return viewerSiteOpen(config) || viewerTtsOpen(config);
+  if (part === 'ttsqueue') return ttsQueueOpen(config);
+  return viewerSiteOpen(config) || viewerTtsOpen(config) || ttsQueueOpen(config);
 }
 
 /** A server's site, open by its own settings (not yet checked against the channel's owner). */
@@ -102,7 +107,7 @@ export function viewerSiteUrl(
   channel: string,
   host: string | null,
   env: Partial<Record<string, string>> = process.env,
-  page: 'rewards' | 'tts' = 'rewards',
+  page: 'rewards' | 'tts' | 'ttsqueue' = 'rewards',
 ): string | null {
   const raw = env.DASHBOARD_URL || env.AUTH_URL || (host ? `https://${host}` : '');
   let origin: string;

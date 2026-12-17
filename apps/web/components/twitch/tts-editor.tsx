@@ -29,8 +29,9 @@ import { Field, inputClass } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { OverlayLinkField } from './overlay-link-field';
 import type { ViewerSiteAccess } from '../../lib/viewer-site';
+import { ttsQueueOpen, type TtsModCheck } from '../../lib/tts-queue';
 import { TtsWebCard } from './tts-web-card';
-import { Badge, NumberInput, ToggleRow, useSection } from './ui';
+import { Badge, CopyField, NumberInput, ToggleRow, useSection } from './ui';
 import { buttonClass } from '../ui/button';
 
 type Tts = TwitchChatConfig['tts'];
@@ -407,7 +408,9 @@ export function TtsEditor({
   rewardAccess,
   polly,
   siteUrl,
+  queueUrl = null,
   siteAccess,
+  queueModCheck,
 }: {
   guildId: string;
   config: TwitchChatConfig;
@@ -417,8 +420,12 @@ export function TtsEditor({
   polly: TtsPollyInfo;
   /** The viewer site's TTS page (https://…/c/<channel>/tts), or null without a channel. */
   siteUrl: string | null;
+  /** The mods' approval page (https://…/c/<channel>/tts/queue), or null without a channel. */
+  queueUrl?: string | null;
   /** What the broadcaster's token lets the bot check for website TTS (bans, AutoMod, roles). */
   siteAccess: ViewerSiteAccess;
+  /** Whether the mods' approval page can tell who the mods are (the broadcaster token's mod scope). */
+  queueModCheck: TtsModCheck;
 }) {
   const {
     value: tts,
@@ -571,7 +578,7 @@ export function TtsEditor({
           />
           <ToggleRow
             title="Mods approve each message"
-            description="New messages wait in the list above until a mod approves them."
+            description="New messages wait in the list above, and on the mod approval page, until someone approves them."
             checked={tts.requireApproval}
             onChange={(requireApproval) => set('requireApproval', requireApproval)}
           />
@@ -588,6 +595,28 @@ export function TtsEditor({
             onChange={(otherLanguages) => set('otherLanguages', otherLanguages)}
           />
         </div>
+        {tts.requireApproval &&
+          queueUrl &&
+          // The page itself only opens with TTS on and the viewer website switched on.
+          (ttsQueueOpen({ channel: config.channel, rewards: config.rewards, tts }) ? (
+            <CopyField
+              label="Mod approval page"
+              value={queueUrl}
+              hint={`Share this with your mods. They sign in with Twitch there to listen to, approve or reject messages before they play. Only you and your Twitch mods can use it.${
+                queueModCheck === 'ok'
+                  ? ''
+                  : queueModCheck === 'reconnect'
+                    ? ' Until you reconnect the broadcaster on the Overview page, only you can (mods can’t be checked yet).'
+                    : ' Connect the broadcaster on the Overview page first: until then nobody can use it.'
+              }`}
+            />
+          ) : (
+            <p className="text-xs text-[var(--color-fg-muted)]">
+              {!config.rewards.viewerSite
+                ? 'Switch on the viewer website on the Rewards page to give your mods an approval page. Until then, messages wait in the list above.'
+                : 'Switch on TTS (and save) to give your mods an approval page.'}
+            </p>
+          ))}
       </GlassCard>
 
       <GlassCard className="flex flex-col gap-4 p-5">

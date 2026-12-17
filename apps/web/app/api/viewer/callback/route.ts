@@ -73,6 +73,7 @@ export async function GET(request: Request): Promise<Response> {
     const page = viewerReturnTarget(to, {
       rewards: viewerSitePartOpen(site.config, 'rewards'),
       tts: viewerSitePartOpen(site.config, 'tts'),
+      ttsqueue: viewerSitePartOpen(site.config, 'ttsqueue'),
     });
     const target = `${base}${viewerSitePath(site.channel, page)}${result ? `?signin=${result}` : ''}`;
     return clearState(NextResponse.redirect(target));

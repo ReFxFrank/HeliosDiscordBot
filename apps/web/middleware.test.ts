@@ -31,6 +31,8 @@ describe('middleware hosts', () => {
       '/api/bonk/abc',
       '/api/counters/abc',
       '/api/songs/abc',
+      '/overlay/rewards/abc',
+      '/api/reward-alerts/abc',
       '/media/file',
     ]) {
       const res = run(`https://hopps.refx.gg${path}`);

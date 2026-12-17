@@ -304,7 +304,7 @@ export function signInNotice(value: unknown): string | null {
 }
 
 /** "Sign in with Twitch" for a server's site, coming back to the catalogue or the viewer's page. */
-export function viewerLoginHref(guildId: string, to: 'rewards' | 'me' | 'tts'): string {
+export function viewerLoginHref(guildId: string, to: 'rewards' | 'me' | 'tts' | 'ttsqueue'): string {
   return `/api/viewer/login?${new URLSearchParams({ guild: guildId, to }).toString()}`;
 }
 
