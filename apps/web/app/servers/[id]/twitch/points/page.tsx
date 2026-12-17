@@ -8,6 +8,7 @@ import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { PointsEditor } from '../../../../../components/twitch/points-editor';
 import { PageHeader } from '../../../../../components/twitch/ui';
 import { GlassCard } from '../../../../../components/ui/glass-card';
+import { dashboardHref } from '../../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +41,7 @@ export default async function TwitchPointsPage({ params }: { params: Promise<{ i
         StreamElements-style loyalty points: viewers earn {currency} for watching and chatting, then
         spend them on mini-games and raffles. The commands (!points, !gamble, !heist…) are listed on{' '}
         <Link
-          href={`/servers/${id}/twitch/defaults`}
+          href={dashboardHref(id, '/twitch/defaults')}
           className="text-[var(--color-fg-secondary)] underline-offset-2 hover:underline"
         >
           Default Commands
@@ -53,7 +54,7 @@ export default async function TwitchPointsPage({ params }: { params: Promise<{ i
           value={fmt(totals?.viewers ?? 0)}
           sub={
             <Link
-              href={`/servers/${id}/twitch/points/viewers`}
+              href={dashboardHref(id, '/twitch/points/viewers')}
               className="text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
             >
               See the leaderboard →

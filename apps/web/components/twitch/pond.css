@@ -115,8 +115,9 @@
     padding: 0 8px;
   }
 }
-/* Up to 999px the tabs keep their own row under the name and button (five
-   of them beside a long name would squeeze it); one row from 1000px. */
+/* Up to 999px the tabs keep their own row under the name and buttons (five
+   of them beside a long name would squeeze it); one row from 1000px, or from
+   1080px when the Mods button is there too (see below). */
 @media (min-width: 760px) and (max-width: 999px) {
   .hp.pond .hp-nav-inner {
     flex-wrap: wrap;
@@ -135,6 +136,20 @@
   }
   .hp .pond-tabs ul {
     flex-wrap: nowrap;
+  }
+}
+/* With the Mods button (~120px more) the name would be cut short up to about
+   1070px, so those bars keep the two-row layout up to 1079px. */
+@media (min-width: 1000px) and (max-width: 1079px) {
+  .hp.pond .hp-nav-inner:has(> .hp-btn-mods) {
+    flex-wrap: wrap;
+    padding-top: 10px;
+  }
+  .hp.pond .hp-nav-inner:has(> .hp-btn-mods) > .pond-tabs {
+    order: 3;
+    flex: 1 0 100%;
+    margin: 0 -8px;
+    padding-bottom: 8px;
   }
 }
 
@@ -1604,4 +1619,82 @@
 }
 .hp.pond .trw-queue-decide .trw-btn {
   min-height: 44px;
+}
+
+/* ── Mods' hub ───────────────────────────────────────────────────────────── */
+
+.hp.pond .trw-mods-hi {
+  color: var(--hp-text);
+  font-family: var(--hp-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.hp.pond .trw-mods-signin {
+  min-height: 56px;
+  padding: 0 26px;
+  font-size: 1.1875rem;
+  box-shadow: var(--hp-shadow-hard);
+}
+.hp.pond .trw-mods-signin .trw-icon {
+  width: 20px;
+  height: 20px;
+}
+/* Sticker cards that lift a little under the pointer, like the homepage's.
+   Text colours are the card's, not home.css's link sage. */
+.hp.pond a.trw-mods-tool,
+.hp.pond a.trw-mods-tool:hover {
+  color: var(--hp-text-2);
+  text-decoration: none;
+}
+.hp.pond .trw-mods-tool {
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+.hp.pond .trw-mods-tool:hover {
+  border-color: var(--hp-outline);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 var(--hp-outline);
+}
+.hp.pond .trw-mods-tool:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--hp-outline);
+}
+.hp.pond .trw-mods-tool:focus-visible {
+  outline: 3px solid var(--hp-sage-ink);
+  outline-offset: 3px;
+}
+/* #2f5a2b on #e4efd6 is 6.7:1. */
+.hp.pond .trw-mods-tool-icon {
+  width: 52px;
+  height: 52px;
+  border: 2px solid var(--hp-outline);
+  border-radius: 16px;
+  background: var(--hp-bg-sage);
+  color: var(--hp-sage-deep);
+}
+.hp.pond .trw-mods-tool-icon svg {
+  width: 26px;
+  height: 26px;
+}
+.hp.pond .trw-mods-tool .trw-card-title {
+  font-size: 1.5rem;
+}
+/* The card is the link, so its button never moves on its own. */
+.hp.pond .trw-mods-tool .trw-mods-tool-go,
+.hp.pond .trw-mods-tool:hover .trw-mods-tool-go {
+  transform: none;
+  box-shadow: 0 3px 0 var(--hp-outline);
+}
+.hp.pond .trw-mods-dash .trw-mods-tool-icon {
+  background: var(--hp-surface-2);
+  color: var(--hp-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hp.pond .trw-mods-tool,
+  .hp.pond .trw-mods-tool:hover,
+  .hp.pond .trw-mods-tool:active {
+    transition: none;
+    transform: none;
+  }
 }

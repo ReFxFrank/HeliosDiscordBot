@@ -33,6 +33,7 @@ import { ttsQueueOpen, type TtsModCheck } from '../../lib/tts-queue';
 import { TtsWebCard } from './tts-web-card';
 import { Badge, CopyField, NumberInput, ToggleRow, useSection } from './ui';
 import { buttonClass } from '../ui/button';
+import { useDashboardPath } from '../dashboard-links';
 
 type Tts = TwitchChatConfig['tts'];
 
@@ -427,6 +428,7 @@ export function TtsEditor({
   /** Whether the mods' approval page can tell who the mods are (the broadcaster token's mod scope). */
   queueModCheck: TtsModCheck;
 }) {
+  const dash = useDashboardPath();
   const {
     value: tts,
     update,
@@ -637,7 +639,7 @@ export function TtsEditor({
               Viewers pay with loyalty points; mods can skip, pause, resume or clear. Permission and
               cooldown are on{' '}
               <Link
-                href={`/servers/${guildId}/twitch/defaults`}
+                href={dash(guildId, '/twitch/defaults')}
                 className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Default Commands
@@ -655,7 +657,7 @@ export function TtsEditor({
             {pointsOff && tts.command.cost > 0 && (
               <p className="text-xs text-[var(--color-warning)]">
                 Loyalty points are off. Turn them on on the{' '}
-                <Link href={`/servers/${guildId}/twitch/points`} className="underline">
+                <Link href={dash(guildId, '/twitch/points')} className="underline">
                   Points page
                 </Link>{' '}
                 or set the cost to 0.
@@ -835,7 +837,7 @@ export function TtsEditor({
               Links, emotes, symbol spam and long numbers are cleaned up automatically, and the
               channel’s{' '}
               <Link
-                href={`/servers/${guildId}/twitch/blocked-terms`}
+                href={dash(guildId, '/twitch/blocked-terms')}
                 className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Blocked Terms

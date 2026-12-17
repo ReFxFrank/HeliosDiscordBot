@@ -21,6 +21,7 @@ import { NumberInput, ToggleRow, newId, useSection } from './ui';
 import { BonkItems } from './bonk-items';
 import { BonkSoundsEditor } from './bonk-sounds-editor';
 import { bonkAimFromClick, bonkProblem, prepareBonk } from './bonk-form';
+import { useDashboardPath } from '../dashboard-links';
 
 type Bonk = TwitchBonkConfig;
 type Trigger = 'command' | 'barrageCommand' | 'bits' | 'subs' | 'giftSubs' | 'follows' | 'raids';
@@ -185,6 +186,7 @@ export function BonkEditor({
   /** The streamer connected their Twitch account (cheers, subs and rewards need it). */
   broadcasterConnected: boolean;
 }) {
+  const dash = useDashboardPath();
   const {
     value: bonk,
     update,
@@ -210,7 +212,7 @@ export function BonkEditor({
   const currency = config.points.name.trim() || 'points';
   const pointsOff = !config.points.enabled;
   const overview = (
-    <Link href={`/servers/${guildId}/twitch`} className="underline">
+    <Link href={dash(guildId, '/twitch')} className="underline">
       Overview page
     </Link>
   );
@@ -218,7 +220,7 @@ export function BonkEditor({
     pointsOff && cost > 0 ? (
       <p className="text-xs text-[var(--color-warning)]">
         Loyalty points are off. Turn them on on the{' '}
-        <Link href={`/servers/${guildId}/twitch/points`} className="underline">
+        <Link href={dash(guildId, '/twitch/points')} className="underline">
           Points page
         </Link>{' '}
         or set the cost to 0.
@@ -229,7 +231,7 @@ export function BonkEditor({
     <p className="text-xs text-[var(--color-fg-muted)]">
       Mods and the broadcaster throw free while “Mods and the broadcaster redeem free” is on in
       Pricing (it is {config.rewards.pricing.modsFree ? 'on' : 'off'} now) on the{' '}
-      <Link href={`/servers/${guildId}/twitch/rewards`} className="underline">
+      <Link href={dash(guildId, '/twitch/rewards')} className="underline">
         Rewards page
       </Link>
       .
@@ -270,7 +272,7 @@ export function BonkEditor({
               Paid with loyalty points, and only charged when the overlay is open and connected to
               VTube Studio. Mods and the broadcaster skip the cooldowns. Permissions are on{' '}
               <Link
-                href={`/servers/${guildId}/twitch/defaults`}
+                href={dash(guildId, '/twitch/defaults')}
                 className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Default Commands

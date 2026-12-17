@@ -18,7 +18,8 @@ import '../../c/[channel]/rewards.css';
  * Options: ?state=signedout, ?state=denied (signed in, not a mod),
  * ?state=unchecked (Twitch didn't answer), ?state=reconnect|missing (mods
  * can't be checked), ?state=empty (no buttons for mods),
- * ?state=disconnected (the overlay can't reach OBS).
+ * ?state=disconnected (the overlay can't reach OBS), ?app=streamlabs (the
+ * overlay talks to Streamlabs Desktop instead).
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Mods’ Frog Deck preview', robots: { index: false } };
@@ -45,7 +46,10 @@ export default async function FrogDeckModPreview({
             : { kind: 'staff', role: 'moderator' };
   const buttons = config.deck.buttons.filter((button) => button.mods);
   const live = deckLive(
-    previewStatus(state === 'disconnected' ? 'unreachable' : 'connected'),
+    previewStatus(
+      state === 'disconnected' ? 'unreachable' : 'connected',
+      query.app === 'streamlabs' ? 'streamlabs' : 'obs',
+    ),
     buttons,
     [],
   );

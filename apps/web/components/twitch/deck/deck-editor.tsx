@@ -8,7 +8,10 @@ import {
   TWITCH_DECK_COLUMNS_MIN,
   deckModsOpen,
   deckObsLinkHash,
+  deckStreamlabsLinkHash,
   OBS_DEFAULT_PORT,
+  STREAMLABS_DEFAULT_PORT,
+  type DeckApp,
   type TwitchBonkOverlayStatus,
   type TwitchChatConfig,
   type TwitchDeckAction,
@@ -42,7 +45,7 @@ import { DeckPanel } from './deck-panel';
 /**
  * The dashboard's Frog Deck page: the deck itself (press a button and it
  * happens on stream), an edit mode to add, change, reorder and remove
- * buttons, the OBS setup and the mods' deck. `demo` (dev preview): presses
+ * buttons, connecting OBS or Streamlabs, and the mods' deck. `demo` (dev preview): presses
  * and saves answer locally and nothing is polled.
  */
 
@@ -100,7 +103,7 @@ export function DeckEditor({
   guildId: string;
   config: TwitchChatConfig;
   initialStatus: TwitchBonkOverlayStatus | null;
-  /** The Bonk overlay's link (without the OBS part). */
+  /** The Bonk overlay's link (without the OBS or Streamlabs part). */
   overlayUrl: string;
   /** The full-screen deck (a full URL, for an OBS dock). */
   screenUrl: string;
@@ -260,9 +263,9 @@ export function DeckEditor({
         }
         note={
           !editing && live.overlay && live.obs === 'off'
-            ? 'OBS buttons need the overlay link with your OBS password: see Set up OBS below.'
+            ? 'Scene, mute and stream buttons need the overlay link with your OBS password or Streamlabs token: see Connect your streaming app below.'
             : !editing && !live.overlay && saved.buttons.length > 0
-              ? 'The Bonk overlay isn’t open in OBS, so presses won’t do anything yet.'
+              ? 'The Bonk overlay isn’t open in OBS or Streamlabs, so presses won’t do anything yet.'
               : undefined
         }
       />
@@ -334,7 +337,7 @@ export function DeckEditor({
         <p className="text-sm text-[var(--color-success)]">Saved. The deck is ready.</p>
       )}
 
-      <ObsSetupCard overlayUrl={overlayUrl} screenUrl={screenUrl} live={live} />
+      <StreamAppSetupCard overlayUrl={overlayUrl} screenUrl={screenUrl} live={live} />
 
       <GlassCard className="flex flex-col gap-4 p-5">
         <CardTitle
@@ -402,12 +405,137 @@ export function DeckEditor({
   );
 }
 
+/** Where the dashboard remembers which app she picked (this browser only). */
+const SETUP_APP_KEY = 'refx-frog-deck:setup-app';
+
 /**
- * Turning on OBS control: OBS's WebSocket server, then the Bonk overlay link
- * with the password in its #fragment. The password is only used here, in
- * this tab, to build the link: it's never saved or sent anywhere.
+ * Connecting her streaming app: OBS Studio (its WebSocket server, then the
+ * Bonk overlay link with the password in its #fragment) or Streamlabs
+ * Desktop (its Remote Control API token, likewise). The password or token is
+ * only used here, in this tab, to build the link: it's never saved or sent
+ * anywhere. The choice of app is remembered in this browser; until she picks
+ * one it follows the app the overlay is connected to.
  */
-function ObsSetupCard({
+function StreamAppSetupCard({
+  overlayUrl,
+  screenUrl,
+  live,
+}: {
+  overlayUrl: string;
+  screenUrl: string;
+  live: ReturnType<typeof deckLive>;
+}) {
+  const [picked, setPicked] = useState<DeckApp | null>(null);
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(SETUP_APP_KEY);
+      if (stored === 'obs' || stored === 'streamlabs') setPicked(stored);
+    } catch {
+      // Storage blocked: the choice just isn't remembered.
+    }
+  }, []);
+  const app: DeckApp = picked ?? live.app ?? 'obs';
+  const pick = (next: DeckApp) => {
+    setPicked(next);
+    try {
+      window.localStorage.setItem(SETUP_APP_KEY, next);
+    } catch {
+      // As above.
+    }
+  };
+
+  return (
+    <GlassCard className="flex flex-col gap-4 p-5">
+      <CardTitle
+        title="Connect your streaming app"
+        hint="Scene, mute, source and stream buttons are carried out by the Bonk overlay that’s already in your streaming app. Expression buttons only need the overlay connected to VTube Studio, like Bonk and model actions."
+      />
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Your streaming app">
+        {(
+          [
+            ['obs', 'OBS Studio'],
+            ['streamlabs', 'Streamlabs Desktop'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={app === value}
+            className={buttonClass(app === value ? 'primary' : 'secondary', 'md')}
+            onClick={() => pick(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {app === 'streamlabs' ? (
+        <StreamlabsSetup overlayUrl={overlayUrl} screenUrl={screenUrl} live={live} />
+      ) : (
+        <ObsSetup overlayUrl={overlayUrl} screenUrl={screenUrl} live={live} />
+      )}
+    </GlassCard>
+  );
+}
+
+/** How the overlay is doing with the app shown, in a sentence. */
+function SetupState({ text, good }: { text: string; good: boolean }) {
+  return (
+    <p
+      className={`text-sm ${good ? 'text-[var(--color-success)]' : 'text-[var(--color-warning)]'}`}
+    >
+      {text}
+    </p>
+  );
+}
+
+/** The link field with its secret hidden (the dashboard may be on stream), and its Copy button. */
+function SecretLinkField({
+  label,
+  hint,
+  link,
+  shownLink,
+}: {
+  label: string;
+  hint: string;
+  link: string;
+  shownLink: string;
+}) {
+  // Its parent keys it by the link, so a changed link starts at Copy again.
+  const [copied, setCopied] = useState(false);
+  return (
+    <Field label={label} hint={hint}>
+      <div className="flex gap-2">
+        <input
+          readOnly
+          className={`${inputClass} font-mono text-xs`}
+          value={shownLink}
+          aria-label={`${label} (secret hidden)`}
+        />
+        <button
+          type="button"
+          className={buttonClass('secondary', 'md')}
+          onClick={() => {
+            void navigator.clipboard.writeText(link).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            });
+          }}
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+    </Field>
+  );
+}
+
+/** Dots in place of a secret, at most 8. */
+const dots = (secret: string) => (secret ? '•'.repeat(Math.min(secret.length, 8)) : '');
+const portOr = (port: string, fallback: number) => {
+  const value = Number(port);
+  return Number.isInteger(value) ? value : fallback;
+};
+
+function ObsSetup({
   overlayUrl,
   screenUrl,
   live,
@@ -418,35 +546,27 @@ function ObsSetupCard({
 }) {
   const [password, setPassword] = useState('');
   const [port, setPort] = useState(String(OBS_DEFAULT_PORT));
-  const [copied, setCopied] = useState(false);
-  const portNumber = Number(port);
-  const link = `${overlayUrl}${deckObsLinkHash(password, Number.isInteger(portNumber) ? portNumber : OBS_DEFAULT_PORT)}`;
-  // Shown with the password hidden, in case the dashboard is on stream.
-  const shownLink = `${overlayUrl}${deckObsLinkHash(password ? '•'.repeat(Math.min(password.length, 8)) : '', Number.isInteger(portNumber) ? portNumber : OBS_DEFAULT_PORT).replace(/%E2%80%A2/g, '•')}`;
-  const state =
-    live.obs === 'connected'
+  const portNumber = portOr(port, OBS_DEFAULT_PORT);
+  const link = `${overlayUrl}${deckObsLinkHash(password, portNumber)}`;
+  const shownLink = `${overlayUrl}${deckObsLinkHash(dots(password), portNumber).replace(/%E2%80%A2/g, '•')}`;
+  const elsewhere = live.app === 'streamlabs' && live.obs !== 'off';
+  const state = elsewhere
+    ? 'The overlay is set up for Streamlabs right now. Follow the steps below to switch it to OBS.'
+    : live.obs === 'connected'
       ? 'OBS is connected to the overlay.'
       : live.obs === 'auth-failed'
         ? 'OBS turned the password down: copy the link again with the right one.'
         : live.obs === 'unreachable'
           ? 'The overlay can’t find OBS’s WebSocket server. Check step 1 and the port.'
           : live.obs === 'off'
-            ? 'The overlay in OBS doesn’t have the OBS part yet (step 3).'
+            ? 'The overlay doesn’t have the OBS part yet (step 3).'
             : !live.overlay
               ? 'The Bonk overlay isn’t open in OBS right now.'
               : 'Refresh the Bonk browser source in OBS to pick up the deck.';
 
   return (
-    <GlassCard className="flex flex-col gap-4 p-5">
-      <CardTitle
-        title="Set up OBS"
-        hint="Scene, mute, stream and media buttons are carried out by the Bonk overlay that’s already in your OBS. Expression buttons only need the overlay connected to VTube Studio, like Bonk and model actions."
-      />
-      <p
-        className={`text-sm ${live.obs === 'connected' ? 'text-[var(--color-success)]' : 'text-[var(--color-warning)]'}`}
-      >
-        {state}
-      </p>
+    <>
+      <SetupState text={state} good={!elsewhere && live.obs === 'connected'} />
       <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm text-[var(--color-fg-secondary)]">
         <li>
           In OBS, open <strong>Tools → WebSocket Server Settings</strong>, tick{' '}
@@ -472,10 +592,7 @@ function ObsSetupCard({
             spellCheck={false}
             className={inputClass}
             value={password}
-            onChange={(event) => {
-              setPassword(event.target.value);
-              setCopied(false);
-            }}
+            onChange={(event) => setPassword(event.target.value)}
           />
         </Field>
         <Field label="Port">
@@ -483,43 +600,111 @@ function ObsSetupCard({
             inputMode="numeric"
             className={inputClass}
             value={port}
-            onChange={(event) => {
-              setPort(event.target.value.replace(/\D/g, '').slice(0, 5));
-              setCopied(false);
-            }}
+            onChange={(event) => setPort(event.target.value.replace(/\D/g, '').slice(0, 5))}
           />
         </Field>
       </div>
-      <Field
+      <SecretLinkField
+        key={link}
         label="Bonk overlay link with OBS"
         hint="Keep it to yourself and off stream: it holds your overlay key and OBS password."
-      >
-        <div className="flex gap-2">
-          <input
-            readOnly
-            className={`${inputClass} font-mono text-xs`}
-            value={shownLink}
-            aria-label="Overlay link (password hidden)"
-          />
-          <button
-            type="button"
-            className={buttonClass('secondary', 'md')}
-            onClick={() => {
-              void navigator.clipboard.writeText(link).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              });
-            }}
-          >
-            {copied ? 'Copied' : 'Copy'}
-          </button>
-        </div>
-      </Field>
+        link={link}
+        shownLink={shownLink}
+      />
       <p className="text-xs text-[var(--color-fg-muted)]">
         Want the deck inside OBS? <strong>Docks → Custom Browser Docks</strong>, name it Frog Deck
         and paste <span className="font-mono">{screenUrl}</span> (sign in to the dashboard in the
         dock once). It works on a tablet, phone or second screen too.
       </p>
-    </GlassCard>
+    </>
+  );
+}
+
+function StreamlabsSetup({
+  overlayUrl,
+  screenUrl,
+  live,
+}: {
+  overlayUrl: string;
+  screenUrl: string;
+  live: ReturnType<typeof deckLive>;
+}) {
+  const [token, setToken] = useState('');
+  const [port, setPort] = useState(String(STREAMLABS_DEFAULT_PORT));
+  const portNumber = portOr(port, STREAMLABS_DEFAULT_PORT);
+  // Pasted tokens often bring a space or line break along.
+  const clean = token.trim();
+  const link = `${overlayUrl}${deckStreamlabsLinkHash(clean, portNumber)}`;
+  const shownLink = `${overlayUrl}${deckStreamlabsLinkHash(dots(clean), portNumber).replace(/%E2%80%A2/g, '•')}`;
+  const elsewhere = live.app === 'obs' && live.obs !== 'off';
+  const state = elsewhere
+    ? 'The overlay is set up for OBS right now. Follow the steps below to switch it to Streamlabs.'
+    : live.obs === 'connected'
+      ? 'Streamlabs is connected to the overlay.'
+      : live.obs === 'auth-failed'
+        ? 'Streamlabs turned the API token down: copy the token again (step 2) and paste the new link.'
+        : live.obs === 'unreachable'
+          ? 'The overlay can’t reach Streamlabs. Is Streamlabs Desktop open on the same PC?'
+          : live.obs === 'off'
+            ? 'The overlay doesn’t have the Streamlabs part yet (step 4).'
+            : !live.overlay
+              ? 'The Bonk overlay isn’t open in Streamlabs right now.'
+              : 'Refresh the Bonk browser source in Streamlabs to pick up the deck.';
+
+  return (
+    <>
+      <SetupState text={state} good={!elsewhere && live.obs === 'connected'} />
+      <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm text-[var(--color-fg-secondary)]">
+        <li>
+          In Streamlabs Desktop, open <strong>Settings → Remote Control</strong>.
+        </li>
+        <li>
+          Click the QR code, then <strong>Show details</strong>, and copy the{' '}
+          <strong>API token</strong>.
+        </li>
+        <li>Paste the token below (the port is 59650 unless Streamlabs shows another).</li>
+        <li>
+          Copy the link and paste it as the URL of your existing <strong>Bonk</strong> browser
+          source in Streamlabs (open its properties). It’s the same overlay, now allowed to talk to
+          Streamlabs. Keep this link in one Bonk source only (a duplicate or a copy open in a
+          browser tab leaves the presses to whichever copy gets them first).
+        </li>
+      </ol>
+      <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
+        <Field
+          label="Streamlabs API token"
+          hint="Only used here to build the link. It’s never saved or sent to the dashboard."
+        >
+          <input
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            className={inputClass}
+            value={token}
+            onChange={(event) => setToken(event.target.value)}
+          />
+        </Field>
+        <Field label="Port">
+          <input
+            inputMode="numeric"
+            className={inputClass}
+            value={port}
+            onChange={(event) => setPort(event.target.value.replace(/\D/g, '').slice(0, 5))}
+          />
+        </Field>
+      </div>
+      <SecretLinkField
+        key={link}
+        label="Bonk overlay link with Streamlabs"
+        hint="Keep it to yourself and off stream: it holds your overlay key and Streamlabs token."
+        link={link}
+        shownLink={shownLink}
+      />
+      <p className="text-xs text-[var(--color-fg-muted)]">
+        Media buttons (play or pause a video or sound) only work with OBS: Streamlabs Desktop can’t
+        control media from outside. Want the deck on a tablet, phone or second screen? Open{' '}
+        <span className="font-mono">{screenUrl}</span> there and sign in to the dashboard once.
+      </p>
+    </>
   );
 }

@@ -14,6 +14,7 @@ import { GlassCard } from '../ui/glass-card';
 import { Field, monoInputClass } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { buttonClass } from '../ui/button';
+import { useDashboardPath } from '../dashboard-links';
 
 type Account = { login: string; displayName: string } | null;
 
@@ -47,6 +48,7 @@ export function TwitchOverview({
   notice: { ok: boolean; text: string } | null;
   counts: Record<'commands' | 'keywords' | 'timers' | 'terms' | 'filters' | 'alerts', number>;
 }) {
+  const dash = useDashboardPath();
   const router = useRouter();
   const [status, setStatus] = useState<TwitchChatStatus | null>(null);
   const [channelText, setChannelText] = useState(channel ?? '');
@@ -315,7 +317,7 @@ export function TwitchOverview({
         {links.map(([path, title, subtitle]) => (
           <Link
             key={path}
-            href={`/servers/${guildId}/twitch${path}`}
+            href={dash(guildId, `/twitch${path}`)}
             className="glass rounded-xl px-4 py-3 transition-colors hover:bg-[var(--color-surface-raised)]"
           >
             <p className="text-sm font-medium text-[var(--color-fg)]">{title}</p>

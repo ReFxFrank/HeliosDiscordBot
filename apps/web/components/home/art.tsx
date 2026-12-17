@@ -97,7 +97,8 @@ export type GlyphName =
   | 'twitter'
   | 'instagram'
   | 'bluesky'
-  | 'kofi';
+  | 'kofi'
+  | 'shield';
 
 function glyphBody(name: GlyphName): ReactNode {
   switch (name) {
@@ -163,6 +164,14 @@ function glyphBody(name: GlyphName): ReactNode {
           />
           <path d="M10.5 15 C8.3 13.5 7.4 12.5 7.4 11.3 C7.4 10.3 8.1 9.7 8.9 9.7 C9.6 9.7 10.1 10.1 10.5 10.7 C10.9 10.1 11.4 9.7 12.1 9.7 C12.9 9.7 13.6 10.3 13.6 11.3 C13.6 12.5 12.7 13.5 10.5 15 Z" />
         </>
+      );
+    // The top bar's Mods button (mods and the streamer sign in there).
+    case 'shield':
+      return (
+        <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round">
+          <path d="M12 3 L5 5.8 V11.2 C5 15.6 7.9 19 12 20.8 C16.1 19 19 15.6 19 11.2 V5.8 Z" />
+          <path d="M8.9 12.1 L11.1 14.3 L15.2 9.9" />
+        </g>
       );
   }
 }

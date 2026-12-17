@@ -14,7 +14,8 @@ import type { ClipCard, LiveState } from '../../../lib/twitch-channel-info';
  * Query options: ?state=live | offline (default) | unknown (Twitch couldn't
  * be asked), ?clips=0 (no clips section), ?pages=0 (no pond page links),
  * ?rewards=1 (the viewer rewards card, as when VIEWER_SITE_ENABLED=1),
- * ?empty=1 (a streamer who blanked every optional section).
+ * ?empty=1 (a streamer who blanked every optional section), ?mods=0 (no Mods
+ * button in the top bar, as when the viewer site is switched off).
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Homepage preview', robots: { index: false } };
@@ -121,6 +122,7 @@ export default async function HomepagePreview({
     clips: one('clips') === '0' || empty ? [] : CLIPS,
     pages:
       one('pages') === '0' || empty ? [] : one('rewards') === '1' ? [REWARDS, ...PAGES] : PAGES,
+    modsHref: one('mods') === '0' ? null : publicPagePath('mods', GUILD_ID, CHANNEL, CHANNEL),
     now: Date.now(),
     origin: null,
   };

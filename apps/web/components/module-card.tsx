@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import type { ModuleMeta } from '../lib/modules';
 import { cn } from '../lib/utils';
 import { ModuleToggle } from './module-toggle';
+import { useDashboardPath } from './dashboard-links';
 
 /**
  * One module on the Overview grid: icon, name, two lines of description, the
@@ -19,6 +20,7 @@ export function ModuleCard({
   enabled: boolean;
 }) {
   const Icon = meta.icon;
+  const dash = useDashboardPath();
 
   return (
     <div className="card group flex flex-col rounded-2xl transition-colors hover:border-[var(--color-line-strong)]">
@@ -57,7 +59,7 @@ export function ModuleCard({
         {meta.configSlug ? (
           <Link
             prefetch={false}
-            href={`/servers/${guildId}/${meta.configSlug}`}
+            href={dash(guildId, `/${meta.configSlug}`)}
             className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-[var(--color-fg-muted)] transition-colors hover:text-[var(--color-accent)]"
           >
             Configure

@@ -17,6 +17,7 @@ import {
   twitchConfigured,
   twitchRedirectUri,
 } from '../../../../lib/twitch-oauth';
+import { dashboardHref } from '../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,7 @@ export async function GET(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const guildId = params.get('guild') ?? '';
   const role = params.get('role') === 'broadcaster' ? 'broadcaster' : 'bot';
-  const back = `${dashboardBase(request)}/servers/${guildId}/twitch`;
+  const back = `${dashboardBase(request)}${dashboardHref(guildId, '/twitch')}`;
   if (!/^\d{17,20}$/.test(guildId)) return new Response('Missing server', { status: 400 });
   try {
     const session = await requireSession();

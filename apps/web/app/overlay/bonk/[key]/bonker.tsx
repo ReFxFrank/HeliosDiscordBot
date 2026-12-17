@@ -14,6 +14,10 @@ import {
   isBonkSoundRef,
   readDeckObsCommand,
   readDeckObsHash,
+  readDeckStreamlabsHash,
+  deckAppName,
+  type DeckApp,
+  type DeckObsCommand,
   type DeckObsResult,
   type DeckObsState,
   type DeckObsStatus,
@@ -57,6 +61,7 @@ import {
 import { playBonkHit, preloadBonkSounds } from '../../../../lib/bonk-sounds';
 import { VtsClient, VtsError } from '../../../../lib/bonk-vts';
 import { ObsClient, type ObsClientOptions } from '../../../../lib/obs-ws';
+import { StreamlabsClient, type StreamlabsClientOptions } from '../../../../lib/streamlabs-ws';
 import type {
   BonkCalibrationData,
   BonkDeckClaimResponse,
@@ -79,8 +84,10 @@ import type {
  *
  * With an OBS part in its link (#obs=<password>, see readDeckObsHash) it also
  * carries out the Frog Deck's OBS buttons through OBS's WebSocket server and
- * reports what OBS looks like (scenes, mutes, live) in its heartbeat. The
- * fragment never reaches the server, so neither does the password.
+ * reports what OBS looks like (scenes, mutes, live) in its heartbeat. With a
+ * Streamlabs part instead (#slobs=<API token>, see readDeckStreamlabsHash) it
+ * does the same through Streamlabs Desktop's Remote Control API. The fragment
+ * never reaches the server, so neither does the password or the token.
  *
  * Plain React and the lib modules only (no Next imports), so it can also run
  * in a standalone preview.
@@ -90,8 +97,9 @@ const POLL_MS = 1_000;
 const POST_TIMEOUT_MS = 8_000;
 /**
  * Before claiming a Frog Deck press, a copy that isn't the heartbeat's holder
- * waits this long, and one without OBS connected longer, so the copy whose
- * answer the deck reads (and that can reach OBS) gets it first.
+ * waits this long, and one without OBS (or Streamlabs) connected longer, so
+ * the copy whose answer the deck reads (and that can reach the app) gets it
+ * first.
  */
 const DECK_CLAIM_WAIT_MS = { other: 1_200, unconnected: 2_500 } as const;
 /** Items of a "single" bonk leave this far apart, so they read as one volley. */
@@ -232,8 +240,10 @@ export interface BonkView {
     hotkeys: number | null;
     /** What the last model action did (or why it was skipped). */
     hotkeyNote: string | null;
-    /** OBS for the Frog Deck. */
+    /** OBS (or Streamlabs) for the Frog Deck. */
     obs: DeckObsState;
+    /** Which app that is; null without either part in the link. */
+    deckApp: DeckApp | null;
     obsScene: string | null;
     /** What the last Frog Deck press did. */
     deckNote: string | null;
@@ -257,6 +267,7 @@ const INITIAL_VIEW: BonkView = {
     hotkeys: null,
     hotkeyNote: null,
     obs: 'off',
+    deckApp: null,
     obsScene: null,
     deckNote: null,
   },
@@ -515,6 +526,8 @@ export class BonkEngine {
 
   /** OBS, for the Frog Deck; null when the link has no OBS part. */
   private readonly obs: ObsClient | null;
+  /** Streamlabs Desktop, for the Frog Deck; null when the link has no Streamlabs part. */
+  private readonly slobs: StreamlabsClient | null;
   /** What the last Frog Deck presses did, newest last (reported for the deck's toasts). */
   private deckResults: DeckObsResult[] = [];
   private deckNote: string | null = null;
@@ -532,6 +545,8 @@ export class BonkEngine {
     hash?: string;
     /** Opens the OBS socket (tests pass a fake; the browser's WebSocket otherwise). */
     obsConnect?: ObsClientOptions['connect'];
+    /** Opens the Streamlabs socket, likewise. */
+    slobsConnect?: StreamlabsClientOptions['connect'];
   }) {
     this.layer = options.layer;
     this.url = options.url;
@@ -563,6 +578,16 @@ export class BonkEngine {
           connect: options.obsConnect,
         })
       : null;
+    const slobs = readDeckStreamlabsHash(options.hash ?? '');
+    this.slobs = slobs
+      ? new StreamlabsClient({
+          token: slobs.token,
+          port: slobs.port,
+          onChange: () => this.obsChanged(),
+          log: this.debug ? (message) => console.info(`[bonk] ${message}`) : undefined,
+          connect: options.slobsConnect,
+        })
+      : null;
     // A calibration the last page load didn't finish: put that model back once it's connected.
     const kept = readKeptPose();
     if (kept) {
@@ -574,6 +599,7 @@ export class BonkEngine {
   start(): void {
     this.vts.start();
     this.obs?.start();
+    this.slobs?.start();
     if (this.debug) document.addEventListener('securitypolicyviolation', this.onCsp);
     window.addEventListener('pagehide', this.onPageHide);
     // The first poll's settings version fetches the settings.
@@ -599,6 +625,7 @@ export class BonkEngine {
     this.flyers = [];
     this.streams = [];
     this.obs?.stop();
+    this.slobs?.stop();
     // Give a last move request a moment to go out before the socket closes.
     setTimeout(() => this.vts.stop(), 50);
   }
@@ -947,12 +974,18 @@ export class BonkEngine {
       );
   }
 
-  // ── Frog Deck (OBS) ───────────────────────────────────────────────────────
+  // ── Frog Deck (OBS or Streamlabs) ─────────────────────────────────────────
 
-  /** The OBS part of the heartbeat ("off" without an OBS part in the link). */
+  /** The app the deck's presses go to and the heartbeat reports (see pickDeckApp). */
+  private deckApp(): DeckAppClient | null {
+    return pickDeckApp(this.obs, this.slobs);
+  }
+
+  /** The OBS part of the heartbeat ("off" without an OBS or Streamlabs part in the link). */
   private obsReport(): DeckObsStatus {
-    if (!this.obs) return emptyDeckObsStatus('off');
-    return deckObsForReport({ ...this.obs.status(), results: this.deckResults });
+    const app = this.deckApp();
+    if (!app) return emptyDeckObsStatus('off');
+    return deckObsForReport({ ...app.status(), results: this.deckResults });
   }
 
   /** OBS changed (a scene, a mute, going live): let the deck know soon, at most once a second. */
@@ -974,18 +1007,20 @@ export class BonkEngine {
   }
 
   /**
-   * A Frog Deck press for OBS. Only a copy with OBS set up acts on it (a copy
-   * opened somewhere else, without the password, stays out of it), and only
-   * one of those: it claims the press first, so a second copy with the OBS
-   * link can't run a toggle again and undo it. The copy holding the
-   * heartbeat (whose answers the deck reads) and is connected to OBS claims
-   * at once; the others wait a moment. The answer goes into the heartbeat,
+   * A Frog Deck press for OBS or Streamlabs. Only a copy with one of them set
+   * up acts on it (a copy opened somewhere else, without the password or
+   * token, stays out of it), and only one of those: it claims the press
+   * first, so a second copy with the same link can't run a toggle again and
+   * undo it. The copy holding the heartbeat (whose answers the deck reads)
+   * and is connected claims at once; the others wait a moment. The answer goes into the heartbeat,
    * matched to the press by its id. Never throws.
    */
   private runDeck(event: { id?: unknown; obs?: unknown; by?: unknown }): void {
-    const obs = this.obs;
-    if (!obs) {
-      this.noteDeck('Skipped a Frog Deck press: this overlay’s link has no OBS part.');
+    const first = this.deckApp();
+    if (!first) {
+      this.noteDeck(
+        'Skipped a Frog Deck press: this overlay’s link has no OBS or Streamlabs part.',
+      );
       return;
     }
     const id = typeof event.id === 'string' && DECK_PRESS_ID.test(event.id) ? event.id : null;
@@ -994,7 +1029,7 @@ export class BonkEngine {
       return;
     }
     const command = readDeckObsCommand(event.obs);
-    const wait = !obs.connected
+    const wait = !first.connected
       ? DECK_CLAIM_WAIT_MS.unconnected
       : this.holder
         ? 0
@@ -1012,13 +1047,19 @@ export class BonkEngine {
         );
         return;
       }
+      // Picked again: with both parts in the link, the other app may have connected meanwhile.
+      const app = this.deckApp() ?? first;
+      const name = deckAppName(app.app);
       if (!command) {
-        this.deckResult(id, { ok: false, message: 'That button’s OBS action couldn’t be read.' });
+        this.deckResult(id, {
+          ok: false,
+          message: `That button’s ${name} action couldn’t be read.`,
+        });
         return;
       }
-      const result = await obs
+      const result = await app
         .run(command)
-        .catch(() => ({ ok: false, message: 'OBS didn’t answer. Try again in a moment.' }));
+        .catch(() => ({ ok: false, message: `${name} didn’t answer. Try again in a moment.` }));
       if (this.stopped) return;
       this.noteDeck(`${command.type}: ${result.message}`);
       this.deckResult(id, result);
@@ -1557,12 +1598,37 @@ export class BonkEngine {
         aim,
         hotkeys: model ? (this.vts.hotkeys?.length ?? null) : null,
         hotkeyNote: this.hotkeyNote,
-        obs: this.obs ? this.obs.state : 'off',
-        obsScene: this.obs?.status().scene ?? null,
+        obs: this.deckApp()?.state ?? 'off',
+        deckApp: this.deckApp()?.app ?? null,
+        obsScene: this.deckApp()?.status().scene ?? null,
         deckNote: this.deckNote,
       },
     });
   }
+}
+
+/** What the overlay needs from either app's client (ObsClient and StreamlabsClient both fit). */
+export interface DeckAppClient {
+  readonly app: DeckApp;
+  readonly state: DeckObsState;
+  readonly connected: boolean;
+  status(): Omit<DeckObsStatus, 'results'>;
+  run(command: DeckObsCommand): Promise<{ ok: boolean; message: string }>;
+}
+
+/**
+ * Which app an overlay copy's deck uses. A link normally has one part (#obs
+ * or #slobs). If someone pasted both, the one that's connected wins, and
+ * Streamlabs when neither (or both) is: only one of the two runs on her PC,
+ * and Streamlabs is the one whose setup copies a single link with no OBS
+ * part. Only that one's presses run and its status is reported.
+ */
+export function pickDeckApp(
+  obs: DeckAppClient | null,
+  slobs: DeckAppClient | null,
+): DeckAppClient | null {
+  if (obs && slobs) return obs.connected && !slobs.connected ? obs : slobs;
+  return slobs ?? obs;
 }
 
 interface BonkSettingsState {
@@ -1730,11 +1796,16 @@ const VTS_LABEL: Record<TwitchBonkVtsState, string> = {
 };
 
 const OBS_LABEL: Record<DeckObsState, string> = {
-  off: 'off (no #obs in the link)',
+  off: 'off (no #obs or #slobs in the link)',
   connecting: 'connecting…',
   connected: 'connected',
   'auth-failed': 'wrong password',
   unreachable: 'not found (is its WebSocket server on?)',
+};
+const STREAMLABS_LABEL: Record<DeckObsState, string> = {
+  ...OBS_LABEL,
+  'auth-failed': 'wrong API token',
+  unreachable: 'not found (is Streamlabs Desktop open?)',
 };
 
 function DebugChip({ view }: { view: BonkView }) {
@@ -1756,8 +1827,8 @@ function DebugChip({ view }: { view: BonkView }) {
     ],
   ];
   rows.push([
-    'OBS (Frog Deck)',
-    `${OBS_LABEL[d.obs]}${d.obsScene ? ` · scene “${d.obsScene}”` : ''}${d.deckNote ? ` · ${d.deckNote}` : ''}`,
+    `${d.deckApp ? deckAppName(d.deckApp) : 'OBS'} (Frog Deck)`,
+    `${(d.deckApp === 'streamlabs' ? STREAMLABS_LABEL : OBS_LABEL)[d.obs]}${d.obsScene ? ` · scene “${d.obsScene}”` : ''}${d.deckNote ? ` · ${d.deckNote}` : ''}`,
   ]);
   if (d.problem) rows.push(['Problem', d.problem]);
   return (

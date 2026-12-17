@@ -8,7 +8,7 @@ import { twitchAvatarAtSize } from '../../../../lib/twitch-avatars';
 import { BrandMark } from '../../../../components/ui/brand-mark';
 import { TwitchAvatar } from '../../../../components/twitch/leaderboard/twitch-avatar';
 import { PondShell } from '../../../../components/twitch/pond-shell';
-import { channelTabs, pondHomeHref } from '../../../../components/twitch/channel-tabs';
+import { channelTabs, pondHomeHref, pondModsHref } from '../../../../components/twitch/channel-tabs';
 import { nunito, publicTheme } from '../../../../components/twitch/public-theme';
 
 /**
@@ -269,12 +269,15 @@ export function TwitchLeaderboard({
   const body = <LeaderboardBody viewers={viewers} sort={sort} currency={currency} sortHrefs={sortHrefs} />;
 
   if (theme === 'froggo') {
+    // The hub 404s while Twitch chat is off, like every page but this one.
+    const modsHref = chatOn ? pondModsHref(channel, config) : null;
     return (
       <PondShell
         channel={channel}
         community={guildName}
         homeHref={pondHomeHref(channel)}
         tabs={channelTabs('leaderboard', guild.id, channel, config, chatOn, home)}
+        mods={modsHref ? { href: modsHref } : null}
         hero={{
           eyebrow: (
             <>

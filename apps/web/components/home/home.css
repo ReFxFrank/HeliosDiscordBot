@@ -1513,3 +1513,55 @@ body:has(> .hp) {
     transform: none;
   }
 }
+
+/* ── Mods button (mods-button.tsx) ───────────────────────────────────────── */
+
+/* The quiet cream partner of the Twitch button; sage while on the hub itself.
+   #2f5a2b on #e4efd6 is 6.7:1. */
+.hp a.hp-btn-mods[aria-current='page'] {
+  background: var(--hp-bg-sage);
+  color: var(--hp-sage-deep);
+}
+.hp-btn-mods .hp-glyph {
+  color: var(--hp-sage-ink);
+}
+/* Tablets (760-919px, e.g. iPad portrait): the name, the section links and
+   both buttons don't fit one row (the name would shrink to a letter), so with
+   the Mods button the links keep their phone-style row under the name until
+   920px. The froggo pages do the same in pond.css. */
+@media (min-width: 760px) and (max-width: 919px) {
+  .hp:not(.pond) .hp-nav-inner:has(> .hp-btn-mods) {
+    flex-wrap: wrap;
+    padding-top: 10px;
+  }
+  .hp:not(.pond) .hp-nav-inner:has(> .hp-btn-mods) > .hp-nav-links {
+    order: 3;
+    flex: 1 0 100%;
+    margin: 0 -8px;
+    padding-bottom: 6px;
+  }
+}
+/* Small phones: both buttons a little tighter, so the name beside them keeps
+   some room instead of the bar wrapping. */
+@media (max-width: 419px) {
+  .hp-nav-inner:has(> .hp-btn-mods) {
+    column-gap: 8px;
+  }
+  .hp-nav-inner:has(> .hp-btn-mods) > .hp-btn-sm {
+    gap: 0.4rem;
+    padding: 0 0.8rem;
+  }
+}
+/* The smallest phones: only a letter or two of the name would fit, so the
+   frog stands in for it (the name stays for screen readers; the hero shows
+   it in full just below). */
+@media (max-width: 359px) {
+  .hp-nav-inner:has(> .hp-btn-mods) .hp-wordmark-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

@@ -4,6 +4,7 @@ import { loadTwitchPage } from '../../../../../../lib/twitch-page';
 import { getRedis } from '../../../../../../lib/redis';
 import { freshBonkOverlayStatus } from '../../../../../../lib/twitch-bonk';
 import { DeckScreen } from '../../../../../../components/twitch/deck/deck-screen';
+import { dashboardHref } from '../../../../../../lib/dashboard-paths';
 
 /**
  * The Frog Deck alone, for a tablet, a phone, a second screen or an OBS
@@ -41,7 +42,7 @@ export default async function TwitchDeckScreenPage({
       guildId={id}
       deck={config.deck}
       initialStatus={status}
-      backHref={`/servers/${id}/twitch/deck`}
+      backHref={dashboardHref(id, '/twitch/deck')}
     />
   );
 }

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { homeGuildId, longDashboardPath, shortDashboardPath } from './lib/dashboard-paths';
 
 /**
  * Paths an old address (LEGACY_OVERLAY_HOSTS) still serves: the OBS overlays
@@ -46,6 +47,11 @@ function requestHost(request: NextRequest): string {
  * - `www.<canonical host>` redirects to the canonical host.
  * - A host in LEGACY_OVERLAY_HOSTS only serves LEGACY_OVERLAY_PREFIXES and
  *   answers everything else with a plain 404 naming the new address.
+ * - With HOMEPAGE_GUILD_ID set, /dashboard/… is rewritten to that server's
+ *   /servers/<id>/… route, and page loads of the long form redirect to the
+ *   short one (lib/dashboard-paths.ts) with an uncached 307, so turning the
+ *   feature off takes effect at once. API, overlay and other servers' paths
+ *   are never touched.
  *
  * Only dashboard pages (/servers/…) get the pathname header, and a
  * client-sent copy is always dropped. Overlay and other public paths carry
@@ -73,9 +79,43 @@ export function middleware(request: NextRequest): NextResponse {
   }
 
   const headers = new Headers(request.headers);
+  const home = homeGuildId();
+
+  // The homepage server's short dashboard address: served by the real
+  // /servers/<id>/… route (any method, so its buttons' server actions and
+  // client navigations work), while the address bar keeps /dashboard/….
+  const route = longDashboardPath(pathname, home);
+  if (route) {
+    headers.set('x-pathname', route);
+    return NextResponse.rewrite(new URL(`${route}${search}`, request.url), {
+      request: { headers },
+    });
+  }
+
+  // Its long address moves to the short one: page loads and client
+  // navigations only (Next follows a redirected RSC fetch and shows the new
+  // address). Never a POST, so server actions sent from a page still open
+  // on the long address keep working.
+  // Temporary (307) and never cached: this depends on HOMEPAGE_GUILD_ID, so a
+  // browser or OBS dock must not remember it. Unset or change the variable
+  // and the long links work again straight away, with no stale redirect to a
+  // /dashboard address that no longer exists.
+  const short = shortDashboardPath(pathname, home);
+  if (short && isPageRequest(request)) {
+    const res = NextResponse.redirect(new URL(`${short}${search}`, request.url), 307);
+    res.headers.set('cache-control', 'no-store');
+    return res;
+  }
+
   if (pathname.startsWith('/servers/')) headers.set('x-pathname', pathname);
   else headers.delete('x-pathname');
   return NextResponse.next({ request: { headers } });
+}
+
+/** A GET/HEAD that isn't a server action: safe to answer with a redirect. */
+function isPageRequest(request: NextRequest): boolean {
+  const read = request.method === 'GET' || request.method === 'HEAD';
+  return read && !request.headers.has('next-action');
 }
 
 export const config = {

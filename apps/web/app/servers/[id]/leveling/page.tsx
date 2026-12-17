@@ -6,6 +6,7 @@ import { LevelingForm } from '../../../../components/leveling-form';
 import { EmptyState } from '../../../../components/ui/empty-state';
 import { GlassCard } from '../../../../components/ui/glass-card';
 import { PageHeader } from '../../../../components/ui/page-header';
+import { dashboardHref } from '../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,7 +46,7 @@ export default async function LevelingConfigPage({ params }: { params: Promise<{
         <div className="mb-2 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-[var(--color-fg)]">Top members</h3>
           <a
-            href={`/servers/${id}/leaderboard`}
+            href={dashboardHref(id, '/leaderboard')}
             className="text-xs font-medium text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]"
           >
             See full leaderboard →

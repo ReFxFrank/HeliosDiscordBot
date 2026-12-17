@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authMock = vi.fn();
 vi.mock('../auth', () => ({ auth: authMock }));
@@ -8,6 +8,15 @@ vi.mock('./bot-presence', () => ({ isBotInGuild }));
 
 const enforceMutationRateLimit = vi.fn(async () => undefined);
 vi.mock('./rate-limit', () => ({ enforceMutationRateLimit }));
+
+// The page the middleware says is being opened (x-pathname); null: no request.
+let requestPath: string | null = null;
+vi.mock('next/headers', () => ({
+  headers: async () => {
+    if (requestPath === null) throw new Error('outside a request');
+    return new Headers({ 'x-pathname': requestPath });
+  },
+}));
 
 class NotFound extends Error {}
 class Redirect extends Error {}
@@ -99,8 +108,42 @@ describe('guardGuildAccess', () => {
 
   it('sends signed-out users and non-managers back to /servers', async () => {
     authMock.mockResolvedValue(null);
-    await expect(guardGuildAccess(GUILD)).rejects.toBeInstanceOf(Redirect);
+    await expect(guardGuildAccess(GUILD)).rejects.toThrow(new Redirect('/servers'));
     authMock.mockResolvedValue(session(MOD, [EMPTY_SERVER]));
-    await expect(guardGuildAccess(GUILD)).rejects.toBeInstanceOf(Redirect);
+    await expect(guardGuildAccess(GUILD)).rejects.toThrow(new Redirect('/servers'));
+  });
+
+  describe('signed out: sign in, then come back', () => {
+    const back = (path: string) => new Redirect(`/servers?next=${encodeURIComponent(path)}`);
+
+    afterEach(() => {
+      requestPath = null;
+      delete process.env.HOMEPAGE_GUILD_ID;
+    });
+
+    it('comes back to the short address for the homepage server', async () => {
+      process.env.HOMEPAGE_GUILD_ID = GUILD;
+      requestPath = `/servers/${GUILD}/twitch/deck`;
+      authMock.mockResolvedValue(null);
+      await expect(guardGuildAccess(GUILD)).rejects.toThrow(back('/dashboard/twitch/deck'));
+      requestPath = `/servers/${GUILD}`;
+      await expect(guardGuildAccess(GUILD)).rejects.toThrow(back('/dashboard'));
+    });
+
+    it('comes back to the long address for other servers, or with short addresses off', async () => {
+      requestPath = `/servers/${GUILD}/twitch/deck`;
+      authMock.mockResolvedValue(null);
+      await expect(guardGuildAccess(GUILD)).rejects.toThrow(back(`/servers/${GUILD}/twitch/deck`));
+      process.env.HOMEPAGE_GUILD_ID = EMPTY_SERVER;
+      await expect(guardGuildAccess(GUILD)).rejects.toThrow(back(`/servers/${GUILD}/twitch/deck`));
+    });
+
+    it('never asks to come back to anything but a dashboard page', async () => {
+      authMock.mockResolvedValue(null);
+      for (const path of ['//evil.example/servers', '/overlay/tts/secret', '/servers/1/../x']) {
+        requestPath = path;
+        await expect(guardGuildAccess(GUILD)).rejects.toThrow(new Redirect('/servers'));
+      }
+    });
   });
 });

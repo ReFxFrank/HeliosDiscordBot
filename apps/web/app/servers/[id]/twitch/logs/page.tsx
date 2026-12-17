@@ -4,6 +4,7 @@ import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { PageHeader } from '../../../../../components/twitch/ui';
 import { GlassCard } from '../../../../../components/ui/glass-card';
 import { EmptyState } from '../../../../../components/ui/empty-state';
+import { dashboardHref } from '../../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -87,7 +88,7 @@ export default async function TwitchLogsPage({
           <Link
             prefetch={false}
             key={key}
-            href={`/servers/${id}/twitch/logs${key === 'all' ? '' : `?kind=${key}`}`}
+            href={dashboardHref(id, `/twitch/logs${key === 'all' ? '' : `?kind=${key}`}`)}
             className={`rounded-full border px-3 py-1 text-xs ${kind === key ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]' : 'border-[var(--color-line)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'}`}
           >
             {label}

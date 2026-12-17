@@ -88,6 +88,20 @@ describe('resolveHomepage', () => {
     expect(source?.pages.map((p) => p.href)).toEqual(['/commands', '/emotes']);
   });
 
+  it('gives the top bar its Mods button exactly when the mods’ hub opens', async () => {
+    const site = { channel: 'thesleepyfroggo', rewards: { viewerSite: true } };
+    // The hub's own gate, whatever VIEWER_SITE_ENABLED says (it only adds cards).
+    expect((await resolveHomepage('thesleepyfroggo', db({ config: site }), false))?.modsHref).toBe('/mods');
+    expect(
+      (await resolveHomepage('thesleepyfroggo', db({ config: { ...site, rewards: { viewerSite: false } } }), true))
+        ?.modsHref,
+    ).toBeNull();
+    // Twitch off for the server, no settings yet, or the database down: no button.
+    expect((await resolveHomepage('thesleepyfroggo', db({ config: site, enabled: false }), false))?.modsHref).toBeNull();
+    expect((await resolveHomepage('thesleepyfroggo', db({}), false))?.modsHref).toBeNull();
+    expect((await resolveHomepage('thesleepyfroggo', db({ fail: true }), false))?.modsHref).toBeNull();
+  });
+
   it('is null when no server holds the channel', async () => {
     expect(await resolveHomepage('thesleepyfroggo', db({ owner: null }), false)).toBeNull();
   });
@@ -305,6 +319,7 @@ describe('homepageMetadata', () => {
     live: { status: 'offline' },
     clips: [],
     pages: [],
+    modsHref: null,
     now: Date.parse('2026-12-16T17:00:00Z'),
     origin: 'https://thesleepyfroggo.com',
     ...patch,

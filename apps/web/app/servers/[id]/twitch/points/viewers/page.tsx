@@ -11,6 +11,7 @@ import { GlassCard } from '../../../../../../components/ui/glass-card';
 import { inputClass } from '../../../../../../components/ui/form';
 import { buttonClass } from '../../../../../../components/ui/button';
 import { EmptyState } from '../../../../../../components/ui/empty-state';
+import { dashboardHref } from '../../../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -76,7 +77,7 @@ export default async function TwitchPointsViewersPage({
   }
 
   const pages = Math.max(1, Math.ceil(total / VIEWERS_PAGE_SIZE));
-  const basePath = `/servers/${id}/twitch/points/viewers`;
+  const basePath = dashboardHref(id, '/twitch/points/viewers');
   const href = (next: { sort?: Sort; page?: number }) => {
     const sp = new URLSearchParams();
     if (q) sp.set('q', q);
@@ -101,7 +102,7 @@ export default async function TwitchPointsViewersPage({
       {!config.points.enabled && (
         <GlassCard className="p-4 text-sm text-[var(--color-fg-muted)]">
           Loyalty points are off, so nobody is earning right now. Turn them on on the{' '}
-          <Link href={`/servers/${id}/twitch/points`} className="text-[var(--color-fg)] hover:underline">
+          <Link href={dashboardHref(id, '/twitch/points')} className="text-[var(--color-fg)] hover:underline">
             Points page
           </Link>
           .

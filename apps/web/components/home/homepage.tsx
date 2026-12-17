@@ -3,10 +3,12 @@ import Link from 'next/link';
 import { HOMEPAGE_SOCIALS, type HomepageSocialKey } from '@refx/shared';
 import type { HomepageView, PondPage } from '../../lib/homepage';
 import { formatStreamLength } from '../../lib/stream-schedule';
+import { SHORT_DASHBOARD_PATH, homeGuildId } from '../../lib/dashboard-paths';
 import { Blossom, Frog, Leaf } from '../twitch/leaderboard/art';
 import { nunito } from '../twitch/public-theme';
 import { Glyph, RibbonHeading, StarSticker, type GlyphName } from './art';
 import { fredoka } from './fonts';
+import { ModsButton } from './mods-button';
 import { NextStreamLine, ScheduleWeek } from './schedule-islands';
 import './home.css';
 
@@ -138,6 +140,8 @@ export function Homepage({ view }: { view: HomepageView }) {
               </ul>
             </nav>
           )}
+          {/* The streamer's and her mods' way in, so nobody has to keep /mods or the dashboard's address. */}
+          {view.modsHref && <ModsButton href={view.modsHref} />}
           <External href={twitchUrl} className="hp-btn hp-btn-primary hp-btn-sm">
             {isLive && <span className="hp-live-dot" aria-hidden />}
             <Glyph name="twitch" />
@@ -566,7 +570,13 @@ export function Homepage({ view }: { view: HomepageView }) {
           <p>
             © {year} {view.displayName}. Made with love for the {homepage.communityName || 'community'}.
           </p>
-          <Link href="/servers" prefetch={false} rel="nofollow" className="hp-footer-login">
+          <Link
+            // The homepage server's own dashboard (/dashboard) when HOMEPAGE_GUILD_ID is set.
+            href={homeGuildId() ? SHORT_DASHBOARD_PATH : '/servers'}
+            prefetch={false}
+            rel="nofollow"
+            className="hp-footer-login"
+          >
             Streamer dashboard
           </Link>
         </div>

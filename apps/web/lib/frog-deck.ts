@@ -1,6 +1,8 @@
 import {
   bonkHotkeyEvent,
   bonkHotkeyMissing,
+  deckAppName,
+  type DeckApp,
   type DeckMediaState,
   type DeckObsCommand,
   type DeckObsResult,
@@ -135,16 +137,22 @@ export function deckPressNote(
   audience: 'dashboard' | 'mod' = 'dashboard',
 ): string | null {
   if (plan.kind === 'say' || plan.kind === 'error') return null;
-  if (!status) return 'Sent, but the Bonk overlay isn’t open in OBS, so nothing will happen.';
+  if (!status)
+    return 'Sent, but the Bonk overlay isn’t open in OBS or Streamlabs, so nothing will happen.';
   if (plan.kind === 'obs') {
     const obs = status.obs?.state;
     if (!obs || obs === 'off') {
       return audience === 'mod'
-        ? 'Sent, but the streamer hasn’t connected OBS to the deck yet.'
-        : 'Sent, but OBS control isn’t set up on the Bonk overlay yet (see Set up OBS on the Frog Deck page).';
+        ? 'Sent, but the streamer hasn’t connected OBS or Streamlabs to the deck yet.'
+        : 'Sent, but OBS or Streamlabs control isn’t set up on the Bonk overlay yet (see Connect your streaming app on the Frog Deck page).';
     }
-    if (obs === 'auth-failed') return 'Sent, but OBS turned the overlay’s password down.';
-    if (obs !== 'connected') return 'Sent, but the overlay can’t reach OBS right now.';
+    const app = deckStatusApp(status);
+    const name = deckAppName(app ?? 'obs');
+    if (obs === 'auth-failed')
+      return app === 'streamlabs'
+        ? 'Sent, but Streamlabs turned the overlay’s API token down.'
+        : 'Sent, but OBS turned the overlay’s password down.';
+    if (obs !== 'connected') return `Sent, but the overlay can’t reach ${name} right now.`;
     return null;
   }
   if (status.vts !== 'connected') {
@@ -157,9 +165,19 @@ export function deckPressNote(
   return null;
 }
 
+/**
+ * Which app the overlay's deck talks to, or null when neither is set up.
+ * Overlays from before Streamlabs support only spoke to OBS.
+ */
+export function deckStatusApp(status: TwitchBonkOverlayStatus | null): DeckApp | null {
+  const obs = status?.obs;
+  if (!obs || obs.state === 'off') return null;
+  return obs.app ?? 'obs';
+}
+
 /** The toast for a press that went out with nothing to warn about. */
-export function deckSentMessage(plan: DeckPlan): string {
-  if (plan.kind === 'obs') return 'Sent to OBS.';
+export function deckSentMessage(plan: DeckPlan, app: DeckApp | null = null): string {
+  if (plan.kind === 'obs') return `Sent to ${deckAppName(app ?? 'obs')}.`;
   if (plan.kind === 'vts') return 'Sent to VTube Studio.';
   if (plan.kind === 'say') return 'Sent to chat.';
   return plan.message;
@@ -212,6 +230,8 @@ export interface DeckLive {
   overlay: boolean;
   /** 'unknown': the overlay is from before the deck (refresh it in OBS). */
   obs: DeckObsState | 'unknown';
+  /** OBS or Streamlabs (null until the overlay has one set up), for the pill's words. */
+  app: DeckApp | null;
   vts: TwitchBonkVtsState | null;
   model: boolean;
   /** The program scene, when a button switches to it. */
@@ -232,6 +252,7 @@ const has = (record: Record<string, unknown>, key: string) =>
 export const DECK_LIVE_NONE: DeckLive = {
   overlay: false,
   obs: 'unknown',
+  app: null,
   vts: null,
   model: false,
   scene: null,
@@ -280,6 +301,7 @@ export function deckLive(
   return {
     overlay: true,
     obs: obs?.state ?? 'unknown',
+    app: deckStatusApp(status),
     vts: status.vts,
     model: Boolean(status.model),
     scene: obs?.scene && scenes.has(obs.scene) ? obs.scene : null,
@@ -343,18 +365,22 @@ export function deckResultFor(live: DeckLive, pressId: string): DeckObsResult | 
 /** The connection pills' words. */
 export function deckObsLabel(live: DeckLive): { tone: 'good' | 'warn' | 'bad'; text: string } {
   if (!live.overlay) return { tone: 'bad', text: 'Overlay closed' };
+  const name = deckAppName(live.app ?? 'obs');
   switch (live.obs) {
     case 'connected':
       // Going live has its own red pill next to this one.
-      return { tone: 'good', text: 'OBS' };
+      return { tone: 'good', text: name };
     case 'connecting':
-      return { tone: 'warn', text: 'OBS connecting…' };
+      return { tone: 'warn', text: `${name} connecting…` };
     case 'auth-failed':
-      return { tone: 'bad', text: 'OBS password wrong' };
+      return {
+        tone: 'bad',
+        text: live.app === 'streamlabs' ? 'Streamlabs token wrong' : 'OBS password wrong',
+      };
     case 'unreachable':
-      return { tone: 'bad', text: 'OBS not found' };
+      return { tone: 'bad', text: `${name} not found` };
     case 'off':
-      return { tone: 'warn', text: 'OBS not set up' };
+      return { tone: 'warn', text: 'OBS or Streamlabs not set up' };
     default:
       return { tone: 'warn', text: 'Refresh the overlay' };
   }

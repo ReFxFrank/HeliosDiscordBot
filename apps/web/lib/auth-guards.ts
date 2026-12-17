@@ -1,7 +1,9 @@
+import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import type { Session } from 'next-auth';
 import { auth } from '../auth';
 import { isBotInGuild } from './bot-presence';
+import { homeGuildId, shortDashboardPath, signInPath } from './dashboard-paths';
 import type { ManageableGuild } from './discord';
 import { enforceMutationRateLimit } from './rate-limit';
 
@@ -107,6 +109,22 @@ export class TwitchBotOwnerOnlyError extends Error {
 }
 
 /**
+ * Where a signed-out visit to a dashboard page goes: the sign-in page, asked
+ * to come back to this page afterwards (as the address bar showed it, so the
+ * homepage server's /dashboard/… stays short). The page comes from the
+ * middleware's x-pathname header, always the real /servers/<id>/… route.
+ */
+export async function signInRedirectPath(): Promise<string> {
+  let pathname = '';
+  try {
+    pathname = (await headers()).get('x-pathname') ?? '';
+  } catch {
+    // Outside a request (tests): just the sign-in page.
+  }
+  return signInPath(pathname ? (shortDashboardPath(pathname, homeGuildId()) ?? pathname) : null);
+}
+
+/**
  * Page-level guard: ensures a session and Manage-Server access, redirecting
  * instead of throwing for a clean UX. Returns the session + manageable guilds.
  */
@@ -114,7 +132,7 @@ export async function guardGuildAccess(
   guildId: string,
 ): Promise<{ session: Session; guilds: ManageableGuild[] }> {
   const session = await auth();
-  if (!session?.user?.id) redirect('/servers');
+  if (!session?.user?.id) redirect(await signInRedirectPath());
   const guilds = getManageableGuilds(session);
   if (!guilds.some((guild) => guild.id === guildId)) {
     // Distinguish "you don't manage this server" from "we couldn't verify your

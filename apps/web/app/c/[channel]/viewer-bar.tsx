@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { History, LayoutGrid, Mic } from 'lucide-react';
+import { History, LayoutGrid, Mic, ShieldCheck } from 'lucide-react';
 import { viewerLoginHref } from '../../../lib/viewer-rewards';
 import { viewerSitePath } from '../../../lib/viewer-site';
 import { SignOutButton } from './sign-out-button';
@@ -8,7 +8,8 @@ import { SignOutButton } from './sign-out-button';
  * The strip at the top of the viewer site: who is signed in and their
  * balance, with links between the catalogue and their own page; or the
  * "Sign in with Twitch" link (a plain navigation: the CSP only allows forms
- * to post to this site).
+ * to post to this site). On the mods' pages it also links back to the mods'
+ * hub, where the other mod tools are.
  */
 export function ViewerBar({
   guildId,
@@ -74,6 +75,13 @@ export function ViewerBar({
               <Link href={viewerSitePath(channel, 'tts')} prefetch={false} className="trw-link-button">
                 <Mic aria-hidden className="trw-icon" />
                 Send a TTS
+              </Link>
+            )}
+            {(page === 'ttsqueue' || page === 'deck') && (
+              // The hub opens whenever these do (same channel and site switch).
+              <Link href={viewerSitePath(channel, 'mods')} prefetch={false} className="trw-link-button">
+                <ShieldCheck aria-hidden className="trw-icon" />
+                All mod tools
               </Link>
             )}
             <SignOutButton />

@@ -13,27 +13,33 @@ export function viewerRedirectUri(request: Request): string {
 }
 
 /** The pages a sign-in may come back to (anything else is the catalogue). */
-export const VIEWER_RETURN_PAGES = ['rewards', 'me', 'tts', 'ttsqueue', 'deck'] as const;
+export const VIEWER_RETURN_PAGES = ['rewards', 'me', 'tts', 'ttsqueue', 'deck', 'mods'] as const;
 export type ViewerReturnPage = (typeof VIEWER_RETURN_PAGES)[number];
 export const viewerReturnPage = (value: unknown): ViewerReturnPage =>
-  value === 'me' || value === 'tts' || value === 'ttsqueue' || value === 'deck' ? value : 'rewards';
+  value === 'me' || value === 'tts' || value === 'ttsqueue' || value === 'deck' || value === 'mods'
+    ? value
+    : 'rewards';
 
 /**
  * Where a sign-in really lands: the page asked for when that part of the site
  * is open, else the part that is (a site with only TTS on has no catalogue,
  * one with TTS off has no TTS page). `ttsqueue` is the mods' TTS queue,
  * which can be the only part open (TTS on, but not on the website); `deck`
- * the mods' Frog Deck, which comes back to itself while it's open.
+ * the mods' Frog Deck, which comes back to itself while it's open; `mods`
+ * the mods' hub, the same, and the last resort when nothing else is open
+ * (the site switched on with no reward, TTS or mod tool yet).
  */
 export function viewerReturnTarget(
   to: ViewerReturnPage,
-  open: { rewards: boolean; tts: boolean; ttsqueue?: boolean; deck?: boolean },
+  open: { rewards: boolean; tts: boolean; ttsqueue?: boolean; deck?: boolean; mods?: boolean },
 ): ViewerReturnPage {
+  if (to === 'mods') return open.mods ? 'mods' : viewerReturnTarget('rewards', open);
   if (to === 'deck') return open.deck ? 'deck' : viewerReturnTarget('rewards', open);
   const queue = open.ttsqueue ?? false;
   if (to === 'ttsqueue') return queue ? 'ttsqueue' : open.tts || !open.rewards ? 'tts' : 'rewards';
   if (!open.rewards && !open.tts && queue) return 'ttsqueue';
   if (!open.rewards && !open.tts && open.deck) return 'deck';
+  if (!open.rewards && !open.tts && open.mods) return 'mods';
   if (to === 'tts') return open.tts || !open.rewards ? 'tts' : 'rewards';
   return open.rewards || !open.tts ? to : 'tts';
 }

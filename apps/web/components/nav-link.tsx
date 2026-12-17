@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '../lib/utils';
+import { dashboardRoutePath } from '../lib/dashboard-paths';
+import { useHomeGuildId } from './dashboard-links';
 
 export function NavLink({
   href,
@@ -27,7 +29,10 @@ export function NavLink({
   active?: boolean;
 }) {
   const pathname = usePathname();
-  const active = activeOverride ?? pathname === href;
+  const home = useHomeGuildId();
+  // Compared as real routes, so /dashboard/x and /servers/<home>/x read the same.
+  const active =
+    activeOverride ?? dashboardRoutePath(pathname, home) === dashboardRoutePath(href, home);
 
   return (
     <Link

@@ -729,3 +729,75 @@
     transition: none;
   }
 }
+
+/* ── Mods' hub (/c/<channel>/mods, mods-hub-body.tsx) ───────────────────── */
+
+.trw-mods-hi {
+  margin: 0;
+  color: var(--tlb-text);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.trw-mods-signin {
+  min-height: 52px;
+  padding: 12px 22px;
+  font-size: 15px;
+}
+.trw-mods-signin .trw-icon {
+  width: 18px;
+  height: 18px;
+}
+/* A whole card is the link: no underline, and the hover says so. */
+.trw-mods-tool {
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color 150ms ease,
+    transform 150ms ease;
+}
+.trw-mods-tool:hover {
+  border-color: var(--tlb-accent-line);
+}
+.trw-mods-tool:focus-visible {
+  outline: 2px solid var(--tlb-accent);
+  outline-offset: 3px;
+}
+.trw-mods-tool-icon {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: var(--tlb-accent-soft);
+  color: var(--tlb-accent);
+}
+.trw-mods-tool-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.trw-mods-tool .trw-card-head {
+  align-items: center;
+}
+.trw-mods-tool-go {
+  align-self: flex-start;
+  margin-top: auto;
+}
+.trw-mods-dash .trw-card-foot .trw-btn {
+  width: auto;
+}
+@media (max-width: 519px) {
+  .trw-mods-signin,
+  .trw-mods-dash .trw-card-foot .trw-btn {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trw-mods-tool {
+    transition: none;
+  }
+}

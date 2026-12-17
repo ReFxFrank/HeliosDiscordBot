@@ -20,6 +20,7 @@ import {
   StreamsPanel,
   type StreamSummary,
 } from '../../../../../components/twitch/analytics-panels';
+import { dashboardHref } from '../../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -260,7 +261,7 @@ export default async function TwitchAnalyticsPage({
         {RANGES.map((r) => (
           <Link
             key={r}
-            href={`/servers/${id}/twitch/analytics${r === 30 ? '' : `?range=${r}`}`}
+            href={dashboardHref(id, `/twitch/analytics${r === 30 ? '' : `?range=${r}`}`)}
             className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${range === r ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]' : 'border-[var(--color-line)] text-[var(--color-fg-muted)] hover:border-[var(--color-line-strong)] hover:text-[var(--color-fg)]'}`}
           >
             {RANGE_LABELS[r]}

@@ -11,8 +11,12 @@ vi.mock('@refx/database', () => ({ prisma: {}, TWITCH_BROADCASTER_ID_PREFIX: 'br
 vi.mock('./twitch-public-channel', () => ({ loadPublicChannel: vi.fn() }));
 
 const {
+  TTS_QUEUE_POLL_MS,
+  TTS_QUEUE_RECHECK_MS,
   isTtsQueueStaff,
+  ttsAccessCheckNote,
   ttsModCheckFor,
+  ttsQueueRecheckMs,
   ttsQueueAccess,
   ttsQueueAudioPath,
   ttsQueueExpires,
@@ -96,6 +100,25 @@ describe('ttsQueueAccess', () => {
     expect(ttsQueueRechecks({ kind: 'no-mod-check', check: 'reconnect' })).toBe(true);
     expect(ttsQueueRechecks({ kind: 'signin' })).toBe(false);
     expect(ttsQueueRechecks({ kind: 'staff', role: 'moderator' })).toBe(false);
+  });
+
+  it('rechecks fast while Twitch isn’t answering, slower otherwise, never for staff or signed out', () => {
+    expect(ttsQueueRecheckMs({ kind: 'unchecked' })).toBe(TTS_QUEUE_POLL_MS);
+    expect(ttsQueueRecheckMs({ kind: 'denied' })).toBe(TTS_QUEUE_RECHECK_MS);
+    expect(ttsQueueRecheckMs({ kind: 'no-mod-check', check: 'missing' })).toBe(TTS_QUEUE_RECHECK_MS);
+    expect(ttsQueueRecheckMs({ kind: 'signin' })).toBeNull();
+    expect(ttsQueueRecheckMs({ kind: 'staff', role: 'broadcaster' })).toBeNull();
+  });
+
+  it('words the Twitch-side notes once, for the queue page and the mods’ hub', () => {
+    expect(ttsAccessCheckNote({ kind: 'unchecked' }, 'this page').title).toBe('Checking with Twitch…');
+    const reconnect = ttsAccessCheckNote({ kind: 'no-mod-check', check: 'reconnect' }, 'the mod tools');
+    expect(reconnect.title).toBe('Mods can’t be checked yet');
+    expect(reconnect.body).toContain('reconnect');
+    expect(reconnect.body).toContain('only the streamer can use the mod tools.');
+    expect(ttsAccessCheckNote({ kind: 'no-mod-check', check: 'missing' }, 'this page').body).toContain(
+      'isn’t connected',
+    );
   });
 });
 

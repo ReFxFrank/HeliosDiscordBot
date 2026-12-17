@@ -92,3 +92,150 @@ describe('middleware hosts', () => {
     expect(other.headers.get('x-middleware-request-x-pathname')).toBeNull();
   });
 });
+
+describe('middleware short dashboard addresses', () => {
+  const HOME = '1569957462147080303';
+  const OTHER = '1400000000000000000';
+  const saved = { ...process.env };
+  beforeEach(() => {
+    process.env.DASHBOARD_URL = 'https://thesleepyfroggo.com';
+    process.env.LEGACY_OVERLAY_HOSTS = 'hopps.refx.gg';
+    process.env.HOMEPAGE_GUILD_ID = HOME;
+  });
+  afterEach(() => {
+    process.env = { ...saved };
+  });
+
+  function send(url: string, init: { method?: string; headers?: Record<string, string> } = {}) {
+    const host = new URL(url).host;
+    return middleware(
+      new NextRequest(url, { method: init.method ?? 'GET', headers: { host, ...init.headers } }),
+    );
+  }
+  const rewrittenTo = (res: Response) => res.headers.get('x-middleware-rewrite');
+
+  it('serves /dashboard/… from the homepage server’s real route, query kept', () => {
+    for (const [short, long] of [
+      ['/dashboard', `/servers/${HOME}`],
+      ['/dashboard/twitch/deck', `/servers/${HOME}/twitch/deck`],
+      ['/dashboard/twitch/deck/screen', `/servers/${HOME}/twitch/deck/screen`],
+      ['/dashboard/twitch/tts', `/servers/${HOME}/twitch/tts`],
+      ['/dashboard/settings', `/servers/${HOME}/settings`],
+    ]) {
+      const res = send(`https://thesleepyfroggo.com${short}?range=7`);
+      expect(res.status, short).toBe(200);
+      expect(rewrittenTo(res), short).toBe(`https://thesleepyfroggo.com${long}?range=7`);
+      // The guild layout reads the real route (module blocks, the deck's screen page).
+      expect(res.headers.get('x-middleware-request-x-pathname'), short).toBe(long);
+    }
+  });
+
+  it('rewrites server actions and client navigations on the short address too', () => {
+    const action = send('https://thesleepyfroggo.com/dashboard/twitch/deck', {
+      method: 'POST',
+      headers: { 'next-action': 'abc123' },
+    });
+    expect(action.status).toBe(200);
+    expect(rewrittenTo(action)).toBe(`https://thesleepyfroggo.com/servers/${HOME}/twitch/deck`);
+    const rsc = send('https://thesleepyfroggo.com/dashboard/twitch/deck?_rsc=x1', {
+      headers: { rsc: '1' },
+    });
+    expect(rewrittenTo(rsc)).toBe(
+      `https://thesleepyfroggo.com/servers/${HOME}/twitch/deck?_rsc=x1`,
+    );
+  });
+
+  it('moves the homepage server’s long page addresses to the short ones (uncached 307, query kept)', () => {
+    for (const [long, short] of [
+      [`/servers/${HOME}`, '/dashboard'],
+      [`/servers/${HOME}/twitch/deck`, '/dashboard/twitch/deck'],
+      [`/servers/${HOME}/twitch/deck/screen`, '/dashboard/twitch/deck/screen'],
+      [`/servers/${HOME}/twitch/analytics?range=7`, '/dashboard/twitch/analytics?range=7'],
+    ]) {
+      const res = send(`https://thesleepyfroggo.com${long}`);
+      // Temporary and never cached, so unsetting HOMEPAGE_GUILD_ID brings the
+      // long links back at once (no browser keeps a stale permanent redirect).
+      expect(res.status, long).toBe(307);
+      expect(res.headers.get('cache-control'), long).toBe('no-store');
+      expect(res.headers.get('location'), long).toBe(`https://thesleepyfroggo.com${short}`);
+    }
+    const head = send(`https://thesleepyfroggo.com/servers/${HOME}/twitch/deck`, {
+      method: 'HEAD',
+    });
+    expect(head.status).toBe(307);
+    expect(head.headers.get('cache-control')).toBe('no-store');
+    // A client navigation (RSC fetch): Next follows the redirect and shows the new address.
+    const rsc = send(`https://thesleepyfroggo.com/servers/${HOME}/twitch?_rsc=x1`, {
+      headers: { rsc: '1' },
+    });
+    expect(rsc.status).toBe(307);
+    expect(rsc.headers.get('cache-control')).toBe('no-store');
+    expect(rsc.headers.get('location')).toBe(
+      'https://thesleepyfroggo.com/dashboard/twitch?_rsc=x1',
+    );
+  });
+
+  it('never redirects a POST or server action on the long address', () => {
+    const action = send(`https://thesleepyfroggo.com/servers/${HOME}/twitch/deck`, {
+      method: 'POST',
+      headers: { 'next-action': 'abc123' },
+    });
+    expect(action.status).toBe(200);
+    expect(rewrittenTo(action)).toBeNull();
+    expect(action.headers.get('x-middleware-request-x-pathname')).toBe(
+      `/servers/${HOME}/twitch/deck`,
+    );
+    const getAction = send(`https://thesleepyfroggo.com/servers/${HOME}/twitch/deck`, {
+      headers: { 'next-action': 'abc123' },
+    });
+    expect(getAction.status).toBe(200);
+    const post = send(`https://thesleepyfroggo.com/servers/${HOME}`, { method: 'POST' });
+    expect(post.status).toBe(200);
+  });
+
+  it('leaves other servers, the server list, APIs, overlays and sign-in alone', () => {
+    for (const path of [
+      `/servers/${OTHER}`,
+      `/servers/${OTHER}/twitch/deck`,
+      '/servers',
+      `/servers/${HOME}0/twitch`,
+      `/api/servers/${HOME}/media`,
+      `/api/servers/${HOME}/tts-preview`,
+      '/api/auth/callback/discord',
+      '/api/auth/signin',
+      '/overlay/bonk/abc',
+      '/dashboards',
+      '/deck',
+      '/tts',
+    ]) {
+      const res = send(`https://thesleepyfroggo.com${path}`);
+      expect(res.status, path).toBe(200);
+      expect(rewrittenTo(res), path).toBeNull();
+    }
+  });
+
+  it('keeps the old overlay host switched off for the short address', () => {
+    expect(send('https://hopps.refx.gg/dashboard/twitch/deck').status).toBe(404);
+    expect(send(`https://hopps.refx.gg/servers/${HOME}/twitch/deck`).status).toBe(404);
+  });
+
+  it('redirects www first, then the short address works there', () => {
+    const res = send(`https://www.thesleepyfroggo.com/servers/${HOME}/twitch/deck`);
+    expect(res.status).toBe(308);
+    expect(res.headers.get('location')).toBe(
+      `https://thesleepyfroggo.com/servers/${HOME}/twitch/deck`,
+    );
+  });
+
+  it('is off without a valid HOMEPAGE_GUILD_ID', () => {
+    for (const value of [undefined, '', 'thesleepyfroggo', '123']) {
+      if (value === undefined) delete process.env.HOMEPAGE_GUILD_ID;
+      else process.env.HOMEPAGE_GUILD_ID = value;
+      const short = send('https://thesleepyfroggo.com/dashboard/twitch/deck');
+      expect(short.status, String(value)).toBe(200);
+      expect(rewrittenTo(short), String(value)).toBeNull();
+      const long = send(`https://thesleepyfroggo.com/servers/${HOME}/twitch/deck`);
+      expect(long.status, String(value)).toBe(200);
+    }
+  });
+});

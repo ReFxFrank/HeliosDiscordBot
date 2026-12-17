@@ -11,6 +11,7 @@ import {
   TWITCH_DECK_LABEL_MAX,
   TWITCH_DECK_SAY_MAX,
   TWITCH_MODEL_EXPRESSION_MODES,
+  deckAppName,
   deckModsDefault,
   isDeckEmoji,
   isDeckIcon,
@@ -20,7 +21,7 @@ import {
   type TwitchDeckButton,
   type TwitchModelActionsConfig,
 } from '@refx/shared';
-import type { DeckPressResult } from '../../../lib/frog-deck';
+import { deckStatusApp, type DeckPressResult } from '../../../lib/frog-deck';
 import { buttonClass } from '../../ui/button';
 import { Field, inputClass } from '../../ui/form';
 import { DeckIcon } from './deck-art';
@@ -38,8 +39,9 @@ import {
 /**
  * Editing one Frog Deck button: its label, icon (or an emoji), colour, what
  * it does and whether mods may press it. Scene, audio, source, media and
- * hotkey names are offered from what the Bonk overlay sees in OBS and VTube
- * Studio, and can always be typed (OBS may be closed while she edits).
+ * hotkey names are offered from what the Bonk overlay sees in OBS (or
+ * Streamlabs) and VTube Studio, and can always be typed (OBS may be closed
+ * while she edits).
  * A native <dialog>, so focus stays inside and Escape cancels.
  */
 
@@ -133,6 +135,9 @@ export function DeckButtonDialog({
   }, []);
 
   const obs = status?.obs?.state === 'connected' ? status.obs : null;
+  // The app the overlay is set up for, if any: the copy names it, or both when it's not known.
+  const app = deckStatusApp(status);
+  const appName = app ? deckAppName(app) : 'OBS or Streamlabs';
   const scenes = obs?.scenes ?? [];
   const inputs = (obs?.inputs ?? []).map((input) => input.name);
   const media = (obs?.media ?? []).map((entry) => entry.name);
@@ -229,7 +234,7 @@ export function DeckButtonDialog({
       fields = (
         <Field
           label="Scene"
-          hint={offline ? 'Type the scene’s name exactly as in OBS.' : undefined}
+          hint={offline ? `Type the scene’s name exactly as in ${appName}.` : undefined}
         >
           <input
             className={inputClass}
@@ -248,7 +253,9 @@ export function DeckButtonDialog({
         <>
           <Field
             label="Audio source"
-            hint={offline ? 'Type its name exactly as in OBS’s Audio Mixer.' : undefined}
+            hint={
+              offline ? `Type its name exactly as in the audio mixer in ${appName}.` : undefined
+            }
           >
             <input
               className={inputClass}
@@ -273,8 +280,8 @@ export function DeckButtonDialog({
       fields = (
         <p className="text-xs text-[var(--color-fg-muted)]">
           {action.mode === 'start'
-            ? 'Starts streaming in OBS with your stream settings. It needs a second tap within three seconds, so it can’t go off by accident.'
-            : 'Stops streaming in OBS. It needs a second tap within three seconds, so it can’t go off by accident.'}
+            ? `Starts streaming in ${appName} with your stream settings. It needs a second tap within three seconds, so it can’t go off by accident.`
+            : `Stops streaming in ${appName}. It needs a second tap within three seconds, so it can’t go off by accident.`}
         </p>
       );
       break;
@@ -293,7 +300,7 @@ export function DeckButtonDialog({
           </Field>
           <Field
             label="Source in that scene"
-            hint={offline ? 'Type the names exactly as in OBS.' : undefined}
+            hint={offline ? `Type the names exactly as in ${appName}.` : undefined}
           >
             <input
               className={inputClass}
@@ -336,6 +343,12 @@ export function DeckButtonDialog({
             options={DECK_MEDIA_MODES}
             onChange={(mode) => setAction({ ...action, mode })}
           />
+          {app === 'streamlabs' && (
+            <p className="text-xs text-[var(--color-warning)]">
+              Streamlabs Desktop can’t control media from outside, so this button won’t do anything
+              while the deck is connected to Streamlabs. It works with OBS.
+            </p>
+          )}
         </>
       );
       break;
@@ -499,7 +512,7 @@ export function DeckButtonDialog({
             onChange={(event) => choose(event.target.value as DeckChoice)}
           >
             {(['OBS', 'VTube Studio', 'Chat'] as const).map((group) => (
-              <optgroup key={group} label={group}>
+              <optgroup key={group} label={group === 'OBS' ? 'OBS or Streamlabs' : group}>
                 {DECK_ACTION_CHOICES.filter((choice) => choice.group === group).map((choice) => (
                   <option key={choice.type} value={choice.type}>
                     {choice.label}

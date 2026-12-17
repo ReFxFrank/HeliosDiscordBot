@@ -13,15 +13,19 @@ import { BrandMark } from '../../components/ui/brand-mark';
 import { PageHeader } from '../../components/ui/page-header';
 import { EmptyState } from '../../components/ui/empty-state';
 import { buttonClass } from '../../components/ui/button';
+import { dashboardHref, safeDashboardReturnPath } from '../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ServersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ stale?: string }>;
+  searchParams: Promise<{ stale?: string; next?: string | string[] }>;
 }) {
-  const { stale } = await searchParams;
+  const { stale, next } = await searchParams;
+  // A dashboard page that sent a signed-out visitor here (?next=/dashboard/…),
+  // to open again once they are signed in. Anything else is ignored.
+  const returnTo = safeDashboardReturnPath(typeof next === 'string' ? next : null);
   const session = await auth();
   if (!session?.user?.id) {
     return (
@@ -34,10 +38,12 @@ export default async function ServersPage({
           <h1 className="mt-2 text-2xl font-semibold text-[var(--color-fg)]">{BRAND.name} Dashboard</h1>
           <p className="mt-2 text-sm text-[var(--color-fg-muted)]">Sign in with Discord to manage the bot.</p>
         </div>
-        <LoginButton />
+        <LoginButton redirectTo={returnTo ?? undefined} />
       </main>
     );
   }
+
+  if (returnTo) redirect(returnTo);
 
   const guilds = getManageableGuilds(session);
   const ids = guilds.map((g) => g.id);
@@ -58,7 +64,7 @@ export default async function ServersPage({
   // Single-community bot: when there is exactly one server to configure, skip
   // the picker. Not after a stale-session bounce, which would just loop back.
   if (!stale && configurable.length === 1 && configurable[0]) {
-    redirect(`/servers/${configurable[0].id}`);
+    redirect(dashboardHref(configurable[0].id));
   }
 
   return (
@@ -99,7 +105,7 @@ export default async function ServersPage({
                   key={g.id}
                   guild={g}
                   memberCount={memberCounts.get(g.id) ?? null}
-                  href={`/servers/${g.id}`}
+                  href={dashboardHref(g.id)}
                   cta="Configure"
                 />
               ))}

@@ -320,6 +320,7 @@ export interface ObsClientOptions {
 }
 
 export class ObsClient {
+  readonly app = 'obs' as const;
   state: DeckObsState = 'connecting';
   private socket: ObsSocket | null = null;
   private stopped = true;
@@ -374,6 +375,7 @@ export class ObsClient {
   status(): Omit<DeckObsStatus, 'results'> {
     const connected = this.connected;
     return {
+      app: 'obs',
       state: this.state,
       scene: connected ? this.scene : null,
       scenes: connected ? [...this.scenes] : [],

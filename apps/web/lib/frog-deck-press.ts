@@ -16,6 +16,7 @@ import {
   deckActionSummary,
   deckPressNote,
   deckSentMessage,
+  deckStatusApp,
   planDeckPress,
   type DeckPressResult,
 } from './frog-deck';
@@ -184,10 +185,11 @@ export async function runDeckPress(
     } catch {
       return { ok: false, reason: 'error', message: 'Couldn’t send it. Try again in a moment.' };
     }
-    const note = deckPressNote(plan, await deps.readStatus(guildId).catch(() => null), who.kind);
+    const status = await deps.readStatus(guildId).catch(() => null);
+    const note = deckPressNote(plan, status, who.kind);
     result = {
       ok: true,
-      message: note ?? deckSentMessage(plan),
+      message: note ?? deckSentMessage(plan, deckStatusApp(status)),
       ...(note ? { warn: true } : {}),
       ...(plan.kind === 'obs' ? { pressId } : {}),
     };

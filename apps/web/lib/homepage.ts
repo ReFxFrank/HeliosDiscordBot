@@ -16,6 +16,7 @@ import {
   type LiveState,
 } from './twitch-channel-info';
 import { homepageChannel, siteOrigin, viewerSiteEnabled } from './homepage-env';
+import { modsHubOpen } from './mods-hub';
 
 export { homepageChannel, siteOrigin, viewerSiteEnabled };
 
@@ -49,6 +50,11 @@ export interface HomepageSource {
   guildId: string | null;
   homepage: TwitchHomepageConfig;
   pages: PondPage[];
+  /**
+   * The top bar's Mods button (the mods' hub, /mods), or null while the hub
+   * doesn't open (no viewer site, Twitch off, or the settings unreadable).
+   */
+  modsHref: string | null;
 }
 
 /**
@@ -166,7 +172,7 @@ export async function resolveHomepage(
     if (!found) return null;
     const { guildId, row } = found;
     if (!row) {
-      return { channel, guildId, homepage: twitchHomepageSchema.parse(undefined), pages: [] };
+      return { channel, guildId, homepage: twitchHomepageSchema.parse(undefined), pages: [], modsHref: null };
     }
     const parsed = twitchChatConfigSchema.safeParse(row.config ?? {});
     // A settings blob that no longer parses as a whole (an old clash between
@@ -184,9 +190,19 @@ export async function resolveHomepage(
       guildId,
       homepage,
       pages: config && row.enabled ? pondPages(guildId, channel, config, viewerSite) : [],
+      // The hub's own gate (not VIEWER_SITE_ENABLED, which only adds the
+      // homepage's rewards and TTS cards): the button shows exactly when /mods opens.
+      modsHref:
+        config && row.enabled && modsHubOpen(config) ? publicPagePath('mods', guildId, channel, channel) : null,
     };
   } catch {
-    return { channel, guildId: null, homepage: twitchHomepageSchema.parse(undefined), pages: [] };
+    return {
+      channel,
+      guildId: null,
+      homepage: twitchHomepageSchema.parse(undefined),
+      pages: [],
+      modsHref: null,
+    };
   }
 }
 
@@ -222,6 +238,8 @@ export interface HomepageView {
   /** Empty unless clips are on and there are at least MIN_CLIPS. */
   clips: ClipCard[];
   pages: PondPage[];
+  /** The top bar's Mods button, when the mods' hub opens (HomepageSource.modsHref). */
+  modsHref: string | null;
   /** Epoch ms the page was rendered at (client islands start from it). */
   now: number;
   /** Canonical origin, when known. */
@@ -265,6 +283,7 @@ export const loadHomepageView = cache(async (): Promise<HomepageView | null> => 
     channel: source.channel,
     homepage: source.homepage,
     pages: source.pages,
+    modsHref: source.modsHref,
     now,
     origin: siteOrigin(),
     ...extras,

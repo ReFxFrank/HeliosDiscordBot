@@ -64,6 +64,15 @@ export async function loadTtsQueueAccess(
   return ttsQueueAccess({ signedIn: true, roles, modCheck });
 }
 
+/**
+ * How many messages are waiting for a mod, for the mods' hub's TTS card: one
+ * indexed count, and null when the database doesn't answer (the card then
+ * just leaves the number out rather than failing the page).
+ */
+export async function countPendingTts(guildId: string): Promise<number | null> {
+  return prisma.twitchTtsMessage.count({ where: { guildId, status: 'pending' } }).catch(() => null);
+}
+
 /** What's waiting for a mod (oldest first) and what's already approved, as page rows. */
 export async function loadTtsQueue(
   guildId: string,

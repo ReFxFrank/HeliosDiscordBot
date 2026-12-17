@@ -18,6 +18,7 @@ import { Field } from '../ui/form';
 import { buttonClass } from '../ui/button';
 import { BonkSoundPicker, type BonkSoundContext } from './bonk-sounds-editor';
 import { NumberInput, ToggleRow } from './ui';
+import { useDashboardPath } from '../dashboard-links';
 
 type CheckIn = TwitchCheckInConfig;
 type Tone = 'good' | 'warn' | 'bad';
@@ -83,6 +84,7 @@ export function CheckInEditor({
   pointsEnabled: boolean;
   currency: string;
 }) {
+  const dash = useDashboardPath();
   const [testing, startTest] = useTransition();
   const [test, setTest] = useState<{ tone: Tone; message: string } | null>(null);
   const [switching, startSwitch] = useTransition();
@@ -203,7 +205,7 @@ export function CheckInEditor({
             Switching {clashing.length === 1 ? 'it' : 'them'} off doesn’t delete anything. You can
             switch {clashing.length === 1 ? 'it' : 'them'} back on under{' '}
             <Link
-              href={`/servers/${guildId}/twitch/commands`}
+              href={dash(guildId, '/twitch/commands')}
               className="text-[var(--color-fg-secondary)] underline-offset-2 hover:underline"
             >
               Commands
@@ -238,7 +240,7 @@ export function CheckInEditor({
         (Twitch → Bonk → Setup), even while Bonk itself is off. Turn the command off or change who
         can use it on{' '}
         <Link
-          href={`/servers/${guildId}/twitch/defaults`}
+          href={dash(guildId, '/twitch/defaults')}
           className="text-[var(--color-fg-secondary)] underline-offset-2 hover:underline"
         >
           Default Commands

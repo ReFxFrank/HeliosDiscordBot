@@ -107,6 +107,24 @@ describe('which site an address opens', () => {
     expect(await loadViewerSite(A, 'any')).toBeNull();
   });
 
+  it('opens the mods’ hub with the site switched on, even with no reward or mod tool, and 404s it with the site off', async () => {
+    // Nothing on the web and no mod tool: the hub (and so its sign-in) still opens.
+    fake.channels.set(A, channelOf(A, {}, [{ allowWeb: false }]));
+    expect(await viewerSiteByChannel('thesleepyfroggo')).toBeNull();
+    expect((await viewerSiteByChannel('thesleepyfroggo', 'mods'))?.guild.id).toBe(A);
+    expect((await loadViewerSite(A, 'any'))?.guild.id).toBe(A);
+    // The site switch off: a plain 404, and no sign-in either.
+    fake.channels.set(A, channelOf(A, { rewards: { viewerSite: false, rewards: [] }, tts: { enabled: true } }));
+    expect(await viewerSiteByChannel('thesleepyfroggo', 'mods')).toBeNull();
+    expect(await loadViewerSite(A, 'mods')).toBeNull();
+    expect(await loadViewerSite(A, 'any')).toBeNull();
+    // Twitch chat off (no public channel): 404.
+    fake.channels.delete(A);
+    expect(await viewerSiteByChannel('thesleepyfroggo', 'mods')).toBeNull();
+    // Only the channel's owner has one.
+    expect(await loadViewerSite(B, 'mods')).toBeNull();
+  });
+
   it('never opens a server that names the channel but doesn’t own it', async () => {
     // B's settings name the same channel, but A holds it: no site for B by id,
     // so sign-in, the state endpoint and Redeem all refuse it.

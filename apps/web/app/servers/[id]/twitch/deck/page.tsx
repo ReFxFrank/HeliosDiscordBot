@@ -9,6 +9,7 @@ import type { TtsModCheck } from '../../../../../lib/tts-queue';
 import { ttsModCheck } from '../../../../../lib/viewer-tts-queue';
 import { DeckEditor } from '../../../../../components/twitch/deck/deck-editor';
 import { PageHeader } from '../../../../../components/twitch/ui';
+import { dashboardHref } from '../../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,7 +43,7 @@ export default async function TwitchDeckPage({ params }: { params: Promise<{ id:
         config={config}
         initialStatus={status}
         overlayUrl={overlayUrl}
-        screenUrl={`${base}/servers/${id}/twitch/deck/screen`}
+        screenUrl={`${base}${dashboardHref(id, '/twitch/deck/screen')}`}
         modDeckUrl={
           config.channel ? viewerSiteUrl(config.channel, host || null, process.env, 'deck') : null
         }

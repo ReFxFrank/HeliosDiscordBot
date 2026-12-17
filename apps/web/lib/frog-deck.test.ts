@@ -17,6 +17,7 @@ import {
   deckPressNote,
   deckResultFor,
   deckSentMessage,
+  deckStatusApp,
   planDeckPress,
 } from './frog-deck';
 
@@ -165,6 +166,57 @@ describe('deckPressNote', () => {
     expect(deckPressNote(vtsPlan, status())).toMatch(/doesn’t list a hotkey called “Laugh”/);
     expect(deckPressNote(vtsPlan, status({ vts: 'offline' }))).toMatch(/VTube Studio/);
     expect(deckPressNote(planDeckPress({ type: 'say', message: 'hi' }, context), null)).toBeNull();
+  });
+});
+
+describe('Streamlabs instead of OBS', () => {
+  const slobs = (over: Partial<NonNullable<TwitchBonkOverlayStatus['obs']>> = {}) =>
+    status({ obs: { ...status().obs!, app: 'streamlabs', media: [], ...over } });
+  const obsPlan = planDeckPress({ type: 'scene', scene: 'Live' }, context);
+  const buttons = [
+    button({ type: 'scene', scene: 'Live' }),
+    button({ type: 'stream', mode: 'stop' }),
+  ];
+
+  it('knows which app the overlay talks to', () => {
+    expect(deckStatusApp(slobs())).toBe('streamlabs');
+    expect(deckStatusApp(status({ obs: { ...status().obs!, app: 'obs' } }))).toBe('obs');
+    // Overlays from before Streamlabs support only spoke to OBS.
+    expect(deckStatusApp(status())).toBe('obs');
+    expect(deckStatusApp(status({ obs: { ...status().obs!, state: 'off' } }))).toBeNull();
+    expect(deckStatusApp(null)).toBeNull();
+  });
+
+  it('names Streamlabs on the pills, toasts and notes', () => {
+    const live = deckLive(slobs(), buttons);
+    expect(live.app).toBe('streamlabs');
+    expect(deckObsLabel(live)).toEqual({ tone: 'good', text: 'Streamlabs' });
+    expect(deckObsLabel(deckLive(slobs({ state: 'auth-failed' }), buttons))).toEqual({
+      tone: 'bad',
+      text: 'Streamlabs token wrong',
+    });
+    expect(deckObsLabel(deckLive(slobs({ state: 'unreachable' }), buttons)).text).toBe(
+      'Streamlabs not found',
+    );
+    expect(deckSentMessage(obsPlan, 'streamlabs')).toBe('Sent to Streamlabs.');
+    expect(deckPressNote(obsPlan, slobs({ state: 'auth-failed' }))).toMatch(/API token/);
+    expect(deckPressNote(obsPlan, slobs({ state: 'unreachable' }))).toMatch(
+      /can’t reach Streamlabs/,
+    );
+    expect(deckPressNote(obsPlan, slobs())).toBeNull();
+  });
+
+  it('says “OBS or Streamlabs” while neither is set up', () => {
+    const off = status({ obs: { ...status().obs!, state: 'off' } });
+    expect(deckObsLabel(deckLive(off, buttons)).text).toBe('OBS or Streamlabs not set up');
+    expect(deckPressNote(obsPlan, off, 'mod')).toMatch(/OBS or Streamlabs/);
+    expect(deckPressNote(obsPlan, off)).toMatch(/Connect your streaming app/);
+  });
+
+  it('lights the buttons the same way', () => {
+    const live = deckLive(slobs(), buttons);
+    expect(deckButtonState(buttons[0]!, live)).toEqual({ on: true, badge: 'On air' });
+    expect(deckButtonState(buttons[1]!, live)).toEqual({ on: true, badge: 'Live' });
   });
 });
 

@@ -167,17 +167,25 @@ describe('runDeckPress', () => {
     expect(pushed.at(-1)).toMatchObject({ obs: { type: 'stream', mode: 'stop' }, by: 'Dashboard' });
   });
 
-  it('tells mods who sets OBS up, and the streamer where', async () => {
+  it('says Sent to Streamlabs when the overlay talks to Streamlabs', async () => {
+    const slobs = { ...connected, obs: { ...connected.obs!, app: 'streamlabs' as const } };
+    const { d } = deps({ readStatus: vi.fn(async () => slobs) });
+    expect((await runDeckPress(press({ type: 'scene', scene: 'BRB' }), d as never)).message).toBe(
+      'Sent to Streamlabs.',
+    );
+  });
+
+  it('tells mods who sets OBS or Streamlabs up, and the streamer where', async () => {
     const off = { ...connected, obs: { ...connected.obs!, state: 'off' as const } };
     const mod = deps({ readStatus: vi.fn(async () => off) });
     expect(
       (await runDeckPress(press({ type: 'scene', scene: 'BRB' }), mod.d as never)).message,
-    ).toBe('Sent, but the streamer hasn’t connected OBS to the deck yet.');
+    ).toBe('Sent, but the streamer hasn’t connected OBS or Streamlabs to the deck yet.');
     const dash = deps({ readStatus: vi.fn(async () => off) });
     expect(
       (await runDeckPress(press({ type: 'scene', scene: 'BRB' }, { who: DASH }), dash.d as never))
         .message,
-    ).toMatch(/Set up OBS on the Frog Deck page/);
+    ).toMatch(/Connect your streaming app on the Frog Deck page/);
   });
 
   it('warns when the overlay isn’t there, but still sends', async () => {

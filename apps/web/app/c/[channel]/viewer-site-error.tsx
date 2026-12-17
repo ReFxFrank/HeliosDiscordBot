@@ -25,7 +25,19 @@ export function ViewerSiteChannel({ channel, children }: { channel: string | nul
   return <ChannelContext.Provider value={channel}>{children}</ChannelContext.Provider>;
 }
 
-export function ViewerSiteError({ error, reset }: { error: Error; reset: () => void }) {
+/** The default words: the rewards site is what most of these boundaries guard. */
+const REWARDS_MESSAGE = 'The rewards couldn’t be loaded just now. Nothing was charged. Try again in a moment.';
+
+export function ViewerSiteError({
+  error,
+  reset,
+  message = REWARDS_MESSAGE,
+}: {
+  error: Error;
+  reset: () => void;
+  /** What couldn't be loaded, for the pages that aren't about rewards (the mods' hub). */
+  message?: string;
+}) {
   const params = useParams<{ channel?: string }>();
   const named = useContext(ChannelContext);
   const router = useRouter();
@@ -49,9 +61,7 @@ export function ViewerSiteError({ error, reset }: { error: Error; reset: () => v
         <section className="tlb-panel trw-error" role="alert">
           <Frog className="pond-error-frog" />
           <h1 className="trw-error-title">The pond is a little busy</h1>
-          <p className="trw-error-text">
-            The rewards couldn’t be loaded just now. Nothing was charged. Try again in a moment.
-          </p>
+          <p className="trw-error-text">{message}</p>
           <button type="button" className="trw-btn trw-btn-primary" onClick={retry} disabled={retrying}>
             {retrying ? 'Trying again…' : 'Try again'}
           </button>
@@ -74,9 +84,7 @@ export function ViewerSiteError({ error, reset }: { error: Error; reset: () => v
         <main className="tlb-main">
           <section className="tlb-panel trw-error" role="alert">
             <h1 className="trw-error-title">The pond is a little busy</h1>
-            <p className="trw-error-text">
-              The rewards couldn’t be loaded just now. Nothing was charged. Try again in a moment.
-            </p>
+            <p className="trw-error-text">{message}</p>
             <button type="button" className="trw-btn trw-btn-primary" onClick={retry} disabled={retrying}>
               {retrying ? 'Trying again…' : 'Try again'}
             </button>

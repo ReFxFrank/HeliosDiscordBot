@@ -6,6 +6,7 @@ import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { PageHeader } from '../../../../components/ui/page-header';
 import { buttonClass } from '../../../../components/ui/button';
 import { LeaderboardList, type LeaderboardRow } from '../../../../components/leaderboard-list';
+import { dashboardHref } from '../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,7 +52,7 @@ export default async function LeaderboardPage({ params }: { params: Promise<{ id
                 <ExternalLink className="h-4 w-4" /> Public page
               </a>
             )}
-            <Link href={`/servers/${id}/leveling`} className={buttonClass('secondary')}>
+            <Link href={dashboardHref(id, '/leveling')} className={buttonClass('secondary')}>
               <ArrowLeft className="h-4 w-4" /> Leveling
             </Link>
           </>

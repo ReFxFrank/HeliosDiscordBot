@@ -48,6 +48,7 @@ import {
   TONE_TEXT,
   type PlayResult,
 } from './model-live';
+import { useDashboardPath } from '../dashboard-links';
 
 /** One trigger with its own switch (like Bonk's). */
 function TriggerBox({
@@ -412,6 +413,7 @@ export function ModelEditor({
   broadcasterConnected: boolean;
   initialStatus: TwitchBonkOverlayStatus | null;
 }) {
+  const dash = useDashboardPath();
   const { value, update, bar } = useSection(
     guildId,
     'modelActions',
@@ -506,7 +508,7 @@ export function ModelEditor({
         status={status}
         now={now}
         vtsPort={config.bonk.vtsPort}
-        bonkHref={`/servers/${guildId}/twitch/bonk`}
+        bonkHref={dash(guildId, '/twitch/bonk')}
         onReset={reset}
         resetting={resetting}
         resetResult={resetResult}
@@ -580,7 +582,7 @@ export function ModelEditor({
         <p className="text-xs text-[var(--color-fg-muted)]">
           Works through the Bonk overlay in OBS, so it has to be open and allowed in VTube Studio
           (set it up on the{' '}
-          <Link href={`/servers/${guildId}/twitch/bonk`} className="underline">
+          <Link href={dash(guildId, '/twitch/bonk')} className="underline">
             Bonk page
           </Link>
           ; Bonk itself can stay off). The keybinds you set in VTube Studio don’t matter: the
@@ -591,7 +593,7 @@ export function ModelEditor({
         {!broadcasterConnected && (
           <p className="text-xs text-[var(--color-warning)]">
             Connect the broadcaster on the{' '}
-            <Link href={`/servers/${guildId}/twitch`} className="underline">
+            <Link href={dash(guildId, '/twitch')} className="underline">
               Overview page
             </Link>
             : Twitch only tells the bot about cheers, subs and channel point rewards with the
@@ -643,7 +645,7 @@ export function ModelEditor({
                   modelName={model?.name ?? null}
                   currency={currency}
                   pointsOff={!config.points.enabled}
-                  pointsHref={`/servers/${guildId}/twitch/points`}
+                  pointsHref={dash(guildId, '/twitch/points')}
                   playing={playing === action.id}
                   result={result?.id === action.id ? result.result : null}
                   onChange={(change) => patchAction(action.id, change)}

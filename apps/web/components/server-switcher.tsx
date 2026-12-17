@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronsUpDown, LayoutGrid } from 'lucide-react';
 import { guildIconUrl, type ManageableGuild } from '../lib/discord';
+import { useDashboardPath } from './dashboard-links';
 
 function GuildIcon({
   id,
@@ -41,6 +42,7 @@ export function ServerSwitcher({
   guilds: ManageableGuild[];
 }) {
   const [open, setOpen] = useState(false);
+  const dash = useDashboardPath();
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -94,7 +96,7 @@ export function ServerSwitcher({
               {others.map((guild) => (
                 <Link
                   key={guild.id}
-                  href={`/servers/${guild.id}`}
+                  href={dash(guild.id)}
                   onClick={() => setOpen(false)}
                   className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-[var(--color-fg-secondary)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)]"
                 >

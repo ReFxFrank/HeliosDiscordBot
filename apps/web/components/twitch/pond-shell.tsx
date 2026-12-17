@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { BRAND } from '@refx/shared';
 import { Glyph, StarSticker } from '../home/art';
+import { ModsButton } from '../home/mods-button';
 import type { PondTab } from './channel-tabs';
 import { Frog, Leaf } from './leaderboard/art';
 import { pondFredoka } from './pond-font';
@@ -12,9 +13,9 @@ import './pond.css';
 /**
  * The thesleepyfroggo ("froggo" theme) frame of the public channel pages, in
  * the homepage's cream look so a visitor coming from "/" never sees the
- * style change: the homepage's top bar (frog wordmark, page tabs, Twitch
- * button), a cream hero card on gingham, the page, and the homepage's cocoa
- * footer. It reuses home.css as is (everything there is scoped under .hp);
+ * style change: the homepage's top bar (frog wordmark, page tabs, the Mods
+ * and Twitch buttons), a cream hero card on gingham, the page, and the
+ * homepage's cocoa footer. It reuses home.css as is (everything there is scoped under .hp);
  * the extra pieces, and the viewer site's .trw-* look on cream, are in
  * pond.css under .pond. No hooks and no environment reads, so the error page
  * (a client component) can use it too.
@@ -27,6 +28,7 @@ export function PondShell({
   community,
   homeHref,
   tabs,
+  mods = null,
   hero,
   children,
 }: {
@@ -37,6 +39,11 @@ export function PondShell({
   /** "/" when the homepage is this channel; otherwise the wordmark is not a link. */
   homeHref: string | null;
   tabs: PondTab[];
+  /**
+   * The Mods button (pondModsHref): only on the homepage channel's pages
+   * while the mods' hub opens. `current` on the hub itself.
+   */
+  mods?: { href: string; current?: boolean } | null;
   /**
    * The hero card; left out on the error page. `sub` replaces the line under
    * the title (the twitch.tv link) when a page has more to say there.
@@ -81,6 +88,7 @@ export function PondShell({
               </ul>
             </nav>
           )}
+          {mods && <ModsButton href={mods.href} current={mods.current} />}
           <a
             href={twitchUrl}
             className="hp-btn hp-btn-primary hp-btn-sm"

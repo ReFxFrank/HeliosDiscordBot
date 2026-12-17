@@ -11,6 +11,7 @@ import { GlassCard } from '../../../../components/ui/glass-card';
 import { ActivityChart } from '../../../../components/insights/activity-chart';
 import { memberAvatarUrl } from '../../../../components/leaderboard-list';
 import { cn } from '../../../../lib/utils';
+import { dashboardHref } from '../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,7 +70,7 @@ export default async function InsightsPage({
             {RANGES.map((preset) => (
               <Link
                 key={preset}
-                href={`/servers/${id}/insights?range=${preset}`}
+                href={dashboardHref(id, `/insights?range=${preset}`)}
                 className={cn(
                   'rounded-full px-3 py-1 text-xs font-medium transition-colors',
                   preset === range

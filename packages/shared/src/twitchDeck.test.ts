@@ -7,7 +7,9 @@ import {
   deckModsDefault,
   deckModsOpen,
   deckObsForReport,
+  deckAppName,
   deckObsLinkHash,
+  deckStreamlabsLinkHash,
   emptyDeckObsStatus,
   isDeckColor,
   isDeckEmoji,
@@ -15,6 +17,7 @@ import {
   parseDeckObsStatus,
   readDeckObsCommand,
   readDeckObsHash,
+  readDeckStreamlabsHash,
   twitchChatConfigProblems,
   twitchChatConfigSchema,
   twitchDeckActionSchema,
@@ -307,6 +310,50 @@ describe('the overlay link’s OBS part', () => {
     expect(readDeckObsHash('#')).toBeNull();
     expect(readDeckObsHash('#debug=1')).toBeNull();
     expect(readDeckObsHash('#obs=x&obsport=abc')).toEqual({ password: 'x', port: 4455 });
+  });
+});
+
+describe('the overlay link’s Streamlabs part', () => {
+  it('round-trips the API token and port', () => {
+    expect(deckStreamlabsLinkHash('abc123')).toBe('#slobs=abc123');
+    expect(deckStreamlabsLinkHash('a b&c#d', 59651)).toBe('#slobs=a%20b%26c%23d&slport=59651');
+    expect(readDeckStreamlabsHash(deckStreamlabsLinkHash('a b&c#d', 59651))).toEqual({
+      token: 'a b&c#d',
+      port: 59651,
+    });
+    expect(readDeckStreamlabsHash(deckStreamlabsLinkHash('tok'))).toEqual({
+      token: 'tok',
+      port: 59650,
+    });
+    expect(deckStreamlabsLinkHash('x', 0)).toBe('#slobs=x');
+  });
+
+  it('is off without #slobs, and leaves the OBS part to OBS', () => {
+    expect(readDeckStreamlabsHash('')).toBeNull();
+    expect(readDeckStreamlabsHash('#obs=pw')).toBeNull();
+    expect(readDeckStreamlabsHash('#slobs=x&slport=abc')).toEqual({ token: 'x', port: 59650 });
+    expect(readDeckObsHash('#slobs=x')).toBeNull();
+    // Both parts (someone pasted both): each reader finds its own.
+    expect(readDeckObsHash('#obs=pw&slobs=tok')).toEqual({ password: 'pw', port: 4455 });
+    expect(readDeckStreamlabsHash('#obs=pw&slobs=tok')).toEqual({ token: 'tok', port: 59650 });
+  });
+});
+
+describe('the app in the OBS status', () => {
+  const base = emptyDeckObsStatus('connected');
+
+  it('keeps a known app and drops anything else', () => {
+    expect(parseDeckObsStatus({ ...base, app: 'streamlabs' })?.app).toBe('streamlabs');
+    expect(parseDeckObsStatus({ ...base, app: 'obs' })?.app).toBe('obs');
+    expect(parseDeckObsStatus({ ...base, app: 'xsplit' })).not.toHaveProperty('app');
+    // Overlays from before Streamlabs support send none.
+    expect(parseDeckObsStatus(base)).not.toHaveProperty('app');
+    expect(deckObsForReport({ ...base, app: 'streamlabs' }).app).toBe('streamlabs');
+  });
+
+  it('names the app', () => {
+    expect(deckAppName('obs')).toBe('OBS');
+    expect(deckAppName('streamlabs')).toBe('Streamlabs');
   });
 });
 

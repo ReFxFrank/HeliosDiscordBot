@@ -13,6 +13,7 @@ import {
   type ViewerSitePage,
 } from '@refx/shared';
 import { homepageChannel } from './homepage-env';
+import { modsHubOpen } from './mods-hub';
 import { ttsQueueOpen } from './tts-queue';
 import { loadPublicChannel } from './twitch-public-channel';
 
@@ -30,10 +31,11 @@ export type ViewerSite = NonNullable<Awaited<ReturnType<typeof loadPublicChannel
 /**
  * Which part of the site a caller needs open: the rewards catalogue
  * (viewerSiteOpen), the TTS page (viewerTtsOpen), the mods' TTS queue
- * (ttsQueueOpen), the mods' Frog Deck (deckModsOpen), or any of them (sign-in
- * and its callback, which serve all).
+ * (ttsQueueOpen), the mods' Frog Deck (deckModsOpen), the mods' hub
+ * (modsHubOpen), or any of them (sign-in and its callback, which serve all:
+ * the hub's sign-in has to work even before any mod tool is switched on).
  */
-export type ViewerSitePart = 'rewards' | 'tts' | 'ttsqueue' | 'deck' | 'any';
+export type ViewerSitePart = 'rewards' | 'tts' | 'ttsqueue' | 'deck' | 'mods' | 'any';
 
 /** The mods' TTS queue's gate (TTS on, a channel, the site switched on): see tts-queue.ts. */
 export { ttsQueueOpen };
@@ -44,7 +46,14 @@ export function viewerSitePartOpen(config: TwitchChatConfig, part: ViewerSitePar
   if (part === 'tts') return viewerTtsOpen(config);
   if (part === 'ttsqueue') return ttsQueueOpen(config);
   if (part === 'deck') return deckModsOpen(config);
-  return viewerSiteOpen(config) || viewerTtsOpen(config) || ttsQueueOpen(config) || deckModsOpen(config);
+  if (part === 'mods') return modsHubOpen(config);
+  return (
+    viewerSiteOpen(config) ||
+    viewerTtsOpen(config) ||
+    ttsQueueOpen(config) ||
+    deckModsOpen(config) ||
+    modsHubOpen(config)
+  );
 }
 
 /** A server's site, open by its own settings (not yet checked against the channel's owner). */

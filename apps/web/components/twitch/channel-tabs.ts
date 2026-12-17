@@ -1,5 +1,12 @@
-import { publicPagePath, viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
+import {
+  SHORT_PUBLIC_PATHS,
+  publicPagePath,
+  viewerSiteOpen,
+  viewerTtsOpen,
+  type TwitchChatConfig,
+} from '@refx/shared';
 import { homepageChannel } from '../../lib/homepage-env';
+import { modsHubOpen } from '../../lib/mods-hub';
 
 /**
  * Which of a channel's public pages the froggo frame (pond-shell.tsx) links
@@ -17,9 +24,19 @@ export interface PondTab {
 
 /**
  * 'ttsqueue' is the mods' TTS queue: never a tab of its own, it counts as part
- * of TTS. 'deck' is the mods' Frog Deck: never a tab, and no tab is current.
+ * of TTS. 'deck' is the mods' Frog Deck and 'mods' their hub: never tabs, and
+ * no tab is current on them.
  */
-export type ChannelPage = 'commands' | 'emotes' | 'rewards' | 'me' | 'tts' | 'ttsqueue' | 'deck' | 'leaderboard';
+export type ChannelPage =
+  | 'commands'
+  | 'emotes'
+  | 'rewards'
+  | 'me'
+  | 'tts'
+  | 'ttsqueue'
+  | 'deck'
+  | 'mods'
+  | 'leaderboard';
 
 /**
  * The channel's public pages as tabs for the froggo frame, the current one
@@ -79,4 +96,17 @@ export function pondHomeHref(
   env: Record<string, string | undefined> = process.env,
 ): string | null {
   return homepageChannel(env) === channel.toLowerCase() ? '/' : null;
+}
+
+/**
+ * Where the froggo top bar's Mods button goes: the mods' hub at its short
+ * /mods, only on the homepage channel's pages (the button is part of the
+ * homepage's own bar) and only while the hub opens, so it never leads to a 404.
+ */
+export function pondModsHref(
+  channel: string,
+  config: Pick<TwitchChatConfig, 'channel' | 'rewards'>,
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  return pondHomeHref(channel, env) && modsHubOpen(config) ? SHORT_PUBLIC_PATHS.mods : null;
 }

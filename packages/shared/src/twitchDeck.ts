@@ -7,9 +7,12 @@
  * Presses ride the Bonk overlay that already runs in the streamer's OBS: the
  * dashboard pushes an event onto the overlay's event list (twitchBonk.ts),
  * the overlay carries it out on her PC (VTube Studio's API for the model,
- * OBS's own WebSocket server for OBS) and reports what OBS looks like in its
- * heartbeat. The OBS WebSocket password never reaches the server: it lives in
- * the overlay link's #fragment, which browsers don't send.
+ * OBS's own WebSocket server for OBS, or Streamlabs Desktop's Remote Control
+ * API when she streams with Streamlabs) and reports what it sees in its
+ * heartbeat. The OBS WebSocket password and the Streamlabs API token never
+ * reach the server: they live in the overlay link's #fragment, which browsers
+ * don't send. Everything below says "OBS" for both apps (the commands, the
+ * status), since the buttons work the same way in either.
  *
  * This file is the contract between the dashboard, the overlay and the
  * config schema: the button choices, the OBS commands an event carries and
@@ -219,6 +222,17 @@ export const DECK_OBS_STATES = [
 ] as const;
 export type DeckObsState = (typeof DECK_OBS_STATES)[number];
 
+/**
+ * The streaming app the overlay talks to. Streamlabs Desktop is built on OBS
+ * but has no OBS WebSocket server; the overlay uses its Remote Control API
+ * instead, and the deck only needs to know which name to show.
+ */
+export const DECK_APPS = ['obs', 'streamlabs'] as const;
+export type DeckApp = (typeof DECK_APPS)[number];
+
+/** The app's name as the deck shows it. */
+export const deckAppName = (app: DeckApp): string => (app === 'streamlabs' ? 'Streamlabs' : 'OBS');
+
 export const DECK_MEDIA_STATES = ['playing', 'paused', 'stopped', 'ended', 'other'] as const;
 export type DeckMediaState = (typeof DECK_MEDIA_STATES)[number];
 
@@ -246,6 +260,12 @@ export interface DeckObsResult {
 
 /** What the overlay reports about OBS. */
 export interface DeckObsStatus {
+  /**
+   * Which app this is (OBS or Streamlabs Desktop). Missing when the link has
+   * neither part (state "off") and from overlays from before Streamlabs,
+   * which only spoke to OBS.
+   */
+  app?: DeckApp;
   state: DeckObsState;
   /** The program scene. */
   scene: string | null;
@@ -335,7 +355,9 @@ export function parseDeckObsStatus(value: unknown): DeckObsStatus | null {
     return { id: entry.id, ok: entry.ok === true, message };
   });
   const connected = state === 'connected';
+  const app = oneOf<DeckApp | ''>(value.app, DECK_APPS, '');
   return {
+    ...(app ? { app } : {}),
     state,
     // Only a connected OBS has a current scene and lists worth showing.
     scene: connected ? obsName(value.scene) : null,
@@ -417,5 +439,49 @@ export function readDeckObsHash(hash: string): { password: string; port: number 
   return {
     password,
     port: Number.isInteger(port) && port >= 1 && port <= 65535 ? port : OBS_DEFAULT_PORT,
+  };
+}
+
+// ── The overlay link's Streamlabs part ──────────────────────────────────────
+
+/** Streamlabs Desktop's Remote Control API port. */
+export const STREAMLABS_DEFAULT_PORT = 59650;
+
+/**
+ * The fragment that turns on Streamlabs Desktop control in the Bonk overlay
+ * link: "#slobs=<API token>", with "&slport=" when the port isn't 59650.
+ * Like the OBS password it stays in the fragment, which browsers never send,
+ * so the token never reaches the dashboard's server.
+ */
+export function deckStreamlabsLinkHash(
+  token: string,
+  port: number = STREAMLABS_DEFAULT_PORT,
+): string {
+  const safePort =
+    Number.isInteger(port) && port >= 1 && port <= 65535 ? port : STREAMLABS_DEFAULT_PORT;
+  return `#slobs=${encodeURIComponent(token)}${safePort === STREAMLABS_DEFAULT_PORT ? '' : `&slport=${safePort}`}`;
+}
+
+/**
+ * The Streamlabs part of an overlay link's fragment, or null when Streamlabs
+ * control isn't set up. An empty token is kept (Streamlabs will turn it down,
+ * and the deck says so) rather than quietly switching control off.
+ */
+export function readDeckStreamlabsHash(hash: string): { token: string; port: number } | null {
+  const text = hash.startsWith('#') ? hash.slice(1) : hash;
+  if (!text) return null;
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(text);
+  } catch {
+    return null;
+  }
+  const token = params.get('slobs');
+  if (token === null) return null;
+  const rawPort = params.get('slport');
+  const port = rawPort === null ? STREAMLABS_DEFAULT_PORT : Number(rawPort);
+  return {
+    token: token.trim(),
+    port: Number.isInteger(port) && port >= 1 && port <= 65535 ? port : STREAMLABS_DEFAULT_PORT,
   };
 }

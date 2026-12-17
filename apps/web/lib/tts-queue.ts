@@ -1,4 +1,4 @@
-import type { TwitchRewardRoles } from '@refx/shared';
+import { BRAND, type TwitchRewardRoles } from '@refx/shared';
 import { ttsVoiceLabel } from './viewer-tts';
 
 /**
@@ -98,7 +98,47 @@ export function ttsQueueAccess(input: {
 export const ttsQueueRechecks = (access: TtsQueueAccess): boolean =>
   access.kind === 'unchecked' || access.kind === 'denied' || access.kind === 'no-mod-check';
 
-export const isTtsQueueStaff = (access: TtsQueueAccess): access is Extract<TtsQueueAccess, { kind: 'staff' }> =>
+/**
+ * How often a page that didn't let this visitor in asks again by itself, or
+ * null when it doesn't: at the poll rate while Twitch isn't answering, slower
+ * for someone who simply isn't a mod (yet) or while mods can't be checked.
+ * Shared by the queue page and the mods' hub, so both keep the same pace.
+ */
+export function ttsQueueRecheckMs(access: TtsQueueAccess): number | null {
+  if (!ttsQueueRechecks(access)) return null;
+  return access.kind === 'unchecked' ? TTS_QUEUE_POLL_MS : TTS_QUEUE_RECHECK_MS;
+}
+
+/**
+ * The note for a signed-in visitor that a mods' page can't let in because of
+ * Twitch rather than who they are: Twitch didn't answer this time, or the
+ * streamer's token can't tell who the mods are. The same words on the queue
+ * page and the mods' hub; `what` names what only the streamer can use until
+ * it's fixed ("this page", "the mod tools"). Signed-out and not-a-mod notes
+ * differ per page, so each page writes its own.
+ */
+export function ttsAccessCheckNote(
+  access: Extract<TtsQueueAccess, { kind: 'unchecked' | 'no-mod-check' }>,
+  what: string,
+): { title: string; body: string } {
+  if (access.kind === 'unchecked') {
+    return {
+      title: 'Checking with Twitch…',
+      body: 'Twitch didn’t answer whether you’re a mod just now. This page tries again by itself every few seconds.',
+    };
+  }
+  return access.check === 'reconnect'
+    ? {
+        title: 'Mods can’t be checked yet',
+        body: `The streamer needs to reconnect their Twitch account on the ${BRAND.name} dashboard so mods can be recognised here. Until then only the streamer can use ${what}.`,
+      }
+    : {
+        title: 'Mods can’t be checked yet',
+        body: `The channel’s Twitch account isn’t connected to ${BRAND.name}, so nobody can be checked here. The streamer can connect it on the dashboard.`,
+      };
+}
+
+export const isTtsQueueStaff =(access: TtsQueueAccess): access is Extract<TtsQueueAccess, { kind: 'staff' }> =>
   access.kind === 'staff';
 
 /** Where a message came from, as a mod reads it. */

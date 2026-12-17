@@ -5,6 +5,8 @@ import { prisma } from '@refx/database';
 import { guardGuildAccess } from '../../../lib/auth-guards';
 import { moduleBySlug } from '../../../lib/modules';
 import { DashboardShell } from '../../../components/dashboard-shell';
+import { DashboardLinksProvider } from '../../../components/dashboard-links';
+import { homeGuildId } from '../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,16 +57,23 @@ export default async function GuildLayout({
 
   // The Frog Deck's full-screen page (a tablet, a second screen, an OBS dock)
   // is the deck alone: same access check above, no sidebar.
-  if (/^\/servers\/[^/]+\/twitch\/deck\/screen\/?$/.test(pathname)) return <>{children}</>;
+  // The provider hands HOMEPAGE_GUILD_ID to client components, so the links
+  // they build use the short /dashboard/… addresses for that server.
+  const home = homeGuildId();
+  if (/^\/servers\/[^/]+\/twitch\/deck\/screen\/?$/.test(pathname)) {
+    return <DashboardLinksProvider homeGuildId={home}>{children}</DashboardLinksProvider>;
+  }
 
   return (
-    <DashboardShell
-      guildId={id}
-      current={{ name: currentName, icon: currentIcon }}
-      guilds={switchableGuilds}
-      globallyOff={globallyOff}
-    >
-      {children}
-    </DashboardShell>
+    <DashboardLinksProvider homeGuildId={home}>
+      <DashboardShell
+        guildId={id}
+        current={{ name: currentName, icon: currentIcon }}
+        guilds={switchableGuilds}
+        globallyOff={globallyOff}
+      >
+        {children}
+      </DashboardShell>
+    </DashboardLinksProvider>
   );
 }

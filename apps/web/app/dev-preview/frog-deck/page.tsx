@@ -16,7 +16,9 @@ import { PREVIEW_GUILD_ID, previewConfig, previewStatus } from './fixtures';
  * ?state=disconnected (the overlay can't reach OBS), ?state=nooverlay (the
  * overlay isn't open), ?edit=1 (opens in edit mode), ?screen=1 (the
  * full-screen page), ?mods=off (mods' deck switched off),
- * ?modcheck=reconnect|missing.
+ * ?modcheck=reconnect|missing, ?app=streamlabs (the overlay talks to
+ * Streamlabs Desktop instead of OBS: Streamlabs pills, no media, and the
+ * Connect your streaming app card on its Streamlabs steps).
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Frog Deck preview', robots: { index: false } };
@@ -33,7 +35,10 @@ export default async function FrogDeckPreview({
   const status =
     state === 'nooverlay'
       ? null
-      : previewStatus(state === 'disconnected' ? 'unreachable' : 'connected');
+      : previewStatus(
+          state === 'disconnected' ? 'unreachable' : 'connected',
+          query.app === 'streamlabs' ? 'streamlabs' : 'obs',
+        );
   const base = 'https://thesleepyfroggo.com';
 
   if (query.screen === '1') {

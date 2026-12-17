@@ -75,6 +75,7 @@ export async function GET(request: Request): Promise<Response> {
       tts: viewerSitePartOpen(site.config, 'tts'),
       ttsqueue: viewerSitePartOpen(site.config, 'ttsqueue'),
       deck: viewerSitePartOpen(site.config, 'deck'),
+      mods: viewerSitePartOpen(site.config, 'mods'),
     });
     const target = `${base}${viewerSitePath(site.channel, page)}${result ? `?signin=${result}` : ''}`;
     return clearState(NextResponse.redirect(target));

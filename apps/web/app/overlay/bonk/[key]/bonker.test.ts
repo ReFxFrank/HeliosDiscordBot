@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BONK_OFF_VERIFY_MS, bonkTimedStorageKey } from '../../../../lib/bonk-hotkeys';
 import type * as SoundsModule from '../../../../lib/bonk-sounds';
-import { BonkEngine, describeBonkEvent, readBonkSettings, readBonkSoundEvent } from './bonker';
+import {
+  BonkEngine,
+  describeBonkEvent,
+  pickDeckApp,
+  readBonkSettings,
+  readBonkSoundEvent,
+  type DeckAppClient,
+} from './bonker';
 
 /** Type-H4's hotkeys as VTube Studio lists them (ids after a re-import differ from the .vtube.json). */
 const HEAD_PAT = {
@@ -995,5 +1002,168 @@ describe('BonkEngine Frog Deck (OBS)', () => {
     expect(
       describeBonkEvent({ type: 'deck', id: 'press-0001', obs: { type: 'stream', mode: 'stop' }, by: 'MossyMod (mod)', seq: 4, at: 0 }),
     ).toContain('#4');
+  });
+});
+
+describe('BonkEngine Frog Deck (Streamlabs)', () => {
+  const TOKEN = 'slobs-SECRET-7f3a';
+
+  /** A fake Streamlabs Desktop Remote Control API (SockJS frames around JSON-RPC) that records calls. */
+  function fakeStreamlabs(port = 59650) {
+    const calls: { resource: string; method: string; args: unknown[] }[] = [];
+    let active = 's1';
+    const scenes = [
+      { id: 's1', name: 'Live', resourceId: 'Scene["s1"]' },
+      { id: 's2', name: 'BRB', resourceId: 'Scene["s2"]' },
+    ];
+    const connect = (url: string) => {
+      expect(url).toMatch(new RegExp(`^ws://127\\.0\\.0\\.1:${port}/api/\\d{3}/[a-z0-9]{8}/websocket$`));
+      const socket = {
+        readyState: 1,
+        onopen: null,
+        onmessage: null as ((event: { data: unknown }) => void) | null,
+        onclose: null,
+        onerror: null,
+        send(raw: string) {
+          const [text] = JSON.parse(raw) as [string];
+          const request = JSON.parse(text) as { id: number; method: string; params: { resource: string; args: unknown[] } };
+          const { resource, args } = request.params;
+          const { method } = request;
+          calls.push({ resource, method, args });
+          let result: unknown = null;
+          let error: string | null = null;
+          if (method === 'auth') {
+            if (args[0] !== TOKEN) error = 'Invalid token';
+            else result = true;
+          } else if (resource === 'ScenesService' && method === 'getScenes') result = scenes;
+          else if (method === 'activeSceneId') result = active;
+          else if (method === 'makeSceneActive') {
+            active = String(args[0]);
+            result = true;
+          } else if (method === 'getModel') result = { streamingStatus: 'live' };
+          else if (method === 'getSources' || method === 'getItems') result = [];
+          else result = { _type: 'SUBSCRIPTION', resourceId: `${resource}.${method}`, emitter: 'STREAM' };
+          const body = error
+            ? { jsonrpc: '2.0', id: request.id, error: { code: -32600, message: error } }
+            : { jsonrpc: '2.0', id: request.id, result };
+          setTimeout(() => socket.onmessage?.({ data: `a${JSON.stringify([JSON.stringify(body)])}` }), 1);
+        },
+        close() {},
+      };
+      setTimeout(() => socket.onmessage?.({ data: 'o' }), 1);
+      return socket;
+    };
+    return { calls, connect };
+  }
+
+  const lastObs = () => (api.polls.at(-1)?.status as { obs?: Record<string, unknown> } | undefined)?.obs;
+  const layer = () => ({ clientWidth: 1920, clientHeight: 1080, appendChild: () => {} }) as unknown as HTMLDivElement;
+
+  it('carries out presses through Streamlabs with #slobs, and never reports the token', async () => {
+    const slobs = fakeStreamlabs(59651);
+    engine = new BonkEngine({
+      layer: layer(),
+      url: URL,
+      debug: false,
+      onView: () => {},
+      hash: `#slobs=${TOKEN}&slport=59651`,
+      slobsConnect: slobs.connect as never,
+    });
+    engine.start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(slobs.calls[0]).toEqual({ resource: 'TcpServerService', method: 'auth', args: [TOKEN] });
+    expect(lastObs()).toMatchObject({
+      app: 'streamlabs',
+      state: 'connected',
+      scene: 'Live',
+      scenes: ['Live', 'BRB'],
+      media: [],
+      streaming: true,
+    });
+
+    api.push({ type: 'deck', id: 'press-0101', obs: { type: 'scene', scene: 'BRB' }, by: 'Dashboard' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(slobs.calls).toContainEqual({ resource: 'ScenesService', method: 'makeSceneActive', args: ['s2'] });
+    expect(lastObs()).toMatchObject({
+      scene: 'BRB',
+      results: [{ id: 'press-0101', ok: true, message: 'Switched to “BRB”.' }],
+    });
+
+    api.push({ type: 'deck', id: 'press-0102', obs: { type: 'media', input: 'BGM', mode: 'toggle' }, by: 'Dashboard' });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect((lastObs()?.results as { id: string; ok: boolean; message: string }[]).at(-1)).toEqual({
+      id: 'press-0102',
+      ok: false,
+      message: 'Streamlabs Desktop can’t control media from outside.',
+    });
+
+    // The token stays in the page: not in any heartbeat, poll or claim.
+    expect(JSON.stringify(api.polls)).not.toContain(TOKEN);
+    engine.stop();
+    expect(JSON.stringify(beacons)).not.toContain(TOKEN);
+  });
+
+  it('reports a wrong token as auth-failed', async () => {
+    const slobs = fakeStreamlabs();
+    engine = new BonkEngine({
+      layer: layer(),
+      url: URL,
+      debug: false,
+      onView: () => {},
+      hash: '#slobs=WRONG-SECRET-55aa',
+      slobsConnect: slobs.connect as never,
+    });
+    engine.start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(lastObs()).toMatchObject({ app: 'streamlabs', state: 'auth-failed', scenes: [] });
+    expect(JSON.stringify(api.polls)).not.toContain('WRONG-SECRET-55aa');
+    engine.stop();
+    expect(JSON.stringify(beacons)).not.toContain('WRONG-SECRET-55aa');
+  });
+
+  it('picks one app when a link has both parts: the connected one, else Streamlabs', () => {
+    const client = (app: 'obs' | 'streamlabs', connected: boolean) =>
+      ({ app, connected, state: connected ? 'connected' : 'unreachable', status: () => ({}), run: async () => ({ ok: true, message: '' }) }) as unknown as DeckAppClient;
+    const obsOn = client('obs', true);
+    const obsOff = client('obs', false);
+    const slOn = client('streamlabs', true);
+    const slOff = client('streamlabs', false);
+    expect(pickDeckApp(null, null)).toBeNull();
+    expect(pickDeckApp(obsOff, null)).toBe(obsOff);
+    expect(pickDeckApp(null, slOff)).toBe(slOff);
+    expect(pickDeckApp(obsOn, slOff)).toBe(obsOn);
+    expect(pickDeckApp(obsOff, slOn)).toBe(slOn);
+    expect(pickDeckApp(obsOff, slOff)).toBe(slOff);
+    expect(pickDeckApp(obsOn, slOn)).toBe(slOn);
+  });
+
+  it('uses Streamlabs for a link with both parts while neither is connected', async () => {
+    const slobs = fakeStreamlabs();
+    const obsOpened: string[] = [];
+    engine = new BonkEngine({
+      layer: layer(),
+      url: URL,
+      debug: false,
+      onView: () => {},
+      hash: `#obs=OBS-SECRET-91c2&slobs=${TOKEN}`,
+      // OBS isn't running: its socket never answers.
+      obsConnect: ((url: string) => {
+        obsOpened.push(url);
+        return { readyState: 0, onopen: null, onmessage: null, onclose: null, onerror: null, send() {}, close() {} };
+      }) as never,
+      slobsConnect: slobs.connect as never,
+    });
+    engine.start();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(obsOpened).toHaveLength(1);
+    expect(lastObs()).toMatchObject({ app: 'streamlabs', state: 'connected' });
+    // Neither secret is reported anywhere.
+    for (const secret of ['OBS-SECRET-91c2', TOKEN]) {
+      expect(JSON.stringify(api.polls)).not.toContain(secret);
+    }
+    engine.stop();
+    for (const secret of ['OBS-SECRET-91c2', TOKEN]) {
+      expect(JSON.stringify(beacons)).not.toContain(secret);
+    }
   });
 });

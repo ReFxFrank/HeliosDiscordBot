@@ -223,9 +223,19 @@ describe('/api/viewer/callback', () => {
 
   it('404s when the site was switched off before Twitch sent the viewer back', async () => {
     cookieValue = `${STATE}.${GUILD}.rewards`;
-    site.config = { ...OPEN, rewards: { ...OPEN.rewards, rewards: [] } };
+    // The site switch itself: with it on and no reward left, the mods' hub
+    // (and so sign-in) is still open.
+    site.config = { ...OPEN, rewards: { ...OPEN.rewards, viewerSite: false } };
     expect((await get(callback, `/api/viewer/callback?state=${STATE}&code=abc`)).status).toBe(404);
     expect(twitchTokenRequest).not.toHaveBeenCalled();
+  });
+
+  it('sends a mod back to the mods’ hub, even when it is all that’s open', async () => {
+    cookieValue = `${STATE}.${GUILD}.mods`;
+    site.config = { ...OPEN, rewards: { ...OPEN.rewards, rewards: [] } };
+    const res = await get(callback, `/api/viewer/callback?state=${STATE}&error=access_denied`);
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toMatch(/\/mods\?signin=cancelled$/);
   });
 
   it('reports a failed code exchange without a session', async () => {

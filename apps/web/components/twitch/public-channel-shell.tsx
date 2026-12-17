@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { BRAND, publicPagePath, viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
 import { guildIconUrl } from '../../lib/discord';
 import { BrandMark } from '../ui/brand-mark';
-import { channelTabs, pondHomeHref, type ChannelPage } from './channel-tabs';
+import { channelTabs, pondHomeHref, pondModsHref, type ChannelPage } from './channel-tabs';
 import { PondShell } from './pond-shell';
 import { nunito, publicTheme } from './public-theme';
 
@@ -16,7 +16,8 @@ type Page = Exclude<ChannelPage, 'leaderboard'>;
  * themed backdrop, header, a hero with the server icon and links between the
  * channel's public pages, then the page itself. Needs leaderboard.css and
  * commands.css loaded by the page. On the froggo theme it is the homepage's
- * cream frame instead (PondShell, pond-shell.tsx).
+ * cream frame instead (PondShell, pond-shell.tsx), whose top bar also has
+ * the Mods button on the homepage channel's pages.
  */
 export function PublicChannelShell({
   page,
@@ -41,12 +42,14 @@ export function PublicChannelShell({
   const guildName = guild.name ?? channel;
 
   if (theme === 'froggo') {
+    const modsHref = pondModsHref(channel, config);
     return (
       <PondShell
         channel={channel}
         community={guildName}
         homeHref={pondHomeHref(channel)}
         tabs={channelTabs(page, guild.id, channel, config, true, home)}
+        mods={modsHref ? { href: modsHref, current: page === 'mods' } : null}
         hero={{ eyebrow, title: guildName, iconUrl }}
       >
         {children}

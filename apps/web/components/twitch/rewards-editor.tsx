@@ -56,6 +56,7 @@ import {
 } from './reward-alerts-card';
 import { ImageUrlField } from '../ui/image-url-field';
 import type { ViewerSiteAccess } from '../../lib/viewer-site';
+import { useDashboardPath } from '../dashboard-links';
 
 /** A cooldown typed in seconds, minutes or hours, saved as seconds. */
 function DurationInput({
@@ -525,6 +526,7 @@ export function RewardsEditor({
   siteUrl?: string | null;
   siteAccess?: ViewerSiteAccess;
 }) {
+  const dash = useDashboardPath();
   const { value, update, bar } = useSection(
     guildId,
     'rewards',
@@ -535,7 +537,7 @@ export function RewardsEditor({
   );
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const currency = config.points.name.trim() || 'points';
-  const pointsHref = `/servers/${guildId}/twitch/points`;
+  const pointsHref = dash(guildId, '/twitch/points');
   const pointsOff = !config.points.enabled;
   const full = value.rewards.length >= TWITCH_REWARDS_MAX;
   const issues = useMemo(() => rewardIssues(config, prepareRewards(value)), [config, value]);

@@ -11,6 +11,7 @@ import { Badge } from '../ui/badge';
 import { buttonClass } from '../ui/button';
 import { CopyField, ToggleRow } from './ui';
 import { viewerSiteStatus, webRewardCount, type Rewards } from './rewards-form';
+import { useDashboardPath } from '../dashboard-links';
 
 /**
  * The Rewards page's "Viewer site" card: the on/off switch (saved with the
@@ -36,11 +37,12 @@ export function ViewerSiteCard({
   siteAccess: ViewerSiteAccess;
   onToggle: (next: boolean) => void;
 }) {
+  const dash = useDashboardPath();
   const status = viewerSiteStatus(config, value);
   const count = webRewardCount(value);
   const savedOn = config.rewards.viewerSite;
   const dirty = savedOn !== value.viewerSite;
-  const overview = `/servers/${guildId}/twitch`;
+  const overview = dash(guildId, '/twitch');
   const [busy, start] = useTransition();
   const [signedOut, setSignedOut] = useState<string | null>(null);
 

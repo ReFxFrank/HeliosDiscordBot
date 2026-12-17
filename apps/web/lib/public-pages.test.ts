@@ -209,6 +209,8 @@ describe('shortPathWithQuery', () => {
     );
     expect(shortPathWithQuery('me', {})).toBe('/rewards/me');
     expect(shortPathWithQuery('tts', { q: 'a b&c' })).toBe('/tts?q=a+b%26c');
+    // /c/<homepage channel>/mods → /mods, a sign-in's note kept.
+    expect(shortPathWithQuery('mods', { signin: 'cancelled' })).toBe('/mods?signin=cancelled');
   });
 });
 

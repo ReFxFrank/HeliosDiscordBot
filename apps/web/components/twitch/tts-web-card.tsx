@@ -15,6 +15,7 @@ import { Badge } from '../ui/badge';
 import { buttonClass } from '../ui/button';
 import { GlassCard } from '../ui/glass-card';
 import { CopyField, ToggleRow } from './ui';
+import { useDashboardPath } from '../dashboard-links';
 
 type Tts = TwitchChatConfig['tts'];
 
@@ -49,6 +50,7 @@ export function TtsWebCard({
   /** Amazon Polly voices work here (else they're read by the built-in voice). */
   pollyReady: boolean;
 }) {
+  const dash = useDashboardPath();
   const { web } = tts;
   const problem = web.enabled ? ttsWebProblem(config, tts) : null;
   const allowed = new Set<string>(ttsWebVoices(tts));
@@ -99,7 +101,7 @@ export function TtsWebCard({
       {web.enabled && !problem && siteAccess !== 'ok' && (
         <p className="rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/10 px-3 py-2 text-sm text-[var(--color-warning)]">
           {siteAccess === 'reconnect' ? 'Reconnect' : 'Connect'} the broadcaster on the{' '}
-          <Link href={`/servers/${guildId}/twitch`} className="underline">
+          <Link href={dash(guildId, '/twitch')} className="underline">
             Overview page
           </Link>
           . Until then the bot can’t check bans or AutoMod for website messages, so it gives every
@@ -145,7 +147,7 @@ export function TtsWebCard({
             Costs the same as !tts: {cost > 0 ? `${cost.toLocaleString('en-US')} ${currency}` : 'free'}
             {cost > 0 && (perks ? `, with the Rewards role pricing (${perks})` : ', no role pricing set')}. The
             same prices apply to !tts in chat. Change the pricing on the{' '}
-            <Link href={`/servers/${guildId}/twitch/rewards`} className="text-[var(--color-fg-secondary)] underline">
+            <Link href={dash(guildId, '/twitch/rewards')} className="text-[var(--color-fg-secondary)] underline">
               Rewards page
             </Link>
             . Anything refused, skipped or expired is refunded.

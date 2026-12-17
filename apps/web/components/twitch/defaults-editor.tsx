@@ -9,6 +9,7 @@ import {
 } from '@refx/shared';
 import { Switch } from '../ui/switch';
 import { Badge, NumberInput, PermissionSelect, useSection } from './ui';
+import { useDashboardPath } from '../dashboard-links';
 
 const GROUPS = [
   'Information',
@@ -30,6 +31,7 @@ export function DefaultsEditor({
   config: TwitchChatConfig;
   broadcasterConnected: boolean;
 }) {
+  const dash = useDashboardPath();
   const { value, update, bar } = useSection(guildId, 'defaults', config.defaults);
   const patch = (
     key: TwitchDefaultKey,
@@ -52,7 +54,7 @@ export function DefaultsEditor({
             <p className="-mt-1 text-xs text-[var(--color-fg-muted)]">
               These only answer while loyalty points are turned on, on the{' '}
               <Link
-                href={`/servers/${guildId}/twitch/points`}
+                href={dash(guildId, '/twitch/points')}
                 className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Points page
@@ -65,7 +67,7 @@ export function DefaultsEditor({
             <p className="-mt-1 text-xs text-[var(--color-fg-muted)]">
               Only answers while text to speech and its !tts command are turned on, on the{' '}
               <Link
-                href={`/servers/${guildId}/twitch/tts`}
+                href={dash(guildId, '/twitch/tts')}
                 className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Text to Speech page
@@ -77,7 +79,7 @@ export function DefaultsEditor({
             <p className="-mt-1 text-xs text-[var(--color-fg-muted)]">
               Only answer while Bonk and that command are turned on, on the{' '}
               <Link
-                href={`/servers/${guildId}/twitch/bonk`}
+                href={dash(guildId, '/twitch/bonk')}
                 className="text-[var(--color-fg-secondary)] hover:underline"
               >
                 Bonk page

@@ -22,6 +22,7 @@ import {
   dashboardBase,
   twitchRedirectUri,
 } from '../../../../lib/twitch-oauth';
+import { dashboardHref } from '../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,7 +46,7 @@ export async function GET(request: Request): Promise<Response> {
   const base = dashboardBase(request);
   const back = (result: string) => {
     const response = NextResponse.redirect(
-      guildId ? `${base}/servers/${guildId}/twitch?twitch=${role}-${result}` : `${base}/`,
+      guildId ? `${base}${dashboardHref(guildId, `/twitch?twitch=${role}-${result}`)}` : `${base}/`,
     );
     response.cookies.set(TWITCH_OAUTH_COOKIE, '', { path: '/api/twitch', maxAge: 0 });
     return response;

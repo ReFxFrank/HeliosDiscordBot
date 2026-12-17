@@ -3,12 +3,22 @@ import { signIn, signOut } from '../auth';
 import { buttonClass } from './ui/button';
 import { cn } from '../lib/utils';
 
-export function LoginButton({ className }: { className?: string }) {
+/**
+ * Sign in with Discord, then open `redirectTo` (a same-site path the caller
+ * has already checked; the sign-in page passes a dashboard page to come back to).
+ */
+export function LoginButton({
+  className,
+  redirectTo = '/servers',
+}: {
+  className?: string;
+  redirectTo?: string;
+}) {
   return (
     <form
       action={async () => {
         'use server';
-        await signIn('discord', { redirectTo: '/servers' });
+        await signIn('discord', { redirectTo });
       }}
     >
       <button type="submit" className={className ?? buttonClass('primary', 'md', 'h-10 px-5')}>

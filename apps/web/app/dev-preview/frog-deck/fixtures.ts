@@ -1,14 +1,15 @@
 import {
   emptyDeckObsStatus,
   twitchChatConfigSchema,
+  type DeckApp,
   type TwitchBonkOverlayStatus,
   type TwitchChatConfig,
 } from '@refx/shared';
 
 /**
  * DEV ONLY: made-up Frog Deck data for the previews (/dev-preview/frog-deck
- * and /dev-preview/frog-deck-mod): an overlay connected to OBS and VTube
- * Studio, and a deck like the starter one plus a few extras.
+ * and /dev-preview/frog-deck-mod): an overlay connected to OBS (or Streamlabs
+ * Desktop) and VTube Studio, and a deck like the starter one plus a few extras.
  */
 
 export const PREVIEW_GUILD_ID = '100000000000000001';
@@ -16,6 +17,7 @@ const HOTKEY = (n: number) => `${'0'.repeat(31)}${n}`;
 
 export function previewStatus(
   obsState: 'connected' | 'unreachable' | 'none' = 'connected',
+  app: DeckApp = 'obs',
 ): TwitchBonkOverlayStatus {
   return {
     at: Date.now(),
@@ -33,8 +35,9 @@ export function previewStatus(
       obsState === 'none'
         ? undefined
         : obsState === 'unreachable'
-          ? emptyDeckObsStatus('unreachable')
+          ? { ...emptyDeckObsStatus('unreachable'), app }
           : {
+              app,
               state: 'connected',
               scene: 'Live',
               scenes: ['Starting Soon', 'Live', 'BRB', 'Ending'],
@@ -42,7 +45,8 @@ export function previewStatus(
                 { name: 'Mic/Aux', muted: true },
                 { name: 'Desktop Audio', muted: false },
               ],
-              media: [{ name: 'BGM', state: 'playing' }],
+              // Streamlabs can't report or control media.
+              media: app === 'streamlabs' ? [] : [{ name: 'BGM', state: 'playing' }],
               items: [
                 { scene: 'Live', source: 'Webcam', id: 3, enabled: true },
                 { scene: 'Live', source: 'Rain', id: 5, enabled: false },

@@ -288,6 +288,7 @@ describe('ObsClient', () => {
     expect(identify?.d.authentication).toBe(nodeAuth('pw', 'salt', 'challenge'));
     expect(client.state).toBe('connected');
     expect(client.status()).toEqual({
+      app: 'obs',
       state: 'connected',
       scene: 'Live',
       scenes: ['Starting Soon', 'Live', 'BRB'],

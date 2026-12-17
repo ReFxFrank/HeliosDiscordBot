@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { BRAND } from '@refx/shared';
 import { groupedModuleMeta } from '../lib/modules';
+import { dashboardPath, dashboardRoutePath, homeGuildId } from '../lib/dashboard-paths';
 import type { ManageableGuild } from '../lib/discord';
 import { NavLink } from './nav-link';
 import { MobileSidebar } from './mobile-sidebar';
@@ -68,7 +69,13 @@ export function DashboardShell({
   children: ReactNode;
 }) {
   const id = guildId;
-  const forced = (href: string) => (activeHref === undefined ? undefined : href === activeHref);
+  // The homepage server's links use its short /dashboard/… addresses.
+  const home = homeGuildId();
+  const dash = (rest: string) => dashboardPath(id, rest, home);
+  const forced = (href: string) =>
+    activeHref === undefined
+      ? undefined
+      : dashboardRoutePath(href, home) === dashboardRoutePath(activeHref, home);
 
   // Icons are rendered to elements here (server-side). NavLink is a client
   // component and React cannot serialize a component/function across that
@@ -76,18 +83,18 @@ export function DashboardShell({
   const icon = (Icon: typeof Hash) => <Icon className="h-4 w-4 shrink-0" />;
 
   const serverNav = [
-    { href: `/servers/${id}`, label: 'Overview', icon: icon(LayoutDashboard) },
-    { href: `/servers/${id}/setup`, label: 'Server Setup', icon: icon(Wand2) },
-    { href: `/servers/${id}/insights`, label: 'Insights', icon: icon(BarChart3) },
-    { href: `/servers/${id}/settings`, label: 'Settings', icon: icon(Settings2) },
-    { href: `/servers/${id}/slash-commands`, label: 'Slash Commands', icon: icon(SquareSlash) },
-    { href: `/servers/${id}/channels`, label: 'Channels', icon: icon(Hash) },
-    { href: `/servers/${id}/embeds`, label: 'Embeds', icon: icon(PanelTop) },
+    { href: dash(''), label: 'Overview', icon: icon(LayoutDashboard) },
+    { href: dash('/setup'), label: 'Server Setup', icon: icon(Wand2) },
+    { href: dash('/insights'), label: 'Insights', icon: icon(BarChart3) },
+    { href: dash('/settings'), label: 'Settings', icon: icon(Settings2) },
+    { href: dash('/slash-commands'), label: 'Slash Commands', icon: icon(SquareSlash) },
+    { href: dash('/channels'), label: 'Channels', icon: icon(Hash) },
+    { href: dash('/embeds'), label: 'Embeds', icon: icon(PanelTop) },
   ];
 
   // The Twitch chat bot has its own sidebar side (SidebarModes picks which
   // side to show from the current path, on the client).
-  const t = (path: string) => `/servers/${id}/twitch${path}`;
+  const t = (path: string) => dash(`/twitch${path}`);
   const twitchNav: { label: string; items: { href: string; label: string; icon: ReactNode }[] }[] =
     [
       {
@@ -163,10 +170,10 @@ export function DashboardShell({
           return (
             <NavLink
               key={m.module}
-              href={`/servers/${id}/${m.configSlug}`}
+              href={dash(`/${m.configSlug}`)}
               label={m.name}
               icon={<Icon className="h-4 w-4 shrink-0" />}
-              active={forced(`/servers/${id}/${m.configSlug}`)}
+              active={forced(dash(`/${m.configSlug}`))}
             />
           );
         })}

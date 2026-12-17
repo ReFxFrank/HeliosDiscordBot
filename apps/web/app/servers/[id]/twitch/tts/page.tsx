@@ -20,6 +20,7 @@ import { GlassCard } from '../../../../../components/ui/glass-card';
 import { viewerSiteAccess, viewerSiteUrl } from '../../../../../lib/viewer-site';
 import type { TtsModCheck } from '../../../../../lib/tts-queue';
 import { ttsModCheck } from '../../../../../lib/viewer-tts-queue';
+import { dashboardHref } from '../../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -130,7 +131,7 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
   const host = (await headers()).get('host') ?? '';
   const base = (process.env.AUTH_URL ?? `https://${host}`).replace(/\/+$/, '');
   const overview = (
-    <Link href={`/servers/${id}/twitch`} className="text-[var(--color-fg-secondary)] hover:underline">
+    <Link href={dashboardHref(id, '/twitch')} className="text-[var(--color-fg-secondary)] hover:underline">
       Overview page
     </Link>
   );
