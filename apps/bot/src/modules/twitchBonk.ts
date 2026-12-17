@@ -1,8 +1,10 @@
 import {
+  bonkCommandPrice,
   bonkOverlayKey,
   parseBonkOverlayStatus,
   pushBonkEvent,
   twitchPermissionRank,
+  twitchRewardRoles,
   type TwitchBonkThrow,
   type TwitchPermission,
 } from '@refx/shared';
@@ -134,7 +136,13 @@ async function runBonkCommand(
     return void (await fail(`${problem} Nothing was thrown and nothing was charged.`));
   }
 
-  const cost = command.cost;
+  // Mods and the broadcaster throw free when the Rewards page says so, even
+  // with Points off, so nothing below touches the ledger for them.
+  const cost = bonkCommandPrice(
+    command.cost,
+    state.config.rewards.pricing,
+    twitchRewardRoles(chatter.level),
+  );
   let left: number | null = null;
   if (cost > 0) {
     if (!state.config.points.enabled) {

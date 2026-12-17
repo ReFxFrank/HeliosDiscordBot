@@ -554,8 +554,8 @@ export function RewardsEditor({
         <div>
           <h3 className="text-sm font-semibold text-[var(--color-fg)]">Pricing</h3>
           <p className="text-xs text-[var(--color-fg-muted)]">
-            For rewards with Role discounts on. Limits and the channel cooldown still apply to
-            everyone.
+            For rewards with Role discounts on. The free switch also covers !tts, !bonk and
+            !barrage. Limits and the channel cooldown still apply to everyone.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -574,7 +574,7 @@ export function RewardsEditor({
           </Field>
           <div className="flex flex-col justify-end">
             <SwitchRow
-              title="Mods and the broadcaster redeem free"
+              title="Mods and the broadcaster redeem free (also !tts, !bonk, !barrage)"
               checked={value.pricing.modsFree}
               onChange={(modsFree) =>
                 update((prev) => ({ ...prev, pricing: { ...prev.pricing, modsFree } }))

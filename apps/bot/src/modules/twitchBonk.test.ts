@@ -340,6 +340,72 @@ describe('!bonk', () => {
     expect(fake.pushed).toEqual([]);
     expect(fake.balances.get('a')).toBe(1000);
   });
+  describe('mods free (Rewards page pricing)', () => {
+    const owner = person('owner', 'broadcaster');
+    const vip = person('vip', 'vip');
+    const withMods = (modsFree: boolean, pointsOn = true) => {
+      const s = setup({ command: { cost: 100, userCooldown: 0 }, globalCooldown: 0 });
+      s.state.config.rewards.pricing.modsFree = modsFree;
+      // The schema refuses a price with Points off, so switch them off afterwards (as a streamer could).
+      s.state.config.points.enabled = pointsOn;
+      overlay();
+      return s;
+    };
+
+    it('throws free for a mod and the broadcaster: no spend, no Points needed, no price in the reply', async () => {
+      const { rt, state, replies } = withMods(true, false);
+      await handleBonkCommand(rt, state, MOD, 'bonk');
+      await handleBonkCommand(rt, state, owner, 'bonk');
+      expect(fake.pushed).toHaveLength(2);
+      expect(fake.balances.size).toBe(0);
+      expect(replies).toEqual(['mod: bonk incoming!', 'owner: bonk incoming!']);
+    });
+
+    it('makes !barrage free for a mod too', async () => {
+      const { rt, state, replies } = withMods(true);
+      state.config.bonk.barrageCommand.cost = 500;
+      await handleBonkCommand(rt, state, MOD, 'barrage');
+      expect(fake.pushed).toHaveLength(1);
+      expect(replies[0]).not.toContain('cost');
+    });
+
+    it('charges a mod and the broadcaster in full with Mods free off', async () => {
+      const { rt, state, replies } = withMods(false);
+      fake.balances.set('mod', 150);
+      await handleBonkCommand(rt, state, MOD, 'bonk');
+      expect(fake.balances.get('mod')).toBe(50);
+      expect(replies).toEqual(['mod: bonk incoming! That cost 100 Ribbits; you have 50 left.']);
+      await handleBonkCommand(rt, state, owner, 'bonk');
+      expect(replies[1]).toBe('owner: you need 100 Ribbits to bonk.');
+    });
+
+    it('charges VIPs and viewers the full price even with Mods free on', async () => {
+      const { rt, state } = withMods(true);
+      fake.balances.set('vip', 100);
+      fake.balances.set('a', 100);
+      await handleBonkCommand(rt, state, vip, 'bonk');
+      await handleBonkCommand(rt, state, person('a'), 'bonk');
+      expect(fake.balances.get('vip')).toBe(0);
+      expect(fake.balances.get('a')).toBe(0);
+    });
+
+    it('has nothing to refund when a free throw fails to push', async () => {
+      const { rt, state, replies } = withMods(true);
+      fake.hooks.failPush = true;
+      await handleBonkCommand(rt, state, MOD, 'bonk');
+      expect(fake.balances.size).toBe(0);
+      expect(replies).toEqual(['mod: the bonk didn’t go through.']);
+    });
+
+    it('refunds the full price to a paying mod when the push fails', async () => {
+      const { rt, state, replies } = withMods(false);
+      fake.balances.set('mod', 100);
+      fake.hooks.failPush = true;
+      await handleBonkCommand(rt, state, MOD, 'bonk');
+      expect(fake.balances.get('mod')).toBe(100);
+      expect(replies).toEqual(['mod: the bonk didn’t go through. You got your 100 Ribbits back.']);
+    });
+  });
 });
 
 describe('!barrage', () => {

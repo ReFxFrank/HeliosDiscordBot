@@ -225,6 +225,17 @@ export function BonkEditor({
       </p>
     ) : null;
 
+  const modsFreeNote = (
+    <p className="text-xs text-[var(--color-fg-muted)]">
+      Mods and the broadcaster throw free while “Mods and the broadcaster redeem free” is on in
+      Pricing (it is {config.rewards.pricing.modsFree ? 'on' : 'off'} now) on the{' '}
+      <Link href={`/servers/${guildId}/twitch/rewards`} className="underline">
+        Rewards page
+      </Link>
+      .
+    </p>
+  );
+
   const rewardsFull = bonk.rewards.length >= TWITCH_BONK_MAX_REWARDS;
   const addReward = () => {
     if (rewardsFull) return;
@@ -293,6 +304,7 @@ export function BonkEditor({
                 />
               </Field>
             </div>
+            {bonk.command.enabled && bonk.command.cost > 0 ? modsFreeNote : null}
             {pointsWarning(bonk.command.enabled ? bonk.command.cost : 0)}
           </TriggerCard>
 
@@ -328,6 +340,7 @@ export function BonkEditor({
                 />
               </Field>
             </div>
+            {bonk.barrageCommand.enabled && bonk.barrageCommand.cost > 0 ? modsFreeNote : null}
             {pointsWarning(bonk.barrageCommand.enabled ? bonk.barrageCommand.cost : 0)}
           </TriggerCard>
         </div>

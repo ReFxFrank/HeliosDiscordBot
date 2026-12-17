@@ -8,6 +8,7 @@ import {
   renderRewardMessage,
   rewardByCommand,
   rewardPerks,
+  bonkCommandPrice,
   rewardPrice,
   rewardsListMessage,
   twitchChatConfigProblems,
@@ -483,5 +484,28 @@ describe('!rewards', () => {
     expect(message).toMatch(/^Rewards \(Ribbits\): !reward0 \(1,000\) · .* and \d+ more$/);
     const shown = message.match(/!reward\d+/g)?.length ?? 0;
     expect(message.endsWith(` and ${60 - shown} more`)).toBe(true);
+  });
+});
+
+describe('bonkCommandPrice', () => {
+  const NOBODY = { broadcaster: false, moderator: false, vip: false };
+  const on = { modsFree: true };
+  const off = { modsFree: false };
+
+  it('is free for mods and the broadcaster only while Mods free is on', () => {
+    expect(bonkCommandPrice(100, on, { ...NOBODY, moderator: true })).toBe(0);
+    expect(bonkCommandPrice(100, on, { ...NOBODY, broadcaster: true })).toBe(0);
+    expect(bonkCommandPrice(100, off, { ...NOBODY, moderator: true })).toBe(100);
+    expect(bonkCommandPrice(100, off, { ...NOBODY, broadcaster: true })).toBe(100);
+  });
+
+  it('charges VIPs and viewers the full cost (no VIP discount)', () => {
+    expect(bonkCommandPrice(100, on, { ...NOBODY, vip: true })).toBe(100);
+    expect(bonkCommandPrice(100, on, NOBODY)).toBe(100);
+  });
+
+  it('cleans up odd costs', () => {
+    expect(bonkCommandPrice(-5, off, NOBODY)).toBe(0);
+    expect(bonkCommandPrice(Number.NaN, off, NOBODY)).toBe(0);
   });
 });

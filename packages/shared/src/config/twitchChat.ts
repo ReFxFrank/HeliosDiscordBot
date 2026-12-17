@@ -2373,6 +2373,20 @@ export function rewardPrice(
   return cost;
 }
 
+/**
+ * What this viewer pays for !bonk or !barrage: the command's cost, or 0 for
+ * mods and the broadcaster while the Rewards page's "Mods free" is on (the
+ * same switch as !tts and the rewards). Bonk has no VIP discount.
+ */
+export function bonkCommandPrice(
+  cost: number,
+  pricing: Pick<TwitchRewardPricing, 'modsFree'>,
+  roles: TwitchRewardRoles,
+): number {
+  const price = Number.isFinite(cost) ? Math.max(0, Math.trunc(cost)) : 0;
+  return pricing.modsFree && (roles.broadcaster || roles.moderator) ? 0 : price;
+}
+
 /** "VIPs 20% off, mods free", "Mods free", or "" when there are no perks. */
 export function rewardPerks(pricing: TwitchRewardPricing): string {
   const parts: string[] = [];
