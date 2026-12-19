@@ -311,8 +311,8 @@ class Portal {
     std::string html = pageStart("Saved");
     html += "<div class=ok><b>Saved!</b> Your Frog Deck is restarting and joining <b>" + escape(ssid) +
             "</b>. You can close this page and go back to your home Wi-Fi.</div>"
-            "<p class=hint>If the device says the Wi-Fi password is wrong or the link doesn't work, hold the "
-            "gear on its screen for 5 seconds, then tap Set up Wi-Fi &amp; link.</p></main></body></html>";
+            "<p class=hint>If the device says the Wi-Fi password is wrong or the link doesn't work, tap the "
+            "gear on its screen, then tap Set up Wi-Fi &amp; link.</p></main></body></html>";
     send(html);
     fd::ui::drawFullMessage(display_, "Saved!", "Restarting and joining " + ssid + "...");
   }

@@ -472,11 +472,10 @@ void test_status_bar_areas_dont_overlap() {
       }
     }
   }
-  // Without arrows the gear is easier to hit; a hold may wander further still.
+  // Without arrows the gear is easier to hit; a tap may wander further still.
   TEST_ASSERT_TRUE(gearRect(false).w > gearRect().w);
   const Rect gear = gearRect(false);
-  const Rect hold = gearHoldRect();
-  TEST_ASSERT_TRUE(hold.contains(gear.x, gear.y) && hold.contains(gear.x + gear.w - 1, gear.y + gear.h - 1));
+  TEST_ASSERT_TRUE(covers(gearSlackRect(), gear));
   TEST_ASSERT_TRUE(setupActionRect().y + setupActionRect().h <= kScreenH);
   TEST_ASSERT_FALSE(setupActionRect().intersects(gear));
   TEST_ASSERT_TRUE(toastRect().y + toastRect().h <= kScreenH);

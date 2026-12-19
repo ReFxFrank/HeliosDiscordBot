@@ -19,7 +19,6 @@ constexpr uint32_t backoffMinMs = 2000;
 constexpr uint32_t backoffMaxMs = 60000;
 constexpr uint32_t goneRetryMs = 60000;
 constexpr uint32_t toastMs = 3000;
-constexpr uint32_t longPressMs = 5000;
 constexpr uint32_t connectTimeoutMs = 5000;
 constexpr uint32_t responseTimeoutMs = 8000;
 constexpr uint32_t pressTimeoutMs = 12000;

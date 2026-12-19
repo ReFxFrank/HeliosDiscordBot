@@ -93,7 +93,6 @@ uint32_t BarModel::key() const {
                            static_cast<uint32_t>(live) << 16 | static_cast<uint32_t>(mods) << 17);
   h = hash(h, name);
   h = hash(h, static_cast<uint32_t>(page) << 8 | static_cast<uint32_t>(pages));
-  h = hash(h, static_cast<uint32_t>(gearHold * 24));
   return h;
 }
 
@@ -121,10 +120,6 @@ void drawBar(Gfx& g, int ox, int oy, const BarModel& bar) {
   const int gx = ox + gear.x + (gear.w - 18) / 2;
   const int gy = oy + (kBarH - 18) / 2 - 1;
   drawMask(g, cog, gx, gy, pal::outline, pal::surface);
-  if (bar.gearHold > 0) {
-    const float sweep = std::min(1.0f, bar.gearHold) * 360.0f;
-    g.fillArc(gx + 9, gy + 9, 10, 8, -90.0f, -90.0f + sweep, pal::frogDark);
-  }
   if (bar.pages > 1) {
     const Rect prev = pagePrevRect();
     const Rect next = pageNextRect();

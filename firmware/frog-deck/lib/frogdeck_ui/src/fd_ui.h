@@ -30,8 +30,6 @@ struct BarModel {
   bool mods = false;
   int page = 0;
   int pages = 1;
-  /** 0..1 while the gear is held (5 s opens Settings). */
-  float gearHold = 0;
 
   uint32_t key() const;
 };

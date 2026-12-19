@@ -232,7 +232,7 @@ int main(int argc, char** argv) {
   drawDeck(screen, offline);
   save(screen, "06-deck-offline");
 
-  // 7. A 6-column deck with 32 buttons, last page, gear held.
+  // 7. A 6-column deck with 32 buttons, last page.
   std::string many;
   for (int i = 0; i < 32; i++) {
     if (i) many += ",";
@@ -245,7 +245,6 @@ int main(int argc, char** argv) {
   big.deck = deckFrom(deckJson("streamer", 6, many));
   big.bar = goodBar();
   big.page = 2;
-  big.bar.gearHold = 0.6f;
   drawDeck(screen, big);
   save(screen, "07-deck-32-buttons-page3");
 

@@ -597,7 +597,7 @@ gesture:
    - **Save.** The device restarts, joins Wi-Fi, says hello and shows the deck,
      or the error ("Wrong Wi-Fi password", "That link doesn't work").
 4. **Opening setup again:**
-   - a long press (5 s) on the gear opens **Settings**, or
+   - a tap on the gear opens **Settings**, or
    - holding **BOOT** while the frog splash shows (the first ~2 s after power-on) opens setup straight away. Holding it while plugging in starts the ESP32 flashing mode instead.
 5. **The Settings screen shows:**
    - the firmware version and R, G, B colour swatches (they should look red,

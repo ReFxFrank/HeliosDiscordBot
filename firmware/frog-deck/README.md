@@ -94,7 +94,7 @@ area is overwritten too. Set the device up again afterwards.
   site it says "Update to x.y.z": tap it twice. The deck downloads it over
   Wi-Fi, restarts, and keeps its Wi-Fi, link and calibration. It never updates by
   itself, and not while she's live. See "Wireless updates" below.
-- **Settings:** hold the **gear** for 5 seconds. Settings shows:
+- **Settings:** tap the **gear**. Settings shows:
   - name, channel, Wi-Fi, the link (masked, only its host and last 4
     characters)
   - an R G B colour check

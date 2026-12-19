@@ -149,7 +149,6 @@ struct TouchState {
   bool down = false;
   bool swallow = false;
   bool moved = false;
-  bool fired = false;
   int x0 = 0;
   int y0 = 0;
   int x = 0;
@@ -242,9 +241,6 @@ ui::BarModel barModel(uint32_t now) {
     const fd::Grid grid = currentGrid();
     bar.page = page;
     bar.pages = grid.pages;
-  }
-  if (touch.down && !touch.swallow && !touch.fired && touch.target == TouchState::Target::Gear) {
-    bar.gearHold = static_cast<float>(now - touch.t0) / static_cast<float>(timing::longPressMs);
   }
   return bar;
 }
@@ -664,8 +660,8 @@ void onTouchUp(uint32_t now) {
   // A swipe, or a tap on anything but a button, is followed by a moment without
   // presses. A tap that hit nothing (or came in that moment) doesn't extend it.
   const bool control = touch.target != TouchState::Target::Slot && touch.target != TouchState::Target::None;
-  if (touch.swallow || touch.fired || touch.moved || control) guardPresses(now);
-  if (touch.swallow || touch.fired) return;
+  if (touch.swallow || touch.moved || control) guardPresses(now);
+  if (touch.swallow) return;
   if (screen == Screen::Updating) {
     if (updateDrawn == -2) openSettings();
     return;
@@ -679,7 +675,9 @@ void onTouchUp(uint32_t now) {
   }
   switch (touch.target) {
     case TouchState::Target::Gear:
-      showToast("Hold the gear for 5 seconds to open Settings.", Tone::Unknown);
+      // One tap, not a hold: the panel drops out for longer than a hold can ride out.
+      if (touch.moved) break;
+      openSettings();
       return;
     case TouchState::Target::Setup:
       if (fd::setupActionRect().contains(touch.x, touch.y)) portal::run(display, settings, "");
@@ -718,18 +716,12 @@ void updateTouch(uint32_t now) {
       touch.readings++;
       lastTouch = now;
       if (touch.target == TouchState::Target::Gear) {
-        if (!fd::gearHoldRect().contains(x, y)) touch.moved = true;
+        if (!fd::gearSlackRect().contains(x, y)) touch.moved = true;
       } else if (fd::leftTap(touch.x0, touch.y0, x, y)) {
         touch.moved = true;
       }
     }
-    if (screen == Screen::Deck && !touch.swallow && !touch.fired && !touch.moved &&
-        touch.target == TouchState::Target::Gear && now - touch.t0 >= timing::longPressMs) {
-      touch.fired = true;
-      openSettings();
-    }
-  } else if (touch.down && now - touch.lastSeen > (touch.target == TouchState::Target::Gear ? 400u : timing::liftMs)) {
-    // The panel drops readings now and then; a long hold on the gear rides them out.
+  } else if (touch.down && now - touch.lastSeen > timing::liftMs) {
     onTouchUp(now);
   }
 }
@@ -773,7 +765,7 @@ void applyNet(uint32_t now) {
   if (!updateMentioned && view.update == net::UpdatePhase::Available && screen == Screen::Deck && !toastShown &&
       view.status.valid && !view.status.live) {
     updateMentioned = true;
-    showToast("Update " + view.updateTo + " is ready. Hold the gear for 5 s to install it.", Tone::Unknown);
+    showToast("Update " + view.updateTo + " is ready. Tap the gear to install it.", Tone::Unknown);
   }
   net::Event event;
   while (net::nextEvent(event)) {
