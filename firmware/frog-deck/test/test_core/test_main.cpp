@@ -472,10 +472,17 @@ void test_status_bar_areas_dont_overlap() {
       }
     }
   }
-  // Without arrows the gear is easier to hit; a tap may wander further still.
+  // A press right in the corner reads as just outside the screen: it's still the gear.
+  for (const bool arrows : {false, true}) {
+    TEST_ASSERT_FALSE(gearTouch(arrows).contains(kScreenW + 6, -4));
+    TEST_ASSERT_TRUE(gearTouch(arrows).contains(onScreen(kScreenW + 6, kScreenW), onScreen(-4, kScreenH)));
+  }
+  TEST_ASSERT_EQUAL(0, onScreen(0, kScreenW));
+  TEST_ASSERT_EQUAL(150, onScreen(150, kScreenW));
+  TEST_ASSERT_EQUAL(kScreenW - 1, onScreen(kScreenW, kScreenW));
+  // Without arrows the gear is easier to hit.
   TEST_ASSERT_TRUE(gearRect(false).w > gearRect().w);
   const Rect gear = gearRect(false);
-  TEST_ASSERT_TRUE(covers(gearSlackRect(), gear));
   TEST_ASSERT_TRUE(setupActionRect().y + setupActionRect().h <= kScreenH);
   TEST_ASSERT_FALSE(setupActionRect().intersects(gear));
   TEST_ASSERT_TRUE(toastRect().y + toastRect().h <= kScreenH);

@@ -85,7 +85,7 @@ Rect gearRect(bool pageArrows) {
   const int w = pageArrows ? 32 : 60;
   return Rect{kScreenW - w, 0, w, kBarH + 6};
 }
-Rect gearSlackRect() { return Rect{kScreenW - 110, 0, 110, 80}; }
+int onScreen(int at, int size) { return std::max(0, std::min(size - 1, at)); }
 Rect setupActionRect() { return Rect{60, 194, 200, 40}; }
 Rect pageNextRect() { return Rect{kScreenW - 32 - 42, 0, 40, kBarH + 6}; }
 Rect pagePrevRect() { return Rect{kScreenW - 32 - 42 - 30 - 40, 0, 40, kBarH + 6}; }

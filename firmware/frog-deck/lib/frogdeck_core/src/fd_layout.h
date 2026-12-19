@@ -59,8 +59,8 @@ bool toastCovers(const Grid& grid, int slot);
 
 /** The gear (top-right): tap it for Settings. Wider when there are no page arrows beside it. */
 Rect gearRect(bool pageArrows = true);
-/** Where a tap on the gear may wander (a resistive screen jitters, most in the corners). */
-Rect gearSlackRect();
+/** A touch reading, moved onto the screen: near the edges the calibration can put it outside. */
+int onScreen(int at, int size);
 /** "Set up Wi-Fi & link" on the screens that say the link or the Wi-Fi is wrong. */
 Rect setupActionRect();
 /** Page arrows in the status bar, when there's more than one page. */

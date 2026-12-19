@@ -675,8 +675,8 @@ void onTouchUp(uint32_t now) {
   }
   switch (touch.target) {
     case TouchState::Target::Gear:
-      // One tap, not a hold: the panel drops out for longer than a hold can ride out.
-      if (touch.moved) break;
+      // Settings does no harm, and the corner jitters: anything but a swipe opens it.
+      if (fd::swipeDirection(touch.x0, touch.y0, touch.x, touch.y) != 0) break;
       openSettings();
       return;
     case TouchState::Target::Setup:
@@ -707,6 +707,9 @@ void updateTouch(uint32_t now) {
   int32_t y = 0;
   const bool touching = display.getTouch(&x, &y) > 0;
   if (touching) {
+    // Calibrated readings near the edge can land outside the screen, where nothing is.
+    x = fd::onScreen(x, fd::kScreenW);
+    y = fd::onScreen(y, fd::kScreenH);
     if (!touch.down) {
       onTouchDown(x, y, now);
     } else {
@@ -715,11 +718,7 @@ void updateTouch(uint32_t now) {
       touch.lastSeen = now;
       touch.readings++;
       lastTouch = now;
-      if (touch.target == TouchState::Target::Gear) {
-        if (!fd::gearSlackRect().contains(x, y)) touch.moved = true;
-      } else if (fd::leftTap(touch.x0, touch.y0, x, y)) {
-        touch.moved = true;
-      }
+      if (fd::leftTap(touch.x0, touch.y0, x, y)) touch.moved = true;
     }
   } else if (touch.down && now - touch.lastSeen > timing::liftMs) {
     onTouchUp(now);
