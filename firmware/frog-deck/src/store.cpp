@@ -23,6 +23,7 @@ Settings load() {
   settings.ssid = readString(prefs, "ssid");
   settings.pass = readString(prefs, "pass");
   settings.link = readString(prefs, "link");
+  settings.updatingTo = readString(prefs, "updating");
   settings.driver = board::driverFromStore(readString(prefs, "driver").c_str());
   settings.flip = prefs.getUChar("flip", 0) != 0;
   settings.swapRedBlue = prefs.getUChar("bgr", 0) != 0;
@@ -71,6 +72,14 @@ void saveCalibration(const uint16_t calibration[8]) {
   Preferences prefs;
   if (!prefs.begin(kNamespace, false)) return;
   prefs.putBytes("cal", calibration, sizeof(uint16_t) * 8);
+  prefs.end();
+}
+
+void saveUpdatingTo(const std::string& version) {
+  Preferences prefs;
+  if (!prefs.begin(kNamespace, false)) return;
+  if (!version.empty()) prefs.putString("updating", version.c_str());
+  else if (prefs.isKey("updating")) prefs.remove("updating");
   prefs.end();
 }
 

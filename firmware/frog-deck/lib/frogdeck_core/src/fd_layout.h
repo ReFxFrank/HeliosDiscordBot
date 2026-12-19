@@ -57,11 +57,24 @@ bool toastCovers(const Grid& grid, int slot);
 
 // ── Status bar hit areas ────────────────────────────────────────────────────
 
-/** The gear (top-right): tap for nothing, hold 5 s for Settings. */
-Rect gearRect();
+/** The gear (top-right): hold 5 s for Settings. Wider when there are no page arrows beside it. */
+Rect gearRect(bool pageArrows = true);
+/** Where the finger may wander while it holds the gear (a resistive screen jitters, most in the corners). */
+Rect gearHoldRect();
+/** "Set up Wi-Fi & link" on the screens that say the link or the Wi-Fi is wrong. */
+Rect setupActionRect();
 /** Page arrows in the status bar, when there's more than one page. */
 Rect pagePrevRect();
 Rect pageNextRect();
+/**
+ * What counts as a tap on an arrow: the arrow, its half of the "1/3", and a
+ * strip over the top of the first button row. A near miss has to turn the
+ * page, because pressing the button below would do something on stream.
+ */
+Rect pagePrevTouch();
+Rect pageNextTouch();
+/** The same strip under the gear, for when there are page arrows beside it. */
+Rect gearTouch(bool pageArrows);
 
 // ── Inside a button ─────────────────────────────────────────────────────────
 

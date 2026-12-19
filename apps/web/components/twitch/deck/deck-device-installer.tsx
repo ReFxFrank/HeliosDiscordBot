@@ -98,7 +98,15 @@ export function DeckDeviceInstaller({
             Click <strong>Install</strong>, pick the board’s port in the list (often “USB Serial”,
             “CH340” or “CP210x”), and say yes to erasing the board.
           </li>
-          <li>Wait until it says it’s done (about a minute), then unplug it.</li>
+          <li>
+            If it says <strong>Failed to initialize</strong>, start again, but hold the board’s{' '}
+            <strong>BOOT</strong> button (not RST or EN) while you click the last Install, and let
+            go once it’s erasing. Some boards can’t switch to their flashing mode by themselves.
+          </li>
+          <li>
+            Wait until it says it’s done (about a minute), then unplug it. Don’t hold BOOT when you
+            plug it back in.
+          </li>
         </ol>
         <div
           ref={slot}
@@ -142,6 +150,10 @@ export function DeckDeviceInstaller({
             are ILI9341 and ST7789 other setup. Save: the device restarts and shows the deck.
           </li>
         </ol>
+        <p className="text-xs text-[var(--color-fg-muted)]">
+          You only need the cable once: later versions install over Wi-Fi. Hold the gear for 5
+          seconds, then tap Update twice. It keeps its Wi-Fi, link and touch setup.
+        </p>
         <p className="text-xs text-[var(--color-fg-muted)]">
           To change the Wi-Fi or the link later, hold the gear in the top-right corner for 5
           seconds, then tap Set up Wi-Fi & link. Or plug it in and hold the board’s BOOT button

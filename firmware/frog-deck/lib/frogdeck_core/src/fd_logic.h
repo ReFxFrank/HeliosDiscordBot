@@ -23,6 +23,12 @@ constexpr uint32_t longPressMs = 5000;
 constexpr uint32_t connectTimeoutMs = 5000;
 constexpr uint32_t responseTimeoutMs = 8000;
 constexpr uint32_t pressTimeoutMs = 12000;
+/** A resistive panel drops out in the middle of a swipe: shorter gaps than this aren't a lifted finger. */
+constexpr uint32_t liftMs = 120;
+/** No new button press for this long after a swipe, a page turn, or a tap that closed something. */
+constexpr uint32_t pressGuardMs = 450;
+/** A shorter touch is noise, not a press. */
+constexpr uint32_t pressMinMs = 30;
 }  // namespace timing
 
 /** True once `now` has reached `deadline` (wrap-safe). */
@@ -119,6 +125,31 @@ class Armer {
   uint32_t since_ = 0;
 };
 
+/** Why the Wi-Fi can't be joined, once it's clear enough to say so. */
+enum class WifiProblem : uint8_t { None, Password, NotFound, Other };
+
+/**
+ * Failed tries to join the Wi-Fi, by ESP-IDF's disconnect reason. A single
+ * failure says little: the first try after a restart is often turned away
+ * while the router still remembers the old connection, with the same reasons a
+ * wrong password gives. So the first tries are repeated soon, and the
+ * password is only blamed after several such failures in a row.
+ */
+class WifiJoin {
+ public:
+  /** Records a disconnect; false when it's only our own (nothing failed). */
+  bool failed(int reason);
+  void joined();
+  WifiProblem problem() const;
+  /** How long to wait before the next try. */
+  uint32_t retryMs() const;
+
+ private:
+  int failures_ = 0;
+  int auth_ = 0;      // in a row
+  int notFound_ = 0;  // in a row
+};
+
 /** A Retry-After header in seconds (default 10, kept to 1..600). */
 uint32_t retryAfterMs(const char* header);
 
@@ -130,6 +161,11 @@ std::string apPassword(uint32_t (*random32)());
 
 /** The Wi-Fi QR payload: WIFI:T:WPA;S:<ssid>;P:<pw>;; with \ ; , : " escaped. */
 std::string wifiQr(const std::string& ssid, const std::string& password);
+
+/** The finger went too far from where it landed for a tap. */
+bool leftTap(int x0, int y0, int x, int y);
+/** A finished touch that counts as pressing the button under it. */
+bool isPress(bool moved, int readings, uint32_t heldMs);
 
 /** -1 for a swipe to the previous page, 1 for the next one, 0 when it isn't a swipe. */
 int swipeDirection(int x0, int y0, int x1, int y1);

@@ -34,7 +34,10 @@ computer, because it uses Web Serial.
 1. Plug the board into the computer with a **data** USB cable. A charge-only
    cable won't show a serial port. The 2-USB boards have micro-USB and USB-C on
    the same signals: use one, not both.
-2. Click **Install**, pick the serial port and let it erase.
+2. Click **Install**, pick the serial port and let it erase. If it says "Failed
+   to initialize", start again and hold **BOOT** while clicking the last Install,
+   until it is erasing. Some boards (the first one we got, for example) reset over
+   USB but cannot enter flashing mode by themselves.
 3. The screen asks you to tap four corner arrows (touch calibration). A
    fingernail or stylus works best.
 4. On a phone, join the Wi-Fi **FrogDeck-XXXX** with the password on the
@@ -64,6 +67,11 @@ area is overwritten too. Set the device up again afterwards.
 - **Buttons:**
   - Up to 4 across and 3 down, so 12 per page (9 when the deck has 3 columns).
     Swipe or use the arrows to change page.
+  - The button under your finger darkens. It's sent when you let go; slide off
+    it first and nothing is sent.
+  - Turning the page never presses a button: a tap just under an arrow still
+    counts as the arrow, and buttons ignore touches for about half a second
+    after a swipe or a page turn.
   - Lit states are like the web deck:
     - "On air" (green ring) on the active scene
     - "Muted" (red ring)
@@ -82,13 +90,18 @@ area is overwritten too. Set the device up again afterwards.
     when it arrives
 - **Dimming:** the screen dims after 10 minutes without a touch. The first
   touch only wakes it.
+- **Updates:** Settings has an update button. When a newer version is on the
+  site it says "Update to x.y.z": tap it twice. The deck downloads it over
+  Wi-Fi, restarts, and keeps its Wi-Fi, link and calibration. It never updates by
+  itself, and not while she's live. See "Wireless updates" below.
 - **Settings:** hold the **gear** for 5 seconds. Settings shows:
   - name, channel, Wi-Fi, the link (masked, only its host and last 4
     characters)
   - an R G B colour check
   - Screen type, Swap red/blue, Flip screen, Recalibrate touch, Set up Wi-Fi &
     link, Back
-- **Setup again:** use "Set up Wi-Fi & link" in Settings, or press and hold
+- **Setup again:** use "Set up Wi-Fi & link" in Settings (or on the screen that
+  says the link, or the Wi-Fi, is wrong), or press and hold
   **BOOT** while the frog splash shows (the first ~2 s after power-on).
   - Don't hold BOOT while plugging in: the ESP32 then starts its flashing mode
     instead of the firmware.
@@ -111,11 +124,13 @@ area is overwritten too. Set the device up again afterwards.
 | Touch is off (taps land on the wrong button)                | Settings → **Recalibrate touch**, and tap the arrows exactly. If you can't reach Settings: unplug it, plug it back in and hold a finger on the screen while the frog splash shows (about 2 s) to redo the corner taps. Or open setup (BOOT on the splash) and tick **Redo the touch setup**. |
 | Upside down for the case                                    | Settings → **Flip screen** (or "Flip the screen 180°" on the setup page).                                                                                                                                                                                                                    |
 | Restarts by itself, flickers, or Wi-Fi drops when it starts | Brownout: use a 5 V wall charger (1 A or more) and a short, good cable, not a PC port or a hub.                                                                                                                                                                                              |
-| "Can't join …: wrong Wi-Fi password?"                       | Hold the gear 5 s → Set up Wi-Fi & link. Only 2.4 GHz networks work.                                                                                                                                                                                                                         |
-| "This deck's link doesn't work any more."                   | The device was removed or got a new link on the dashboard. Copy the new link from the Devices card, then hold the gear 5 s → Set up Wi-Fi & link.                                                                                                                                            |
+| "Can't join …: wrong Wi-Fi password?"                       | It was turned away 4 times in a row. Tap **Set up Wi-Fi & link** on that screen. Only 2.4 GHz networks work.                                                                                                                                                                                 |
+| "This deck's link doesn't work."                            | The device was removed or got a new link on the dashboard, or the link was copied from somewhere else. Copy it again from the Devices card, then tap **Set up Wi-Fi & link** on that screen.                                                                                                 |
+| "x.y.z didn't work, so it went back to …"                   | The new version crashed, lost power, or didn't reach the server within 10 minutes of its first start. The old one is running again: try the update once more.                                                                                                                                |
 | "The mods' deck is switched off."                           | The streamer has "Let mods use the deck" off on the Frog Deck page.                                                                                                                                                                                                                          |
 | Server dot red / amber                                      | Our server or the internet is unreachable. It retries with backoff (2 s → 60 s) by itself.                                                                                                                                                                                                   |
 | App dot red, presses say "nothing will happen"              | The Bonk overlay isn't open in Streamlabs / OBS on her PC.                                                                                                                                                                                                                                   |
+| Installer says "Failed to initialize"                       | The board did not enter its flashing mode. Hold BOOT while clicking the last Install, and let go once it is erasing.                                                                                                                                                                         |
 | No serial port in the installer                             | Use a data cable. Some boards need the CH340 or CP2102 USB driver on Windows.                                                                                                                                                                                                                |
 
 The serial console (115200 baud) logs what it does: endpoints and HTTP codes,
@@ -144,7 +159,10 @@ docker/           the build image (PlatformIO, g++, esptool)
     (`NetworkClientSecure::useBuiltinCACertBundle()`).
   - One kept-alive TLS connection; redirects are never followed.
   - `User-Agent: FrogDeck/<version>`.
-  - Timeouts: connect 5 s, response 8 s, press 12 s.
+  - Timeouts: connect 5 s, TLS handshake 30 s, response 8 s, press 12 s.
+  - A handshake is several seconds of solid maths on this chip. Core 0's task
+    watchdog is raised to 45 s for it: with the default 5 s, 1.0.1 restarted in
+    a loop as soon as it joined the Wi-Fi.
 - **Polling:**
   - hello at start-up, and every 60 s after a 404
   - deck after hello, every 30 s, and at once when a status `rev` differs
@@ -157,15 +175,38 @@ docker/           the build image (PlatformIO, g++, esptool)
   - 429: waits `Retry-After`
   - 5xx, timeout or TLS failure: backoff 2 → 4 → 8 … 60 s
   - Wi-Fi loss: the deck stays drawn, greyed out, and it reconnects with
-    backoff.
+    backoff. The first few tries come 1.5 s apart: the first one after a restart
+    is often turned away while the router still remembers the old connection.
 - **Text.** The server sends printable ASCII. The firmware keeps it that way:
   emoji buttons show their label alone.
 - **Settings in NVS** (namespace `frogdeck`):
   - `ssid`, `pass`, `link`
   - `driver` (`st7789` / `ili9341` / `st7789n`)
   - `flip`, `bgr` (swap red/blue), `cal` (8 × uint16 touch calibration)
+  - `updating`: the version an update switched to, until the deck has said how
+    it went
 - **Arduino logging** stays at level 0 (none): its HTTP and TLS debug logs
   would print the link.
+
+### Wireless updates
+
+- **What it reads:** `<link's origin>/firmware/frog-deck/ota.json` (version, file
+  name, size, SHA-256), about 20 s after start-up, every 6 hours, and when the
+  button is tapped. Only a higher version is offered.
+- **Installing:** the app image goes into the spare app slot. The running version
+  isn't touched. The switch happens only after the size, the SHA-256 and the
+  image's own checksum are right.
+- **Going back:** the new version has to get an answer from the server to be kept.
+  If it crashes, restarts or loses power first, the bootloader starts the old
+  version. After 10 minutes without an answer it goes back by itself. It can't
+  notice a version that reaches the server but, say, draws the screen wrong.
+- **Trust:** the same as the rest: HTTPS to the site in the device link, checked
+  against the CA bundle. The files aren't signed, so whoever controls the site
+  controls the firmware.
+- **First time:** a board needs 1.1.0 or later, installed over USB (with BOOT held
+  on boards that need it). Later updates need no cable.
+- **USB after a wireless update:** use the full installer. Writing only the app at
+  0x10000 may land in the slot that isn't in use.
 
 ### Pin map (ESP32-2432S028R)
 
@@ -179,14 +220,19 @@ Pins from [witnessmenow/ESP32-Cheap-Yellow-Display](https://github.com/witnessme
 
 ### Screen types
 
-| setting          | NVS       | hello says | what it does                                                                                 |
-| ---------------- | --------- | ---------- | -------------------------------------------------------------------------------------------- |
-| ST7789 (default) | `st7789`  | `st7789`   | The 2-USB "CYD2USB" recipe: LovyanGFX's ILI9341 init, colours inverted, then GAMMASET 2 → 1. |
-| ILI9341          | `ili9341` | `ili9341`  | The original CYD: ILI9341, not inverted.                                                     |
-| ST7789 alt       | `st7789n` | `st7789`   | LovyanGFX's own ST7789 init, inverted. A fallback if the recipe doesn't suit a panel.        |
+| setting          | NVS       | hello says | what it does                                                         |
+| ---------------- | --------- | ---------- | -------------------------------------------------------------------- |
+| ST7789 (default) | `st7789`  | `st7789`   | LovyanGFX's ST7789 init, not inverted. What the 2-USB CYD2USB needs. |
+| ILI9341          | `ili9341` | `ili9341`  | The original CYD: ILI9341, not inverted.                             |
+| ST7789 alt       | `st7789n` | `st7789`   | The same init with colours inverted, for IPS panels.                 |
 
 The listing picked for her (Amazon B0GX5X7BH6) says ST7789, which points to
 the CYD2USB, so ST7789 is the default.
+
+Don't use LovyanGFX's ILI9341 init on these boards (1.0.0 did). Its
+`0xC0 = 0x23` is a power setting on an ILI9341, but LCMCTRL on an ST7789: it
+swaps the axes and reverses the gate scan, so the picture is mirrored, turned
+90° and cut off, with noise in the last third of the screen.
 
 ## Building
 
@@ -224,6 +270,9 @@ What it does:
 4. It copies `frog-deck-<version>.bin` to
    `apps/web/public/firmware/frog-deck/`, deletes older images there, and
    writes the ESP Web Tools `manifest.json` (`chipFamily: "ESP32"`, offset 0).
+   For wireless updates it also writes `frog-deck-<version>.app.bin` (the app
+   alone) and `ota.json`. `apps/web/lib/frog-deck-firmware.test.ts` checks that
+   the published files agree.
 
 Release checklist:
 
@@ -232,7 +281,9 @@ Release checklist:
   for every release.
 - **Partitions:** `min_spiffs.csv` (two 1.9 MB app slots), so OTA can be added
   later without a new layout.
-- **OTA:** not in 1.0.0. Reinstall from the dashboard.
+- **OTA:** once the site is deployed, every deck on 1.1.0 or later offers the
+  new version. Never publish two different builds under one version: the files
+  may be cached.
 - **Dev builds:** `-DFD_ALLOW_HTTP=1` in `platformio.ini` lets a link use
   plain `http://` (for a fake server on the LAN). Release builds refuse it.
 
@@ -246,15 +297,27 @@ Checked without hardware:
 - the merged image's layout was inspected (magic bytes, partition table, the
   NVS gap is 0xFF)
 
-Not checked until the boards arrive:
+Checked on the first board (CH340, 2026-12-18):
 
-- **Screen:** both drivers, the ST7789 invert and gamma recipe, red/blue order
-  and rotation direction
-- **Pins:** the touch and backlight pins on this exact board
+- ESP Web Tools flashes the merged image (with BOOT held), and the firmware starts
+- 1.0.0 drew a mirrored, cut-off picture on it; with the 1.0.1 ST7789 setup the
+  touch setup screen looks right (backlight included)
+- the corner taps, the setup page and joining the home Wi-Fi
+- TLS through Cloudflare with the built-in CA bundle: a new connection takes
+  about 6 s
+- 1.1.0: a USB update of the app alone, and a real device link loads the deck's
+  buttons; the first Wi-Fi try after a restart was refused (reason 202) with the
+  right password, and it joined about 4 s later
+- keep-alive: one connection carried over a minute of polling
+
+Not checked on a board yet:
+
+- **Screen:** the ILI9341 driver, the red/blue order (the R G B swatches in
+  Settings) and Flip screen
+- **Pins:** the touch pins on this exact board
 - **Touch:** the calibration flow
-- **Network:** TLS through Cloudflare with the built-in CA bundle, keep-alive
-  reuse, the captive portal on iOS and Android, and Wi-Fi reconnects
-- **Install:** ESP Web Tools flashing the merged image, and the claim that
-  reinstalling wipes NVS
+- **Wireless updates:** the whole thing, and going back after a bad version
+- **Network:** the captive portal on iOS and Android, and Wi-Fi reconnects
+- **Install:** the claim that reinstalling wipes NVS
 - **Memory and power:** heap headroom with TLS and the sprites, and brownouts
   on PC ports

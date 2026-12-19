@@ -130,8 +130,12 @@ void drawBar(Gfx& g, int ox, int oy, const BarModel& bar) {
     const Rect next = pageNextRect();
     const uint32_t prevInk = bar.page > 0 ? pal::outline : pal::dotUnknown;
     const uint32_t nextInk = bar.page < bar.pages - 1 ? pal::outline : pal::dotUnknown;
-    drawMask(g, uiIcon("chevron-left", 18), ox + prev.x + (prev.w - 18) / 2, gy, prevInk, pal::surface);
-    drawMask(g, uiIcon("chevron-right", 18), ox + next.x + (next.w - 18) / 2, gy, nextInk, pal::surface);
+    const uint32_t prevFill = bar.page > 0 ? pal::frogLight : pal::surface;
+    const uint32_t nextFill = bar.page < bar.pages - 1 ? pal::frogLight : pal::surface;
+    g.fillRoundRect(ox + prev.x, oy + 1, prev.w, kBarH - 3, 6, prevFill);
+    g.fillRoundRect(ox + next.x, oy + 1, next.w, kBarH - 3, 6, nextFill);
+    drawMask(g, uiIcon("chevron-left", 18), ox + prev.x + (prev.w - 18) / 2, gy, prevInk, prevFill);
+    drawMask(g, uiIcon("chevron-right", 18), ox + next.x + (next.w - 18) / 2, gy, nextInk, nextFill);
     const std::string pages = std::to_string(bar.page + 1) + "/" + std::to_string(bar.pages);
     text(g, labelFont(), pal::text, lgfx::textdatum::middle_center, ox + (prev.x + prev.w + next.x) / 2, cy + 1,
          pages);
@@ -184,12 +188,16 @@ void drawButton(Gfx& g, int ox, int oy, int w, int h, int iconSize, const Button
     edge = fd::greyed(edge);
     ink = blend(fd::greyed(ink), luminance(face) > 128 ? 0x000000 : 0xffffff, 60);
   }
-  // The slot: background, then the ring when lit (green, or red for muted / live) or armed.
+  if (look == Look::Pressed) face = blend(face, edge, 120);
+  // The slot: background, then the ring when pressed, lit (green, or red for muted / live) or armed.
   g.fillRect(ox, oy, w, h, pal::background);
   uint32_t ring = 0;
   bool hasRing = false;
   if (armed) {
     ring = look == Look::ArmedBright ? pal::ringRed : pal::armedRingSoft;
+    hasRing = true;
+  } else if (look == Look::Pressed) {
+    ring = pal::outline;
     hasRing = true;
   } else if (!greyed && litOn(lit.code)) {
     ring = litAlert(lit.code) ? pal::ringRed : pal::ringGreen;
@@ -271,9 +279,10 @@ void drawToast(Gfx& g, int ox, int oy, int w, int h, const std::string& message,
 
 void clearBody(Gfx& g) { g.fillRect(0, kBarH, kScreenW, kScreenH - kBarH, pal::background); }
 
-void drawMessage(Gfx& g, const char* icon, const std::string& title, const std::string& body) {
+void drawMessage(Gfx& g, const char* icon, const std::string& title, const std::string& body,
+                 const std::string& action) {
   clearBody(g);
-  int y = kBarH + 24;
+  int y = kBarH + (action.empty() ? 24 : 14);
   const IconMask* mask = icon ? uiIcon(icon, 40) : nullptr;
   if (mask) {
     drawMask(g, mask, (kScreenW - 40) / 2, y, pal::muted, pal::background);
@@ -293,6 +302,7 @@ void drawMessage(Gfx& g, const char* icon, const std::string& title, const std::
     text(g, labelFont(), pal::muted, lgfx::textdatum::middle_center, kScreenW / 2, y, line);
     y += lineH;
   }
+  if (!action.empty()) plainButton(g, setupActionRect(), action, pal::frogLight, pal::text);
 }
 
 void drawFrog(Gfx& g, int cx, int cy, int size) {
@@ -382,6 +392,26 @@ void drawSetup(Gfx& g, const SetupModel& model) {
   if (model.canCancel) plainButton(g, setupCancelRect(), "Cancel", pal::surface, pal::text);
 }
 
+void drawUpdateProgress(Gfx& g, int percent) {
+  const Rect r{40, 166, kScreenW - 80, 18};
+  const int shown = std::max(0, std::min(100, percent));
+  g.fillRoundRect(r.x, r.y, r.w, r.h, 9, pal::outline);
+  g.fillRoundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 8, pal::surface);
+  const int filled = (r.w - 4) * shown / 100;
+  if (filled >= 14) g.fillRoundRect(r.x + 2, r.y + 2, filled, r.h - 4, 7, pal::frog);
+  g.fillRect(0, 190, kScreenW, 18, pal::background);
+  text(g, labelFont(), pal::text, lgfx::textdatum::middle_center, kScreenW / 2, 199, std::to_string(shown) + "%");
+}
+
+void drawUpdate(Gfx& g, const std::string& version, int percent) {
+  g.fillScreen(pal::background);
+  drawFrog(g, kScreenW / 2, 72, 84);
+  text(g, titleFont(), pal::text, lgfx::textdatum::middle_center, kScreenW / 2, 138, "Updating to " + version);
+  text(g, labelFont(), pal::muted, lgfx::textdatum::middle_center, kScreenW / 2, 222,
+       "Keep it plugged in. It restarts by itself.");
+  drawUpdateProgress(g, percent);
+}
+
 void drawFullMessage(Gfx& g, const std::string& title, const std::string& body) {
   g.fillScreen(pal::background);
   drawFrog(g, kScreenW / 2, 78, 90);
@@ -395,12 +425,22 @@ void drawFullMessage(Gfx& g, const std::string& title, const std::string& body) 
 }
 
 Rect settingsItemRect(SettingsItem item) {
-  const int index = static_cast<int>(item);
+  // The update button across the top, then the rest two by two.
+  constexpr int top = 107;
+  constexpr int h = 31;
+  constexpr int step = h + 2;
+  if (item == SettingsItem::Update) return Rect{8, top, kScreenW - 16, h};
+  const int index = static_cast<int>(item) - 1;
   const int column = index % 2;
-  const int row = index / 2;
+  const int row = index / 2 + 1;
   const int w = (kScreenW - 8 * 2 - 6) / 2;
-  const int h = 36;
-  return Rect{8 + column * (w + 6), 116 + row * (h + 4), w, h};
+  return Rect{8 + column * (w + 6), top + row * step, w, h};
+}
+
+void drawSettingsUpdate(Gfx& g, const std::string& label, bool ready) {
+  const Rect r = settingsItemRect(SettingsItem::Update);
+  plainButton(g, r, fitText(label, r.w - 10, measureWith(g, labelFont())), ready ? pal::frog : pal::surface,
+              ready ? pal::white : pal::text);
 }
 
 void drawSettings(Gfx& g, const SettingsModel& model) {
@@ -436,6 +476,7 @@ void drawSettings(Gfx& g, const SettingsModel& model) {
   }
   // The options.
   const std::string labels[] = {
+      model.update,
       "Screen: " + model.driver,
       std::string("Swap red/blue: ") + (model.swapColors ? "On" : "Off"),
       std::string("Flip screen: ") + (model.flip ? "On" : "Off"),
@@ -443,7 +484,8 @@ void drawSettings(Gfx& g, const SettingsModel& model) {
       "Set up Wi-Fi & link",
       "Back",
   };
-  for (int i = 0; i < static_cast<int>(SettingsItem::Count); i++) {
+  drawSettingsUpdate(g, model.update, model.updateReady);
+  for (int i = 1; i < static_cast<int>(SettingsItem::Count); i++) {
     const Rect r = settingsItemRect(static_cast<SettingsItem>(i));
     const bool back = i == static_cast<int>(SettingsItem::Back);
     plainButton(g, r, fitText(labels[i], r.w - 10, measure), back ? pal::frogLight : pal::surface, pal::text);

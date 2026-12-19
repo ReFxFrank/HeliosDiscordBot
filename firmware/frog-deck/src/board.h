@@ -12,11 +12,11 @@ constexpr int kPinBoot = 0;
 
 /** The screen types the setup page and Settings offer. */
 enum class Driver : uint8_t {
-  /** The two-USB "CYD2USB" board (ST7789 listed): ILI9341-style init, colours inverted, gamma fixed. */
+  /** The two-USB "CYD2USB" board: ST7789, colours not inverted. */
   St7789Cyd2Usb,
   /** The original CYD (ILI9341). */
   Ili9341,
-  /** LovyanGFX's own ST7789 driver, in case the CYD2USB recipe doesn't suit a panel. */
+  /** ST7789 with colours inverted, for IPS panels. */
   St7789Native,
 };
 
@@ -28,6 +28,9 @@ const char* driverWire(Driver driver);
 /** For the screen and the setup page. */
 const char* driverLabel(Driver driver);
 Driver nextDriver(Driver driver);
+
+/** The board's own Wi-Fi address. Works before the radio is on (WiFi.macAddress() gives zeros then). */
+void wifiMac(uint8_t mac[6]);
 
 class Display : public lgfx::LGFX_Device {
  public:

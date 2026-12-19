@@ -493,20 +493,20 @@ unknown code as a badge with no ring.
 
 How the device reacts to each response:
 
-| response          | device reaction                                                                                                                                           |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 200               | server dot green; reset the backoff                                                                                                                       |
-| 400               | a firmware bug: log it to serial and don't retry that request; status polling carries on                                                                  |
-| 404               | stop polling and show "This deck's link doesn't work any more. Hold the gear for 5 s, then tap Set up Wi-Fi & link." Hello every 60 s; on a 200, carry on |
-| 429               | wait `Retry-After` seconds (default 10); server dot amber                                                                                                 |
-| 5xx, timeout, TLS | back off 2 → 4 → 8 … 60 s (`backoffMinMs` / `backoffMaxMs`); server dot amber, red after 2 failures in a row                                              |
-| Wi-Fi lost        | Wi-Fi dot red; reconnect with the same backoff; keep the last deck drawn and grey it out                                                                  |
+| response          | device reaction                                                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 200               | server dot green; reset the backoff                                                                                              |
+| 400               | a firmware bug: log it to serial and don't retry that request; status polling carries on                                         |
+| 404               | stop polling and show "This deck's link doesn't work." with a "Set up Wi-Fi & link" button. Hello every 60 s; on a 200, carry on |
+| 429               | wait `Retry-After` seconds (default 10); server dot amber                                                                        |
+| 5xx, timeout, TLS | back off 2 → 4 → 8 … 60 s (`backoffMinMs` / `backoffMaxMs`); server dot amber, red after 2 failures in a row                     |
+| Wi-Fi lost        | Wi-Fi dot red; reconnect with the same backoff; keep the last deck drawn and grey it out                                         |
 
-- **Timeouts:** connect 5 s; response 8 s; press 12 s (a "say in chat" press
+- **Timeouts:** connect 5 s; TLS handshake 30 s; response 8 s; press 12 s (a "say in chat" press
   waits up to 2.5 s for the bot).
 - **Connections:** keep one TLS connection alive and reuse it
-  (`HTTPClient::setReuse(true)`). A TLS handshake every 2 s costs about 1 s
-  of CPU and a lot of heap.
+  (`HTTPClient::setReuse(true)`). A TLS handshake takes about 6 s of CPU on
+  the board and a lot of heap.
 - **TLS:** HTTPS with certificate validation against the Arduino-ESP32 CA
   bundle (`x509_crt_bundle`). The site sits behind Cloudflare.
 - **Redirects:** never follow them.
@@ -602,7 +602,7 @@ gesture:
 5. **The Settings screen shows:**
    - the firmware version and R, G, B colour swatches (they should look red,
      green and blue)
-   - items: **Screen: <type>** (cycles ST7789, ILI9341, ST7789 alt),
+   - items: the update button (§10), **Screen: <type>** (cycles ST7789, ILI9341, ST7789 alt),
      **Swap red/blue**, **Flip screen**, **Recalibrate touch**,
      **Set up Wi-Fi & link** (opens the portal) and **Back**
    - Screen, Swap red/blue and Flip screen save and restart the device.
@@ -611,11 +611,12 @@ gesture:
 
 Suggested NVS layout (namespace `frogdeck`): `ssid`, `pass`, `link`, `driver`
 (`st7789`, `ili9341` or `st7789n`), `flip` (0 or 1), `bgr` (swap red/blue,
-0 or 1), `cal` (the touch calibration blob). Hello only ever reports
+0 or 1), `cal` (the touch calibration blob), `updating` (the version an update
+switched to). Hello only ever reports
 `st7789` or `ili9341` (`st7789n` is reported as `st7789`).
 
-- The default driver is ST7789, with the CYD2USB settings: ILI9341-style
-  init, colours inverted, gamma fixed.
+- The default driver is ST7789 with its own init, not inverted (1.0.0's
+  ILI9341-style init gave a mirrored, cut-off picture on the real board).
 - The pins come from witnessmenow/ESP32-Cheap-Yellow-Display:
   - TFT on HSPI: MOSI 13, MISO 12, SCK 14, CS 15, DC 2, backlight 21
   - touch XPT2046 on VSPI: CLK 25, MOSI 32, MISO 39, CS 33, IRQ 36
@@ -689,11 +690,22 @@ one.
 - **Reinstalling:** the merged image fills the NVS area, so installing again
   erases Wi-Fi, the link and the calibration. The installer page says to set
   the device up again afterwards.
-- **OTA (optional, not in 1.0.0):** after hello, the device may
-  `GET <origin>/firmware/frog-deck/manifest.json` (a public static file) and
-  show "Update available: x.y.z. Install it from the dashboard" on the
-  Settings screen. In-place OTA would need an app-only image
-  (`frog-deck-<version>.app.bin`) and is left for later.
+- **Wireless updates (1.1.0 and later):** the build also writes
+  `frog-deck-<version>.app.bin` (the app alone) and `ota.json`:
+  ```json
+  {
+    "version": "1.1.0",
+    "path": "frog-deck-1.1.0.app.bin",
+    "size": 1501520,
+    "sha256": "<64 hex digits>"
+  }
+  ```
+  Both are public static files. The device reads
+  `<origin>/firmware/frog-deck/ota.json` and offers a higher version in
+  Settings; two taps install it, never by itself and not while she's live.
+  `path` is a file name in that folder, nothing else. The new version is kept
+  once it has had an answer from the server; otherwise the bootloader goes back
+  to the old one. Details: firmware/frog-deck/README.md, "Wireless updates".
 - **Installer page:** `/dashboard/twitch/deck/device`, i.e.
   `app/servers/[id]/twitch/deck/device/page.tsx`, with the same auth as the
   deck page. It's linked from the Devices card. It uses the `esp-web-tools`

@@ -46,35 +46,22 @@ lgfx::LGFX_Sprite buttonSprite(&display);
 store::Settings settings;
 fd::Link deviceLink;
 
-enum class Screen : uint8_t { Deck, Settings };
+enum class Screen : uint8_t { Deck, Settings, Updating };
 Screen screen = Screen::Deck;
 
 // ── Wi-Fi ───────────────────────────────────────────────────────────────────
 
-volatile uint8_t disconnectReason = 0;
+volatile uint8_t disconnectReason = 0;  // written by the Wi-Fi event task
+volatile uint32_t disconnects = 0;
+uint32_t disconnectsSeen = 0;
 bool wifiUp = false;
 bool wifiEverUp = false;
 uint32_t nextWifiTry = 0;
-fd::Backoff wifiBackoff;
+fd::WifiJoin wifiJoin;
 
-enum class WifiProblem : uint8_t { None, Password, NotFound, Other };
+using fd::WifiProblem;
 
-WifiProblem wifiProblem() {
-  switch (disconnectReason) {
-    case 0: return WifiProblem::None;
-    case 2:    // AUTH_EXPIRE
-    case 15:   // 4WAY_HANDSHAKE_TIMEOUT
-    case 202:  // AUTH_FAIL
-    case 204:  // HANDSHAKE_TIMEOUT
-      return WifiProblem::Password;
-    case 201:  // NO_AP_FOUND
-    case 210:  // NO_AP_FOUND_W_COMPATIBLE_SECURITY
-    case 211:  // NO_AP_FOUND_IN_AUTHMODE_THRESHOLD
-    case 212:  // NO_AP_FOUND_IN_RSSI_THRESHOLD
-      return WifiProblem::NotFound;
-    default: return WifiProblem::Other;
-  }
-}
+WifiProblem wifiProblem() { return wifiJoin.problem(); }
 
 void wifiBegin() {
   WiFi.disconnect(false, false);
@@ -83,12 +70,13 @@ void wifiBegin() {
 
 void startWifi() {
   uint8_t mac[6] = {0};
-  WiFi.macAddress(mac);
+  board::wifiMac(mac);
   std::string host = fd::apName(mac);
   std::transform(host.begin(), host.end(), host.begin(), [](char c) { return static_cast<char>(tolower(c)); });
   WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info) {
-    if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) disconnectReason = info.wifi_sta_disconnected.reason;
-    if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) disconnectReason = 0;
+    if (event != ARDUINO_EVENT_WIFI_STA_DISCONNECTED) return;
+    disconnectReason = info.wifi_sta_disconnected.reason;
+    disconnects = disconnects + 1;
   });
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
@@ -102,7 +90,7 @@ void startWifi() {
 void updateWifi(uint32_t now) {
   const bool up = WiFi.status() == WL_CONNECTED;
   if (up && !wifiUp) {
-    wifiBackoff.reset();
+    wifiJoin.joined();
     wifiEverUp = true;
     Serial.printf("[wifi] connected, %d dBm\n", WiFi.RSSI());
   }
@@ -111,10 +99,17 @@ void updateWifi(uint32_t now) {
     Serial.println("[wifi] lost");
   }
   wifiUp = up;
+  if (disconnects != disconnectsSeen) {
+    disconnectsSeen = disconnects;
+    const int reason = disconnectReason;
+    if (!up && wifiJoin.failed(reason)) {
+      Serial.printf("[wifi] couldn't join or lost it, reason %d\n", reason);
+      nextWifiTry = now + wifiJoin.retryMs();
+    }
+  }
   if (!up && fd::reached(now, nextWifiTry)) {
-    // Each try gets ~12 s to join, then waits 2, 4, 8 … 60 s more.
     wifiBegin();
-    nextWifiTry = now + 12000 + wifiBackoff.fail();
+    nextWifiTry = now + 15000;  // a try that fails says so sooner; this is for one that hangs
   }
 }
 
@@ -141,8 +136,16 @@ uint32_t lastTouch = 0;
 bool dimmed = false;
 uint32_t settingsSince = 0;
 
+// The update button in Settings, and the update screen.
+uint32_t updateButtonKey = 0;
+bool updateArmed = false;  // tapped once: a second tap installs it
+uint32_t updateArmedAt = 0;
+int updateDrawn = -1;       // the percentage on the screen; -2: the failure message
+uint32_t updateFailedAt = 0;
+bool updateMentioned = false;
+
 struct TouchState {
-  enum class Target : uint8_t { None, Slot, Gear, Prev, Next, Item };
+  enum class Target : uint8_t { None, Slot, Gear, Prev, Next, Item, Setup };
   bool down = false;
   bool swallow = false;
   bool moved = false;
@@ -153,11 +156,15 @@ struct TouchState {
   int y = 0;
   uint32_t t0 = 0;
   uint32_t lastSeen = 0;
+  int readings = 0;
   Target target = Target::None;
   int index = -1;
   std::string buttonId;  // Target::Slot: the button touched (indexes move when a new deck arrives)
 };
 TouchState touch;
+// Running: the deck was just swiped, turned or uncovered, so a touch that lands
+// on a button now is more likely the tail of that than a press.
+fd::Hold pressGuard;
 
 bool isInFlight(const std::string& id) { return std::find(inFlight.begin(), inFlight.end(), id) != inFlight.end(); }
 
@@ -246,26 +253,29 @@ struct Message {
   const char* icon = nullptr;
   std::string title;
   std::string body;
+  bool setup = false;  // with a "Set up Wi-Fi & link" button
 };
 
 Message bodyMessage() {
   Message m;
-  const std::string hold = "Hold the gear for 5 s, then tap Set up Wi-Fi & link.";
   if (view.linkGone) {
     m.icon = "link-off";
-    m.title = "This deck's link doesn't work any more.";
-    m.body = hold;
+    m.title = "This deck's link doesn't work.";
+    m.body = "Copy its link again on the dashboard (Frog Deck page, Devices), then set it up here.";
+    m.setup = true;
   } else if (!view.deck.valid) {
     if (!wifiUp) {
       const WifiProblem problem = wifiProblem();
       if (problem == WifiProblem::Password) {
         m.icon = "wifi-off";
         m.title = "Can't join \"" + settings.ssid + "\"";
-        m.body = "Wrong Wi-Fi password? " + hold + " Still trying...";
+        m.body = "Wrong Wi-Fi password? Still trying...";
+        m.setup = true;
       } else if (problem == WifiProblem::NotFound) {
         m.icon = "wifi-off";
         m.title = "Can't find \"" + settings.ssid + "\"";
-        m.body = "Is the router on and in range? (2.4 GHz only.) " + hold;
+        m.body = "Is the router on and in range? (2.4 GHz only.) Still trying...";
+        m.setup = true;
       } else {
         m.icon = "wifi";
         m.title = "Joining \"" + settings.ssid + "\"...";
@@ -335,9 +345,10 @@ void renderDeck(uint32_t now) {
 
   if (!gridMode()) {
     const Message m = bodyMessage();
-    const uint32_t k = ui::hash(ui::hash(ui::hash(1, m.icon ? m.icon : ""), m.title), m.body);
+    const uint32_t k =
+        ui::hash(ui::hash(ui::hash(ui::hash(1, m.icon ? m.icon : ""), m.title), m.body), m.setup ? 1u : 0u);
     if (forceFull || k != bodyKey) {
-      ui::drawMessage(display, m.icon, m.title, m.body);
+      ui::drawMessage(display, m.icon, m.title, m.body, m.setup ? "Set up Wi-Fi & link" : "");
       bodyKey = k;
       slotKeys.clear();
       if (toastShown) toastDirty = true;
@@ -395,8 +406,38 @@ void renderDeck(uint32_t now) {
 
 // ── Settings ────────────────────────────────────────────────────────────────
 
+struct UpdateButton {
+  std::string label;
+  bool ready = false;
+};
+
+UpdateButton updateButton(uint32_t now) {
+  if (updateArmed && now - updateArmedAt >= timing::armMs) updateArmed = false;
+  switch (view.update) {
+    case net::UpdatePhase::Checking: return {"Checking for updates...", false};
+    case net::UpdatePhase::UpToDate: return {"Up to date (" FW_VERSION "). Tap to check again", false};
+    case net::UpdatePhase::Available:
+      if (view.status.valid && view.status.live) return {"Update to " + view.updateTo + " after the stream", false};
+      if (updateArmed) return {"Tap again to install " + view.updateTo, true};
+      return {"Update to " + view.updateTo, true};
+    default: return {wifiUp ? "Check for updates" : "No Wi-Fi: can't check for updates", false};
+  }
+}
+
+void renderSettings(uint32_t now) {
+  const UpdateButton button = updateButton(now);
+  const uint32_t key = ui::hash(ui::hash(3, button.label), button.ready ? 1u : 0u);
+  if (key == updateButtonKey) return;
+  updateButtonKey = key;
+  ui::drawSettingsUpdate(display, button.label, button.ready);
+}
+
 void drawSettingsScreen() {
+  const UpdateButton button = updateButton(millis());
+  updateButtonKey = ui::hash(ui::hash(3, button.label), button.ready ? 1u : 0u);
   ui::SettingsModel model;
+  model.update = button.label;
+  model.updateReady = button.ready;
   model.name = deviceName();
   model.kind = view.hello.valid || view.deck.valid ? (isMods() ? "mods' deck" : "streamer") : "";
   model.channel = view.hello.channel;
@@ -412,6 +453,7 @@ void drawSettingsScreen() {
 void openSettings() {
   screen = Screen::Settings;
   settingsSince = millis();
+  updateArmed = false;
   armer.disarm();
   drawSettingsScreen();
 }
@@ -451,8 +493,49 @@ void calibrate() {
   settings.hasCalibration = true;
 }
 
+/** The update screen: the progress bar, then a restart, or what went wrong. */
+void renderUpdating(uint32_t now) {
+  if (view.update == net::UpdatePhase::Installed) {
+    store::saveUpdatingTo(view.updateTo);
+    restartWith("Starting " + view.updateTo);
+  }
+  if (view.update == net::UpdatePhase::Installing) {
+    if (updateDrawn != view.updatePercent) ui::drawUpdateProgress(display, view.updatePercent);
+    updateDrawn = view.updatePercent;
+    return;
+  }
+  if (view.update == net::UpdatePhase::Failed && updateDrawn != -2) {
+    ui::drawFullMessage(display, "The update didn't finish",
+                        view.updateProblem + " Nothing has changed: this is still " FW_VERSION ".");
+    updateDrawn = -2;
+    updateFailedAt = now;
+  }
+  if (updateDrawn == -2 && now - updateFailedAt > 10000) openSettings();
+}
+
+void tapUpdate(uint32_t now) {
+  if (view.update != net::UpdatePhase::Available) {
+    if (wifiUp && view.update != net::UpdatePhase::Checking) net::checkUpdate();
+    return;
+  }
+  if (!wifiUp || (view.status.valid && view.status.live)) return;
+  if (!updateArmed) {
+    updateArmed = true;
+    updateArmedAt = now;
+    return;
+  }
+  updateArmed = false;
+  screen = Screen::Updating;
+  updateDrawn = 0;
+  ui::drawUpdate(display, view.updateTo, 0);
+  net::installUpdate();
+}
+
 void settingsAction(ui::SettingsItem item) {
   switch (item) {
+    case ui::SettingsItem::Update:
+      tapUpdate(millis());
+      return;
     case ui::SettingsItem::ScreenType: {
       const board::Driver next = board::nextDriver(settings.driver);
       store::saveDriver(next);
@@ -497,6 +580,8 @@ void changePage(int delta) {
   armer.disarm();
 }
 
+void guardPresses(uint32_t now) { pressGuard.start(now, timing::pressGuardMs); }
+
 void tapButton(int index, uint32_t now) {
   if (index < 0 || index >= static_cast<int>(view.deck.buttons.size())) return;
   const fd::Button& button = view.deck.buttons[static_cast<size_t>(index)];
@@ -526,6 +611,7 @@ void onTouchDown(int x, int y, uint32_t now) {
   touch.x0 = touch.x = x;
   touch.y0 = touch.y = y;
   touch.t0 = touch.lastSeen = now;
+  touch.readings = 1;
   lastTouch = now;
   if (dimmed) {
     // The first touch while dimmed only wakes the screen; it never presses.
@@ -533,6 +619,7 @@ void onTouchDown(int x, int y, uint32_t now) {
     touch.swallow = true;
     return;
   }
+  if (screen == Screen::Updating) return;
   if (screen == Screen::Settings) {
     for (int i = 0; i < static_cast<int>(ui::SettingsItem::Count); i++) {
       if (ui::settingsItemRect(static_cast<ui::SettingsItem>(i)).contains(x, y)) {
@@ -542,7 +629,7 @@ void onTouchDown(int x, int y, uint32_t now) {
     }
     return;
   }
-  if (fd::gearRect().contains(x, y)) {
+  if (fd::gearTouch(gridMode() && currentGrid().pages > 1).contains(x, y)) {
     touch.target = TouchState::Target::Gear;
     return;
   }
@@ -552,13 +639,16 @@ void onTouchDown(int x, int y, uint32_t now) {
     touch.swallow = true;
     return;
   }
-  if (!gridMode()) return;
+  if (!gridMode()) {
+    if (bodyMessage().setup && fd::setupActionRect().contains(x, y)) touch.target = TouchState::Target::Setup;
+    return;
+  }
   const fd::Grid grid = currentGrid();
-  if (grid.pages > 1 && fd::pagePrevRect().contains(x, y)) {
+  if (grid.pages > 1 && fd::pagePrevTouch().contains(x, y)) {
     touch.target = TouchState::Target::Prev;
-  } else if (grid.pages > 1 && fd::pageNextRect().contains(x, y)) {
+  } else if (grid.pages > 1 && fd::pageNextTouch().contains(x, y)) {
     touch.target = TouchState::Target::Next;
-  } else {
+  } else if (!pressGuard.holding(now)) {
     const int slot = fd::slotAt(grid, x, y);
     const int index = fd::indexAt(grid, page, slot, static_cast<int>(view.deck.buttons.size()));
     if (index >= 0) {
@@ -571,7 +661,15 @@ void onTouchDown(int x, int y, uint32_t now) {
 
 void onTouchUp(uint32_t now) {
   touch.down = false;
+  // A swipe, or a tap on anything but a button, is followed by a moment without
+  // presses. A tap that hit nothing (or came in that moment) doesn't extend it.
+  const bool control = touch.target != TouchState::Target::Slot && touch.target != TouchState::Target::None;
+  if (touch.swallow || touch.fired || touch.moved || control) guardPresses(now);
   if (touch.swallow || touch.fired) return;
+  if (screen == Screen::Updating) {
+    if (updateDrawn == -2) openSettings();
+    return;
+  }
   if (screen == Screen::Settings) {
     if (touch.target == TouchState::Target::Item &&
         ui::settingsItemRect(static_cast<ui::SettingsItem>(touch.index)).contains(touch.x, touch.y)) {
@@ -582,6 +680,9 @@ void onTouchUp(uint32_t now) {
   switch (touch.target) {
     case TouchState::Target::Gear:
       showToast("Hold the gear for 5 seconds to open Settings.", Tone::Unknown);
+      return;
+    case TouchState::Target::Setup:
+      if (fd::setupActionRect().contains(touch.x, touch.y)) portal::run(display, settings, "");
       return;
     case TouchState::Target::Prev:
       changePage(-1);
@@ -598,7 +699,9 @@ void onTouchUp(uint32_t now) {
   }
   // By id: a deck that arrived while the finger was down may have moved it,
   // and a button that's gone is never pressed in its place.
-  if (touch.target == TouchState::Target::Slot) tapButton(indexOfId(touch.buttonId), now);
+  if (touch.target == TouchState::Target::Slot &&
+      fd::isPress(touch.moved, touch.readings, touch.lastSeen - touch.t0))
+    tapButton(indexOfId(touch.buttonId), now);
 }
 
 void updateTouch(uint32_t now) {
@@ -612,15 +715,21 @@ void updateTouch(uint32_t now) {
       touch.x = x;
       touch.y = y;
       touch.lastSeen = now;
+      touch.readings++;
       lastTouch = now;
-      if (std::abs(x - touch.x0) > 18 || std::abs(y - touch.y0) > 18) touch.moved = true;
+      if (touch.target == TouchState::Target::Gear) {
+        if (!fd::gearHoldRect().contains(x, y)) touch.moved = true;
+      } else if (fd::leftTap(touch.x0, touch.y0, x, y)) {
+        touch.moved = true;
+      }
     }
     if (screen == Screen::Deck && !touch.swallow && !touch.fired && !touch.moved &&
         touch.target == TouchState::Target::Gear && now - touch.t0 >= timing::longPressMs) {
       touch.fired = true;
       openSettings();
     }
-  } else if (touch.down && now - touch.lastSeen > 80) {
+  } else if (touch.down && now - touch.lastSeen > (touch.target == TouchState::Target::Gear ? 400u : timing::liftMs)) {
+    // The panel drops readings now and then; a long hold on the gear rides them out.
     onTouchUp(now);
   }
 }
@@ -649,6 +758,22 @@ void applyNet(uint32_t now) {
     }
     const fd::Grid grid = currentGrid();
     if (page >= grid.pages) page = grid.pages - 1;
+  }
+  // How the last wireless update went (once), and a word about a new one.
+  if (!settings.updatingTo.empty() && screen == Screen::Deck) {
+    const bool started = settings.updatingTo == FW_VERSION;
+    if (!started || view.server == Tone::Good || view.linkGone) {
+      showToast(started ? "Updated to " FW_VERSION "."
+                        : settings.updatingTo + " didn't work, so it went back to " FW_VERSION ".",
+                started ? Tone::Good : Tone::Warn);
+      settings.updatingTo.clear();
+      store::saveUpdatingTo("");
+    }
+  }
+  if (!updateMentioned && view.update == net::UpdatePhase::Available && screen == Screen::Deck && !toastShown &&
+      view.status.valid && !view.status.live) {
+    updateMentioned = true;
+    showToast("Update " + view.updateTo + " is ready. Hold the gear for 5 s to install it.", Tone::Unknown);
   }
   net::Event event;
   while (net::nextEvent(event)) {
@@ -757,11 +882,16 @@ void loop() {
   updateWifi(now);
   applyNet(now);
   updateTouch(now);
+  if (screen == Screen::Updating) lastTouch = now;
   if (!dimmed && now - lastTouch > timing::dimAfterMs) setDimmed(true);
   if (screen == Screen::Deck) {
     renderDeck(now);
+  } else if (screen == Screen::Updating) {
+    renderUpdating(now);
   } else if (now - lastTouch > kSettingsIdleMs && now - settingsSince > kSettingsIdleMs) {
     closeSettings();
+  } else {
+    renderSettings(now);
   }
   delay(10);
 }

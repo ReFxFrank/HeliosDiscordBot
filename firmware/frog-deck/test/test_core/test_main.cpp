@@ -11,6 +11,7 @@
 #include "fd_link.h"
 #include "fd_logic.h"
 #include "fd_model.h"
+#include "fd_update.h"
 #include "fd_version.h"
 
 using namespace fd;
@@ -447,6 +448,37 @@ void test_status_bar_areas_dont_overlap() {
   TEST_ASSERT_FALSE(gearRect().intersects(pageNextRect()));
   TEST_ASSERT_FALSE(pageNextRect().intersects(pagePrevRect()));
   TEST_ASSERT_TRUE(gearRect().contains(kScreenW - 1, 0));
+  // The touch areas take in the whole arrow, don't overlap, and leave no gap
+  // between them or before the gear where a miss would press a button.
+  const Rect prev = pagePrevTouch();
+  const Rect next = pageNextTouch();
+  const Rect cog = gearTouch(true);
+  const auto covers = [](const Rect& outer, const Rect& inner) {
+    return outer.contains(inner.x, inner.y) && outer.contains(inner.x + inner.w - 1, inner.y + inner.h - 1);
+  };
+  TEST_ASSERT_TRUE(covers(prev, pagePrevRect()));
+  TEST_ASSERT_TRUE(covers(next, pageNextRect()));
+  TEST_ASSERT_EQUAL(prev.x + prev.w, next.x);
+  TEST_ASSERT_EQUAL(next.x + next.w, cog.x);
+  TEST_ASSERT_TRUE(prev.w >= 50 && next.w >= 50);
+  // They cover the top edge of the first row, but not the middle of any button.
+  for (int columns = 3; columns <= 4; columns++) {
+    const Grid grid = gridFor(columns, 30);
+    for (int slot = 0; slot < grid.perPage; slot++) {
+      const Rect r = slotRect(grid, slot);
+      for (const Rect& nav : {prev, next, cog}) {
+        TEST_ASSERT_TRUE(nav.y + nav.h > kGridTop + 8);
+        TEST_ASSERT_FALSE(nav.contains(r.x + r.w / 2, r.y + r.h / 3));
+      }
+    }
+  }
+  // Without arrows the gear is easier to hit; a hold may wander further still.
+  TEST_ASSERT_TRUE(gearRect(false).w > gearRect().w);
+  const Rect gear = gearRect(false);
+  const Rect hold = gearHoldRect();
+  TEST_ASSERT_TRUE(hold.contains(gear.x, gear.y) && hold.contains(gear.x + gear.w - 1, gear.y + gear.h - 1));
+  TEST_ASSERT_TRUE(setupActionRect().y + setupActionRect().h <= kScreenH);
+  TEST_ASSERT_FALSE(setupActionRect().intersects(gear));
   TEST_ASSERT_TRUE(toastRect().y + toastRect().h <= kScreenH);
 }
 
@@ -673,6 +705,111 @@ void test_swipes() {
   TEST_ASSERT_EQUAL(0, swipeDirection(100, 40, 200, 200));    // mostly vertical
 }
 
+void test_presses() {
+  TEST_ASSERT_TRUE(isPress(false, 5, 70));    // an ordinary tap
+  TEST_ASSERT_FALSE(isPress(true, 5, 70));    // it slid
+  TEST_ASSERT_FALSE(isPress(false, 1, 0));    // a single reading: noise
+  TEST_ASSERT_FALSE(isPress(false, 2, 15));
+  TEST_ASSERT_FALSE(leftTap(100, 100, 110, 92));  // a finger rolls a little
+  TEST_ASSERT_TRUE(leftTap(100, 100, 118, 100));
+  // Too short to turn the page, but never a press either.
+  TEST_ASSERT_TRUE(leftTap(100, 100, 130, 100));
+  TEST_ASSERT_EQUAL(0, swipeDirection(100, 100, 130, 100));
+  TEST_ASSERT_EQUAL(1, swipeDirection(150, 100, 100, 105));  // a short flick is enough
+}
+
+void test_wifi_join() {
+  WifiJoin join;
+  TEST_ASSERT_TRUE(join.problem() == WifiProblem::None);
+  TEST_ASSERT_FALSE(join.failed(8));  // our own disconnect before a try
+  TEST_ASSERT_TRUE(join.problem() == WifiProblem::None);
+  // One refusal after a restart isn't a wrong password; several in a row are.
+  TEST_ASSERT_TRUE(join.failed(2));
+  TEST_ASSERT_TRUE(join.problem() == WifiProblem::Other);
+  TEST_ASSERT_EQUAL_UINT32(1500, join.retryMs());
+  join.failed(15);
+  join.failed(15);
+  TEST_ASSERT_TRUE(join.problem() == WifiProblem::Other);
+  join.failed(204);
+  TEST_ASSERT_TRUE(join.problem() == WifiProblem::Password);
+  TEST_ASSERT_EQUAL_UINT32(1500, join.retryMs());
+  join.failed(15);
+  TEST_ASSERT_EQUAL_UINT32(2000, join.retryMs());
+  join.failed(15);
+  TEST_ASSERT_EQUAL_UINT32(4000, join.retryMs());
+  for (int i = 0; i < 300; i++) join.failed(15);
+  TEST_ASSERT_EQUAL_UINT32(60000, join.retryMs());
+  join.joined();
+  TEST_ASSERT_TRUE(join.problem() == WifiProblem::None);
+  join.failed(201);
+  join.failed(201);
+  TEST_ASSERT_TRUE(join.problem() == WifiProblem::NotFound);
+  join.failed(2);
+  TEST_ASSERT_TRUE(join.problem() == WifiProblem::Other);
+}
+
+// ── Wireless updates ────────────────────────────────────────────────────────
+
+static const char* kSha = "0775b3566ad44b68aff6ebe6d29ffc1a6dd8f292de48e5fb2f7f6eb22a7e4848";
+
+static std::string updateJson(const std::string& version, const std::string& path, const std::string& size,
+                              const std::string& sha) {
+  return "{\"version\":\"" + version + "\",\"path\":\"" + path + "\",\"size\":" + size + ",\"sha256\":\"" + sha +
+         "\"}";
+}
+
+static bool parsesUpdate(const std::string& json) {
+  UpdateInfo info;
+  const bool ok = parseUpdate(json.data(), json.size(), info);
+  TEST_ASSERT_EQUAL(ok, info.valid);
+  return ok;
+}
+
+void test_versions() {
+  TEST_ASSERT_TRUE(isVersion(FW_VERSION));
+  TEST_ASSERT_TRUE(isVersion("1.2.3-beta.1"));
+  for (const char* bad : {"", "1", "1.2", "1.2.", "v1.2.3", "1.2.3.4", "1.2.3-", "1.2.1234", "1.2.3 "})
+    TEST_ASSERT_FALSE_MESSAGE(isVersion(bad), bad);
+  TEST_ASSERT_EQUAL(0, compareVersions("1.1.0", "1.1.0"));
+  TEST_ASSERT_TRUE(compareVersions("1.1.1", "1.1.0") > 0);
+  TEST_ASSERT_TRUE(compareVersions("1.10.0", "1.9.9") > 0);  // numbers, not text
+  TEST_ASSERT_TRUE(compareVersions("1.0.2", "1.1.0") < 0);
+  TEST_ASSERT_TRUE(compareVersions("2.0.0-beta.1", "2.0.0") < 0);
+  TEST_ASSERT_TRUE(compareVersions("2.0.0-beta.1", "1.9.9") > 0);
+  TEST_ASSERT_EQUAL(0, compareVersions("1.1.0+abc", "1.1.0"));
+}
+
+void test_update_parses() {
+  const std::string json = updateJson("1.2.0", "frog-deck-1.2.0.app.bin", "1484224", kSha);
+  UpdateInfo info;
+  TEST_ASSERT_TRUE(parseUpdate(json.data(), json.size(), info));
+  TEST_ASSERT_EQUAL_STRING("1.2.0", info.version.c_str());
+  TEST_ASSERT_EQUAL_STRING("frog-deck-1.2.0.app.bin", info.path.c_str());
+  TEST_ASSERT_EQUAL_UINT32(1484224, info.size);
+  TEST_ASSERT_EQUAL_STRING(kSha, info.sha256.c_str());
+}
+
+void test_update_rejects() {
+  const std::string path = "frog-deck-1.2.0.app.bin";
+  TEST_ASSERT_FALSE(parsesUpdate(""));
+  TEST_ASSERT_FALSE(parsesUpdate("<!doctype html>"));
+  TEST_ASSERT_FALSE(parsesUpdate("[]"));
+  TEST_ASSERT_FALSE(parsesUpdate("{}"));
+  TEST_ASSERT_FALSE(parsesUpdate(updateJson("latest", path, "1484224", kSha)));
+  // Only a file name in the firmware folder: no other folder, site or file type.
+  for (const char* bad : {"../x.bin", "a/b.bin", "//evil.example/x.bin", "https://evil.example/x.bin", "a..b.bin",
+                          ".bin", "x.bin?y", "frog-deck.exe"})
+    TEST_ASSERT_FALSE_MESSAGE(parsesUpdate(updateJson("1.2.0", bad, "1484224", kSha)), bad);
+  // It has to fit an app slot, and be a number.
+  TEST_ASSERT_TRUE(parsesUpdate(updateJson("1.2.0", path, "1966080", kSha)));
+  TEST_ASSERT_FALSE(parsesUpdate(updateJson("1.2.0", path, "1966081", kSha)));
+  TEST_ASSERT_FALSE(parsesUpdate(updateJson("1.2.0", path, "0", kSha)));
+  TEST_ASSERT_FALSE(parsesUpdate(updateJson("1.2.0", path, "-5", kSha)));
+  TEST_ASSERT_FALSE(parsesUpdate(updateJson("1.2.0", path, "\"1484224\"", kSha)));
+  TEST_ASSERT_FALSE(parsesUpdate(updateJson("1.2.0", path, "1484224", "abc")));
+  TEST_ASSERT_FALSE(parsesUpdate(updateJson("1.2.0", path, "1484224", std::string(64, 'g'))));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_version_is_semver);
@@ -713,5 +850,10 @@ int main(int, char**) {
   RUN_TEST(test_retry_after);
   RUN_TEST(test_setup_wifi);
   RUN_TEST(test_swipes);
+  RUN_TEST(test_presses);
+  RUN_TEST(test_wifi_join);
+  RUN_TEST(test_versions);
+  RUN_TEST(test_update_parses);
+  RUN_TEST(test_update_rejects);
   return UNITY_END();
 }

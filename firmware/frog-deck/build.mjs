@@ -10,6 +10,8 @@
 // Output (firmware): apps/web/public/firmware/frog-deck/
 //   frog-deck-<version>.bin   merged factory image, flashed at offset 0
 //   manifest.json             the ESP Web Tools manifest
+//   frog-deck-<version>.app.bin, ota.json   the app alone and what it is, for
+//                             wireless updates (devices install what ota.json names)
 // The version comes from lib/frogdeck_core/src/fd_version.h (FW_VERSION).
 
 import { spawnSync } from 'node:child_process';
@@ -25,6 +27,8 @@ const publicDir = join(repoRoot, 'apps', 'web', 'public', 'firmware', 'frog-deck
 const stageDir = join(firmwareDir, '.out');
 const PLATFORMIO_VOLUME = 'frogdeck-platformio';
 const BUILD_VOLUME = 'frogdeck-build';
+/** An app slot in min_spiffs.csv (kUpdateSizeMax in fd_update.h). */
+const APP_SLOT = 0x1e0000;
 
 const args = new Set(process.argv.slice(2));
 const all = args.has('--all');
@@ -84,14 +88,22 @@ function container(image, mode, extra = []) {
 
 function publishFirmware(fw) {
   const name = `frog-deck-${fw}.bin`;
+  const appName = `frog-deck-${fw}.app.bin`;
   const built = join(stageDir, name);
-  if (!existsSync(built)) throw new Error(`${name} wasn't built`);
+  const builtApp = join(stageDir, appName);
+  for (const file of [name, appName]) {
+    if (!existsSync(join(stageDir, file))) throw new Error(`${file} wasn't built`);
+  }
+  const app = readFileSync(builtApp);
+  if (app[0] !== 0xe9) throw new Error(`${appName} isn't an ESP32 app image`);
+  if (app.length > APP_SLOT) throw new Error(`${appName} (${app.length} bytes) doesn't fit its slot`);
   mkdirSync(publicDir, { recursive: true });
   // Keep only the current version's image (FROG-DECK-DEVICE-API.md §10).
   for (const file of readdirSync(publicDir)) {
-    if (/^frog-deck-.+\.bin$/.test(file) && file !== name) rmSync(join(publicDir, file));
+    if (/^frog-deck-.+\.bin$/.test(file) && file !== name && file !== appName) rmSync(join(publicDir, file));
   }
   copyFileSync(built, join(publicDir, name));
+  copyFileSync(builtApp, join(publicDir, appName));
   const manifest = {
     name: 'Frog Deck',
     version: fw,
@@ -99,10 +111,17 @@ function publishFirmware(fw) {
     builds: [{ chipFamily: 'ESP32', parts: [{ path: name, offset: 0 }] }],
   };
   writeFileSync(join(publicDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  const ota = {
+    version: fw,
+    path: appName,
+    size: app.length,
+    sha256: createHash('sha256').update(app).digest('hex'),
+  };
+  writeFileSync(join(publicDir, 'ota.json'), `${JSON.stringify(ota, null, 2)}\n`);
   const image = readFileSync(built);
   console.log(
     `\nPublished ${name} (${image.length} bytes, sha256 ${createHash('sha256').update(image).digest('hex')})` +
-      `\nand manifest.json to ${publicDir}`,
+      `\n${appName} (${app.length} bytes, sha256 ${ota.sha256}), manifest.json and ota.json to ${publicDir}`,
   );
 }
 

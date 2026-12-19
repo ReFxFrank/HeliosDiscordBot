@@ -81,9 +81,34 @@ bool toastCovers(const Grid& grid, int slot) {
   return slotRect(grid, slot).intersects(toastRect(false));
 }
 
-Rect gearRect() { return Rect{kScreenW - 32, 0, 32, kBarH + 6}; }
-Rect pageNextRect() { return Rect{kScreenW - 32 - 26, 0, 26, kBarH + 6}; }
-Rect pagePrevRect() { return Rect{kScreenW - 32 - 26 - 30 - 26, 0, 26, kBarH + 6}; }
+Rect gearRect(bool pageArrows) {
+  const int w = pageArrows ? 32 : 60;
+  return Rect{kScreenW - w, 0, w, kBarH + 6};
+}
+Rect gearHoldRect() { return Rect{kScreenW - 110, 0, 110, 80}; }
+Rect setupActionRect() { return Rect{60, 194, 200, 40}; }
+Rect pageNextRect() { return Rect{kScreenW - 32 - 42, 0, 40, kBarH + 6}; }
+Rect pagePrevRect() { return Rect{kScreenW - 32 - 42 - 30 - 40, 0, 40, kBarH + 6}; }
+
+namespace {
+constexpr int kNavTouchH = kGridTop + 12;
+}
+
+Rect pagePrevTouch() {
+  const Rect prev = pagePrevRect();
+  const int middle = (prev.x + prev.w + pageNextRect().x) / 2;
+  return Rect{prev.x - 8, 0, middle - (prev.x - 8), kNavTouchH};
+}
+Rect pageNextTouch() {
+  const Rect prev = pagePrevTouch();
+  const int left = prev.x + prev.w;
+  return Rect{left, 0, gearRect().x - left, kNavTouchH};
+}
+Rect gearTouch(bool pageArrows) {
+  Rect gear = gearRect(pageArrows);
+  if (pageArrows) gear.h = kNavTouchH;
+  return gear;
+}
 
 int iconSizeFor(int columns) { return columns <= 3 ? 30 : 24; }
 

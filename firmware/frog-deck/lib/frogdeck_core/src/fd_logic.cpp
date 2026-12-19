@@ -79,6 +79,50 @@ int Armer::armed(uint32_t now) {
   return armed_;
 }
 
+bool WifiJoin::failed(int reason) {
+  if (reason == 0 || reason == 8) return false;  // 8 ASSOC_LEAVE: we disconnected ourselves
+  if (failures_ < 100) failures_++;
+  switch (reason) {
+    case 2:    // AUTH_EXPIRE
+    case 15:   // 4WAY_HANDSHAKE_TIMEOUT
+    case 202:  // AUTH_FAIL
+    case 204:  // HANDSHAKE_TIMEOUT
+      if (auth_ < 100) auth_++;
+      notFound_ = 0;
+      break;
+    case 201:  // NO_AP_FOUND
+    case 210:  // NO_AP_FOUND_W_COMPATIBLE_SECURITY
+    case 211:  // NO_AP_FOUND_IN_AUTHMODE_THRESHOLD
+    case 212:  // NO_AP_FOUND_IN_RSSI_THRESHOLD
+      if (notFound_ < 100) notFound_++;
+      auth_ = 0;
+      break;
+    default:
+      auth_ = 0;
+      notFound_ = 0;
+  }
+  return true;
+}
+
+void WifiJoin::joined() {
+  failures_ = 0;
+  auth_ = 0;
+  notFound_ = 0;
+}
+
+WifiProblem WifiJoin::problem() const {
+  if (auth_ >= 4) return WifiProblem::Password;
+  if (notFound_ >= 2) return WifiProblem::NotFound;
+  return failures_ > 0 ? WifiProblem::Other : WifiProblem::None;
+}
+
+uint32_t WifiJoin::retryMs() const {
+  if (failures_ <= 4) return 1500;
+  uint32_t wait = timing::backoffMinMs;
+  for (int i = 5; i < failures_ && wait < timing::backoffMaxMs; i++) wait *= 2;
+  return wait < timing::backoffMaxMs ? wait : timing::backoffMaxMs;
+}
+
 uint32_t retryAfterMs(const char* header) {
   if (!header || !*header) return 10000;
   char* end = nullptr;
@@ -120,10 +164,16 @@ std::string wifiQr(const std::string& ssid, const std::string& password) {
   return "WIFI:T:WPA;S:" + qrEscape(ssid) + ";P:" + qrEscape(password) + ";;";
 }
 
+bool leftTap(int x0, int y0, int x, int y) { return std::abs(x - x0) > 15 || std::abs(y - y0) > 15; }
+
+bool isPress(bool moved, int readings, uint32_t heldMs) {
+  return !moved && readings >= 2 && heldMs >= timing::pressMinMs;
+}
+
 int swipeDirection(int x0, int y0, int x1, int y1) {
   const int dx = x1 - x0;
   const int dy = std::abs(y1 - y0);
-  if (std::abs(dx) < 60 || dy > 45 || dy * 2 > std::abs(dx)) return 0;
+  if (std::abs(dx) < 45 || dy > 45 || dy * 2 > std::abs(dx)) return 0;
   return dx < 0 ? 1 : -1;
 }
 

@@ -266,8 +266,9 @@ int main(int argc, char** argv) {
   bar.name = "Desk deck";
   screen.fillScreen(palette::background);
   ui::drawBar(screen, 0, 0, bar);
-  ui::drawMessage(screen, "link-off", "This deck's link doesn't work any more.",
-                  "Hold the gear for 5 s, then tap Set up Wi-Fi & link.");
+  ui::drawMessage(screen, "link-off", "This deck's link doesn't work.",
+                  "Copy its link again on the dashboard (Frog Deck page, Devices), then set it up here.",
+                  "Set up Wi-Fi & link");
   save(screen, "09-link-gone");
 
   bar = ui::BarModel{};
@@ -276,7 +277,7 @@ int main(int argc, char** argv) {
   screen.fillScreen(palette::background);
   ui::drawBar(screen, 0, 0, bar);
   ui::drawMessage(screen, "wifi-off", "Can't join \"Froggo Home\"",
-                  "Wrong Wi-Fi password? Hold the gear for 5 s, then tap Set up Wi-Fi & link. Still trying...");
+                  "Wrong Wi-Fi password? Still trying...", "Set up Wi-Fi & link");
   save(screen, "10-wifi-wrong-password");
 
   // 11. Setup (captive portal).
@@ -298,6 +299,7 @@ int main(int argc, char** argv) {
   settings.wifi = "Froggo Home, good";
   settings.link = "thesleepyfroggo.com/...wxyz";
   settings.driver = "ST7789";
+  settings.update = "Up to date (" FW_VERSION "). Tap to check again";
   ui::drawSettings(screen, settings);
   save(screen, "12-settings");
 
@@ -309,5 +311,17 @@ int main(int argc, char** argv) {
   save(screen, "14-calibration");
   ui::drawFullMessage(screen, "Saved!", "Your Frog Deck is restarting and joining Froggo Home.");
   save(screen, "15-saved");
+
+  // 16-18. Wireless updates.
+  settings.update = "Update to 9.9.9";
+  settings.updateReady = true;
+  ui::drawSettings(screen, settings);
+  save(screen, "16-settings-update");
+  ui::drawUpdate(screen, "9.9.9", 0);
+  ui::drawUpdateProgress(screen, 43);
+  save(screen, "17-updating");
+  ui::drawFullMessage(screen, "The update didn't finish",
+                      "The download stopped halfway. Nothing has changed: this is still " FW_VERSION ".");
+  save(screen, "18-update-failed");
   return 0;
 }

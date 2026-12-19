@@ -67,9 +67,12 @@ const online = (seen: number | null, now: number) => seen !== null && now - seen
 
 type Dialog = { name: string; link: string; why: 'added' | 'new' | 'show' };
 
-/** What a preview action answers (no server). */
+/**
+ * What a preview action answers (no server). Not shaped like a real key on
+ * purpose: a device refuses to save it, instead of saying later its link is gone.
+ */
 function demoLink(id: string) {
-  return `https://thesleepyfroggo.com/api/deck-device/123456789012345678-${id}-PREVIEWPREVIEWPREVIEWPREVIEW${id.slice(-4)}`;
+  return `https://thesleepyfroggo.com/api/deck-device/123456789012345678-${id}-PREVIEW.NOT.A.REAL.LINK.${id.slice(-4)}`;
 }
 
 export function DeckDevicesCard({

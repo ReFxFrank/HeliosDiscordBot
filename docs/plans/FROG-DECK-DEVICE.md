@@ -120,8 +120,9 @@ device ──HTTPS──▶ thesleepyfroggo.com /api/deck-device/<key>  ──�
     certificate chain (Cloudflare), with an update path.
   - Reconnect with backoff.
   - Never print the key on screen in full.
-- **Updates:** none in 1.0.0; to update, reinstall from the dashboard installer
-  (which erases the board's settings, so set it up again).
+- **Updates:** over Wi-Fi from Settings since 1.1.0 (two taps, keeps the
+  settings, goes back by itself if the new version doesn't work). Before that:
+  reinstall from the dashboard installer, which erases the board's settings.
 
 ### Web installer
 

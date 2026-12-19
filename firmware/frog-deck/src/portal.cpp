@@ -112,7 +112,7 @@ class Portal {
 
   [[noreturn]] void run() {
     uint8_t mac[6] = {0};
-    WiFi.macAddress(mac);
+    board::wifiMac(mac);
     apName_ = fd::apName(mac);
 
     WiFi.disconnect(true, false);

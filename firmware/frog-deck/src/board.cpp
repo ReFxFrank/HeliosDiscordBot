@@ -1,6 +1,7 @@
 #include "board.h"
 
 #include <Arduino.h>
+#include <esp_mac.h>
 
 #include <cstring>
 
@@ -40,6 +41,8 @@ Driver nextDriver(Driver driver) {
   }
   return Driver::St7789Cyd2Usb;
 }
+
+void wifiMac(uint8_t mac[6]) { esp_read_mac(mac, ESP_MAC_WIFI_STA); }
 
 Display::Display() {
   configureBus();
@@ -129,24 +132,14 @@ bool Display::start(Driver driver, bool swapRedBlue, bool flipped) {
       setPanel(&st7789_);
       break;
     case Driver::St7789Cyd2Usb:
-      configurePanel(ili9341_, true, swapRedBlue);
-      setPanel(&ili9341_);
+      // The real ST7789 init, not inverted. LovyanGFX's ILI9341 init must not be
+      // used here: its 0xC0 = 0x23 is LCMCTRL on an ST7789, which swaps the axes
+      // and reverses the gate scan (a mirrored, rotated, cut-off picture).
+      configurePanel(st7789_, false, swapRedBlue);
+      setPanel(&st7789_);
       break;
   }
   if (!init()) return false;
-  if (driver == Driver::St7789Cyd2Usb) {
-    // The CYD2USB fix (witnessmenow's cyd2usb notes): select gamma curve 2,
-    // then 1, after the ILI9341 init, so the ST7789's colours come out right.
-    startWrite();
-    writeCommand(0x26);
-    writeData(2);
-    endWrite();
-    delay(120);
-    startWrite();
-    writeCommand(0x26);
-    writeData(1);
-    endWrite();
-  }
   setRotation(landscapeRotation());
   return true;
 }

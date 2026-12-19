@@ -69,8 +69,10 @@ void clearBody(Gfx& g);
 /**
  * A message in the body (below the status bar): an optional UI icon
  * ("wifi-off", "link-off", "lock", "grid", "wifi"), a title and a few lines.
+ * `action` adds a button with that label at setupActionRect().
  */
-void drawMessage(Gfx& g, const char* icon, const std::string& title, const std::string& body);
+void drawMessage(Gfx& g, const char* icon, const std::string& title, const std::string& body,
+                 const std::string& action = "");
 
 /** The boot screen: the frog, "Frog Deck", a line under it, then 1-2 small lines. */
 void drawSplash(Gfx& g, const std::string& line, const std::string& small, const std::string& small2 = "");
@@ -90,6 +92,10 @@ struct SetupModel {
 void drawSetup(Gfx& g, const SetupModel& model);
 Rect setupCancelRect();
 
+/** A wireless update on its way: the whole screen, then only the bar as it fills. */
+void drawUpdate(Gfx& g, const std::string& version, int percent);
+void drawUpdateProgress(Gfx& g, int percent);
+
 /** "Saved! Restarting…" and friends: a full-screen frog with two lines. */
 void drawFullMessage(Gfx& g, const std::string& title, const std::string& body);
 
@@ -103,11 +109,15 @@ struct SettingsModel {
   std::string driver;
   bool swapColors = false;
   bool flip = false;
+  std::string update;        // the update button's label
+  bool updateReady = false;  // a newer version can be installed
 };
 
-enum class SettingsItem : uint8_t { ScreenType, SwapColors, Flip, Recalibrate, Setup, Back, Count };
+enum class SettingsItem : uint8_t { Update, ScreenType, SwapColors, Flip, Recalibrate, Setup, Back, Count };
 
 void drawSettings(Gfx& g, const SettingsModel& model);
+/** Only the update button (its label changes while Settings is open). */
+void drawSettingsUpdate(Gfx& g, const std::string& label, bool ready);
 Rect settingsItemRect(SettingsItem item);
 
 // ── Pieces ──────────────────────────────────────────────────────────────────

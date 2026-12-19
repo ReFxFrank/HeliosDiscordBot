@@ -44,6 +44,8 @@ case "$MODE" in
       0x8000 "$B/partitions.bin" \
       0xe000 "$BOOT_APP0" \
       0x10000 "$B/firmware.bin"
+    # The app alone, for wireless updates (it goes into the spare app slot).
+    cp "$B/firmware.bin" "/out/frog-deck-$VERSION.app.bin"
     python -m esptool --chip esp32 image-info "$B/firmware.bin" >/out/app-info.txt 2>&1 || true
     ls -l "$B/firmware.bin" "$OUT"
     ;;

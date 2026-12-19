@@ -3,17 +3,29 @@
 #include <Arduino.h>
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
+#include <Update.h>
 #include <WiFi.h>
+#include <esp_ota_ops.h>
+#include <esp_task_wdt.h>
 
+#include <algorithm>
 #include <deque>
+#include <memory>
 #include <mutex>
+#include <new>
 
 #include "fd_logic.h"
+#include "fd_update.h"
 #include "fd_version.h"
 
 #ifndef FD_ALLOW_HTTP
 #define FD_ALLOW_HTTP 0
 #endif
+
+// Arduino would otherwise call a freshly updated version good as soon as it
+// starts. Ours has to reach the server first (confirmFirmware below); until
+// then any restart makes the bootloader go back to the version before.
+extern "C" bool verifyRollbackLater() { return true; }
 
 namespace net {
 
@@ -29,12 +41,27 @@ struct PressRequest {
   bool confirm;
 };
 
+// A TLS handshake is several seconds of solid maths on this chip, which starves
+// core 0's idle task. The default 5 s task watchdog took that for a hang and
+// restarted the board in a loop, so it gets longer than a handshake may take.
+constexpr unsigned long kHandshakeTimeoutS = 30;
+constexpr uint32_t kWatchdogMs = 45000;
+
+constexpr uint32_t kUpdateFirstCheckMs = 20000;        // after start-up, once the deck is there
+constexpr uint32_t kUpdateCheckMs = 6UL * 3600 * 1000;
+constexpr uint32_t kUpdateRetryMs = 15UL * 60 * 1000;  // after a check that failed
+constexpr uint32_t kUpdateStallMs = 20000;             // no data for this long ends a download
+constexpr size_t kUpdateFileMax = 2048;                // ota.json
+constexpr uint32_t kProveItMs = 10UL * 60 * 1000;      // a new version has this long to reach the server
+
 // Shared between the task and the UI (guarded by `lock`).
 std::mutex lock;
 View shared;
 std::deque<Event> events;
 std::deque<PressRequest> presses;
 bool pollRequested = false;
+bool updateCheckRequested = false;
+bool updateInstallRequested = false;
 bool dimmed = false;
 TaskHandle_t task = nullptr;
 
@@ -64,11 +91,45 @@ void setConn(Tone server, bool gone) {
   shared.connVersion++;
 }
 
+void setUpdate(UpdatePhase phase, const std::string& version = "", const std::string& problem = "") {
+  std::lock_guard<std::mutex> guard(lock);
+  shared.update = phase;
+  shared.updateTo = version;
+  shared.updateProblem = problem;
+  shared.updatePercent = 0;
+  shared.updateChange++;
+}
+
+void setUpdatePercent(int percent) {
+  std::lock_guard<std::mutex> guard(lock);
+  if (shared.updatePercent == percent) return;
+  shared.updatePercent = percent;
+  shared.updateChange++;
+}
+
+// True while this is a wirelessly installed version that hasn't reached the server yet.
+bool unproven = false;
+
+void readUnproven() {
+  esp_ota_img_states_t state = ESP_OTA_IMG_UNDEFINED;
+  unproven = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+             state == ESP_OTA_IMG_PENDING_VERIFY;
+  if (unproven) Serial.println("[update] new version: it has to reach the server to be kept");
+}
+
+/** The server answered: this version works, so it stays. */
+void confirmFirmware() {
+  if (!unproven) return;
+  unproven = false;
+  const bool ok = esp_ota_mark_app_valid_cancel_rollback() == ESP_OK;
+  Serial.println(ok ? "[update] it reached the server: kept" : "[update] couldn't mark it as good");
+}
+
 class Client {
  public:
   void begin() {
     tls_.useBuiltinCACertBundle();
-    tls_.setHandshakeTimeout(10);
+    tls_.setHandshakeTimeout(kHandshakeTimeoutS);
     http_.setReuse(true);
     http_.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
     http_.setUserAgent("FrogDeck/" FW_VERSION);
@@ -80,16 +141,7 @@ class Client {
                uint32_t& retryAfter) {
     body.clear();
     retryAfter = 0;
-    const std::string url = link.endpointUrl(endpoint);
-    bool begun = false;
-    if (link.https) {
-      begun = http_.begin(tls_, url.c_str());
-    } else {
-#if FD_ALLOW_HTTP
-      begun = http_.begin(plain_, url.c_str());
-#endif
-    }
-    if (!begun) {
+    if (!beginUrl(link.endpointUrl(endpoint))) {
       Serial.printf("[net] %s: can't start the request\n", endpoint);
       return Outcome::Failed;
     }
@@ -97,6 +149,8 @@ class Client {
     http_.collectHeaders(headers, 1);
     http_.setTimeout(static_cast<uint16_t>(timeoutMs));
     http_.addHeader("Content-Type", "application/json");
+    const bool reused = link.https && tls_.connected();
+    const uint32_t started = millis();
     const int code = http_.POST(reinterpret_cast<uint8_t*>(const_cast<char*>(request.data())), request.size());
     if (code <= 0) {
       // A transport error (DNS, TCP, TLS, timeout): drop the connection.
@@ -105,6 +159,11 @@ class Client {
       drop();
       return Outcome::Failed;
     }
+    if (link.https && !reused) {
+      Serial.printf("[net] %s: new secure connection, answered in %u ms\n", endpoint,
+                    static_cast<unsigned>(millis() - started));
+    }
+    confirmFirmware();
     const String text = http_.getString();
     body.assign(text.c_str(), text.length());
     if (code == 429) retryAfter = fd::retryAfterMs(http_.header("Retry-After").c_str());
@@ -119,6 +178,35 @@ class Client {
     }
   }
 
+  /** GETs a small file of our site into `body`; the HTTP code, or 0 or less when there was no answer. */
+  int getText(const std::string& url, std::string& body, size_t max) {
+    body.clear();
+    const int code = openGet(url);
+    const int size = http_.getSize();
+    if (code == 200 && size <= static_cast<int>(max)) {
+      const String text = http_.getString();
+      http_.end();
+      if (text.length() > max) return -1;
+      body.assign(text.c_str(), text.length());
+      return code;
+    }
+    closeGet();  // whatever else it sent isn't read, so the connection can't be reused
+    return code == 200 ? -1 : code;
+  }
+
+  /** Starts a GET; its data then comes from stream(). Always end it with closeGet(). */
+  int openGet(const std::string& url) {
+    if (!beginUrl(url)) return 0;
+    http_.setTimeout(static_cast<uint16_t>(timing::responseTimeoutMs));
+    return http_.GET();
+  }
+  int size() { return http_.getSize(); }
+  NetworkClient* stream() { return http_.getStreamPtr(); }
+  void closeGet() {
+    http_.end();
+    drop();
+  }
+
   void drop() {
     tls_.stop();
 #if FD_ALLOW_HTTP
@@ -127,6 +215,15 @@ class Client {
   }
 
  private:
+  bool beginUrl(const std::string& url) {
+    if (link.https) return http_.begin(tls_, url.c_str());
+#if FD_ALLOW_HTTP
+    return http_.begin(plain_, url.c_str());
+#else
+    return false;
+#endif
+  }
+
   NetworkClientSecure tls_;
 #if FD_ALLOW_HTTP
   NetworkClient plain_;
@@ -144,6 +241,11 @@ class Poller {
       ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(40));
       const uint32_t now = millis();
       pending_.expire(now);
+      if (unproven && now > kProveItMs) {
+        Serial.println("[update] it never reached the server: going back to the version before");
+        unproven = false;
+        esp_ota_mark_app_invalid_rollback_and_reboot();
+      }
       const bool wifiUp = WiFi.status() == WL_CONNECTED;
       if (!wifiUp) {
         if (wifiWasUp || now - lastWifiCheck > 1000) {
@@ -167,7 +269,18 @@ class Poller {
         doPress(request);
         continue;
       }
+      if (takeFlag(updateInstallRequested)) {
+        installUpdate();
+        continue;
+      }
       if (hold_.holding(now)) continue;
+      // The deck comes first; a link that's gone doesn't stop updates.
+      if (linkGone_ || (helloOk_ && !needDeck_)) {
+        if (takeFlag(updateCheckRequested) || fd::reached(now, nextUpdate_)) {
+          checkUpdate();
+          continue;
+        }
+      }
       if (linkGone_) {
         if (fd::reached(now, nextHello_)) doHello();
         continue;
@@ -180,17 +293,112 @@ class Poller {
         doDeck();
         continue;
       }
-      bool poll = false;
-      {
-        std::lock_guard<std::mutex> guard(lock);
-        poll = pollRequested;
-        pollRequested = false;
-      }
-      if (poll || pollNow_ || fd::reached(now, nextStatus_)) doStatus();
+      if (takeFlag(pollRequested) || pollNow_ || fd::reached(now, nextStatus_)) doStatus();
     }
   }
 
  private:
+  /** Reads and clears a request from the UI. */
+  bool takeFlag(bool& flag) {
+    std::lock_guard<std::mutex> guard(lock);
+    const bool was = flag;
+    flag = false;
+    return was;
+  }
+
+  /** Reads the site's ota.json. Its answers never touch the link or the server dot. */
+  void checkUpdate() {
+    setUpdate(UpdatePhase::Checking);
+    std::string body;
+    const int code = client_.getText(link.origin() + fd::kFirmwarePath + fd::kUpdateFile, body, kUpdateFileMax);
+    fd::UpdateInfo info;
+    const bool read = code == 200 && fd::parseUpdate(body.data(), body.size(), info);
+    nextUpdate_ = millis() + (read || code == 404 ? kUpdateCheckMs : kUpdateRetryMs);
+    if (!read) {
+      Serial.printf("[update] couldn't check (%d)\n", code);
+      setUpdate(UpdatePhase::Unknown);
+      return;
+    }
+    offer_ = info;
+    if (fd::compareVersions(info.version, FW_VERSION) > 0) {
+      Serial.printf("[update] %s is available\n", info.version.c_str());
+      setUpdate(UpdatePhase::Available, info.version);
+    } else {
+      setUpdate(UpdatePhase::UpToDate);
+    }
+  }
+
+  void installUpdate() {
+    if (!offer_.valid || fd::compareVersions(offer_.version, FW_VERSION) <= 0) return;
+    bool live = false;
+    {
+      std::lock_guard<std::mutex> guard(lock);
+      live = shared.status.valid && shared.status.live;
+    }
+    if (live) {
+      setUpdate(UpdatePhase::Failed, offer_.version, "Wait until the stream is over.");
+      return;
+    }
+    setUpdate(UpdatePhase::Installing, offer_.version);
+    const uint32_t started = millis();
+    const char* problem = download(offer_);
+    client_.closeGet();
+    if (problem) {
+      Serial.printf("[update] failed: %s\n", problem);
+      setUpdate(UpdatePhase::Failed, offer_.version, problem);
+      nextUpdate_ = millis() + 5000;  // offer it again
+      return;
+    }
+    Serial.printf("[update] %s is in place after %u s\n", offer_.version.c_str(),
+                  static_cast<unsigned>((millis() - started) / 1000));
+    setUpdate(UpdatePhase::Installed, offer_.version);
+    for (;;) vTaskDelay(pdMS_TO_TICKS(1000));  // the UI restarts the device
+  }
+
+  /**
+   * Writes the new version into the spare app slot. The running one is never
+   * touched, and the switch only happens once the size, the SHA-256 and the
+   * image itself check out. Returns what went wrong, or nullptr.
+   */
+  const char* download(const fd::UpdateInfo& info) {
+    const int code = client_.openGet(link.origin() + fd::kFirmwarePath + info.path);
+    if (code <= 0) return "Couldn't reach the site.";
+    if (code != 200) return "The site doesn't have the file.";
+    if (client_.size() != static_cast<int>(info.size)) return "The file has the wrong size.";
+    NetworkClient* stream = client_.stream();
+    constexpr size_t kChunk = 2048;
+    std::unique_ptr<uint8_t[]> buffer(new (std::nothrow) uint8_t[kChunk]);
+    if (!stream || !buffer) return "Not enough memory. Restart it and try again.";
+    if (!Update.begin(info.size, U_FLASH)) return "Couldn't get the storage ready.";
+    if (!Update.setSHA256(info.sha256.c_str())) {
+      Update.abort();
+      return "Couldn't check the file.";
+    }
+    size_t written = 0;
+    uint32_t lastData = millis();
+    while (written < info.size) {
+      const int got = stream->read(buffer.get(), std::min<size_t>(kChunk, info.size - written));
+      if (got > 0) {
+        if (Update.write(buffer.get(), static_cast<size_t>(got)) != static_cast<size_t>(got)) {
+          Update.abort();
+          return "Couldn't save the file.";
+        }
+        written += static_cast<size_t>(got);
+        lastData = millis();
+        setUpdatePercent(static_cast<int>(static_cast<uint64_t>(written) * 100 / info.size));
+      } else if (!stream->connected() || millis() - lastData > kUpdateStallMs) {
+        Update.abort();
+        return "The download stopped halfway.";
+      }
+      vTaskDelay(1);
+    }
+    if (!Update.end()) {
+      return Update.getError() == UPDATE_ERROR_SHA256 ? "The file was damaged on the way."
+                                                      : "The new version didn't pass its checks.";
+    }
+    return nullptr;
+  }
+
   bool takePress(PressRequest& request) {
     std::lock_guard<std::mutex> guard(lock);
     if (presses.empty()) return false;
@@ -403,6 +611,8 @@ class Poller {
   uint32_t nextDeck_ = 0;
   uint32_t nextStatus_ = 0;
   uint32_t lastDeckAt_ = 0;
+  fd::UpdateInfo offer_;
+  uint32_t nextUpdate_ = kUpdateFirstCheckMs;
 };
 
 Poller* poller = nullptr;
@@ -421,7 +631,13 @@ void start(const fd::Link& deviceLink, const char* driver) {
   if (task) return;
   link = deviceLink;
   driverName = driver;
+  readUnproven();
   poller = new Poller();
+  esp_task_wdt_config_t watchdog = {};
+  watchdog.timeout_ms = kWatchdogMs;
+  watchdog.idle_core_mask = 1 << 0;  // core 0 only, as Arduino sets it
+  watchdog.trigger_panic = true;
+  esp_task_wdt_reconfigure(&watchdog);
   // TLS needs a deep stack; core 0 leaves the Arduino loop (UI) on core 1.
   xTaskCreatePinnedToCore(taskMain, "frogdeck-net", 16384, nullptr, 1, &task, 0);
 }
@@ -438,6 +654,22 @@ void pollNow() {
   {
     std::lock_guard<std::mutex> guard(lock);
     pollRequested = true;
+  }
+  wake();
+}
+
+void checkUpdate() {
+  {
+    std::lock_guard<std::mutex> guard(lock);
+    updateCheckRequested = true;
+  }
+  wake();
+}
+
+void installUpdate() {
+  {
+    std::lock_guard<std::mutex> guard(lock);
+    updateInstallRequested = true;
   }
   wake();
 }
@@ -465,6 +697,14 @@ bool sync(View& view) {
     view.connVersion = shared.connVersion;
     view.server = shared.server;
     view.linkGone = shared.linkGone;
+    changed = true;
+  }
+  if (view.updateChange != shared.updateChange) {
+    view.updateChange = shared.updateChange;
+    view.update = shared.update;
+    view.updateTo = shared.updateTo;
+    view.updatePercent = shared.updatePercent;
+    view.updateProblem = shared.updateProblem;
     changed = true;
   }
   return changed;

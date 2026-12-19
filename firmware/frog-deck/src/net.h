@@ -4,6 +4,7 @@
 
 #include "fd_link.h"
 #include "fd_model.h"
+#include "fd_update.h"
 
 // Talking to our server, and only our server: /api/deck-device/<key>/
 // {hello,deck,status,press} over HTTPS (Arduino-ESP32's built-in Mozilla CA
@@ -26,6 +27,17 @@ struct Event {
   std::string message;
 };
 
+/** Wireless updates: what Settings shows on its update button. */
+enum class UpdatePhase : uint8_t {
+  Unknown,     // not checked yet, or the check failed
+  Checking,
+  UpToDate,
+  Available,   // `updateTo` can be installed
+  Installing,  // `updatePercent`
+  Installed,   // restart to start it
+  Failed,      // `updateProblem`; the running version is untouched
+};
+
 /** What the UI draws from; `sync` copies only what changed. */
 struct View {
   uint32_t deckVersion = 0;
@@ -38,6 +50,11 @@ struct View {
   fd::Tone server = fd::Tone::Unknown;
   /** The link answered 404: removed, rotated ("New link") or the deck is unavailable. */
   bool linkGone = false;
+  uint32_t updateChange = 0;
+  UpdatePhase update = UpdatePhase::Unknown;
+  std::string updateTo;
+  int updatePercent = 0;
+  std::string updateProblem;
 };
 
 /** Starts the network task. `driver` is what hello reports ("st7789" / "ili9341"). */
@@ -49,6 +66,11 @@ void press(const std::string& buttonId, bool confirm);
 void pollNow();
 /** While dimmed, status is polled every 10 s instead of every 2 s. */
 void setDimmed(bool dimmed);
+
+/** Looks for a newer version now (it also does by itself, every few hours). */
+void checkUpdate();
+/** Downloads and installs the version on offer (UpdatePhase::Available). */
+void installUpdate();
 
 /** Copies what changed into `view`; true when anything did. */
 bool sync(View& view);
