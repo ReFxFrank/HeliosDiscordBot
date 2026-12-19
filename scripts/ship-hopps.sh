@@ -63,11 +63,25 @@ EOF
 
 echo "▸ Building, migrating and restarting"
 ssh "$HOST" "bash -s" <<EOF
-set -e
+# pipefail: without it a failed build looked fine because of the "| tail", and
+# the old version was started again and reported as deployed (2026-12-18).
+set -eo pipefail
 cd "$DIR"
 C="sudo docker compose -p $PROJECT -f docker-compose.yml -f docker-compose.prod.yml --profile apps --profile tts"
-\$C build bot web 2>&1 </dev/null | tail -n 3
-\$C run --rm --no-deps bot pnpm --filter @refx/database migrate:deploy 2>&1 </dev/null | grep -E "applied|Applying|No pending|Error" || true
+LOG="\$(mktemp)"
+trap 'rm -f "\$LOG"' EXIT
+if ! \$C build --progress plain bot web >"\$LOG" 2>&1 </dev/null; then
+  tail -n 60 "\$LOG"
+  echo "✗ The build failed. Nothing was restarted: the old version is still running."
+  exit 1
+fi
+echo "built"
+if ! \$C run --rm --no-deps bot pnpm --filter @refx/database migrate:deploy >"\$LOG" 2>&1 </dev/null; then
+  tail -n 40 "\$LOG"
+  echo "✗ The database migration failed. Nothing was restarted: the old version is still running."
+  exit 1
+fi
+grep -E "applied|Applying|No pending" "\$LOG" || true
 \$C up -d 2>&1 </dev/null | tail -n 3
 for i in \$(seq 1 30); do
   s=\$(\$C ps --format '{{.Service}}={{.Status}}' web </dev/null)
@@ -75,6 +89,14 @@ for i in \$(seq 1 30); do
   sleep 5
 done
 echo "web: \$s"
+case "\$s" in
+  *"(healthy)"*) ;;
+  *)
+    \$C logs --tail 40 web </dev/null 2>&1 || true
+    echo "✗ The new version was started, but the dashboard isn't healthy."
+    exit 1
+    ;;
+esac
 sleep 8
 \$C exec -T bot pnpm --filter @refx/bot deploy:commands 2>&1 </dev/null | tail -n 1
 echo "errors in the last 2 min: \$(\$C logs --since 2m bot web </dev/null 2>&1 | grep -cE '\"level\":(50|60)|EACCES|Unhandled')"
