@@ -100,6 +100,14 @@ area is overwritten too. Set the device up again afterwards.
   - an R G B colour check
   - Screen type, Swap red/blue, Flip screen, Recalibrate touch, Set up Wi-Fi &
     link, Back
+
+  Screen type, Swap and Flip need a second tap. After a new screen type the deck
+  asks "Does this look right?" and goes back by itself after 20 s unless "Yes,
+  keep it" is tapped, because a wrong one makes the screen unreadable.
+
+- **Screen unreadable** (mirrored, cut off, wrong colours): with the deck running,
+  hold **BOOT** on the board for 3 seconds. It restarts with the default screen
+  type and no red/blue swap. Everything else stays.
 - **Setup again:** use "Set up Wi-Fi & link" in Settings (or on the screen that
   says the link, or the Wi-Fi, is wrong), or press and hold
   **BOOT** while the frog splash shows (the first ~2 s after power-on).
@@ -309,6 +317,9 @@ Checked on the first board (CH340, 2026-12-18):
   buttons; the first Wi-Fi try after a restart was refused (reason 202) with the
   right password, and it joined about 4 s later
 - keep-alive: one connection carried over a minute of polling
+- wireless updates 1.1.0 → 1.1.1 → 1.1.2: under 20 s each, restarted, reached the
+  server and were kept
+- 1.1.4: BOOT held for 3 s brings back a wrongly set screen type
 
 Not checked on a board yet:
 
@@ -316,7 +327,7 @@ Not checked on a board yet:
   Settings) and Flip screen
 - **Pins:** the touch pins on this exact board
 - **Touch:** the calibration flow
-- **Wireless updates:** the whole thing, and going back after a bad version
+- **Wireless updates:** going back after a bad version
 - **Network:** the captive portal on iOS and Android, and Wi-Fi reconnects
 - **Install:** the claim that reinstalling wipes NVS
 - **Memory and power:** heap headroom with TLS and the sprites, and brownouts

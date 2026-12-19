@@ -317,10 +317,18 @@ int main(int argc, char** argv) {
   ui::drawSettings(screen, settings);
   save(screen, "16-settings-update");
   ui::drawUpdate(screen, "9.9.9", 0);
-  ui::drawUpdateProgress(screen, 43);
+  for (int percent = 1; percent <= 43; percent++) ui::drawUpdateProgress(screen, percent);
   save(screen, "17-updating");
+  for (int percent = 44; percent <= 100; percent++) ui::drawUpdateProgress(screen, percent);
+  save(screen, "17b-updating-done");
   ui::drawFullMessage(screen, "The update didn't finish",
                       "The download stopped halfway. Nothing has changed: this is still " FW_VERSION ".");
   save(screen, "18-update-failed");
+  settings.armed = static_cast<int>(ui::SettingsItem::ScreenType);
+  ui::drawSettings(screen, settings);
+  save(screen, "19-settings-tap-again");
+  ui::drawKeepScreen(screen, "ILI9341");
+  for (int seconds = 20; seconds >= 9; seconds--) ui::drawKeepScreenSeconds(screen, seconds);
+  save(screen, "20-keep-screen");
   return 0;
 }

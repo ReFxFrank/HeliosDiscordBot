@@ -151,17 +151,16 @@ export function DeckDeviceInstaller({
           </li>
         </ol>
         <p className="text-xs text-[var(--color-fg-muted)]">
-          You only need the cable once: later versions install over Wi-Fi. Tap the gear, then
-          tap Update twice. It keeps its Wi-Fi, link and touch setup.
+          You only need the cable once: later versions install over Wi-Fi. Tap the gear, then tap
+          Update twice. It keeps its Wi-Fi, link and touch setup.
         </p>
         <p className="text-xs text-[var(--color-fg-muted)]">
-          To change the Wi-Fi or the link later, tap the gear in the top-right corner,
-          then tap Set up Wi-Fi & link. Or plug it in and hold the board’s BOOT button
-          while the frog splash shows (not while plugging in: that starts its flashing mode). If the
-          colours look wrong, tap the gear and in Settings change Screen (it cycles
-          ST7789, ILI9341, ST7789 alt) or use Swap red/blue: the R G B swatches there should look
-          red, green and blue. If a device is lost, use New link or Remove on the Devices card: its
-          old link stops working at once.
+          To change the Wi-Fi or the link later, tap the gear in the top-right corner, then tap Set
+          up Wi-Fi & link. Or plug it in and hold the board’s BOOT button while the frog splash
+          shows (not while plugging in: that starts its flashing mode). If the colours look wrong,
+          tap the gear and in Settings tap Screen twice (it cycles ST7789, ILI9341, ST7789 alt) or
+          use Swap red/blue: the R G B swatches there should look red, green and blue. If a device
+          is lost, use New link or Remove on the Devices card: its old link stops working at once.
         </p>
       </GlassCard>
     </div>

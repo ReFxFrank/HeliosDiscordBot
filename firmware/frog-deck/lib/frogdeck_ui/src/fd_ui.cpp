@@ -387,15 +387,28 @@ void drawSetup(Gfx& g, const SetupModel& model) {
   if (model.canCancel) plainButton(g, setupCancelRect(), "Cancel", pal::surface, pal::text);
 }
 
+namespace {
+constexpr Rect kProgress{40, 166, kScreenW - 80, 18};
+}
+
+// Nothing is wiped here: writing the update to flash slows the drawing, so a
+// bar that's cleared and redrawn flickers. The green only grows over the
+// empty bar, and the number's background comes with its letters.
 void drawUpdateProgress(Gfx& g, int percent) {
-  const Rect r{40, 166, kScreenW - 80, 18};
+  const Rect& r = kProgress;
   const int shown = std::max(0, std::min(100, percent));
-  g.fillRoundRect(r.x, r.y, r.w, r.h, 9, pal::outline);
-  g.fillRoundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 8, pal::surface);
   const int filled = (r.w - 4) * shown / 100;
-  if (filled >= 14) g.fillRoundRect(r.x + 2, r.y + 2, filled, r.h - 4, 7, pal::frog);
-  g.fillRect(0, 190, kScreenW, 18, pal::background);
-  text(g, labelFont(), pal::text, lgfx::textdatum::middle_center, kScreenW / 2, 199, std::to_string(shown) + "%");
+  if (filled > 0) {
+    g.setClipRect(r.x + 2, r.y + 2, filled, r.h - 4);
+    g.fillRoundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 7, pal::frog);
+    g.clearClipRect();
+  }
+  g.setFont(labelFont());
+  g.setTextColor(pal::text, pal::background);
+  g.setTextDatum(lgfx::textdatum::middle_center);
+  g.setTextPadding(60);
+  g.drawString((std::to_string(shown) + "%").c_str(), kScreenW / 2, 199);
+  g.setTextPadding(0);
 }
 
 void drawUpdate(Gfx& g, const std::string& version, int percent) {
@@ -404,6 +417,9 @@ void drawUpdate(Gfx& g, const std::string& version, int percent) {
   text(g, titleFont(), pal::text, lgfx::textdatum::middle_center, kScreenW / 2, 138, "Updating to " + version);
   text(g, labelFont(), pal::muted, lgfx::textdatum::middle_center, kScreenW / 2, 222,
        "Keep it plugged in. It restarts by itself.");
+  const Rect& r = kProgress;
+  g.fillRoundRect(r.x, r.y, r.w, r.h, 9, pal::outline);
+  g.fillRoundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 8, pal::surface);
   drawUpdateProgress(g, percent);
 }
 
@@ -417,6 +433,37 @@ void drawFullMessage(Gfx& g, const std::string& title, const std::string& body) 
     text(g, labelFont(), pal::muted, lgfx::textdatum::middle_center, kScreenW / 2, y, line);
     y += 16;
   }
+}
+
+namespace {
+/** A colour check: these should look red, green and blue on cream. */
+void drawSwatches(Gfx& g, int x, int y) {
+  const uint32_t swatches[] = {0xff0000, 0x00b000, 0x0000ff};
+  const char* names[] = {"R", "G", "B"};
+  for (int i = 0; i < 3; i++) {
+    g.fillRoundRect(x + i * 18, y, 15, 30, 4, swatches[i]);
+    text(g, smallFont(), pal::text, lgfx::textdatum::top_center, x + i * 18 + 7, y + 33, names[i]);
+  }
+}
+}  // namespace
+
+Rect keepScreenRect() { return Rect{70, 150, 180, 44}; }
+
+void drawKeepScreen(Gfx& g, const std::string& type) {
+  g.fillScreen(pal::background);
+  text(g, titleFont(), pal::text, lgfx::textdatum::middle_center, kScreenW / 2, 28, "Does this look right?");
+  text(g, labelFont(), pal::muted, lgfx::textdatum::middle_center, kScreenW / 2, 52, "Screen type: " + type);
+  drawSwatches(g, kScreenW / 2 - 25, 76);
+  plainButton(g, keepScreenRect(), "Yes, keep it", pal::frog, pal::white);
+}
+
+void drawKeepScreenSeconds(Gfx& g, int seconds) {
+  g.setFont(labelFont());
+  g.setTextColor(pal::muted, pal::background);
+  g.setTextDatum(lgfx::textdatum::middle_center);
+  g.setTextPadding(kScreenW - 20);
+  g.drawString(("If not, wait: it goes back in " + std::to_string(seconds) + " s").c_str(), kScreenW / 2, 216);
+  g.setTextPadding(0);
 }
 
 Rect settingsItemRect(SettingsItem item) {
@@ -460,15 +507,8 @@ void drawSettings(Gfx& g, const SettingsModel& model) {
   info("Link: ", model.link);
   text(g, smallFont(), pal::muted, lgfx::textdatum::middle_left, 8, y + 1,
        "Dots: Wi-Fi, server, OBS / Streamlabs, VTube Studio");
-  // A colour check for the screen type: these should look red, green and
-  // blue on cream. If they don't, try the other screen type or the swap.
-  const uint32_t swatches[] = {0xff0000, 0x00b000, 0x0000ff};
-  const char* names[] = {"R", "G", "B"};
-  for (int i = 0; i < 3; i++) {
-    const int sx = 264 + i * 18;
-    g.fillRoundRect(sx, 34, 15, 30, 4, swatches[i]);
-    text(g, smallFont(), pal::text, lgfx::textdatum::top_center, sx + 7, 67, names[i]);
-  }
+  // If these look wrong, try the other screen type or the swap.
+  drawSwatches(g, 264, 34);
   // The options.
   const std::string labels[] = {
       model.update,
@@ -483,7 +523,9 @@ void drawSettings(Gfx& g, const SettingsModel& model) {
   for (int i = 1; i < static_cast<int>(SettingsItem::Count); i++) {
     const Rect r = settingsItemRect(static_cast<SettingsItem>(i));
     const bool back = i == static_cast<int>(SettingsItem::Back);
-    plainButton(g, r, fitText(labels[i], r.w - 10, measure), back ? pal::frogLight : pal::surface, pal::text);
+    const std::string label = i == model.armed ? std::string("Tap again") : labels[i];
+    plainButton(g, r, fitText(label, r.w - 10, measure), back || i == model.armed ? pal::frogLight : pal::surface,
+                pal::text);
   }
 }
 

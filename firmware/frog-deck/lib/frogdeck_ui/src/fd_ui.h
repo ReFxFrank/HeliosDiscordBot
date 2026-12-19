@@ -92,10 +92,16 @@ Rect setupCancelRect();
 
 /** A wireless update on its way: the whole screen, then only the bar as it fills. */
 void drawUpdate(Gfx& g, const std::string& version, int percent);
+/** Moves the bar on from what drawUpdate drew; the percentage can only go up. */
 void drawUpdateProgress(Gfx& g, int percent);
 
 /** "Saved! Restarting…" and friends: a full-screen frog with two lines. */
 void drawFullMessage(Gfx& g, const std::string& title, const std::string& body);
+
+/** After a new screen type: does it look right? Keep is at keepScreenRect(). */
+void drawKeepScreen(Gfx& g, const std::string& type);
+void drawKeepScreenSeconds(Gfx& g, int seconds);
+Rect keepScreenRect();
 
 struct SettingsModel {
   std::string name;
@@ -105,6 +111,8 @@ struct SettingsModel {
   std::string wifi;
   std::string link;
   std::string driver;
+  /** The option (a SettingsItem) whose first tap is in, or -1: it says "Tap again". */
+  int armed = -1;
   bool swapColors = false;
   bool flip = false;
   std::string update;        // the update button's label

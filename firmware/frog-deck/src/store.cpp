@@ -24,6 +24,7 @@ Settings load() {
   settings.pass = readString(prefs, "pass");
   settings.link = readString(prefs, "link");
   settings.updatingTo = readString(prefs, "updating");
+  settings.driverBefore = readString(prefs, "olddriver");
   settings.driver = board::driverFromStore(readString(prefs, "driver").c_str());
   settings.flip = prefs.getUChar("flip", 0) != 0;
   settings.swapRedBlue = prefs.getUChar("bgr", 0) != 0;
@@ -51,6 +52,30 @@ void saveDriver(board::Driver driver) {
   Preferences prefs;
   if (!prefs.begin(kNamespace, false)) return;
   prefs.putString("driver", board::driverStore(driver));
+  prefs.end();
+}
+
+void tryDriver(board::Driver next, board::Driver now) {
+  Preferences prefs;
+  if (!prefs.begin(kNamespace, false)) return;
+  // The way back is saved first: without it the new type isn't tried at all.
+  if (prefs.putString("olddriver", board::driverStore(now)) > 0) prefs.putString("driver", board::driverStore(next));
+  prefs.end();
+}
+
+void endDriverTrial() {
+  Preferences prefs;
+  if (!prefs.begin(kNamespace, false)) return;
+  if (prefs.isKey("olddriver")) prefs.remove("olddriver");
+  prefs.end();
+}
+
+void resetScreenType() {
+  Preferences prefs;
+  if (!prefs.begin(kNamespace, false)) return;
+  for (const char* key : {"driver", "olddriver", "bgr"}) {
+    if (prefs.isKey(key)) prefs.remove(key);
+  }
   prefs.end();
 }
 

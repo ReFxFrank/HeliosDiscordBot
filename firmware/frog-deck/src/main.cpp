@@ -37,6 +37,7 @@ constexpr uint8_t kDimBrightness = 10;
 constexpr uint32_t kSettingsIdleMs = 60000;
 constexpr uint32_t kBootWindowMs = 1800;
 constexpr uint32_t kBootHoldMs = 300;        // BOOT held this long in the window: setup
+constexpr uint32_t kScreenResetMs = 3000;    // BOOT held this long while running: the default screen type
 constexpr uint32_t kRecalibrateHoldMs = 1500;  // a finger held this long on the splash: touch setup
 
 board::Display display;
@@ -143,6 +144,9 @@ uint32_t updateArmedAt = 0;
 int updateDrawn = -1;       // the percentage on the screen; -2: the failure message
 uint32_t updateFailedAt = 0;
 bool updateMentioned = false;
+// Screen, Swap and Flip restart the deck and can make it unreadable: two taps.
+int settingArmed = -1;  // a ui::SettingsItem
+uint32_t settingArmedAt = 0;
 
 struct TouchState {
   enum class Target : uint8_t { None, Slot, Gear, Prev, Next, Item, Setup };
@@ -420,7 +424,13 @@ UpdateButton updateButton(uint32_t now) {
   }
 }
 
+void drawSettingsScreen();
+
 void renderSettings(uint32_t now) {
+  if (settingArmed >= 0 && now - settingArmedAt >= timing::armMs) {
+    settingArmed = -1;
+    drawSettingsScreen();
+  }
   const UpdateButton button = updateButton(now);
   const uint32_t key = ui::hash(ui::hash(3, button.label), button.ready ? 1u : 0u);
   if (key == updateButtonKey) return;
@@ -441,6 +451,7 @@ void drawSettingsScreen() {
   model.wifi = settings.ssid + (wifiUp ? std::string(", ") + fd::signalWords(WiFi.RSSI()) : ", not connected");
   model.link = fd::maskLink(deviceLink);
   model.driver = board::driverLabel(settings.driver);
+  model.armed = settingArmed;
   model.swapColors = settings.swapRedBlue;
   model.flip = settings.flip;
   ui::drawSettings(display, model);
@@ -450,6 +461,7 @@ void openSettings() {
   screen = Screen::Settings;
   settingsSince = millis();
   updateArmed = false;
+  settingArmed = -1;
   armer.disarm();
   drawSettingsScreen();
 }
@@ -527,14 +539,53 @@ void tapUpdate(uint32_t now) {
   net::installUpdate();
 }
 
+/**
+ * Start-up after a new screen type: it has to be kept by hand, because a wrong
+ * one mirrors or cuts off the picture and Settings can't be read any more.
+ */
+void confirmDriver() {
+  constexpr uint32_t kTrialMs = 20000;
+  ui::drawKeepScreen(display, board::driverLabel(settings.driver));
+  const uint32_t start = millis();
+  int drawn = -1;
+  int readings = 0;
+  while (millis() - start < kTrialMs) {
+    const int left = static_cast<int>((kTrialMs - (millis() - start) + 999) / 1000);
+    if (left != drawn) ui::drawKeepScreenSeconds(display, left);
+    drawn = left;
+    int32_t x = 0;
+    int32_t y = 0;
+    const bool onKeep = display.getTouch(&x, &y) > 0 && ui::keepScreenRect().contains(x, y);
+    readings = onKeep ? readings + 1 : 0;
+    if (readings >= 4) {
+      store::endDriverTrial();
+      settings.driverBefore.clear();
+      return;
+    }
+    delay(10);
+  }
+  store::saveDriver(board::driverFromStore(settings.driverBefore.c_str()));
+  store::endDriverTrial();
+  restartWith("Going back");
+}
+
 void settingsAction(ui::SettingsItem item) {
+  if (item == ui::SettingsItem::ScreenType || item == ui::SettingsItem::SwapColors || item == ui::SettingsItem::Flip) {
+    const uint32_t now = millis();
+    if (settingArmed != static_cast<int>(item) || now - settingArmedAt >= timing::armMs) {
+      settingArmed = static_cast<int>(item);
+      settingArmedAt = now;
+      drawSettingsScreen();
+      return;
+    }
+  }
   switch (item) {
     case ui::SettingsItem::Update:
       tapUpdate(millis());
       return;
     case ui::SettingsItem::ScreenType: {
       const board::Driver next = board::nextDriver(settings.driver);
-      store::saveDriver(next);
+      store::tryDriver(next, settings.driver);
       restartWith(std::string("Screen type: ") + board::driverLabel(next));
     }
     case ui::SettingsItem::SwapColors:
@@ -836,6 +887,8 @@ void setup() {
     calibrate();
   }
 
+  if (!settings.driverBefore.empty()) confirmDriver();
+
   const bool linkOk = fd::parseLink(settings.link, deviceLink, FD_ALLOW_HTTP);
   const bool configured = !settings.ssid.empty() && linkOk;
   const std::string splashLine = configured ? "Joining " + settings.ssid + "..." : "Let's set it up.";
@@ -868,8 +921,26 @@ void setup() {
   Serial.printf("[frogdeck] free heap %u\n", static_cast<unsigned>(ESP.getFreeHeap()));
 }
 
+/**
+ * The way out of a screen type that can't be read: BOOT works without seeing
+ * anything. A press still going from start-up doesn't count.
+ */
+void updateBootButton(uint32_t now) {
+  static bool released = false;
+  static uint32_t since = 0;
+  if (digitalRead(board::kPinBoot) != LOW) {
+    released = true;
+    since = now;
+    return;
+  }
+  if (!released || screen == Screen::Updating || now - since < kScreenResetMs) return;
+  store::resetScreenType();
+  restartWith("Screen type reset");
+}
+
 void loop() {
   const uint32_t now = millis();
+  updateBootButton(now);
   updateWifi(now);
   applyNet(now);
   updateTouch(now);
