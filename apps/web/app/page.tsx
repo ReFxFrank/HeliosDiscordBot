@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import { redirect } from 'next/navigation';
 import { Homepage } from '../components/home/homepage';
 import { homepageMetadata } from '../lib/homepage-metadata';
-import { loadHomepageView } from '../lib/homepage';
+import { homepageChannel, loadHomepageView } from '../lib/homepage';
+import { loadMinecraftCard, type MinecraftCardView } from '../lib/minecraft-stats';
 
 /**
  * "/": the streamer's public homepage when HOMEPAGE_CHANNEL names a channel a
@@ -17,6 +18,11 @@ import { loadHomepageView } from '../lib/homepage';
  * 1.5 s before the default content is served and Twitch 1.2 s in all before
  * the cached or offline state is, and the page and generateMetadata share one
  * lookup per request (loadHomepageView is wrapped in React's cache()).
+ *
+ * The Minecraft Mondays card is looked up alongside (lib/minecraft-stats.ts:
+ * cached in memory, at most 1.5 s, and past that it says the status is
+ * unknown), only on instances that have a homepage, and left out with
+ * MINECRAFT_STATS_URL=off.
  */
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +34,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  const view = await loadHomepageView();
+  const [view, minecraft] = await Promise.all([
+    loadHomepageView(),
+    homepageChannel()
+      ? loadMinecraftCard().catch((): MinecraftCardView | null => null)
+      : Promise.resolve(null),
+  ]);
   if (!view) redirect('/servers');
-  return <Homepage view={view} />;
+  return <Homepage view={view} minecraft={minecraft} />;
 }

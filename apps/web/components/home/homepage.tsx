@@ -2,19 +2,22 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { HOMEPAGE_SOCIALS, type HomepageSocialKey } from '@refx/shared';
 import type { HomepageView, PondPage } from '../../lib/homepage';
+import { MINECRAFT_PAGE_PATH, type MinecraftCardView } from '../../lib/minecraft-feed';
 import { formatStreamLength } from '../../lib/stream-schedule';
 import { SHORT_DASHBOARD_PATH, homeGuildId } from '../../lib/dashboard-paths';
 import { Blossom, Frog, Leaf } from '../twitch/leaderboard/art';
 import { nunito } from '../twitch/public-theme';
 import { Glyph, RibbonHeading, StarSticker, type GlyphName } from './art';
 import { fredoka } from './fonts';
+import { MinecraftCard } from './minecraft-card';
 import { ModsButton } from './mods-button';
 import { NextStreamLine, ScheduleWeek } from './schedule-islands';
 import './home.css';
 
 /**
  * The streamer's public homepage: hero with live status, weekly schedule,
- * about, the Discord community and pond rules, the channel's other public
+ * about, the Discord community and pond rules, the Minecraft Mondays card
+ * (when there is one, minecraft-card.tsx), the channel's other public
  * pages, top clips, socials and a footer. Server-rendered; only the time-zone
  * bits are client islands (schedule-islands.tsx). Used by "/" and by the
  * fixture-driven /dev-preview/home.
@@ -88,7 +91,14 @@ function jsonLd(view: HomepageView, twitchUrl: string, sameAs: string[]): string
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
-export function Homepage({ view }: { view: HomepageView }) {
+export function Homepage({
+  view,
+  minecraft = null,
+}: {
+  view: HomepageView;
+  /** The Minecraft Mondays card (lib/minecraft-stats.ts loadMinecraftCard); null leaves it out. */
+  minecraft?: MinecraftCardView | null;
+}) {
   const { homepage, live, clips, pages } = view;
   const twitchUrl = `https://www.twitch.tv/${encodeURIComponent(view.channel)}`;
   const invite = homepage.discord.invite;
@@ -110,6 +120,7 @@ export function Homepage({ view }: { view: HomepageView }) {
     hasSchedule && { href: '#schedule', label: 'Schedule' },
     hasAbout && { href: '#about', label: 'About' },
     hasCommunity && { href: '#community', label: 'Community' },
+    minecraft && { href: '#minecraft', label: 'Minecraft' },
     clips.length > 0 && { href: '#clips', label: 'Clips' },
   ].filter((item): item is { href: string; label: string } => Boolean(item));
 
@@ -411,6 +422,9 @@ export function Homepage({ view }: { view: HomepageView }) {
           </section>
         )}
 
+        {/* ── Minecraft Mondays (when the feature is on) ── */}
+        {minecraft && <MinecraftCard card={minecraft} />}
+
         {/* ── Other public pages (+ the viewer site, when switched on) ─── */}
         {pages.length > 0 && (
           <section className="hp-section hp-section-tight" aria-labelledby="hp-pages">
@@ -553,6 +567,12 @@ export function Homepage({ view }: { view: HomepageView }) {
                   </Link>
                 </li>
               ))}
+              {minecraft && (
+                <li>
+                  {/* A plain link, not next/link: /minecraft needs its own CSP (next.config.ts). */}
+                  <a href={MINECRAFT_PAGE_PATH}>Minecraft Mondays</a>
+                </li>
+              )}
             </ul>
           </nav>
           {homepage.credits.length > 0 && (

@@ -68,10 +68,11 @@ export function PondShell({
       <header className="hp-nav">
         <div className="hp-wrap hp-nav-inner">
           {homeHref ? (
-            <Link className="hp-wordmark" href={homeHref} prefetch={false}>
+            // A plain <a>: "/" needs its own Content-Security-Policy (see next.config.ts).
+            <a className="hp-wordmark" href={homeHref}>
               {wordmark}
               <span className="sr-only"> home</span>
-            </Link>
+            </a>
           ) : (
             <span className="hp-wordmark pond-wordmark">{wordmark}</span>
           )}
@@ -166,9 +167,7 @@ export function PondShell({
             <ul className="pond-footer-links">
               {homeHref && (
                 <li>
-                  <Link href={homeHref} prefetch={false}>
-                    Home
-                  </Link>
+                  <a href={homeHref}>Home</a>
                 </li>
               )}
               <li>

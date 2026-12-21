@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { publicPagePath, twitchHomepageSchema } from '@refx/shared';
 import { Homepage } from '../../../components/home/homepage';
 import type { HomepageView, PondPage } from '../../../lib/homepage';
+import { toMinecraftCard, unknownMinecraftCard, type MinecraftCardView } from '../../../lib/minecraft-feed';
+import { minecraftFixtureView, type MinecraftFixtureState } from '../../../lib/minecraft-fixtures';
 import type { ClipCard, LiveState } from '../../../lib/twitch-channel-info';
 
 /**
@@ -15,7 +17,11 @@ import type { ClipCard, LiveState } from '../../../lib/twitch-channel-info';
  * be asked), ?clips=0 (no clips section), ?pages=0 (no pond page links),
  * ?rewards=1 (the viewer rewards card, as when VIEWER_SITE_ENABLED=1),
  * ?empty=1 (a streamer who blanked every optional section), ?mods=0 (no Mods
- * button in the top bar, as when the viewer site is switched off).
+ * button in the top bar, as when the viewer site is switched off),
+ * ?minecraft=online (default) | empty | offline | missing | ping | unknown |
+ * off (the Minecraft Mondays card from the lib/minecraft-fixtures feeds;
+ * unknown is a check that ran out of time; off hides it, as
+ * MINECRAFT_STATS_URL=off does).
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Homepage preview', robots: { index: false } };
@@ -73,6 +79,20 @@ const CLIPS: ClipCard[] = CLIP_TITLES.map((title, i) => ({
   createdAt: '2026-11-01T00:00:00Z',
 }));
 
+const MINECRAFT_STATES: Record<string, MinecraftFixtureState> = {
+  online: 'online',
+  empty: 'online-empty',
+  offline: 'offline',
+  missing: 'missing',
+  ping: 'ping',
+};
+
+function minecraftCard(state: string | undefined, now: number): MinecraftCardView | null {
+  if (state === 'off') return null;
+  if (state === 'unknown') return unknownMinecraftCard();
+  return toMinecraftCard(minecraftFixtureView(MINECRAFT_STATES[state ?? 'online'] ?? 'online', now));
+}
+
 function liveState(state: string | undefined): LiveState {
   if (state === 'live') {
     return {
@@ -126,5 +146,5 @@ export default async function HomepagePreview({
     now: Date.now(),
     origin: null,
   };
-  return <Homepage view={view} />;
+  return <Homepage view={view} minecraft={minecraftCard(one('minecraft'), view.now)} />;
 }

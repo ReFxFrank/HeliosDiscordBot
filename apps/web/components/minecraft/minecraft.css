@@ -1,0 +1,674 @@
+/*
+ * Minecraft Mondays: the home page's card (components/home/minecraft-card.tsx)
+ * and the /minecraft page (minecraft-page.tsx), in the homepage's cream look.
+ * Everything is scoped under .hp and prefixed hp-mc-, on top of home.css
+ * (palette, buttons, cards, ribbons, rules list). Flat fills, no gradients,
+ * glows or blur; text never under 14px; every status has words, colour only
+ * repeats them; boxes that load later (heads, the map) have fixed sizes.
+ */
+
+/* ── Status pill ─────────────────────────────────────────────────────────── */
+
+/* #2f5a2b on #e4efd6 is 6.7:1; #2b1a15 on #f3e6cf is 13:1. */
+.hp .hp-mc-pill.is-online {
+  background: var(--hp-bg-sage);
+  color: var(--hp-sage-deep);
+}
+.hp .hp-mc-pill.is-online .hp-dot {
+  background: var(--hp-sage-ink);
+}
+.hp .hp-mc-pill.is-offline {
+  background: var(--hp-surface-2);
+  color: var(--hp-text);
+}
+.hp .hp-mc-pill.is-offline .hp-dot {
+  background: var(--hp-text-3);
+}
+.hp-mc-pill-star {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.hp-mc-meta {
+  margin: 0;
+  color: var(--hp-text-3);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* ── Heads and player chips ──────────────────────────────────────────────── */
+
+.hp-mc-head {
+  display: inline-block;
+  flex: none;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--hp-surface-2);
+  vertical-align: middle;
+}
+.hp-mc-head img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.hp-mc-head.is-frog {
+  display: inline-grid;
+  place-items: center;
+  background: var(--hp-bg-sage);
+}
+.hp-mc-head-frog {
+  width: 84%;
+  height: auto;
+}
+
+.hp-mc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hp-mc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 4px 12px 4px 5px;
+  border: 2px solid var(--hp-line);
+  border-radius: 999px;
+  background: var(--hp-bg);
+  color: var(--hp-text);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.hp-mc-chip .hp-mc-head {
+  border-radius: 50%;
+}
+.hp-mc-chip-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hp-mc-chip-more {
+  padding: 4px 14px;
+  color: var(--hp-text-2);
+}
+
+/* ── Frog ranks (the name is always written; colour only decorates) ──────── */
+
+.hp-mc-rank {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 1px 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  font-family: var(--hp-body);
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+/* All at 6:1 or better on their fill. */
+.hp-mc-rank.is-tadpole,
+.hp-mc-rank.is-other {
+  background: var(--hp-surface-2);
+  color: var(--hp-text-2);
+}
+.hp-mc-rank.is-froglet {
+  background: var(--hp-bg-sage);
+  color: var(--hp-sage-deep);
+}
+.hp-mc-rank.is-frog {
+  background: #cfe4bc;
+  color: var(--hp-sage-deep);
+}
+.hp-mc-rank.is-bullfrog {
+  border-color: var(--hp-sage-deep);
+  background: var(--hp-sage-ink);
+  color: #fffaf0;
+}
+
+/* ── Server address + copy button ────────────────────────────────────────── */
+
+.hp-mc-address {
+  display: grid;
+  gap: 6px;
+}
+.hp-mc-address-label {
+  color: var(--hp-text-3);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.hp-mc-address-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+}
+.hp-mc-address-value {
+  display: flex;
+  flex: 1 1 13rem;
+  align-items: center;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 2px dashed var(--hp-outline);
+  border-radius: 14px;
+  background: var(--hp-bg);
+  color: var(--hp-text);
+  font-family: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.hp .hp-mc-copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 96px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 2px solid var(--hp-outline);
+  border-radius: 999px;
+  background: var(--hp-surface);
+  box-shadow: 0 3px 0 var(--hp-outline);
+  color: var(--hp-text);
+  font-family: var(--hp-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+.hp .hp-mc-copy:hover {
+  background: #fff;
+}
+.hp .hp-mc-copy:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--hp-outline);
+}
+/* Room kept for the message, so it never pushes anything down. */
+.hp-mc-copy-status {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--hp-sage-deep);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.hp-mc-inline-code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--hp-surface-2);
+  color: var(--hp-text);
+  font-family: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
+  font-size: 0.875em;
+  overflow-wrap: break-word;
+}
+/* Wider screens keep it in one piece (it moves to the next line whole). */
+@media (min-width: 600px) {
+  .hp-mc-inline-code {
+    white-space: nowrap;
+  }
+  /* <wbr> breaks even inside nowrap. */
+  .hp-mc-inline-code wbr {
+    display: none;
+  }
+}
+
+/* ── Home page card ──────────────────────────────────────────────────────── */
+
+.hp-mc-card {
+  position: relative;
+  display: grid;
+  gap: 16px;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+.hp-mc-card-leaf {
+  position: absolute;
+  top: -18px;
+  right: 22px;
+  width: 30px;
+  transform: rotate(24deg);
+}
+.hp-mc-card-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.hp-mc-card-line {
+  margin: 0;
+  color: var(--hp-text);
+  font-weight: 700;
+}
+.hp-mc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 519px) {
+  .hp-mc-actions .hp-btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* ── /minecraft: top bar ─────────────────────────────────────────────────── */
+
+/* No button beside the name here, so a zero-basis name would share the phone
+   row with the section links and shrink to nothing; sized by its content, the
+   links wrap to their own row under it instead (as on the homepage). */
+.hp-mc-page .hp-nav-inner > .hp-wordmark {
+  flex: 1 1 auto;
+}
+
+/* ── /minecraft: hero (live status) ──────────────────────────────────────── */
+
+.hp-mc-hero-card {
+  position: relative;
+  max-width: 52rem;
+  margin: 0 auto;
+}
+/* Beside the title from 600px; on phones it would sit on the eyebrow. */
+.hp-mc-hero-frog {
+  display: none;
+}
+@media (min-width: 600px) {
+  .hp-mc-hero-frog {
+    position: absolute;
+    display: block;
+    top: -16px;
+    right: 32px;
+    width: 76px;
+  }
+}
+@media (min-width: 900px) {
+  .hp-mc-hero-frog {
+    top: -34px;
+  }
+}
+.hp-hero-card .hp-mc-title {
+  /* Two words that may wrap on a phone; never a scrollbar. */
+  font-size: clamp(2rem, 9cqi, 3.75rem);
+}
+.hp-mc-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 22px;
+}
+.hp-mc-status-line {
+  margin: 0;
+  color: var(--hp-text);
+  font-weight: 700;
+}
+.hp-mc-hero-card .hp-mc-meta {
+  margin-top: 6px;
+}
+.hp-mc-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  gap: 10px;
+  margin: 22px 0;
+}
+.hp-mc-facts > div {
+  padding: 10px 14px;
+  border: 2px solid var(--hp-line);
+  border-radius: 14px;
+  background: var(--hp-bg);
+}
+.hp-mc-facts dt {
+  color: var(--hp-text-3);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.hp-mc-facts dd {
+  margin: 0;
+  color: var(--hp-text);
+  font-family: var(--hp-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.hp-cta.hp-mc-cta {
+  margin-top: 14px;
+}
+
+/* ── Who's on + how to join ──────────────────────────────────────────────── */
+
+.hp-mc-join {
+  display: grid;
+  gap: 24px;
+}
+@media (min-width: 900px) {
+  .hp-mc-join {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    align-items: start;
+  }
+}
+.hp-mc-online {
+  display: grid;
+  gap: 14px;
+}
+.hp-mc-online .hp-card-title {
+  margin: 0;
+}
+.hp-mc-steps a {
+  font-weight: 700;
+}
+.hp-mc-note {
+  margin: 20px 0 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--hp-bg-sage);
+  color: var(--hp-sage-deep);
+  font-weight: 700;
+}
+.hp-mc-discord {
+  margin-top: 20px;
+}
+@media (max-width: 419px) {
+  /* Long Discord names wrap instead of widening the page. */
+  .hp-mc-discord {
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+/* ── Leaderboard ─────────────────────────────────────────────────────────── */
+
+.hp-mc-board-card {
+  max-width: 46rem;
+  margin: 0 auto;
+}
+.hp-mc-empty {
+  margin: 0 auto;
+  text-align: center;
+}
+.hp-mc-board {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hp-mc-board li {
+  display: grid;
+  grid-template-columns: 30px 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px dashed var(--hp-line);
+}
+.hp-mc-board li:last-child {
+  border-bottom: 0;
+}
+.hp-mc-pos {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--hp-text-2);
+  font-family: var(--hp-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hp-mc-board li.is-top .hp-mc-pos {
+  border: 2px solid var(--hp-outline);
+  background: var(--hp-ribbon);
+  color: var(--hp-text);
+}
+.hp-mc-board-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.hp-mc-board-name {
+  min-width: 0;
+  color: var(--hp-text);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.hp-mc-hours {
+  color: var(--hp-text);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+/* Small phones: tighter columns, so a full 16-letter name mostly fits on one line. */
+@media (max-width: 419px) {
+  .hp-card.hp-mc-board-card {
+    padding: 18px 14px;
+  }
+  .hp-mc-board li {
+    grid-template-columns: 26px 32px minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 10px 0;
+  }
+  .hp-mc-pos {
+    width: 26px;
+    height: 26px;
+    font-size: 0.9375rem;
+  }
+}
+.hp-mc-board-foot {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hp-line);
+}
+.hp-mc-h4 {
+  margin: 0 0 10px;
+  color: var(--hp-text);
+  font-family: var(--hp-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.hp-mc-ladder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hp-mc-ladder li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hp-mc-ladder-range {
+  color: var(--hp-text-2);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+/* ── Community goal ──────────────────────────────────────────────────────── */
+
+.hp-mc-goal {
+  display: grid;
+  gap: 14px;
+  max-width: 46rem;
+  margin: 0 auto;
+  /* Goal and item names come from the server and may have no spaces. */
+  overflow-wrap: anywhere;
+}
+.hp-mc-goal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+.hp-mc-goal-head .hp-card-title {
+  margin: 0;
+}
+.hp-mc-bar {
+  height: 24px;
+  overflow: hidden;
+  border: 2px solid var(--hp-outline);
+  border-radius: 999px;
+  background: var(--hp-surface-2);
+}
+.hp-mc-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--hp-sage);
+}
+.hp-mc-bar.is-complete .hp-mc-bar-fill {
+  background: var(--hp-sage-ink);
+}
+.hp-mc-goal-nums {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 14px;
+  margin: 0;
+  color: var(--hp-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hp-mc-goal-pct {
+  color: var(--hp-sage-deep);
+}
+.hp-mc-goal-cols {
+  display: grid;
+  gap: 20px;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hp-line);
+}
+@media (min-width: 600px) {
+  .hp-mc-goal-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.hp-mc-rewards,
+.hp-mc-donors {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hp-mc-rewards li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--hp-text);
+}
+.hp-mc-rewards li > span {
+  min-width: 0;
+}
+.hp-mc-donors li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  color: var(--hp-text);
+}
+.hp-mc-donor-name {
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.hp-mc-donor-amount {
+  white-space: nowrap;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Live map ────────────────────────────────────────────────────────────── */
+
+/* A fixed box (square on phones, wider on bigger screens), so the page never
+   moves while the map loads; the note underneath shows until it paints. */
+.hp-mc-map {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1 / 1;
+  border: 3px solid var(--hp-outline);
+  border-radius: var(--hp-r-card);
+  background: var(--hp-surface-2);
+  box-shadow: 0 6px 0 var(--hp-outline);
+}
+@media (min-width: 600px) {
+  .hp-mc-map {
+    aspect-ratio: 4 / 3;
+  }
+}
+@media (min-width: 900px) {
+  .hp-mc-map {
+    aspect-ratio: 16 / 9;
+  }
+}
+.hp-mc-map-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 24px;
+  color: var(--hp-text-2);
+  font-weight: 700;
+  text-align: center;
+}
+.hp-mc-map iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* ── Rules and footer ────────────────────────────────────────────────────── */
+
+.hp-mc-rules {
+  max-width: 36rem;
+  margin: 0 auto;
+}
+.hp-footer.hp-mc-footer {
+  padding-top: 44px;
+}
+.hp-mc-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.hp-mc-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hp-mc-footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.hp-mc-footer .hp-footer-base {
+  margin-top: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hp .hp-mc-copy:active {
+    transform: none;
+  }
+}

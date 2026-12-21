@@ -1525,16 +1525,29 @@ body:has(> .hp) {
 .hp-btn-mods .hp-glyph {
   color: var(--hp-sage-ink);
 }
-/* Tablets (760-919px, e.g. iPad portrait): the name, the section links and
+/* Tablets and small laptops (760-1039px): the name, the section links and
    both buttons don't fit one row (the name would shrink to a letter), so with
    the Mods button the links keep their phone-style row under the name until
-   920px. The froggo pages do the same in pond.css. */
-@media (min-width: 760px) and (max-width: 919px) {
+   1040px. The froggo pages do the same in pond.css. */
+@media (min-width: 760px) and (max-width: 1039px) {
   .hp:not(.pond) .hp-nav-inner:has(> .hp-btn-mods) {
     flex-wrap: wrap;
     padding-top: 10px;
   }
   .hp:not(.pond) .hp-nav-inner:has(> .hp-btn-mods) > .hp-nav-links {
+    order: 3;
+    flex: 1 0 100%;
+    margin: 0 -8px;
+    padding-bottom: 6px;
+  }
+}
+/* Without the Mods button (mods hub closed) the bar fits one row from 940px. */
+@media (min-width: 760px) and (max-width: 939px) {
+  .hp:not(.pond) .hp-nav-inner:not(:has(> .hp-btn-mods)) {
+    flex-wrap: wrap;
+    padding-top: 10px;
+  }
+  .hp:not(.pond) .hp-nav-inner:not(:has(> .hp-btn-mods)) > .hp-nav-links {
     order: 3;
     flex: 1 0 100%;
     margin: 0 -8px;

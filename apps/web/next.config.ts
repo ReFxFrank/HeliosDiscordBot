@@ -76,7 +76,37 @@ const SONG_PLAYER_CSP = contentSecurityPolicy({
 
 // The streamer homepage ("/") shows the channel's top clips, and older clips'
 // thumbnails are still served from Twitch's clips bucket rather than its CDN.
-const HOMEPAGE_CSP = contentSecurityPolicy({ images: ['https://clips-media-assets2.twitch.tv'] });
+// Its Minecraft Mondays card shows the heads of players online (mc-heads.net).
+const MINECRAFT_HEADS = 'https://mc-heads.net';
+const HOMEPAGE_CSP = contentSecurityPolicy({
+  images: ['https://clips-media-assets2.twitch.tv', MINECRAFT_HEADS],
+});
+
+// The public Minecraft page (/minecraft): player heads, and the server's live
+// BlueMap web map embedded in a frame (this route only).
+const MINECRAFT_MAP = 'https://map.thesleepyfroggo.com';
+// Neither this policy nor the homepage's covers the other, and a next/link
+// navigation keeps the first page's policy (the map or older clip thumbnails
+// would be blocked). So links between "/" and "/minecraft" must be plain <a>s, and
+// so must the froggo pages' links to "/" (pond-shell.tsx).
+const MINECRAFT_CSP = contentSecurityPolicy({ images: [MINECRAFT_HEADS], frames: [MINECRAFT_MAP] });
+
+// DEV ONLY: the fixture previews of those pages (/dev-preview/home,
+// /dev-preview/minecraft…) need the same sources to look right. The union
+// only adds to the default policy, and is never part of a production build.
+const DEV_PREVIEW_CSP = contentSecurityPolicy({
+  images: ['https://clips-media-assets2.twitch.tv', MINECRAFT_HEADS],
+  frames: [MINECRAFT_MAP],
+});
+const DEV_PREVIEW_HEADERS =
+  process.env.NODE_ENV === 'development'
+    ? [
+        {
+          source: '/dev-preview/:path*',
+          headers: [{ key: 'Content-Security-Policy', value: DEV_PREVIEW_CSP }],
+        },
+      ]
+    : [];
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -132,6 +162,12 @@ const nextConfig: NextConfig = {
       source: '/',
       headers: [{ key: 'Content-Security-Policy', value: HOMEPAGE_CSP }],
     },
+    // And for the Minecraft page only (exactly /minecraft; it has no subpages).
+    {
+      source: '/minecraft',
+      headers: [{ key: 'Content-Security-Policy', value: MINECRAFT_CSP }],
+    },
+    ...DEV_PREVIEW_HEADERS,
   ],
   webpack: (config, { isServer }) => {
     // In a pnpm monorepo, Next bundles Prisma (it's re-exported by a transpiled
