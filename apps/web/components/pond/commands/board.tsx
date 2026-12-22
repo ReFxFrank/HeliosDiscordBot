@@ -253,15 +253,18 @@ export function CommandsBoard({
       <div className="d-wrap cm-grid">
         <header className="cm-say">{intro}</header>
         <section className="cm-side" aria-label="Try a command">
-          <PracticeChat
-            ref={chat}
-            messages={messages}
-            thinking={thinking}
-            currency={currency}
-            words={words}
-            tips={tips}
-            onSay={say}
-          />
+          {/* Its own box: the chat follows the scroll inside it and stops above the links. */}
+          <div className="cm-follow">
+            <PracticeChat
+              ref={chat}
+              messages={messages}
+              thinking={thinking}
+              currency={currency}
+              words={words}
+              tips={tips}
+              onSay={say}
+            />
+          </div>
           {more}
         </section>
         <div className="cm-list">

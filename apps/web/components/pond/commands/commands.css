@@ -65,8 +65,10 @@
     grid-template-rows: 1fr auto;
     gap: 44px;
   }
+  :where(.pg-commands) .cm-follow {
+    min-width: 0;
+  }
   :where(.pg-commands) .cm-chat {
-    align-self: start;
     position: sticky;
     top: 12px;
     padding-top: 126px;
