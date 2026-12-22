@@ -203,8 +203,13 @@ export function modelActionSummary(action: ModelAction, currency = 'points'): st
   return parts.length > 0 ? parts.join(' · ') : 'Only from the dashboard';
 }
 
-/** Tidy before checking and saving: trimmed text, command names without "!". */
+/**
+ * Tidy before checking and saving: trimmed text, command names without "!".
+ * Numbers of a trigger that is off are out of sight, so a bad one there goes
+ * back to its first value instead of blocking the save.
+ */
 export function prepareModelActions(section: ModelActions): ModelActions {
+  const first = blankModelAction('');
   return {
     ...section,
     actions: section.actions.map((action) => ({
@@ -214,7 +219,19 @@ export function prepareModelActions(section: ModelActions): ModelActions {
       command: {
         ...action.command,
         name: action.command.name.trim().toLowerCase().replace(/^!+/, ''),
+        ...(!action.command.enabled && {
+          cost: isWhole(action.command.cost, 0, Number.MAX_SAFE_INTEGER)
+            ? action.command.cost
+            : first.command.cost,
+          userCooldown: isWhole(action.command.userCooldown, 0, 3600)
+            ? action.command.userCooldown
+            : first.command.userCooldown,
+        }),
       },
+      bits:
+        action.bits.enabled || isWhole(action.bits.min, 1, 1_000_000)
+          ? action.bits
+          : { ...action.bits, min: first.bits.min },
       reward: { ...action.reward, title: action.reward.title.trim() },
     })),
   };

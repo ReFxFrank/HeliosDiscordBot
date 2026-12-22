@@ -17,10 +17,9 @@ import {
   type LightPaletteName,
   type RaidPartyLights,
 } from '@refx/shared';
-import { Field } from '../../ui/form';
 import { Switch } from '../../ui/switch';
 import { buttonClass } from '../../ui/button';
-import { ColorField, NumberBox, SelectBox } from './design-fields';
+import { ColorField, DialField, SegField } from './design-fields';
 import { paletteName, presetPalette, strobeRedNote, toggleLightEffect } from './stream-alerts-form';
 
 /**
@@ -47,28 +46,20 @@ function Palette({
   const current = paletteName(value);
   const colors = value === 'rainbow' ? null : value;
   return (
-    <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium text-[var(--color-fg)]">Colours</span>
-      <div className="flex flex-wrap gap-2">
+    <div className="n-field">
+      <span className="n-label">Colours</span>
+      <div className="n-picks" role="group" aria-label="Colours">
         {(Object.keys(LIGHT_PALETTES) as LightPaletteName[]).map((name) => (
           <button
             key={name}
             type="button"
             aria-pressed={current === name}
             onClick={() => onChange(presetPalette(name))}
-            className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-xs ${
-              current === name
-                ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-fg)]'
-                : 'border-[var(--color-line)] bg-[var(--color-surface-sunken)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'
-            }`}
+            className="n-pick"
           >
-            <span className="flex">
+            <span className="pal" aria-hidden>
               {LIGHT_PALETTES[name].colors.map((color) => (
-                <span
-                  key={color}
-                  className="-ml-1 h-4 w-4 rounded-full border border-black/40 first:ml-0"
-                  style={{ background: color }}
-                />
+                <i key={color} style={{ background: color }} />
               ))}
             </span>
             {LIGHT_PALETTES[name].label}
@@ -80,26 +71,18 @@ function Palette({
           onClick={() => {
             if (current !== 'custom') onChange(lightPaletteColors(value).slice(0, 4));
           }}
-          className={`rounded-lg border px-2 py-1.5 text-xs ${
-            current === 'custom'
-              ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-fg)]'
-              : 'border-[var(--color-line)] bg-[var(--color-surface-sunken)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'
-          }`}
+          className="n-pick"
         >
           My own colours
         </button>
       </div>
       {colors && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="cols" data-in="fade">
           {colors.map((color, index) => (
-            <span
-              key={index}
-              className="flex items-center gap-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-1"
-            >
+            <span key={index} className="col">
               <input
                 type="color"
                 aria-label={`Light colour ${index + 1}`}
-                className="h-7 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
                 value={STREAM_ALERT_COLOR.test(color) ? color.toLowerCase() : '#ffffff'}
                 onChange={(e) =>
                   onChange(
@@ -111,7 +94,6 @@ function Palette({
                 <button
                   type="button"
                   aria-label={`Remove light colour ${index + 1}`}
-                  className="rounded p-0.5 text-[var(--color-fg-subtle)] hover:text-[var(--color-danger)]"
                   onClick={() => onChange(colors.filter((_, i) => i !== index))}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden />
@@ -128,7 +110,7 @@ function Palette({
               <Plus className="h-3.5 w-3.5" aria-hidden /> Colour
             </button>
           )}
-          <span className="text-xs text-[var(--color-fg-muted)]">2 to 8 colours.</span>
+          <span className="n-hint">2 to 8 colours.</span>
         </div>
       )}
     </div>
@@ -162,33 +144,28 @@ function StrobeCard({
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/5 p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-[var(--color-fg)]">Strobe</p>
-          <p className="text-xs text-[var(--color-fg-muted)]">
+    <div className="strobe">
+      <div className="line">
+        <span>
+          <b>Strobe</b>
+          <span className="n-hint">
             Quick white or coloured flashes. At most {STROBE_MAX_HZ} a second, always.
-          </p>
-        </div>
+          </span>
+        </span>
         <Switch checked={strobe.enabled || asking} onChange={flip} label="Strobe" />
       </div>
 
       {asking && !strobe.enabled && (
-        <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-surface-sunken)] p-3">
-          <p className="flex gap-2 text-sm text-[var(--color-warning)]">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <div className="strobe-ask" data-in="drop">
+          <p className="past">
+            <AlertTriangle className="i" size={17} aria-hidden />
             {STROBE_WARNING}
           </p>
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--color-fg)]">
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-[var(--color-warning)]"
-              checked={ticked}
-              onChange={(e) => setTicked(e.target.checked)}
-            />
+          <label className="tick">
+            <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
             I understand
           </label>
-          <div className="flex flex-wrap gap-2">
+          <div className="n-picks">
             <button
               type="button"
               disabled={!ticked}
@@ -217,34 +194,32 @@ function StrobeCard({
 
       {strobe.enabled && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Flashes a second" hint={`${STROBE_MIN_HZ} to ${STROBE_MAX_HZ}.`}>
-              <NumberBox
-                value={strobe.hz}
-                min={STROBE_MIN_HZ}
-                max={STROBE_MAX_HZ}
-                step={0.5}
-                onChange={(hz) => onChange({ hz })}
-              />
-            </Field>
+          <div className="two">
+            <DialField
+              label="Flashes a second"
+              value={strobe.hz}
+              min={STROBE_MIN_HZ}
+              max={STROBE_MAX_HZ}
+              step={0.5}
+              unit="/s"
+              onChange={(hz) => onChange({ hz })}
+            />
+            <DialField
+              label="Flash strength"
+              hint={`Up to ${STROBE_MAX_INTENSITY}${coverage === 'full' ? ', also over the whole screen' : ''}.`}
+              value={strobe.intensity}
+              min={0}
+              max={STROBE_MAX_INTENSITY}
+              unit="%"
+              onChange={(intensity) => onChange({ intensity })}
+            />
             <ColorField
-              label="Colour"
+              label="Flash colour"
               value={strobe.color}
               onChange={(color) => onChange({ color })}
             />
-            <Field
-              label="Strength (%)"
-              hint={`Up to ${STROBE_MAX_INTENSITY}${coverage === 'full' ? ', also over the whole screen' : ''}.`}
-            >
-              <NumberBox
-                value={strobe.intensity}
-                min={0}
-                max={STROBE_MAX_INTENSITY}
-                onChange={(intensity) => onChange({ intensity })}
-              />
-            </Field>
           </div>
-          {redNote && <p className="text-xs text-[var(--color-warning)]">{redNote}</p>}
+          {redNote && <p className="past">{redNote}</p>}
         </>
       )}
     </div>
@@ -260,10 +235,10 @@ export function LightsEditor({
 }) {
   const set = (change: Partial<RaidPartyLights>) => onChange({ ...lights, ...change });
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <span className="text-sm font-medium text-[var(--color-fg)]">Effects</span>
-        <div className="flex flex-wrap gap-2">
+    <div className="part">
+      <div className="n-field">
+        <span className="n-label">Effects</span>
+        <div className="n-picks" role="group" aria-label="Effects">
           {CHIP_EFFECTS.map((effect) => {
             const on = lights.effects.includes(effect);
             return (
@@ -272,18 +247,14 @@ export function LightsEditor({
                 type="button"
                 aria-pressed={on}
                 onClick={() => set({ effects: toggleLightEffect(lights.effects, effect) })}
-                className={`rounded-lg border px-2.5 py-1 text-sm ${
-                  on
-                    ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
-                    : 'border-[var(--color-line)] bg-[var(--color-surface-sunken)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'
-                }`}
+                className="n-pick"
               >
                 {LIGHT_EFFECT_LABELS[effect]}
               </button>
             );
           })}
         </div>
-        <p className="text-xs text-[var(--color-fg-muted)]">
+        <p className="n-hint">
           Colour changes are slow and smooth; beams and spotlights turn gently. Nothing but the
           strobe flashes.
         </p>
@@ -291,31 +262,36 @@ export function LightsEditor({
 
       <Palette value={lights.palette} onChange={(palette) => set({ palette })} />
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Speed" hint="1 (slow) to 10.">
-          <NumberBox value={lights.speed} min={1} max={10} onChange={(speed) => set({ speed })} />
-        </Field>
-        <Field label="Strength (%)" hint="Even 100 % keeps your stream visible.">
-          <NumberBox
-            value={lights.intensity}
-            min={0}
-            max={100}
-            onChange={(intensity) => set({ intensity })}
-          />
-        </Field>
-        <Field
-          label="Where"
-          hint={
-            lights.coverage === 'edges' ? 'Keeps your face cam clear.' : 'Over your face cam too.'
-          }
-        >
-          <SelectBox
-            value={lights.coverage}
-            options={LIGHT_COVERAGES}
-            labels={COVERAGE_LABELS}
-            onChange={(coverage) => set({ coverage })}
-          />
-        </Field>
+      <SegField
+        label="Where"
+        hint={
+          lights.coverage === 'edges' ? 'Keeps your face cam clear.' : 'Over your face cam too.'
+        }
+        value={lights.coverage}
+        options={LIGHT_COVERAGES}
+        labels={COVERAGE_LABELS}
+        onChange={(coverage) => set({ coverage })}
+      />
+
+      <div className="two">
+        <DialField
+          label="Speed"
+          hint="1 is slow, 10 is quick."
+          value={lights.speed}
+          min={1}
+          max={10}
+          unit="/ 10"
+          onChange={(speed) => set({ speed })}
+        />
+        <DialField
+          label="Strength"
+          hint="Even 100% keeps your stream visible."
+          value={lights.intensity}
+          min={0}
+          max={100}
+          unit="%"
+          onChange={(intensity) => set({ intensity })}
+        />
       </div>
 
       <StrobeCard

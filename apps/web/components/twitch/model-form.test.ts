@@ -174,6 +174,25 @@ describe('summary, tidying and problems', () => {
     });
   });
 
+  it('puts a bad number of a trigger that is off back, and leaves one that is on', () => {
+    const blank = blankModelAction('x');
+    const command = { ...blank.command, cost: Number.NaN, userCooldown: 9999 };
+    const bits = { ...blank.bits, min: Number.NaN };
+    const tidy = (enabled: boolean) =>
+      prepareModelActions({
+        ...section(),
+        actions: [{ ...blank, command: { ...command, enabled }, bits: { ...bits, enabled } }],
+      }).actions[0]!;
+    expect(tidy(false).command).toMatchObject({ cost: 0, userCooldown: 30 });
+    expect(tidy(false).bits.min).toBe(100);
+    expect(tidy(true).command).toMatchObject({ cost: Number.NaN, userCooldown: 9999 });
+    expect(tidy(true).bits.min).toBeNaN();
+    const kept = { ...blank, command: { ...blank.command, cost: 50 } };
+    expect(prepareModelActions({ ...section(), actions: [kept] }).actions[0]!.command.cost).toBe(
+      50,
+    );
+  });
+
   it('adds interact expressions as timed 3 s and animations with their length', () => {
     const squeeze = modelActionFromHotkey(
       { id: '', name: 'INTERACT - Squeeze', type: 'ToggleExpression', file: '' },
@@ -188,7 +207,12 @@ describe('summary, tidying and problems', () => {
   });
 
   it('checks the length of animations', () => {
-    const bad = { ...blankModelAction('x'), label: 'A', hotkey: { id: '', name: 'Anim X' }, length: 0 };
+    const bad = {
+      ...blankModelAction('x'),
+      label: 'A',
+      hotkey: { id: '', name: 'Anim X' },
+      length: 0,
+    };
     expect(modelActionsProblem({ ...section(), actions: [bad] })).toMatch(/length/);
   });
 

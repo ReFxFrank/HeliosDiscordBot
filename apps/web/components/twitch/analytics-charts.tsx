@@ -1,32 +1,31 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 /**
- * Small SVG charts for Twitch analytics. Single-series charts use Twitch
- * purple; the moderation stack uses the first three validated categorical
- * slots (dark mode, checked against the card surface #0f1828).
+ * Small SVG charts for Twitch analytics. Single-series charts are pond green;
+ * the moderation stack is green, gold and cream (far apart in lightness too).
  */
 
-export const SERIES = '#9146ff';
-export const CATEGORICAL = ['#3987e5', '#d95926', '#199e70'] as const;
+export const SERIES = '#3fa566';
+export const CATEGORICAL = ['#2f8f5b', '#e8b84a', '#f4ddd2'] as const;
 const GRID = 'rgba(255,255,255,0.06)';
 const AXIS_TEXT = 'rgba(255,255,255,0.45)';
 
 const fmt = (value: number) => value.toLocaleString('en-US');
 
 /** Track the rendered width so SVG text stays crisp at any size. */
-function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
-  const ref = useRef<T>(null);
+function useWidth<T extends HTMLElement>(): [(el: T | null) => void, number] {
+  // State, not a ref: a chart that starts out empty gets its box only later.
+  const [el, ref] = useState<T | null>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
     observer.observe(el);
     setWidth(el.getBoundingClientRect().width);
     return () => observer.disconnect();
-  }, []);
+  }, [el]);
   return [ref, width];
 }
 
@@ -66,7 +65,7 @@ function Tooltip({
   const left = Math.min(Math.max(x, 70), Math.max(width - 70, 70));
   return (
     <div
-      className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-[var(--color-line)] bg-[var(--color-base-elevated)] px-2.5 py-1.5 text-xs text-[var(--color-fg)] shadow-[0_16px_40px_-16px_rgb(0_0_0/0.8)]"
+      className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-[var(--color-line)] bg-[var(--color-base-elevated)] px-2.5 py-1.5 text-xs text-[var(--color-fg)]"
       style={{ left, top: y - 8 }}
     >
       {children}
@@ -76,7 +75,10 @@ function Tooltip({
 
 function Empty({ height, children }: { height: number; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-center text-sm text-[var(--color-fg-muted)]" style={{ height }}>
+    <div
+      className="flex items-center justify-center text-sm text-[var(--color-fg-muted)]"
+      style={{ height }}
+    >
       {children}
     </div>
   );
@@ -282,7 +284,7 @@ export function LineChart({
                 cy={y(active.v)}
                 r={4}
                 fill={SERIES}
-                stroke="#0f1828"
+                stroke="#17181b"
                 strokeWidth={2}
               />
             </>
@@ -299,7 +301,8 @@ export function LineChart({
       )}
       {active && (
         <Tooltip x={x(active.t)} y={y(active.v)} width={width}>
-          <span className="text-[var(--color-fg-muted)]">{label(active.t)}</span> · <b>{fmt(active.v)}</b> {unit}
+          <span className="text-[var(--color-fg-muted)]">{label(active.t)}</span> ·{' '}
+          <b>{fmt(active.v)}</b> {unit}
         </Tooltip>
       )}
     </div>
@@ -445,6 +448,9 @@ export function StackedBarChart({
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+const clock = (hour: number) => `${hour % 12 || 12} ${hour % 24 < 12 ? 'AM' : 'PM'}`;
 
 /**
  * Chat messages by weekday × hour in the viewer's own time zone. `hours` are
@@ -464,51 +470,45 @@ export function HourHeatmap({ hours }: { hours: [number, number][] }) {
   if (!grid) return <Empty height={190}>Loading…</Empty>;
   const max = Math.max(...grid.flat());
   if (max === 0) return <Empty height={190}>No chat yet.</Empty>;
-  const cell = (v: number) => (v === 0 ? 0.04 : 0.15 + 0.85 * (v / max));
+  const flat = grid.flat().indexOf(max);
+  const busiest = `Busiest on ${DAY_NAMES[Math.floor(flat / 24)]}s from ${clock(flat % 24)} to ${clock((flat % 24) + 1)}.`;
   return (
-    <div className="relative">
-      <div
-        className="grid gap-[2px]"
-        style={{ gridTemplateColumns: '32px repeat(24, minmax(0, 1fr))' }}
-      >
+    <div className="flex flex-col gap-3">
+      <div className="heat" role="img" aria-label={`Chat by weekday and hour. ${busiest}`}>
         {grid.map((row, day) => (
           <div key={day} className="contents">
-            <div className="pr-1 text-right text-2xs leading-5 text-[var(--color-fg-muted)]">{DAYS[day]}</div>
+            <span>{DAYS[day]}</span>
             {row.map((v, hour) => (
-              <div
+              <span
                 key={hour}
-                className="h-5 rounded-[3px]"
-                style={{
-                  background: SERIES,
-                  opacity: cell(v),
-                  outline:
-                    hover?.day === day && hover.hour === hour ? '1px solid white' : undefined,
-                }}
+                className="hc"
+                data-on={v > 0}
+                style={
+                  {
+                    '--z': 0.35 + 0.65 * Math.sqrt(v / max),
+                    '--o': 0.35 + 0.65 * (v / max),
+                    '--t': `${(day * 67 + hour * 41) % 360}deg`,
+                  } as CSSProperties
+                }
                 onMouseEnter={() => setHover({ day, hour })}
                 onMouseLeave={() => setHover(null)}
               />
             ))}
+            <span className="tot">{fmt(row.reduce((a, b) => a + b, 0))}</span>
           </div>
         ))}
-        <div />
+        <span />
         {Array.from({ length: 24 }, (_, hour) => (
-          <div key={hour} className="text-center text-2xs text-[var(--color-fg-muted)]">
-            {hour % 3 === 0
-              ? hour === 0
-                ? '12a'
-                : hour === 12
-                  ? '12p'
-                  : hour < 12
-                    ? `${hour}a`
-                    : `${hour - 12}p`
-              : ''}
-          </div>
+          <span key={hour} className={`hr${hour % 6 ? ' alt' : ''}`}>
+            {hour % 3 === 0 ? clock(hour) : ''}
+          </span>
         ))}
+        <span className="tot hr">in all</span>
       </div>
-      <p className="mt-2 h-4 text-xs text-[var(--color-fg-muted)]">
+      <p className="text-sm text-[var(--color-fg-secondary)]">
         {hover
-          ? `${DAYS[hover.day]} ${hover.hour === 0 ? 12 : hover.hour > 12 ? hover.hour - 12 : hover.hour}${hover.hour < 12 ? 'am' : 'pm'}: ${fmt(grid[hover.day]![hover.hour]!)} messages`
-          : 'Your local time. Brighter = busier.'}
+          ? `${DAY_NAMES[hover.day]}, ${clock(hover.hour)}: ${fmt(grid[hover.day]![hover.hour]!)} messages`
+          : `${busiest} Bigger and brighter pads mean more chat. Your local time.`}
       </p>
     </div>
   );

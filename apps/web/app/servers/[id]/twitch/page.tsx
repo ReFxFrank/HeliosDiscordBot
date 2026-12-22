@@ -1,12 +1,26 @@
-import { TWITCH_BOT_ACCOUNT_ID, guildBroadcasterAccount, prisma } from '@refx/database';
+import Link from 'next/link';
+import { LayoutGrid, Megaphone } from 'lucide-react';
+import {
+  TWITCH_BOT_ACCOUNT_ID,
+  guildBroadcasterAccount,
+  pendingRedemptionCount,
+  pendingRedemptions,
+  prisma,
+} from '@refx/database';
 import { auth } from '../../../../auth';
 import { isOwner } from '../../../../lib/auth-guards';
 import { loadTwitchPage } from '../../../../lib/twitch-page';
 import { twitchConfigured } from '../../../../lib/twitch-oauth';
 import { TwitchOverview } from '../../../../components/twitch/overview';
-import { PageHeader } from '../../../../components/twitch/ui';
+import { PageHeader } from '../../../../components/ui/page-header';
+import { buttonClass } from '../../../../components/ui/button';
+import { dashboardHref } from '../../../../lib/dashboard-paths';
+import { redemptionChecking } from '../../../../lib/twitch-rewards';
+import { ttsAgo, ttsSourceLabel } from '../../../../lib/twitch-tts';
 
 export const dynamic = 'force-dynamic';
+
+const WAITING_SHOWN = 3;
 
 const NOTICES: Record<string, { ok: boolean; text: string }> = {
   'bot-connected': { ok: true, text: 'Bot account connected. It joins chat within a few seconds.' },
@@ -60,7 +74,7 @@ export default async function TwitchOverviewPage({
   // actions check this again server-side).
   const session = await auth();
   const canChangeBot = Boolean(session && isOwner(session));
-  const [bot, broadcaster] = await Promise.all([
+  const [bot, broadcaster, stream, voice, voiceTotal, rewards, rewardTotal] = await Promise.all([
     prisma.twitchAccount.findUnique({
       where: { id: TWITCH_BOT_ACCOUNT_ID },
       select: { login: true, displayName: true },
@@ -70,14 +84,41 @@ export default async function TwitchOverviewPage({
     guildBroadcasterAccount(prisma, id, config.channel ?? null).then((row) =>
       row ? { login: row.login, displayName: row.displayName } : null,
     ),
+    // The stream that is on, or else the last one.
+    prisma.twitchStream.findFirst({ where: { guildId: id }, orderBy: { startedAt: 'desc' } }),
+    prisma.twitchTtsMessage.findMany({
+      where: { guildId: id, status: 'pending' },
+      orderBy: { createdAt: 'asc' },
+      take: WAITING_SHOWN,
+    }),
+    prisma.twitchTtsMessage.count({ where: { guildId: id, status: 'pending' } }),
+    pendingRedemptions(id, WAITING_SHOWN),
+    pendingRedemptionCount(id),
   ]);
+  const now = new Date();
+  const categories = (stream?.categories as { name: string }[] | null) ?? [];
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader title="Twitch Chat Bot">
-        A Fossabot-style bot in your Twitch chat: commands, keywords, timers, spam filters, alerts,
-        quotes, counters and song requests. It chats as its own Twitch account.
-      </PageHeader>
+    <div className="pg-overview flex flex-col gap-6">
+      <PageHeader
+        // The buttons wrap on a narrow phone instead of running off the side.
+        className="[&>div]:max-w-full"
+        title="Tonight"
+        description="What’s on air and anything waiting for you."
+        actions={
+          <>
+            <Link
+              href={dashboardHref(id, '/twitch/controls')}
+              className={buttonClass('secondary', 'md')}
+            >
+              <Megaphone aria-hidden className="h-4 w-4" /> Shout someone out
+            </Link>
+            <Link href={dashboardHref(id, '/twitch/deck')} className={buttonClass('primary', 'md')}>
+              <LayoutGrid aria-hidden className="h-4 w-4" /> Open Frog Deck
+            </Link>
+          </>
+        }
+      />
       <TwitchOverview
         guildId={id}
         enabled={enabled}
@@ -87,6 +128,38 @@ export default async function TwitchOverviewPage({
         broadcaster={broadcaster}
         twitchReady={twitchConfigured()}
         notice={notice(twitch)}
+        stream={
+          stream && {
+            startedAt: stream.startedAt.getTime(),
+            ended: stream.endedAt !== null,
+            title: stream.title,
+            category: categories[categories.length - 1]?.name ?? null,
+            samples: (stream.samples as [number, number][] | null) ?? [],
+            avgViewers: stream.avgViewers,
+            peakViewers: stream.peakViewers,
+            messages: stream.messages,
+            follows: stream.follows,
+          }
+        }
+        waiting={{
+          voice: voice.map((row) => ({
+            id: row.id,
+            who: row.userName,
+            meta: `${ttsSourceLabel(row.source)}, ${ttsAgo(row.createdAt, now)}`,
+            text: row.text,
+          })),
+          voiceTotal,
+          rewards: rewards.map((row) => ({
+            id: row.id,
+            who: row.displayName,
+            meta: ttsAgo(row.createdAt, now),
+            text: row.input ? `${row.rewardTitle}: ${row.input}` : row.rewardTitle,
+            cost: row.cost,
+            checking: redemptionChecking(row),
+          })),
+          rewardTotal,
+          currency: config.points.name.trim() || 'points',
+        }}
         counts={{
           commands: config.commands.length,
           keywords: config.keywords.length,

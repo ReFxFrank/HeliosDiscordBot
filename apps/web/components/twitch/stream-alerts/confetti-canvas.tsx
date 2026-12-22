@@ -23,6 +23,8 @@ interface Piece {
   wobble: number;
   color: string;
   round: boolean;
+  /** Which of the pond's shapes it is (null: a bit of paper). */
+  shape: number | null;
 }
 
 // Speeds are in canvas heights per second, so any canvas size moves alike.
@@ -35,12 +37,23 @@ const FALL_SPEED = 0.22;
 /** How fast sideways speed dies away (per second). */
 const AIR = 1.5;
 
+/** The pond's own confetti, about 20 across: a leaf, a star and a blossom. */
+const POND_SHAPES = [
+  'M0 -11 C9 -5 9 6 0 11 C-9 6 -9 -5 0 -11 Z',
+  'M0 -10 L2.9 -3.6 L9.9 -2.8 L4.7 2 L6.1 8.9 L0 5.4 L-6.1 8.9 L-4.7 2 L-9.9 -2.8 L-2.9 -3.6 Z',
+  'M0 -11 a4.8 4.8 0 1 0 .01 0 Z M5.9 -6.72 a4.8 4.8 0 1 0 .01 0 Z M3.64 .22 a4.8 4.8 0 1 0 .01 0 Z M-3.64 .22 a4.8 4.8 0 1 0 .01 0 Z M-5.9 -6.72 a4.8 4.8 0 1 0 .01 0 Z',
+];
+const POND_OUTLINE = '#4A2C24';
+
 export function ConfettiCanvas({
   colors,
   particles,
   mode,
   active = true,
   playKey,
+  shapes = 'paper',
+  origin,
+  delayMs = 0,
 }: {
   colors: readonly string[];
   /** Pieces at once (burst: in total). */
@@ -51,11 +64,19 @@ export function ConfettiCanvas({
   active?: boolean;
   /** A new value starts a new burst. */
   playKey?: string | number;
+  /** Bits of paper, or the pond's outlined leaves, stars and blossoms. */
+  shapes?: 'paper' | 'pond';
+  /** Where a burst pops, 0 to 1 across and down (just under the middle if left out). */
+  origin?: { x: number; y: number };
+  /** Wait this long before a burst. */
+  delayMs?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
   const palette = colors.length > 0 ? colors.join(',') : '#FFFFFF';
+  const popX = origin?.x ?? 0.5;
+  const popY = origin?.y ?? 0.55;
   const count = Math.max(0, Math.min(LIGHT_CONFETTI_MAX_PARTICLES, Math.round(particles)));
 
   useEffect(() => {
@@ -78,6 +99,8 @@ export function ConfettiCanvas({
     observer?.observe(canvas);
 
     const scale = () => height / 1080;
+    const pond = shapes === 'pond' ? POND_SHAPES.map((path) => new Path2D(path)) : [];
+    const shapeOf = () => (pond.length > 0 ? Math.floor(Math.random() * pond.length) : null);
     const make = (burst: boolean): Piece => {
       const s = scale();
       const color = colorList[Math.floor(Math.random() * colorList.length)] ?? '#FFFFFF';
@@ -85,8 +108,8 @@ export function ConfettiCanvas({
         const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.9;
         const speed = (0.7 + Math.random() * 0.6) * height;
         return {
-          x: width / 2 + (Math.random() - 0.5) * width * 0.1,
-          y: height * 0.55,
+          x: width * popX + (Math.random() - 0.5) * width * 0.1,
+          y: height * popY,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           size: (8 + Math.random() * 10) * s,
@@ -95,6 +118,7 @@ export function ConfettiCanvas({
           wobble: Math.random() * Math.PI * 2,
           color,
           round: Math.random() < 0.3,
+          shape: shapeOf(),
         };
       }
       return {
@@ -108,6 +132,7 @@ export function ConfettiCanvas({
         wobble: Math.random() * Math.PI * 2,
         color,
         round: Math.random() < 0.3,
+        shape: shapeOf(),
       };
     };
 
@@ -148,7 +173,18 @@ export function ConfettiCanvas({
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
         ctx.fillStyle = p.color;
-        if (p.round) {
+        const shape = p.shape === null ? undefined : pond[p.shape];
+        if (shape) {
+          // A leaf turning over as it falls, with the same outline as every sticker.
+          const size = p.size / 8;
+          const turn = Math.cos(p.wobble * 0.5);
+          ctx.scale(size * (turn < 0 ? -1 : 1) * Math.max(0.25, Math.abs(turn)), size);
+          ctx.lineWidth = 3.2;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = POND_OUTLINE;
+          ctx.stroke(shape);
+          ctx.fill(shape);
+        } else if (p.round) {
           ctx.beginPath();
           ctx.arc(0, 0, p.size * 0.4, 0, Math.PI * 2);
           ctx.fill();
@@ -171,7 +207,12 @@ export function ConfettiCanvas({
         frame = 0;
       }
     };
-    frame = requestAnimationFrame(step);
+    const begin = () => {
+      last = performance.now();
+      frame = requestAnimationFrame(step);
+    };
+    const wait = delayMs > 0 ? setTimeout(begin, delayMs) : null;
+    if (wait === null) begin();
 
     // Rain switched back on after it stopped: start the loop again.
     const restart =
@@ -185,11 +226,12 @@ export function ConfettiCanvas({
         : null;
 
     return () => {
+      if (wait !== null) clearTimeout(wait);
       if (frame) cancelAnimationFrame(frame);
       if (restart) clearInterval(restart);
       observer?.disconnect();
     };
-  }, [count, mode, palette, playKey]);
+  }, [count, mode, palette, playKey, shapes, popX, popY, delayMs]);
 
   return (
     <canvas

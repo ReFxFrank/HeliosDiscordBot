@@ -6,10 +6,11 @@ export type ButtonSize = 'sm' | 'md';
 
 /*
  * The pond's own button (n-btn in pond.css: a press gives, a ripple spreads).
- * Its height is a utility here so the many callers that pass one still win.
+ * Its height is a utility here so the many callers that pass one still win,
+ * except on a phone, where every button is a finger tall.
  */
 const BASE =
-  'n-btn min-h-0 shrink-0 disabled:pointer-events-none disabled:opacity-60 aria-disabled:opacity-60';
+  'n-btn min-h-0 max-[760px]:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px] shrink-0 disabled:pointer-events-none disabled:opacity-60 aria-disabled:opacity-60';
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary: 'n-btn-go',

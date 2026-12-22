@@ -1,9 +1,7 @@
 'use client';
 
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -43,6 +41,18 @@ import {
   u,
 } from '../../../lib/stream-alert-motion';
 import { ConfettiCanvas } from './confetti-canvas';
+import { ForceMotion, Motion } from './motion-layer';
+import {
+  KeepPlaying,
+  POND_CONFETTI,
+  STICKER_KEYFRAMES,
+  StickerTopper,
+  occasionOf,
+  stickerCardStyle,
+  stickerText,
+  stillAsMade,
+  wearsStickers,
+} from './stickers';
 
 /**
  * One Stream Alert as it shows on stream. The OBS overlay, the dashboard's
@@ -51,61 +61,18 @@ import { ConfettiCanvas } from './confetti-canvas';
  * fetches anything. Text is rendered by renderStreamAlertTemplate in one
  * pass and escaped by React, so viewer names can't become markup or expand
  * other variables.
+ *
+ * An alert that still has the colours it was made with wears the pond's day
+ * stickers (stickers.tsx). One with its own colours or picture never does.
  */
+
+export { Motion };
 
 const { width: CANVAS_W, height: CANVAS_H } = STREAM_ALERTS_SOURCE_SIZE;
 
 /** The keyframes every alert, party and light layer uses (render once per page; repeats are harmless). */
 export function StreamAlertStyles() {
-  return <style>{STREAM_ALERT_KEYFRAMES}</style>;
-}
-
-/**
- * Whether animations here must win over the dashboard's global
- * `prefers-reduced-motion` rule (globals.css squashes every animation to
- * 0.001 ms). True on the OBS overlay: the motion is for the viewers, and a
- * streamer whose Windows has animations off would otherwise get frozen,
- * colourless lights. False in previews, where the person looking chose it.
- */
-const ForceMotion = createContext(false);
-
-/**
- * A div with a CSS animation (and transition) that, on the overlay, is set as
- * an inline `!important` so the global reduced-motion rule can't flatten it.
- * In previews it's a plain inline style.
- */
-export function Motion({
-  animation,
-  transition,
-  style,
-  children,
-  onAnimationEnd,
-}: {
-  animation?: string | null;
-  transition?: string | null;
-  style?: CSSProperties;
-  children?: ReactNode;
-  onAnimationEnd?: (event: AnimationEvent<HTMLDivElement>) => void;
-}) {
-  const force = useContext(ForceMotion);
-  const ref = useCallback(
-    (el: HTMLDivElement | null) => {
-      if (!el || !force) return;
-      if (animation) el.style.setProperty('animation', animation, 'important');
-      else el.style.removeProperty('animation');
-      if (transition) el.style.setProperty('transition', transition, 'important');
-      else el.style.removeProperty('transition');
-    },
-    [force, animation, transition],
-  );
-  const own: CSSProperties = force
-    ? {}
-    : { animation: animation ?? undefined, transition: transition ?? undefined };
-  return (
-    <div ref={ref} style={{ ...style, ...own }} onAnimationEnd={onAnimationEnd}>
-      {children}
-    </div>
-  );
+  return <style>{STREAM_ALERT_KEYFRAMES + STICKER_KEYFRAMES}</style>;
 }
 
 /**
@@ -424,15 +391,33 @@ export function StreamAlertView({
   const message = design.text.message.trim();
   const showText = layout !== 'image-only' && Boolean(title || message);
   const scale = Math.min(200, Math.max(10, design.media.scale));
-  const backdrop = showText || showMedia ? backdropStyle(design.backdrop) : {};
+  const stickers = showText && wearsStickers(design);
+  const occasion = occasionOf(vars);
+  const text = stickers ? stickerText(design.text, occasion) : design.text;
+  const backdrop: CSSProperties = stickers
+    ? stickerCardStyle(design.backdrop.radius)
+    : showText || showMedia
+      ? backdropStyle(design.backdrop)
+      : {};
   const side = layout === 'side-image-left' || layout === 'side-image-right';
-  const over = layout === 'text-over-image';
+  // Without a picture there's nothing to lie over: the card has to grow with its words.
+  const over = layout === 'text-over-image' && !stickers;
 
   const effect = design.extras.effect;
   const effectColors =
     design.extras.effectColors.length > 0
       ? design.extras.effectColors
-      : [design.text.highlight, design.backdrop.color, '#FFFFFF'];
+      : stickers
+        ? POND_CONFETTI
+        : [design.text.highlight, design.backdrop.color, '#FFFFFF'];
+
+  // Someone sits on the card, if there's room for them above it.
+  const frogSize = Math.min(190, Math.max(84, design.text.size * 2.5));
+  const cardHalf =
+    50 + design.text.size * ((title ? 0.6 : 0) + (message ? 0.4 : 0)) * (stickers ? 1 : 0);
+  const roomAbove = (design.position.y / 100) * CANVAS_H - cardHalf;
+  const topper = stickers && roomAbove > frogSize * 0.95;
+  const landsAt = Math.round(inMs * 0.55);
 
   const mediaNode =
     showMedia && mediaUrl ? (
@@ -470,13 +455,22 @@ export function StreamAlertView({
       }
     >
       {title && (
-        <p style={alertTextStyle(design.text)}>
-          <AlertText template={title} vars={vars} highlight={design.text.highlight} />
+        <p style={alertTextStyle(text)}>
+          <AlertText template={title} vars={vars} highlight={text.highlight} />
         </p>
       )}
       {message && (
-        <p style={{ ...alertTextStyle(design.text, 0.6), marginTop: title ? u(10) : 0 }}>
-          <AlertText template={message} vars={vars} highlight={design.text.highlight} />
+        <p
+          style={{
+            ...alertTextStyle(text, 0.6),
+            // On the card the second line is quieter than the first.
+            ...(stickers && text.weight === 800
+              ? { fontWeight: streamAlertFontWeight(text.font, 600) }
+              : {}),
+            marginTop: title ? u(10) : 0,
+          }}
+        >
+          <AlertText template={message} vars={vars} highlight={text.highlight} />
         </p>
       )}
     </div>
@@ -503,7 +497,27 @@ export function StreamAlertView({
     >
       <StreamAlertStyles />
       {effect === 'confetti' && !reduceMotion && phase !== 'out' && (
-        <ConfettiCanvas colors={effectColors} particles={160} mode="burst" playKey={playKey} />
+        <ConfettiCanvas
+          colors={effectColors}
+          particles={160}
+          mode="burst"
+          playKey={playKey}
+          shapes={stickers ? 'pond' : 'paper'}
+        />
+      )}
+      {/* A few leaves as the frog lands, only while the alert is still as it was made. */}
+      {topper && stillAsMade(design) && !reduceMotion && phase !== 'out' && (
+        <KeepPlaying>
+          <ConfettiCanvas
+            colors={POND_CONFETTI}
+            particles={10}
+            mode="burst"
+            playKey={playKey}
+            shapes="pond"
+            origin={{ x: design.position.x / 100, y: roomAbove / CANVAS_H }}
+            delayMs={landsAt + 640}
+          />
+        </KeepPlaying>
       )}
       <div style={canvasBoxStyle(design.position)}>
         <Motion
@@ -539,6 +553,18 @@ export function StreamAlertView({
               {mediaNode}
               {textNode}
             </div>
+            {topper && (
+              <KeepPlaying>
+                <StickerTopper
+                  occasion={occasion}
+                  vars={vars}
+                  size={frogSize}
+                  delay={landsAt}
+                  align={design.text.align}
+                  still={reduceMotion}
+                />
+              </KeepPlaying>
+            )}
             {effect === 'sparkles' && !reduceMotion && (
               <Sparkles colors={effectColors} seed={String(playKey ?? 'alert')} />
             )}

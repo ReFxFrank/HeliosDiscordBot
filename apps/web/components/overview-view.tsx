@@ -1,12 +1,11 @@
-import type { ReactNode } from 'react';
-import { Blocks, Gavel, Users } from 'lucide-react';
 import { BRAND } from '@refx/shared';
 import { ModuleGrid } from './module-grid';
 import { QuickSetup } from './quick-setup';
 import { Card } from './ui/glass-card';
-import { Badge } from './ui/badge';
+import { Badge, type BadgeTone } from './ui/badge';
 import { EmptyState } from './ui/empty-state';
 import { PageHeader } from './ui/page-header';
+import './discord/overview.css';
 
 export interface OverviewCase {
   caseNumber: number;
@@ -15,10 +14,25 @@ export interface OverviewCase {
   createdAt: Date;
 }
 
+function caseTone(type: string): BadgeTone {
+  if (/BAN|KICK/.test(type) && !type.startsWith('UN')) return 'danger';
+  if (/WARN/.test(type)) return 'warning';
+  if (/TIMEOUT|MUTE/.test(type)) return 'info';
+  return 'neutral';
+}
+
+const day = (date: Date): string =>
+  date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
 /**
- * The server Overview: header, stat tiles, the first-run quick setup, the
- * module grid and recent moderation. Presentation only; the page loads the
- * data (the dev preview passes mock data).
+ * The server Overview: the name and its three numbers, the pond of modules, the
+ * first-run quick setup and recent moderation. Presentation only; the page loads
+ * the data (the dev preview passes mock data).
  */
 export function OverviewView({
   guildId,
@@ -45,122 +59,76 @@ export function OverviewView({
   recentCases: OverviewCase[];
   showQuickSetup: boolean;
 }) {
-  const share = moduleTotal > 0 ? Math.min(1, enabledCount / moduleTotal) : 0;
-
   return (
-    <div className="flex flex-col gap-8">
+    <div className="pg-server flex flex-col gap-6">
       <PageHeader
-        eyebrow="Overview"
         title={guildName ?? guildId}
-        description={`Everything ${BRAND.name} does for ${BRAND.community}, in one place.`}
-        motif
-      />
-
-      <section aria-label="At a glance" className="grid gap-4 sm:grid-cols-3">
-        <StatTile icon={<Users className="h-4 w-4" />} label="Members">
-          {memberCount.toLocaleString()}
-        </StatTile>
-        <StatTile
-          icon={<Blocks className="h-4 w-4" />}
-          label="Modules on"
-          footer={
-            <div
-              className="h-1 w-full overflow-hidden rounded-full bg-[var(--color-surface-raised)]"
-              role="meter"
-              aria-label="Modules turned on"
-              aria-valuemin={0}
-              aria-valuemax={moduleTotal}
-              aria-valuenow={enabledCount}
-            >
-              <div
-                className="h-full rounded-full bg-[var(--color-accent)]"
-                style={{ width: `${Math.round(share * 100)}%` }}
-              />
+        description={`Everything ${BRAND.name} does for your Discord. Open leaves are on, folded ones are off.`}
+        actions={
+          <dl className="facts" aria-label="At a glance">
+            <div>
+              <dt>members</dt>
+              <dd>{memberCount.toLocaleString()}</dd>
             </div>
-          }
-        >
-          {enabledCount}
-          <span className="ml-1 text-base font-medium text-[var(--color-fg-subtle)]">
-            / {moduleTotal}
-          </span>
-        </StatTile>
-        <StatTile icon={<Gavel className="h-4 w-4" />} label="Moderation cases">
-          {caseCount.toLocaleString()}
-        </StatTile>
-      </section>
-
-      {showQuickSetup && <QuickSetup guildId={guildId} guildName={guildName ?? 'your server'} />}
+            <div>
+              <dt>modules on</dt>
+              <dd
+                role="meter"
+                aria-label="Modules turned on"
+                aria-valuemin={0}
+                aria-valuemax={moduleTotal}
+                aria-valuenow={enabledCount}
+              >
+                {enabledCount} <i>of {moduleTotal}</i>
+              </dd>
+            </div>
+            <div>
+              <dt>moderation cases</dt>
+              <dd>{caseCount.toLocaleString()}</dd>
+            </div>
+          </dl>
+        }
+      />
 
       <ModuleGrid guildId={guildId} enabled={enabled} disabledModules={disabledModules} />
 
-      <section className="flex flex-col gap-3">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-base font-semibold text-[var(--color-fg)]">Recent moderation</h2>
-          {caseCount > 0 && (
-            <span className="text-xs text-[var(--color-fg-subtle)]">
-              Latest {recentCases.length} of {caseCount.toLocaleString()}
-            </span>
-          )}
-        </div>
-        <Card className="overflow-hidden">
-          {recentCases.length === 0 ? (
-            <EmptyState
-              title="All quiet on the pond"
-              description="No moderation cases yet. Warnings, timeouts and bans will show up here."
-            />
-          ) : (
-            <ul className="divide-y divide-[var(--color-line-soft)]">
-              {recentCases.map((c) => (
-                <li
-                  key={c.caseNumber}
-                  className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm"
-                >
-                  <span className="w-12 font-mono text-[var(--color-fg-subtle)]">
-                    #{c.caseNumber}
-                  </span>
-                  <Badge>{c.type}</Badge>
-                  <span className="min-w-0 truncate font-mono text-[var(--color-fg-secondary)]">
-                    {c.targetId}
-                  </span>
-                  <time
-                    dateTime={c.createdAt.toISOString()}
-                    className="ml-auto text-xs tabular-nums text-[var(--color-fg-subtle)]"
-                  >
-                    {c.createdAt.toISOString().slice(0, 10)}
-                  </time>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </section>
-    </div>
-  );
-}
+      <div className={showQuickSetup ? 'low two' : 'low'}>
+        {showQuickSetup && (
+          <QuickSetup guildId={guildId} guildName={guildName ?? 'your server'} enabled={enabled} />
+        )}
 
-function StatTile({
-  icon,
-  label,
-  footer,
-  children,
-}: {
-  icon: ReactNode;
-  label: string;
-  footer?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <Card className="flex flex-col gap-3 p-5">
-      <div className="flex items-center gap-2.5 text-sm text-[var(--color-fg-muted)]">
-        <span className="grid h-7 w-7 place-items-center rounded-md bg-[var(--color-surface-raised)] text-[var(--color-fg-secondary)]">
-          {icon}
-        </span>
-        {label}
+        <Card className="overflow-hidden">
+          <section aria-labelledby="recent-mod">
+            <div className="n-card-h">
+              <h2 id="recent-mod" className="n-h2">
+                Recent moderation
+              </h2>
+              {caseCount > 0 && (
+                <span className="n-hint">
+                  Latest {recentCases.length} of {caseCount.toLocaleString()}
+                </span>
+              )}
+            </div>
+            {recentCases.length === 0 ? (
+              <EmptyState
+                title="All quiet on the pond"
+                description="No moderation cases yet. Warnings, timeouts and bans will show up here."
+              />
+            ) : (
+              <ul className="cases">
+                {recentCases.map((c) => (
+                  <li key={c.caseNumber}>
+                    <span className="no">#{c.caseNumber}</span>
+                    <Badge tone={caseTone(c.type)}>{c.type}</Badge>
+                    <span className="who">{c.targetId}</span>
+                    <time dateTime={c.createdAt.toISOString()}>{day(c.createdAt)}</time>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </Card>
       </div>
-      <p className="text-3xl font-semibold tracking-tight tabular-nums text-[var(--color-fg)]">
-        {children}
-      </p>
-      {footer}
-    </Card>
+    </div>
   );
 }

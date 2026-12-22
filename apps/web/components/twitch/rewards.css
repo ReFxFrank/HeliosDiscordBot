@@ -1,0 +1,222 @@
+/* The Rewards page: waiting orders hang as tickets on a rail. */
+@layer components {
+  :where(.pg-rewards) {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  :where(.pg-rewards) [role='tabpanel']:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  :where(.pg-rewards) .rw-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  :where(.pg-rewards) .rw-on {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 500;
+  }
+  @media (max-width: 640px) {
+    /* Four tabs don't fit: a second row, so the last one isn't out of sight. */
+    .night :where(.pg-rewards) .n-tabs {
+      flex-wrap: wrap;
+    }
+  }
+  .rq {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .rq-scene {
+    overflow: hidden;
+    border: 1px solid #20382a;
+    border-radius: 16px;
+    background: #0f1713;
+  }
+  .rq-error {
+    padding: 12px 20px 0;
+    color: #ff9191;
+    font-size: 14px;
+  }
+  .rq-rail {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(268px, 100%), 1fr));
+    align-items: start;
+    gap: 34px 22px;
+    padding: 44px 22px 28px;
+    /* The rail the pegs hang from. */
+    background: linear-gradient(
+      transparent 32px,
+      #4a2c24 32px 35px,
+      #cf9a6b 35px 41px,
+      #4a2c24 41px 44px,
+      transparent 44px
+    );
+  }
+  .rq-ticket {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 26px 18px 16px;
+    border: 4px solid #4a2c24;
+    border-radius: 16px;
+    background: #fffaf0;
+    color: #2b1a15;
+    overflow-wrap: anywhere;
+    transform-origin: 50% -12px;
+    animation: rq-hang 0.7s ease-out both;
+  }
+  @keyframes rq-hang {
+    0% {
+      opacity: 0;
+      transform: translateY(-18px) rotate(-4deg);
+    }
+    45% {
+      opacity: 1;
+      transform: rotate(2.5deg);
+    }
+    70% {
+      transform: rotate(-1deg);
+    }
+  }
+  .rq-peg {
+    position: absolute;
+    top: -16px;
+    left: 50%;
+    width: 42px;
+    height: 28px;
+    translate: -50% 0;
+    border: 3px solid #4a2c24;
+    border-radius: 8px;
+    background: #e9a595;
+  }
+  .rq-title {
+    font: 600 20px/1.2 var(--display);
+  }
+  .rq-who {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+  }
+  .rq-face {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 2px solid #4a2c24;
+    border-radius: 50%;
+    background: #cfe3c0;
+    font: 600 13px/1 var(--display);
+  }
+  .rq-said {
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: #f6ead8;
+    font-size: 14px;
+  }
+  .rq-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    color: #6b514a;
+    font-size: 13.5px;
+  }
+  .rq-meta b {
+    color: #2b1a15;
+  }
+  .rq-do {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rq-btn,
+  .rq-check {
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font: 600 15px/1 var(--display);
+  }
+  .rq-btn {
+    white-space: nowrap;
+    border: 3px solid #4a2c24;
+    background: #fff;
+    color: #2b1a15;
+    box-shadow: 0 3px 0 #4a2c24;
+  }
+  .rq-btn:active:not(:disabled) {
+    translate: 0 2px;
+    box-shadow: 0 1px 0 #4a2c24;
+  }
+  .rq-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  .rq-go {
+    background: #35693d;
+    color: #fff;
+  }
+  .rq-check {
+    border: 2px dashed #6b514a;
+    color: #4a352f;
+  }
+  .rq-none {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 32px 20px 24px;
+    color: #b9c4bc;
+    font: 500 18px/1.3 var(--display);
+  }
+  .rq-host {
+    position: absolute;
+    right: 24px;
+    bottom: 100%;
+    margin-bottom: 9px;
+    pointer-events: none;
+  }
+  @media (max-width: 1280px) {
+    .rq-host {
+      display: none;
+    }
+  }
+  .rq-counter {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    padding: 14px 22px;
+    border-top: 14px solid #cf9a6b;
+    background: #b98058;
+    color: #2b1a15;
+  }
+  .night .rq-counter h3 {
+    color: #2b1a15;
+    font: 600 16px/1.3 var(--display);
+  }
+  .rq-counter p {
+    font-size: 13px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rq-ticket {
+      animation: none;
+    }
+  }
+}

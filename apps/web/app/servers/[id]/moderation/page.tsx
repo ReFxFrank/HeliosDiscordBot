@@ -25,12 +25,13 @@ export default async function ModerationConfigPage({
   const initial = moderationConfigSchema.parse(row?.config ?? {});
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Moderation"
         description={
           <>
-            Roles, immunity, logging, ban behavior, and warn escalation. Saved changes reach the bot in ~1s.
+            Roles, immunity, logging, ban behavior, and warn escalation. Saved changes reach the bot
+            in ~1s.
           </>
         }
       />

@@ -64,7 +64,7 @@ export const DESIGN_PRESETS = [
   {
     id: 'pond-card',
     label: 'Pond Card',
-    description: 'A green card with a friendly bounce.',
+    description: 'A cream sticker card with a frog on top.',
     design: {
       backdrop: { style: 'card', color: '#1D7A4B', opacity: 90, radius: 24 },
       text: { font: 'fredoka', size: 56, color: '#FFFFFF', highlight: '#A6F28B', weight: 800 },

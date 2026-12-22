@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { ChevronDown, GripVertical, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
+import { ChevronDown, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
 import {
+  BRAND,
   rolePanelProblems,
   rolePanelModes,
   rolePanelTypes,
@@ -17,12 +18,10 @@ import {
   redeployRolePanel,
   updateRolePanel,
 } from '../lib/panel-actions';
-import { GlassCard } from './ui/glass-card';
-import { EmptyState } from './ui/empty-state';
 import { buttonClass } from './ui/button';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
-import { MessagePreviewShell } from './ui/embed-builder';
+import { DcChannel, DcEmbed, DcMessage } from './discord/dc';
 
 export interface PanelSummary {
   id: string;
@@ -67,7 +66,13 @@ const emptyForm: FormState = {
 const MODE_HINT: Record<RolePanelMode, string> = {
   NORMAL: 'Members can toggle any role on or off.',
   UNIQUE: 'Only one role from this panel at a time (picking a new one drops the old).',
-  VERIFY: 'One-way — the role can be claimed but not removed here.',
+  VERIFY: 'One way: the role can be claimed but not removed here.',
+};
+
+const MODE_NAMES: Record<RolePanelMode, string> = {
+  NORMAL: 'As many as they like',
+  UNIQUE: 'One at a time',
+  VERIFY: 'Theirs to keep',
 };
 
 /** A short curated palette so the emoji field feels like a picker without a dependency. */
@@ -103,7 +108,9 @@ function EmojiField({ value, onChange }: { value: string; onChange: (v: string) 
         title={value ? `Emoji: ${value}` : 'Emoji (optional)'}
       >
         {custom ? (
-          <span className="truncate px-0.5 text-2xs text-[var(--color-fg-secondary)]">:{custom[1]}:</span>
+          <span className="truncate px-0.5 text-2xs text-[var(--color-fg-secondary)]">
+            :{custom[1]}:
+          </span>
         ) : (
           value || <span className="text-xs text-[var(--color-fg-subtle)]">＋</span>
         )}
@@ -155,46 +162,39 @@ function EmojiField({ value, onChange }: { value: string; onChange: (v: string) 
   );
 }
 
-function PanelPreview({ form }: { form: FormState }) {
+/** The message the bot posts: its embed, then the buttons or the dropdown. */
+function PanelPreview({ form, channel }: { form: FormState; channel: string }) {
   const options = form.options.filter((o) => o.roleId);
   return (
-    <MessagePreviewShell>
-      {(form.title || form.description) && (
-        <div
-          className="mb-2 max-w-[440px] rounded-[4px] bg-[#2b2d31] px-3 py-2.5"
-          style={{ borderLeft: '4px solid var(--color-brand)' }}
-        >
-          {form.title && <div className="mb-1 font-semibold text-white">{form.title}</div>}
-          {form.description && (
-            <div className="whitespace-pre-wrap break-words text-[13px] text-[#dbdee1]/90">
-              {form.description}
-            </div>
-          )}
-        </div>
-      )}
-      {options.length === 0 ? (
-        <p className="text-xs text-[#949ba4]">Add a role to preview the panel.</p>
-      ) : form.type === 'BUTTON' ? (
-        <div className="flex flex-wrap gap-2">
-          {options.map((o, i) => (
-            <span
-              key={i}
-              className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#4e5058] px-3 py-1.5 text-sm font-medium text-white"
-            >
-              {o.emoji && <span>{o.emoji}</span>}
-              {o.label || 'Role'}
-            </span>
-          ))}
-        </div>
-      ) : (
-        <div className="max-w-[440px] rounded-[4px] border border-black/40 bg-[#1e1f22] px-3 py-2 text-sm text-[#dbdee1]/70">
-          <div className="flex items-center justify-between">
-            <span>Select roles…</span>
-            <ChevronDown className="h-4 w-4" />
+    <DcChannel name={channel}>
+      <DcMessage>
+        <DcEmbed
+          spec={{
+            title: form.title || undefined,
+            description: form.description || undefined,
+            footer: BRAND.footer,
+            timestamp: true,
+          }}
+        />
+        {options.length === 0 ? (
+          <p className="dx-empty">Add a role to preview the panel.</p>
+        ) : form.type === 'BUTTON' ? (
+          <div className="dc-row">
+            {options.map((o, i) => (
+              <span key={i} className="dc-btn">
+                {o.emoji && <span>{o.emoji.replace(/^<a?(:\w+:)\d+>$/, '$1')}</span>}
+                {o.label || 'Role'}
+              </span>
+            ))}
           </div>
-        </div>
-      )}
-    </MessagePreviewShell>
+        ) : (
+          <div className="dc-select">
+            <span>Select your roles…</span>
+            <ChevronDown aria-hidden className="h-4 w-4" />
+          </div>
+        )}
+      </DcMessage>
+    </DcChannel>
   );
 }
 
@@ -416,221 +416,248 @@ export function RolePanels({
   const channelLabel = (id: string | null): string =>
     id ? (channels.find((c) => c.id === id)?.name ?? id) : 'no channel';
 
+  function newPanel(): void {
+    // A half-written new panel is kept; an edit is put away.
+    if (form.editingId) discardDraft();
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    formRef.current?.querySelector('input')?.focus({ preventScroll: true });
+  }
+
+  const seg = <T extends string>(
+    label: string,
+    value: T,
+    choices: readonly T[],
+    name: (choice: T) => string,
+    pick: (choice: T) => void,
+  ) => (
+    <div className="n-seg" role="group" aria-label={label}>
+      {choices.map((choice) => (
+        <button
+          key={choice}
+          type="button"
+          aria-pressed={choice === value}
+          onClick={() => pick(choice)}
+        >
+          {name(choice)}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-[var(--color-fg-secondary)]">Panels</h3>
-        {panels.length === 0 ? (
-          <GlassCard>
-            <EmptyState title="No panels yet" description="Create a panel below and it will be posted to the channel you pick." />
-          </GlassCard>
-        ) : (
-          <GlassCard className="divide-y divide-[var(--color-line-soft)] p-0">
-            {panels.map((panel) => (
-              <div key={panel.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-[var(--color-fg)]">{panel.title}</p>
-                  <p className="text-xs text-[var(--color-fg-muted)]">
-                    {panel.type} · {panel.mode} · {panel.options.length} roles · #
-                    {channelLabel(panel.channelId)} ·{' '}
-                    {panel.messageId ? 'deployed' : 'not deployed'}
-                  </p>
-                </div>
+    <div className="dx-page">
+      <section className="flex flex-col gap-2" aria-label="Panels">
+        <div className="dx-cards">
+          {panels.map((panel) => (
+            <article
+              key={panel.id}
+              className="n-card dx-pcard"
+              data-on={form.editingId === panel.id}
+            >
+              <div>
+                <h3>{panel.title}</h3>
+                <p className="dx-hint">
+                  {panel.options.length} {panel.options.length === 1 ? 'role' : 'roles'},{' '}
+                  {panel.type === 'SELECT' ? 'dropdown' : 'buttons'} in #
+                  {channelLabel(panel.channelId)}. {MODE_NAMES[panel.mode as RolePanelMode] ?? ''}
+                </p>
+              </div>
+              <span className={panel.messageId ? 'n-badge is-good' : 'n-badge is-warn'}>
+                {panel.messageId ? 'Posted' : 'Not posted'}
+              </span>
+              <div className="dx-actions">
                 <button
                   type="button"
                   onClick={() => startEditing(panel)}
                   disabled={pending}
-                  title="Edit"
-                  className={`rounded-md border p-1.5 hover:text-[var(--color-fg)] disabled:opacity-40 ${
-                    form.editingId === panel.id
-                      ? 'border-[var(--color-accent-line)] text-[var(--color-fg)]'
-                      : 'border-[var(--color-line)] text-[var(--color-fg-muted)]'
-                  }`}
+                  aria-label={`Edit ${panel.title}`}
+                  className={buttonClass('secondary', 'sm')}
                 >
-                  <Pencil className="h-4 w-4" />
+                  <Pencil aria-hidden className="h-3.5 w-3.5" /> Edit
                 </button>
                 <button
                   type="button"
                   onClick={() => redeploy(panel.id)}
                   disabled={pending || !panel.channelId}
-                  title="Deploy / redeploy"
-                  className="rounded-md border border-[var(--color-line)] p-1.5 text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] disabled:opacity-40"
+                  aria-label={`Post ${panel.title} to Discord`}
+                  className={buttonClass('secondary', 'sm')}
                 >
-                  <Send className="h-4 w-4" />
+                  <Send aria-hidden className="h-3.5 w-3.5" /> Post
                 </button>
                 <button
                   type="button"
                   onClick={() => remove(panel.id)}
                   disabled={pending}
+                  aria-label={`Delete ${panel.title}`}
                   title="Delete"
-                  className="rounded-md border border-[var(--color-danger)]/30 p-1.5 text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 disabled:opacity-40"
+                  className="n-btn n-btn-icon n-btn-bad ml-auto"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 aria-hidden className="h-4 w-4" />
                 </button>
               </div>
-            ))}
-          </GlassCard>
+            </article>
+          ))}
+          <button type="button" className="n-card dx-pcard dx-new" onClick={newPanel}>
+            <Plus aria-hidden className="h-5 w-5" />
+            New panel
+          </button>
+        </div>
+        {panels.length === 0 && (
+          <p className="dx-hint">No panels yet. Fill in the form below to post your first one.</p>
         )}
         {listMessage ? (
           <p
-            className={`mt-2 text-sm ${listMessage.ok ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'}`}
+            role="status"
+            className={`text-sm ${listMessage.ok ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'}`}
           >
             {listMessage.text}
           </p>
         ) : null}
-      </div>
+      </section>
 
-      <div ref={formRef} className="scroll-mt-4">
-        <GlassCard className="flex flex-col gap-4 p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="text-sm font-semibold text-[var(--color-fg-secondary)]">
-              {form.editingId ? `Editing: ${editingTitle}` : 'New panel'}
-            </h3>
-            {form.editingId ? (
-              <button
-                type="button"
-                onClick={discardDraft}
-                className="text-xs text-[var(--color-fg-muted)] underline hover:text-[var(--color-fg)]"
-              >
-                Cancel editing
-              </button>
-            ) : restored ? (
-              <span className="text-xs text-[var(--color-fg-muted)]">
-                Restored your unsaved draft.
+      <div ref={formRef} className="dx-split scroll-mt-20">
+        <div className="dx-col">
+          <section className="n-card" aria-label="Panel settings">
+            <div className="dx-head">
+              <h2 className="n-h2">{form.editingId ? `Editing: ${editingTitle}` : 'New panel'}</h2>
+              {form.editingId ? (
                 <button
                   type="button"
                   onClick={discardDraft}
-                  className="ml-1 underline hover:text-[var(--color-fg)]"
+                  className={buttonClass('secondary', 'sm')}
                 >
-                  Start over
+                  Cancel editing
                 </button>
-              </span>
-            ) : null}
-          </div>
-          <Field label="Title">
-            <input
-              className={inputClass}
-              value={form.title}
-              onChange={(e) => patch({ title: e.target.value })}
-              placeholder="Pick your roles"
-            />
-          </Field>
-          <Field label="Description" hint="Optional text shown above the buttons.">
-            <textarea
-              rows={2}
-              className={inputClass}
-              value={form.description}
-              onChange={(e) => patch({ description: e.target.value })}
-            />
-          </Field>
-          <Field label="Type">
-            <div className="inline-flex rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-0.5">
-              {rolePanelTypes.map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => patch({ type })}
-                  className={`rounded-md px-5 py-1.5 text-sm font-medium transition-colors ${
-                    form.type === type
-                      ? 'bg-[var(--color-accent-strong)] text-[var(--color-on-accent)]'
-                      : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'
-                  }`}
-                >
-                  {type === 'BUTTON' ? 'Buttons' : 'Dropdown'}
-                </button>
-              ))}
+              ) : restored ? (
+                <span className="dx-hint">
+                  Restored your unsaved draft.
+                  <button type="button" onClick={discardDraft} className="ml-1 underline">
+                    Start over
+                  </button>
+                </span>
+              ) : null}
             </div>
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Channel">
-              <ChannelSelect
-                channels={channels}
-                only="text"
-                selected={form.channelId ? [form.channelId] : []}
-                onChange={(ids) => patch({ channelId: ids[0] ?? '' })}
-              />
-            </Field>
-            <Field label="Mode" hint={MODE_HINT[form.mode]}>
-              <select
-                className={inputClass}
-                value={form.mode}
-                onChange={(e) => patch({ mode: e.target.value as RolePanelMode })}
-              >
-                {rolePanelModes.map((mode) => (
-                  <option key={mode} value={mode} className="bg-[var(--color-base-elevated)]">
-                    {mode}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
+            <div className="dx-form">
+              <Field label="Title">
+                <input
+                  className={inputClass}
+                  value={form.title}
+                  onChange={(e) => patch({ title: e.target.value })}
+                  placeholder="Pick your roles"
+                />
+              </Field>
+              <Field label="Description" hint="Optional text shown above the buttons.">
+                <textarea
+                  rows={3}
+                  className={inputClass}
+                  value={form.description}
+                  onChange={(e) => patch({ description: e.target.value })}
+                />
+              </Field>
+              <div className="dx-two">
+                <Field label="Channel">
+                  <ChannelSelect
+                    channels={channels}
+                    only="text"
+                    selected={form.channelId ? [form.channelId] : []}
+                    onChange={(ids) => patch({ channelId: ids[0] ?? '' })}
+                  />
+                </Field>
+                <div className="flex flex-col items-start gap-1.5">
+                  <span className="text-sm font-medium">Type</span>
+                  {seg(
+                    'Type',
+                    form.type,
+                    rolePanelTypes,
+                    (t) => (t === 'BUTTON' ? 'Buttons' : 'Dropdown'),
+                    (type) => patch({ type }),
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-col items-start gap-1.5">
+                <span className="text-sm font-medium">How many they can have</span>
+                {seg(
+                  'How many they can have',
+                  form.mode,
+                  rolePanelModes,
+                  (m) => MODE_NAMES[m],
+                  (mode) => patch({ mode }),
+                )}
+                <span className="dx-hint">{MODE_HINT[form.mode]}</span>
+              </div>
+            </div>
+          </section>
 
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-[var(--color-fg-secondary)]">
-                Roles <span className="text-[var(--color-fg-muted)]">({form.options.length}/25)</span>
-              </span>
+          <section className="n-card" aria-label="Roles on this panel">
+            <div className="dx-head">
+              <div>
+                <h2 className="n-h2">Roles on this panel</h2>
+                <p>{form.options.length} of 25</p>
+              </div>
               <button
                 type="button"
                 onClick={addOption}
                 disabled={form.options.length >= 25}
                 className={buttonClass('secondary', 'sm')}
               >
-                <Plus className="h-3.5 w-3.5" /> Add role
+                <Plus aria-hidden className="h-3.5 w-3.5" /> Add role
               </button>
             </div>
-            {form.options.map((option, i) => (
-              <div key={i} className="rounded-lg border border-[var(--color-line)] p-2.5">
-                <div className="flex items-start gap-2">
-                  <GripVertical className="mt-2 h-4 w-4 shrink-0 text-[var(--color-fg-subtle)]" />
-                  <div className="grid flex-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
-                    <RoleSelect
-                      roles={roles}
-                      selected={option.roleId ? [option.roleId] : []}
-                      onChange={(ids) => setRole(i, ids[0] ?? '')}
-                      placeholder="Choose a role…"
+            <div className="dx-form">
+              {form.options.map((option, i) => (
+                <div key={i} className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <EmojiField
+                      value={option.emoji}
+                      onChange={(emoji) => patchOption(i, { emoji })}
                     />
+                    <div className="min-w-[160px] flex-1">
+                      <RoleSelect
+                        roles={roles}
+                        selected={option.roleId ? [option.roleId] : []}
+                        onChange={(ids) => setRole(i, ids[0] ?? '')}
+                        placeholder="Choose a role…"
+                      />
+                    </div>
                     <input
-                      className={inputClass}
+                      className={`${inputClass} !w-auto min-w-[140px] flex-1`}
                       value={option.label}
                       onChange={(e) => patchOption(i, { label: e.target.value })}
                       placeholder="Button label"
+                      aria-label={`Label for role ${i + 1}`}
                       maxLength={80}
                     />
-                    <div className="flex items-center gap-2">
-                      <EmojiField
-                        value={option.emoji}
-                        onChange={(emoji) => patchOption(i, { emoji })}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeOption(i)}
-                        className="rounded-md border border-[var(--color-line)] p-2 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
-                        title="Remove role"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeOption(i)}
+                      className="n-btn n-btn-icon"
+                      aria-label={`Remove role ${i + 1}`}
+                      title="Remove role"
+                    >
+                      <Trash2 aria-hidden className="h-4 w-4" />
+                    </button>
                   </div>
+                  {form.type === 'SELECT' && (
+                    <input
+                      className={inputClass}
+                      value={option.description}
+                      onChange={(e) => patchOption(i, { description: e.target.value })}
+                      placeholder="Dropdown description (optional)"
+                      aria-label={`Dropdown description for role ${i + 1}`}
+                      maxLength={100}
+                    />
+                  )}
                 </div>
-                {form.type === 'SELECT' && (
-                  <input
-                    className={`${inputClass} mt-2`}
-                    value={option.description}
-                    onChange={(e) => patchOption(i, { description: e.target.value })}
-                    placeholder="Dropdown description (optional)"
-                    maxLength={100}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </section>
+        </div>
 
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-[var(--color-fg-secondary)]">Preview</span>
-            <PanelPreview form={form} />
-          </div>
-
+        <div className="dx-col dx-stick">
+          <PanelPreview
+            form={form}
+            channel={form.channelId ? channelLabel(form.channelId) : 'no channel picked'}
+          />
           <SaveBar
             pending={pending}
             status={status}
@@ -646,16 +673,16 @@ export function RolePanels({
             }
           />
           {error && status === 'error' ? (
-            <p className="rounded-lg border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10 px-3 py-2 text-sm text-[var(--color-danger)]">
+            <p role="alert" className="text-sm text-[var(--color-danger)]">
               {error}
             </p>
           ) : null}
           {notice && status === 'saved' ? (
-            <p className="rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/10 px-3 py-2 text-sm text-[var(--color-warning)]">
+            <p role="status" className="text-sm text-[var(--color-warning)]">
               {notice}
             </p>
           ) : null}
-        </GlassCard>
+        </div>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { Play, Plus, X } from 'lucide-react';
+import { useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { ChevronDown, Play, Plus, X } from 'lucide-react';
 import {
   STREAM_ALERT_ALIGNS,
   STREAM_ALERT_ANIMATIONS,
@@ -36,7 +36,11 @@ import { Field, inputClass } from '../../ui/form';
 import { Switch } from '../../ui/switch';
 import { buttonClass } from '../../ui/button';
 import { MediaUploadField } from '../../ui/media-upload-field';
+import { BrandIcon } from '../../pond/brand-icon';
 import { Chip } from '../ui';
+import { stickerLook } from './sticker-look';
+import { wearsStickers } from './stickers';
+import { streamAlertFontFamily } from '../../../lib/stream-alert-fonts';
 import { playStreamAlertSound, unlockStreamAlertAudio } from '../../../lib/stream-alert-audio';
 import {
   DESIGN_PRESETS,
@@ -129,8 +133,140 @@ const DURATION_LABELS: Record<StreamAlertDurationMode, string> = {
 
 // ── Small fields ────────────────────────────────────────────────────────────
 
-/** A titled group of fields inside the designer. */
-export function FormSection({
+/** How full a slider is, for its green part. */
+const fill = (value: number, min: number, max: number) =>
+  ({
+    '--v': `${Number.isFinite(value) ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0}%`,
+  }) as CSSProperties;
+
+/** A number to drag or to type: the slider and its box set the same value. */
+export function DialField({
+  label,
+  hint,
+  value,
+  min,
+  max,
+  step = 1,
+  unit,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit: string;
+  onChange: (next: number) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="n-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="dial">
+        <input
+          type="range"
+          className="n-range"
+          aria-label={`${label}, slider`}
+          min={min}
+          max={max}
+          step={step}
+          value={Number.isFinite(value) ? value : min}
+          style={fill(value, min, max)}
+          onChange={(e) => onChange(Number(e.target.value))}
+        />
+        <span className="n-unit unit">
+          <input
+            id={id}
+            type="number"
+            className="n-input num"
+            min={min}
+            max={max}
+            step={step}
+            value={Number.isFinite(value) ? value : ''}
+            onChange={(e) => onChange(e.target.value === '' ? Number.NaN : Number(e.target.value))}
+          />
+          <span>{unit}</span>
+        </span>
+      </div>
+      {hint && <span className="n-hint">{hint}</span>}
+    </div>
+  );
+}
+
+/** One of a few short choices, all in sight. */
+export function SegField<T extends string | number>({
+  label,
+  hint,
+  value,
+  options,
+  labels,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: T;
+  options: readonly T[];
+  labels: Record<T, string>;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="n-field">
+      <span className="n-label">{label}</span>
+      <div className="n-seg" role="group" aria-label={label}>
+        <span className="marker" data-marker="on" aria-hidden />
+        {options.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={value === option}
+            onClick={() => onChange(option)}
+          >
+            {labels[option]}
+          </button>
+        ))}
+      </div>
+      {hint && <span className="n-hint">{hint}</span>}
+    </div>
+  );
+}
+
+/** One of several choices, as chips. */
+export function PickField<T extends string>({
+  label,
+  value,
+  options,
+  labels,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly T[];
+  labels: Record<T, string>;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="n-field">
+      <span className="n-label">{label}</span>
+      <div className="n-picks" role="group" aria-label={label}>
+        {options.map((option) => (
+          <button
+            key={option}
+            type="button"
+            className="n-pick"
+            aria-pressed={value === option}
+            onClick={() => onChange(option)}
+          >
+            {labels[option]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Finer settings, folded under the ones that matter most. */
+export function MoreFields({
   title,
   hint,
   children,
@@ -140,13 +276,14 @@ export function FormSection({
   children: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-3 border-t border-[var(--color-line)] pt-4 first:border-t-0 first:pt-0">
-      <div>
-        <h4 className="text-sm font-semibold text-[var(--color-fg)]">{title}</h4>
-        {hint && <p className="text-xs text-[var(--color-fg-muted)]">{hint}</p>}
-      </div>
-      {children}
-    </section>
+    <details className="more">
+      <summary>
+        <b>{title}</b>
+        {hint && <small className="cut">{hint}</small>}
+        <ChevronDown className="i" size={18} aria-hidden />
+      </summary>
+      <div className="more-in">{children}</div>
+    </details>
   );
 }
 
@@ -223,11 +360,11 @@ export function SwitchRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2">
-      <div className="min-w-0">
-        <p className="text-sm text-[var(--color-fg)]">{title}</p>
-        {hint && <p className="text-xs text-[var(--color-fg-muted)]">{hint}</p>}
-      </div>
+    <div className="line">
+      <span>
+        <b>{title}</b>
+        {hint && <span className="n-hint">{hint}</span>}
+      </span>
       <Switch checked={checked} onChange={onChange} label={title} />
     </div>
   );
@@ -247,19 +384,19 @@ export function ColorField({
 }) {
   const ok = STREAM_ALERT_COLOR.test(value.trim());
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-[var(--color-fg)]">{label}</span>
-      <div className="flex gap-2">
+    <div className="n-field">
+      <span className="n-label">{label}</span>
+      <div className="col">
         <input
           type="color"
           aria-label={label}
-          className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-[var(--color-line)] bg-transparent p-1"
           value={(ok ? value.trim() : fallback).toLowerCase()}
           onChange={(e) => onChange(e.target.value.toUpperCase())}
         />
         <input
-          className={`${inputClass} min-w-0 font-mono uppercase`}
+          className="n-input uppercase"
           aria-label={`${label} code`}
+          aria-invalid={!ok || undefined}
           value={value}
           maxLength={7}
           placeholder={fallback}
@@ -357,14 +494,17 @@ export interface TextStyle {
 
 export function TextStyleFields<T extends TextStyle>({
   value,
+  note,
   onChange,
 }: {
   value: T;
+  /** Something to know about the colours, under them. */
+  note?: ReactNode;
   onChange: (change: Partial<TextStyle>) => void;
 }) {
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid gap-3 sm:grid-cols-3">
+    <div className="part">
+      <div className="two">
         <Field label="Font">
           <SelectBox
             value={value.font}
@@ -373,29 +513,31 @@ export function TextStyleFields<T extends TextStyle>({
             onChange={(font) => onChange({ font })}
           />
         </Field>
-        <Field label="Size" hint="Pixels on a 1080p stream.">
-          <NumberBox
-            value={value.size}
-            min={12}
-            max={160}
-            onChange={(size) => onChange({ size })}
-          />
-        </Field>
-        <Field label="Weight">
-          <select
-            className={inputClass}
-            value={value.weight}
-            onChange={(e) => onChange({ weight: Number(e.target.value) as StreamAlertWeight })}
-          >
-            {STREAM_ALERT_WEIGHTS.map((weight) => (
-              <option key={weight} value={weight}>
-                {WEIGHT_LABELS[weight]}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <DialField
+          label="Text size"
+          hint="Pixels on a 1080p stream."
+          value={value.size}
+          min={12}
+          max={160}
+          unit="px"
+          onChange={(size) => onChange({ size })}
+        />
+        <SegField
+          label="Weight"
+          value={value.weight}
+          options={STREAM_ALERT_WEIGHTS}
+          labels={WEIGHT_LABELS}
+          onChange={(weight) => onChange({ weight })}
+        />
+        <SegField
+          label="Line up"
+          value={value.align}
+          options={STREAM_ALERT_ALIGNS}
+          labels={ALIGN_LABELS}
+          onChange={(align) => onChange({ align })}
+        />
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="three">
         <ColorField
           label="Text colour"
           value={value.color}
@@ -413,39 +555,31 @@ export function TextStyleFields<T extends TextStyle>({
           fallback="#000000"
           onChange={(outlineColor) => onChange({ outlineColor })}
         />
+        <p className="n-hint wide">
+          Names, numbers and other $(variables) show in the highlight colour.
+        </p>
       </div>
-      <p className="-mt-1 text-xs text-[var(--color-fg-muted)]">
-        Names, numbers and other $(variables) show in the highlight colour.
-      </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Outline">
-          <SelectBox
-            value={value.outline}
-            options={STREAM_ALERT_OUTLINES}
-            labels={OUTLINE_LABELS}
-            onChange={(outline) => onChange({ outline })}
-          />
-        </Field>
-        <Field label="Line up">
-          <SelectBox
-            value={value.align}
-            options={STREAM_ALERT_ALIGNS}
-            labels={ALIGN_LABELS}
-            onChange={(align) => onChange({ align })}
-          />
-        </Field>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <SwitchRow
-          title="Shadow"
-          checked={value.shadow}
-          onChange={(shadow) => onChange({ shadow })}
+      {note}
+      <div className="two">
+        <SegField
+          label="Outline"
+          value={value.outline}
+          options={STREAM_ALERT_OUTLINES}
+          labels={OUTLINE_LABELS}
+          onChange={(outline) => onChange({ outline })}
         />
-        <SwitchRow
-          title="ALL CAPS"
-          checked={value.uppercase}
-          onChange={(uppercase) => onChange({ uppercase })}
-        />
+        <div className="rows">
+          <SwitchRow
+            title="Shadow"
+            checked={value.shadow}
+            onChange={(shadow) => onChange({ shadow })}
+          />
+          <SwitchRow
+            title="ALL CAPS"
+            checked={value.uppercase}
+            onChange={(uppercase) => onChange({ uppercase })}
+          />
+        </div>
       </div>
     </div>
   );
@@ -468,7 +602,7 @@ export function SnapGrid({
 }) {
   const current = snapPointOf(position);
   return (
-    <div className="grid w-fit grid-cols-3 gap-1" role="group" aria-label="Snap to a spot">
+    <div className="n-sunk snap" role="group" aria-label="Snap to a spot">
       {SNAP_POINTS.map((point) => (
         <button
           key={point}
@@ -477,15 +611,8 @@ export function SnapGrid({
           aria-label={SNAP_LABELS[point]}
           aria-pressed={current === point}
           onClick={() => onSnap(snapPosition(point, position.width))}
-          className={`grid h-8 w-11 place-items-center rounded-md border ${
-            current === point
-              ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)]'
-              : 'border-[var(--color-line)] bg-[var(--color-surface-sunken)] hover:border-[var(--color-line-strong)]'
-          }`}
         >
-          <span
-            className={`h-2 w-2 rounded-full ${current === point ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-fg-subtle)]'}`}
-          />
+          <BrandIcon n="lily" size={22} />
         </button>
       ))}
     </div>
@@ -503,9 +630,9 @@ export function PositionFields({
   onChange: (change: Partial<CanvasPosition>) => void;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+    <div className="spot">
       <SnapGrid position={value} onSnap={onChange} />
-      <div className="grid flex-1 grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="spot-n">
         <Field label="Across (%)">
           <NumberBox
             value={value.x}
@@ -562,49 +689,56 @@ export function AnimationFields({
   onChange: (change: Partial<AnimationValue>) => void;
 }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <Field label="Comes in with">
-        <SelectBox
-          value={value.in}
-          options={STREAM_ALERT_ANIMATIONS}
-          labels={ANIMATION_LABELS}
-          onChange={(next) => onChange({ in: next })}
-        />
-      </Field>
-      <Field label="Entrance time (ms)">
-        <NumberBox
-          value={value.inMs}
-          min={100}
-          max={3000}
-          step={50}
-          onChange={(inMs) => onChange({ inMs })}
-        />
-      </Field>
-      <Field label="While it’s up">
-        <SelectBox
-          value={value.idle}
-          options={STREAM_ALERT_IDLE_ANIMATIONS}
-          labels={IDLE_LABELS}
-          onChange={(idle) => onChange({ idle })}
-        />
-      </Field>
-      <Field label="Goes out with">
-        <SelectBox
-          value={value.out}
-          options={STREAM_ALERT_ANIMATIONS}
-          labels={ANIMATION_LABELS}
-          onChange={(out) => onChange({ out })}
-        />
-      </Field>
-      <Field label="Exit time (ms)">
-        <NumberBox
-          value={value.outMs}
-          min={100}
-          max={3000}
-          step={50}
-          onChange={(outMs) => onChange({ outMs })}
-        />
-      </Field>
+    <div className="part">
+      <div className="two">
+        <div className="duo">
+          <Field label="Comes in with">
+            <SelectBox
+              value={value.in}
+              options={STREAM_ALERT_ANIMATIONS}
+              labels={ANIMATION_LABELS}
+              onChange={(next) => onChange({ in: next })}
+            />
+          </Field>
+          <Field label="Over (ms)">
+            <NumberBox
+              value={value.inMs}
+              min={100}
+              max={3000}
+              step={50}
+              label="Entrance time in milliseconds"
+              onChange={(inMs) => onChange({ inMs })}
+            />
+          </Field>
+        </div>
+        <div className="duo">
+          <Field label="Goes out with">
+            <SelectBox
+              value={value.out}
+              options={STREAM_ALERT_ANIMATIONS}
+              labels={ANIMATION_LABELS}
+              onChange={(out) => onChange({ out })}
+            />
+          </Field>
+          <Field label="Over (ms)">
+            <NumberBox
+              value={value.outMs}
+              min={100}
+              max={3000}
+              step={50}
+              label="Exit time in milliseconds"
+              onChange={(outMs) => onChange({ outMs })}
+            />
+          </Field>
+        </div>
+      </div>
+      <PickField
+        label="While it’s up"
+        value={value.idle}
+        options={STREAM_ALERT_IDLE_ANIMATIONS}
+        labels={IDLE_LABELS}
+        onChange={(idle) => onChange({ idle })}
+      />
     </div>
   );
 }
@@ -646,16 +780,12 @@ function EffectColors({
   onChange: (next: string[]) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="cols">
       {value.map((color, index) => (
-        <span
-          key={index}
-          className="flex items-center gap-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-1"
-        >
+        <span key={index} className="col">
           <input
             type="color"
             aria-label={`Effect colour ${index + 1}`}
-            className="h-7 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
             value={STREAM_ALERT_COLOR.test(color) ? color.toLowerCase() : '#ffffff'}
             onChange={(e) =>
               onChange(
@@ -666,7 +796,6 @@ function EffectColors({
           <button
             type="button"
             aria-label={`Remove effect colour ${index + 1}`}
-            className="rounded p-0.5 text-[var(--color-fg-subtle)] hover:text-[var(--color-danger)]"
             onClick={() => onChange(value.filter((_, i) => i !== index))}
           >
             <X className="h-3.5 w-3.5" aria-hidden />
@@ -683,145 +812,288 @@ function EffectColors({
         </button>
       )}
       {value.length === 0 && (
-        <span className="text-xs text-[var(--color-fg-muted)]">
-          None picked: the effect uses its own colours.
-        </span>
+        <span className="n-hint">None picked: the effect uses its own colours.</span>
       )}
     </div>
   );
 }
 
+/** The parts of the designer that change the alert's look, each on its own tab. */
+export type DesignPart = 'look' | 'words' | 'motion' | 'sound';
+
+/** Says whether the first look (the cream stickers) is on, with the way back when it isn't. */
+export function StickerNote({
+  children,
+  onBack,
+}: {
+  children: ReactNode;
+  /** Left out while the stickers are on, or can't be. */
+  onBack?: () => void;
+}) {
+  return (
+    <div className="n-sunk sticker-note">
+      <p>{children}</p>
+      {onBack && (
+        <button type="button" className={buttonClass('secondary', 'sm')} onClick={onBack}>
+          Back to the sticker look
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** A small drawing of each layout: a pond pad for the picture, lines for the words. */
+const LAYOUT_ART: Record<StreamAlertLayout, { pad?: [number, number, number]; lines?: string }> = {
+  'stack-image-top': { pad: [17, 9, 6.5], lines: 'M8 21H26M12 26H22' },
+  'stack-image-bottom': { pad: [17, 19, 6.5], lines: 'M8 3H26M12 8H22' },
+  'side-image-left': { pad: [9, 14, 6.5], lines: 'M20 11H31M20 17H28' },
+  'side-image-right': { pad: [25, 14, 6.5], lines: 'M3 11H14M6 17H14' },
+  'text-over-image': { pad: [17, 14, 12], lines: 'M9 11.5H25M12 17H22' },
+  'image-only': { pad: [17, 14, 9] },
+  'text-only': { lines: 'M6 10H28M10 17H24' },
+};
+
+function LayoutPicks({
+  value,
+  onChange,
+}: {
+  value: StreamAlertLayout;
+  onChange: (next: StreamAlertLayout) => void;
+}) {
+  return (
+    <div className="n-field">
+      <span className="n-label">Picture and text</span>
+      <div className="lays" role="group" aria-label="Picture and text">
+        {STREAM_ALERT_LAYOUTS.map((layout) => {
+          const { pad, lines } = LAYOUT_ART[layout];
+          return (
+            <button
+              key={layout}
+              type="button"
+              className="lay"
+              aria-pressed={value === layout}
+              aria-label={LAYOUT_LABELS[layout]}
+              title={LAYOUT_LABELS[layout]}
+              onClick={() => onChange(layout)}
+            >
+              <svg viewBox="0 0 34 28" fill="none" aria-hidden>
+                {pad && <circle cx={pad[0]} cy={pad[1]} r={pad[2]} fill="currentColor" />}
+                {lines && (
+                  <path
+                    d={lines}
+                    stroke={layout === 'text-over-image' ? '#101113' : 'currentColor'}
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                )}
+              </svg>
+            </button>
+          );
+        })}
+      </div>
+      <span className="n-hint">{LAYOUT_LABELS[value]}</span>
+    </div>
+  );
+}
+
+/** What each starting look comes to, worked out once. */
+const PRESET_LOOKS = DESIGN_PRESETS.map((entry) => {
+  const design = presetDesign(entry.id);
+  const { backdrop, text, position } = design;
+  // A card in its first colours is drawn as one of the pond's stickers on stream.
+  const style: CSSProperties = wearsStickers(design)
+    ? {
+        color: '#2b1a15',
+        background: '#fffaf0',
+        border: '2px solid #4a2c24',
+        borderRadius: 10,
+        boxShadow: '0 3px 0 #4a2c24',
+      }
+    : {
+        color: text.color,
+        fontSize: backdrop.style === 'none' ? 19 : text.font === 'press-start-2p' ? 9 : undefined,
+        fontFamily: streamAlertFontFamily(text.font),
+        textTransform: text.uppercase ? 'uppercase' : undefined,
+        ...(backdrop.style === 'none'
+          ? { textShadow: '0 2px 0 #000, 0 0 3px #000' }
+          : {
+              background: `color-mix(in srgb, ${backdrop.color} ${backdrop.opacity}%, transparent)`,
+              borderRadius: backdrop.radius / 3,
+              border: backdrop.style === 'glass' ? '1px solid rgb(255 255 255 / 0.45)' : undefined,
+            }),
+        ...(position.y > 70 ? { margin: 'auto auto 6px 6px' } : {}),
+      };
+  return { id: entry.id, label: entry.label, description: entry.description, style };
+});
+
 /**
- * Every part of an alert's look, in the order the designer shows them:
- * Start from, Picture, Sound, Words, Style, Layout, Position, Animation,
- * Duration and Extras.
+ * One tab of an alert's design: its look (picture, layout, place, background),
+ * its words and their style, how it moves, or its sound. `onShow` is called
+ * when a choice is best seen by playing the alert.
  */
 export function DesignFields({
   guildId,
   design,
+  part,
   vars,
   masterVolume,
+  samples,
   onChange,
+  onShow,
 }: {
   guildId: string;
   design: StreamAlertDesign;
+  part: DesignPart;
   vars: readonly StreamAlertVarName[];
   masterVolume: number;
-  onChange: (next: StreamAlertDesign) => void;
+  /** The sample values the preview fills in, under the words. */
+  samples?: ReactNode;
+  /** Changes the design as it is by then: an upload can finish after later edits. */
+  onChange: (edit: (now: StreamAlertDesign) => StreamAlertDesign) => void;
+  onShow?: () => void;
 }) {
   const [preset, setPreset] = useState<DesignPresetId | ''>('');
   const set = <K extends Exclude<keyof StreamAlertDesign, 'layout'>>(
     key: K,
     change: Partial<StreamAlertDesign[K]>,
-  ) => onChange({ ...design, [key]: { ...(design[key] as object), ...change } });
+  ) => onChange((now) => ({ ...now, [key]: { ...(now[key] as object), ...change } }));
   const hasVideo = design.media.url?.endsWith('.webm') ?? false;
+  const stickers = wearsStickers(design);
+  const stickerNote = (
+    <StickerNote
+      onBack={stickers || design.media.url ? undefined : () => onChange((now) => stickerLook(now))}
+    >
+      {stickers
+        ? 'With its first colours this alert is drawn as a cream sticker card, not in the colours here. Change a colour, the outline, the shadow or the background and it is drawn as you set it.'
+        : design.media.url
+          ? 'An alert with a picture or video is drawn in the colours here, not as the cream sticker card.'
+          : 'This alert is drawn in the colours here, not as the cream sticker card. Going back changes only its colours, outline, shadow and background.'}
+    </StickerNote>
+  );
 
-  return (
-    <div className="flex flex-col gap-5">
-      <FormSection
-        title="Start from"
-        hint="Changes the look only. Your picture, sound and words stay."
-      >
-        <div className="flex flex-wrap gap-2">
-          {DESIGN_PRESETS.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              title={entry.description}
-              onClick={() => {
-                setPreset(entry.id);
-                onChange(presetDesign(entry.id, design));
-              }}
-              className={buttonClass(preset === entry.id ? 'primary' : 'secondary', 'sm')}
-            >
-              {entry.label}
-            </button>
-          ))}
+  if (part === 'look')
+    return (
+      <div className="part">
+        <div className="n-field">
+          <span className="n-label">Start from</span>
+          <div className="looks" role="group" aria-label="Start from">
+            {PRESET_LOOKS.map((look) => (
+              <button
+                key={look.id}
+                type="button"
+                className="look"
+                title={look.description}
+                aria-pressed={preset === look.id}
+                onClick={() => {
+                  setPreset(look.id);
+                  onChange((now) => presetDesign(look.id, now));
+                  onShow?.();
+                }}
+              >
+                <i aria-hidden>
+                  <span style={look.style}>Ribbit!</span>
+                </i>
+                {look.label}
+              </button>
+            ))}
+          </div>
+          <span className="n-hint">Changes the look only. Your picture, sound and words stay.</span>
         </div>
-      </FormSection>
 
-      <FormSection
-        title="Picture or video"
-        hint="A PNG, JPEG, GIF or WebP, or a WebM video. Transparent WebMs work in OBS."
-      >
-        <MediaUploadField
-          guildId={guildId}
-          kind="visual"
-          value={design.media.url}
-          onChange={(url) => set('media', { url })}
-          emptyText="No picture: the alert shows text only."
-        />
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Picture size (%)" hint="Of the alert’s width.">
-            <NumberBox
+        <div className="two">
+          <div className="n-field">
+            <span className="n-label">Picture or video</span>
+            <div className="n-sunk file">
+              <MediaUploadField
+                guildId={guildId}
+                kind="visual"
+                value={design.media.url}
+                onChange={(url) => set('media', { url })}
+                emptyText="No picture yet."
+              />
+            </div>
+            <span className="n-hint">Transparent WebMs work in OBS.</span>
+          </div>
+          <div className="part">
+            <DialField
+              label="Picture size"
+              hint="Of the alert’s width."
               value={design.media.scale}
               min={10}
               max={200}
+              unit="%"
               onChange={(scale) => set('media', { scale })}
             />
-          </Field>
-          {hasVideo && (
-            <>
-              <div className="flex flex-col justify-end">
+            {hasVideo && (
+              <div className="rows">
                 <SwitchRow
                   title="Play the video’s sound"
                   checked={design.media.videoSound}
                   onChange={(videoSound) => set('media', { videoSound })}
                 />
-              </div>
-              <div className="flex flex-col justify-end">
                 <SwitchRow
                   title="Loop the video"
                   checked={design.media.loop}
                   onChange={(loop) => set('media', { loop })}
                 />
               </div>
-            </>
-          )}
-        </div>
-      </FormSection>
-
-      <FormSection
-        title="Sound"
-        hint="With no upload, the built-in chime plays. Set the volume to 0 for silence."
-      >
-        <div className="flex flex-wrap items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <MediaUploadField
-              guildId={guildId}
-              kind="sound"
-              value={design.sound.url}
-              onChange={(url) => set('sound', { url })}
-              emptyText="The built-in chime."
-            />
+            )}
           </div>
-          <SoundPlayButton sound={design.sound} masterVolume={masterVolume} />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Volume (%)">
-            <NumberBox
-              value={design.sound.volume}
-              min={0}
-              max={100}
-              onChange={(volume) => set('sound', { volume })}
-            />
-          </Field>
-          <Field label="Delay (ms)" hint="Wait this long after the alert appears.">
-            <NumberBox
-              value={design.sound.delayMs}
-              min={0}
-              max={5000}
-              step={100}
-              onChange={(delayMs) => set('sound', { delayMs })}
-            />
-          </Field>
-        </div>
-      </FormSection>
 
-      <FormSection
-        title="Words"
-        hint="Click a chip to add it. Variables fill in when the alert plays."
-      >
+        <LayoutPicks
+          value={design.layout}
+          onChange={(layout) => onChange((now) => ({ ...now, layout }))}
+        />
+
+        <div className="n-field">
+          <span className="n-label">Where it sits</span>
+          <PositionFields value={design.position} onChange={(change) => set('position', change)} />
+          <span className="n-hint">Or drag the alert in the preview.</span>
+        </div>
+
+        <div className="part">
+          <SegField
+            label="Background"
+            value={design.backdrop.style}
+            options={STREAM_ALERT_BACKDROPS}
+            labels={BACKDROP_LABELS}
+            onChange={(style) => set('backdrop', { style })}
+          />
+          {design.backdrop.style !== 'none' && (
+            <div className="three" data-in="fade">
+              <ColorField
+                label="Background colour"
+                value={design.backdrop.color}
+                fallback="#9147FF"
+                onChange={(color) => set('backdrop', { color })}
+              />
+              <DialField
+                label="Opacity"
+                value={design.backdrop.opacity}
+                min={0}
+                max={100}
+                unit="%"
+                onChange={(opacity) => set('backdrop', { opacity })}
+              />
+              <DialField
+                label="Rounding"
+                value={design.backdrop.radius}
+                min={0}
+                max={48}
+                unit="px"
+                onChange={(radius) => set('backdrop', { radius })}
+              />
+            </div>
+          )}
+          {stickerNote}
+        </div>
+      </div>
+    );
+
+  if (part === 'words')
+    return (
+      <div className="part">
         <TemplateField
           label="Title"
           value={design.text.title}
@@ -838,114 +1110,107 @@ export function DesignFields({
           multiline
           onChange={(message) => set('text', { message })}
         />
-      </FormSection>
+        <p className="n-hint">
+          Click a chip to add it. It fills in with the real thing when the alert plays.
+        </p>
+        <TextStyleFields
+          value={design.text}
+          note={stickerNote}
+          onChange={(change) => set('text', change)}
+        />
+        {samples}
+      </div>
+    );
 
-      <FormSection title="Text style">
-        <TextStyleFields value={design.text} onChange={(change) => set('text', change)} />
-      </FormSection>
-
-      <FormSection title="Background">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Shape">
-            <SelectBox
-              value={design.backdrop.style}
-              options={STREAM_ALERT_BACKDROPS}
-              labels={BACKDROP_LABELS}
-              onChange={(style) => set('backdrop', { style })}
-            />
-          </Field>
-          {design.backdrop.style !== 'none' && (
-            <>
-              <ColorField
-                label="Colour"
-                value={design.backdrop.color}
-                fallback="#9147FF"
-                onChange={(color) => set('backdrop', { color })}
-              />
-              <Field label="Opacity (%)">
-                <NumberBox
-                  value={design.backdrop.opacity}
-                  min={0}
-                  max={100}
-                  onChange={(opacity) => set('backdrop', { opacity })}
-                />
-              </Field>
-              <Field label="Rounding">
-                <NumberBox
-                  value={design.backdrop.radius}
-                  min={0}
-                  max={48}
-                  onChange={(radius) => set('backdrop', { radius })}
-                />
-              </Field>
-            </>
-          )}
-        </div>
-      </FormSection>
-
-      <FormSection title="Layout">
-        <Field label="Picture and text">
-          <SelectBox
-            value={design.layout}
-            options={STREAM_ALERT_LAYOUTS}
-            labels={LAYOUT_LABELS}
-            onChange={(layout) => onChange({ ...design, layout })}
+  if (part === 'motion')
+    return (
+      <div className="part">
+        <AnimationFields
+          value={design.animation}
+          onChange={(change) => {
+            set('animation', change);
+            if (change.in || change.out || change.idle) onShow?.();
+          }}
+        />
+        <div className="two">
+          <SegField
+            label="Stays up for"
+            value={design.duration.mode}
+            options={STREAM_ALERT_DURATION_MODES}
+            labels={DURATION_LABELS}
+            onChange={(mode) => set('duration', { mode })}
           />
-        </Field>
-      </FormSection>
-
-      <FormSection title="Position" hint="Drag the alert in the preview, or snap it to a spot.">
-        <PositionFields value={design.position} onChange={(change) => set('position', change)} />
-      </FormSection>
-
-      <FormSection title="Animation">
-        <AnimationFields value={design.animation} onChange={(change) => set('animation', change)} />
-      </FormSection>
-
-      <FormSection title="How long it stays">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Stays up for">
-            <SelectBox
-              value={design.duration.mode}
-              options={STREAM_ALERT_DURATION_MODES}
-              labels={DURATION_LABELS}
-              onChange={(mode) => set('duration', { mode })}
-            />
-          </Field>
-          <Field
+          <DialField
             label="Seconds"
             hint={
               design.duration.mode === 'media'
                 ? `Used when there’s no video or uploaded sound. Never more than ${STREAM_ALERT_SECONDS.max} seconds.`
-                : `${STREAM_ALERT_SECONDS.min} to ${STREAM_ALERT_SECONDS.max}.`
+                : undefined
             }
-          >
-            <NumberBox
-              value={design.duration.seconds}
-              min={STREAM_ALERT_SECONDS.min}
-              max={STREAM_ALERT_SECONDS.max}
-              onChange={(seconds) => set('duration', { seconds })}
-            />
-          </Field>
-        </div>
-      </FormSection>
-
-      <FormSection title="Extras">
-        <Field label="Effect">
-          <SelectBox
-            value={design.extras.effect}
-            options={STREAM_ALERT_EFFECTS}
-            labels={EFFECT_LABELS}
-            onChange={(effect) => set('extras', { effect })}
+            value={design.duration.seconds}
+            min={STREAM_ALERT_SECONDS.min}
+            max={STREAM_ALERT_SECONDS.max}
+            unit="s"
+            onChange={(seconds) => set('duration', { seconds })}
           />
-        </Field>
+        </div>
+        <PickField
+          label="Effect"
+          value={design.extras.effect}
+          options={STREAM_ALERT_EFFECTS}
+          labels={EFFECT_LABELS}
+          onChange={(effect) => {
+            set('extras', { effect });
+            onShow?.();
+          }}
+        />
         {design.extras.effect !== 'none' && design.extras.effect !== 'shake-screen' && (
           <EffectColors
             value={design.extras.effectColors}
             onChange={(effectColors) => set('extras', { effectColors })}
           />
         )}
-      </FormSection>
+      </div>
+    );
+
+  return (
+    <div className="part">
+      <div className="n-field">
+        <span className="n-label">Sound</span>
+        <div className="n-sunk file">
+          <MediaUploadField
+            guildId={guildId}
+            kind="sound"
+            value={design.sound.url}
+            onChange={(url) => set('sound', { url })}
+            emptyText="The built-in chime."
+          />
+          <SoundPlayButton sound={design.sound} masterVolume={masterVolume} />
+        </div>
+        <span className="n-hint">
+          With no upload, the built-in chime plays. Set the volume to 0 for silence.
+        </span>
+      </div>
+      <div className="two">
+        <DialField
+          label="Volume"
+          value={design.sound.volume}
+          min={0}
+          max={100}
+          unit="%"
+          onChange={(volume) => set('sound', { volume })}
+        />
+        <DialField
+          label="Delay"
+          hint="Wait this long after the alert appears."
+          value={design.sound.delayMs}
+          min={0}
+          max={5000}
+          step={100}
+          unit="ms"
+          onChange={(delayMs) => set('sound', { delayMs })}
+        />
+      </div>
     </div>
   );
 }

@@ -1,0 +1,395 @@
+/* The Points page and its viewers list. Each root carries "pg-points" or "pg-viewers". */
+@layer components {
+  :where(.pg-points) {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  :where(.pg-points) [role='tabpanel']:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  :where(.pg-points) .pts-desk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 44px;
+    padding: 14px 20px;
+  }
+  :where(.pg-points) .pts-one {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    font-weight: 500;
+  }
+  :where(.pg-points) .pts-one > span {
+    flex: 1;
+    min-width: 0;
+  }
+  :where(.pg-points) .pts-name {
+    width: 160px;
+  }
+  :where(.pg-points) .pts-link {
+    flex-basis: 100%;
+  }
+  :where(.pg-points) .pts-pour {
+    display: grid;
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  :where(.pg-points) .pts-pour > * {
+    min-width: 0;
+  }
+  :where(.pg-points) .pts-side {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .night :where(.pg-points) .pts-jarbox {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: #0f1713;
+    border-color: #20382a;
+  }
+  :where(.pg-points) .pts-jar-say {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+    gap: 4px;
+    padding: 20px 24px 0;
+  }
+  :where(.pg-points) .pts-jar-say b {
+    font: 600 56px/1 var(--display);
+    font-variant-numeric: tabular-nums;
+  }
+  :where(.pg-points) .pts-jar-say p {
+    font: 500 18px/1.4 var(--display);
+    color: #b9c4bc;
+  }
+  :where(.pg-points) .pts-jar-say .n-hint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  :where(.pg-points) .pts-jar {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 12px;
+    padding: 0 16px 8px;
+    background: linear-gradient(transparent calc(100% - 64px), #14251c 0);
+  }
+  :where(.pg-points) .pts-tad {
+    flex: none;
+    margin-bottom: 12px;
+  }
+  :where(.pg-points) .pts-glass {
+    flex: 0 1 320px;
+    min-width: 0;
+    height: auto;
+  }
+  :where(.pg-points) .pts-coin {
+    animation: pts-drop 0.5s cubic-bezier(0.3, 1.3, 0.6, 1) both;
+    animation-delay: calc(var(--i) * 35ms);
+  }
+  @keyframes pts-drop {
+    from {
+      opacity: 0;
+      transform: translateY(-160px);
+    }
+  }
+  :where(.pg-points) .pts-jar-try {
+    display: grid;
+    gap: 14px;
+    padding: 16px 24px 20px;
+    background: #14251c;
+  }
+  :where(.pg-points) .pts-jar-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  :where(.pg-points) .pts-jar-row > span {
+    min-width: 92px;
+  }
+  :where(.pg-points) .pts-jar-row .n-range {
+    flex: 1;
+    min-width: 0;
+  }
+  :where(.pg-points) .pts-sums {
+    margin: 0;
+    font-size: 14px;
+  }
+  :where(.pg-points) .pts-sums div {
+    display: flex;
+    gap: 14px;
+    padding: 7px 0;
+    border-top: 1px solid #203a2c;
+  }
+  :where(.pg-points) .pts-sums dt {
+    flex: 1;
+    color: #b9c4bc;
+  }
+  :where(.pg-points) .pts-sums dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  :where(.pg-points) .pts-saying {
+    padding: 12px 22px 16px;
+    font: 500 18px/2.6 var(--display);
+    color: var(--text-2);
+  }
+  .night :where(.pg-points) .pts-saying .n-input {
+    display: inline-block;
+    width: 84px;
+    margin: 0 5px;
+    padding: 8px 8px;
+    text-align: center;
+    vertical-align: middle;
+  }
+  :where(.pg-points) .pts-bonus {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 20px;
+    border-top: 1px solid var(--line-soft);
+  }
+  :where(.pg-points) .pts-bonus:first-child {
+    border-top: 0;
+  }
+  :where(.pg-points) .pts-bonus > span:not(.n-icon) {
+    flex: 1;
+    min-width: 0;
+  }
+  :where(.pg-points) .pts-bonus b {
+    display: block;
+    font-weight: 500;
+  }
+  .night :where(.pg-points) .pts-bonus .n-input {
+    width: 104px;
+    text-align: right;
+  }
+  /* The small number boxes: no arrows, and wider when the number needs it. */
+  :where(.pg-points) :is(.pts-saying, .pts-bonus) .n-input {
+    appearance: textfield;
+  }
+  :where(.pg-points) :is(.pts-saying, .pts-bonus) .n-input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  @supports (field-sizing: content) {
+    .night :where(.pg-points) .pts-saying .n-input {
+      width: auto;
+      min-width: 84px;
+      field-sizing: content;
+    }
+    .night :where(.pg-points) .pts-bonus .n-input {
+      width: auto;
+      min-width: 104px;
+      field-sizing: content;
+    }
+  }
+  :where(.pg-points) .pts-body {
+    display: grid;
+    gap: 16px;
+    padding: 18px 20px 20px;
+  }
+  :where(.pg-points) .pts-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+    gap: 16px 20px;
+    align-items: start;
+  }
+
+  /* The check-in's row of lily pads. */
+  :where(.pg-points) .pts-walk {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
+    gap: 6px;
+    padding: 12px 12px 8px;
+    background: #0f1713;
+    border: 1px solid #20382a;
+    border-radius: 14px;
+  }
+  :where(.pg-points) .pts-step {
+    display: grid;
+    justify-items: center;
+    align-content: end;
+    gap: 2px;
+    min-width: 0;
+    padding: 0 0 4px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: inherit;
+    font: 600 16px/1.2 var(--display);
+  }
+  :where(.pg-points) .pts-step small {
+    font: 400 12.5px/1 var(--body-night);
+    color: #93a69a;
+  }
+  :where(.pg-points) .pts-seat {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-items: end;
+    width: 100%;
+    max-width: 72px;
+    padding-top: 34px;
+  }
+  :where(.pg-points) .pts-seat > .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-points) .pts-frog {
+    position: absolute;
+    top: 0;
+    animation: pts-hop 0.45s cubic-bezier(0.3, 1.5, 0.6, 1);
+  }
+  @keyframes pts-hop {
+    from {
+      transform: translateY(-22px) scale(0.9, 1.1);
+    }
+  }
+  :where(.pg-points) .pts-names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  :where(.pg-points) .pts-names > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 38px;
+    padding: 0 4px 0 12px;
+    border-radius: 10px;
+    background: var(--raised);
+    font: 500 13.5px/1 var(--mono);
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-points) .pts-names button {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--text-3);
+  }
+  :where(.pg-points) .pts-names button:hover {
+    color: #ff9191;
+    background: var(--sunken);
+  }
+  :where(.pg-points) .pts-games {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+    gap: 20px;
+    align-items: start;
+  }
+  .night :where(.pg-points) .pts-game[data-on='false'] h2 {
+    color: var(--text-3);
+  }
+
+  :where(.pg-viewers) {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  :where(.pg-viewers) .vw-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  :where(.pg-viewers) .vw-find {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  /* Beside its button, not on a line of its own. */
+  .night :where(.pg-viewers) .vw-find .n-input {
+    flex: 1 1 200px;
+    width: 200px;
+  }
+  .night :where(.pg-viewers) .vw-sort a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 9px;
+    color: var(--text-3);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .night :where(.pg-viewers) .vw-sort a[aria-current='true'] {
+    color: var(--text);
+    background: #2a2c31;
+  }
+  :where(.pg-viewers) .vw-who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 120px;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-viewers) .vw-face {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 2px solid #4a2c24;
+    border-radius: 50%;
+    background: #8dbb73;
+    color: #2b1a15;
+    font: 600 14px/1 var(--display);
+  }
+  :where(.pg-viewers) .vw-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 20px;
+    border-top: 1px solid var(--line-soft);
+  }
+  @media (max-width: 1080px) {
+    :where(.pg-points) .pts-pour {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 640px) {
+    :where(.pg-points) .pts-tad {
+      display: none;
+    }
+    :where(.pg-points) .pts-jar-say b {
+      font-size: 44px;
+    }
+    :where(.pg-points) .pts-bonus .n-icon {
+      display: none;
+    }
+    :where(.pg-points) .pts-names button {
+      width: 44px;
+      height: 44px;
+    }
+    :where(.pg-points) .pts-names > span {
+      min-height: 44px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(.pg-points) .pts-coin,
+    :where(.pg-points) .pts-frog {
+      animation: none;
+    }
+  }
+}

@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function WelcomeConfigPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  await guardGuildAccess(id);
+  const { guilds } = await guardGuildAccess(id);
+  const serverName = guilds.find((g) => g.id === id)?.name;
 
   const [row, { roles, channels }] = await Promise.all([
     prisma.guildModuleConfig.findUnique({
@@ -21,16 +22,20 @@ export default async function WelcomeConfigPage({ params }: { params: Promise<{ 
   const initial = welcomeConfigSchema.parse(row?.config ?? {});
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Welcome &amp; Leave"
         description={
-          <>
-            Greet new members and announce departures. Saved changes reach the bot in ~1s.
-          </>
+          <>Greet new members and announce departures. Saved changes reach the bot in ~1s.</>
         }
       />
-      <WelcomeForm guildId={id} initial={initial} roles={roles} channels={channels} />
+      <WelcomeForm
+        guildId={id}
+        initial={initial}
+        roles={roles}
+        channels={channels}
+        serverName={serverName}
+      />
     </div>
   );
 }

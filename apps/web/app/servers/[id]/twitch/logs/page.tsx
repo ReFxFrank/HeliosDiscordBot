@@ -1,9 +1,7 @@
-import Link from 'next/link';
 import { prisma } from '@refx/database';
 import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { PageHeader } from '../../../../../components/twitch/ui';
-import { GlassCard } from '../../../../../components/ui/glass-card';
-import { EmptyState } from '../../../../../components/ui/empty-state';
+import { LogsView } from '../../../../../components/twitch/logs-view';
 import { dashboardHref } from '../../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
@@ -48,9 +46,7 @@ export default async function TwitchLogsPage({
           kind: 'dashboard',
           action: row.action,
           // A Frog Deck device's stream presses are audited as "device:<id>".
-          who: row.userId.startsWith('device:')
-            ? 'Frog Deck device'
-            : `Discord user ${row.userId}`,
+          who: row.userId.startsWith('device:') ? 'Frog Deck device' : `Discord user ${row.userId}`,
           detail: row.action.replace(/^twitch\./, '').replace(/\./g, ' '),
         }))
       : (
@@ -84,56 +80,21 @@ export default async function TwitchLogsPage({
         }));
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Logs">
         What the bot did in chat over the last 30 days, and who changed its settings.
       </PageHeader>
-      <div className="flex flex-wrap gap-1.5">
-        {Object.entries(KINDS).map(([key, label]) => (
-          <Link
-            prefetch={false}
-            key={key}
-            href={dashboardHref(id, `/twitch/logs${key === 'all' ? '' : `?kind=${key}`}`)}
-            className={`rounded-full border px-3 py-1 text-xs ${kind === key ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]' : 'border-[var(--color-line)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'}`}
-          >
-            {label}
-          </Link>
-        ))}
-      </div>
-      <GlassCard className="overflow-x-auto p-0">
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs text-[var(--color-fg-muted)]">
-            <tr>
-              <th className="px-4 py-2 font-medium">When</th>
-              <th className="px-4 py-2 font-medium">What</th>
-              <th className="px-4 py-2 font-medium">Who</th>
-              <th className="px-4 py-2 font-medium">Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={4}>
-                  <EmptyState title="Nothing logged yet." />
-                </td>
-              </tr>
-            )}
-            {rows.map((row) => (
-              <tr key={row.id} className="border-t border-[var(--color-line-soft)] align-top">
-                <td className="whitespace-nowrap px-4 py-2 text-xs text-[var(--color-fg-muted)]">
-                  {row.createdAt.toLocaleString('en-US', { timeZone: 'UTC' })} UTC
-                </td>
-                <td className="whitespace-nowrap px-4 py-2 text-[var(--color-fg-secondary)]">
-                  {KINDS[row.kind] ?? row.kind}{' '}
-                  <span className="text-xs text-[var(--color-fg-muted)]">{row.action}</span>
-                </td>
-                <td className="px-4 py-2 font-mono text-xs text-[var(--color-fg-secondary)]">{row.who}</td>
-                <td className="px-4 py-2 text-[var(--color-fg-secondary)]">{row.detail}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </GlassCard>
+      <LogsView
+        kinds={KINDS}
+        kind={kind}
+        rows={rows}
+        hrefs={Object.fromEntries(
+          Object.keys(KINDS).map((key) => [
+            key,
+            dashboardHref(id, `/twitch/logs${key === 'all' ? '' : `?kind=${key}`}`),
+          ]),
+        )}
+      />
     </div>
   );
 }

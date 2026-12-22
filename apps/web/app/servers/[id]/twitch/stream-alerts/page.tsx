@@ -5,7 +5,6 @@ import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { streamAlertsStatus } from '../../../../../lib/stream-alert-actions';
 import { StreamAlertsEditor } from '../../../../../components/twitch/stream-alerts/editor';
 import type { GoalsScope } from '../../../../../components/twitch/stream-alerts/twitch-goals-panel';
-import { PageHeader } from '../../../../../components/twitch/ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,21 +38,13 @@ export default async function TwitchStreamAlertsPage({
   const overlayUrl = `${base}/overlay/alerts/${key}`;
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader title="Stream Alerts">
-        Alerts on stream when you reach a follower, sub or bits goal, for single follows, subs,
-        cheers and raids if you like, and a raid party with music, pictures and flashing lights when
-        someone raids. Every alert’s picture, sound, words and look are yours to pick.
-      </PageHeader>
-
-      <StreamAlertsEditor
-        guildId={id}
-        config={config}
-        moduleEnabled={enabled}
-        overlayUrl={overlayUrl}
-        goalsScope={goalsScope}
-        initialStatus={status}
-      />
-    </div>
+    <StreamAlertsEditor
+      guildId={id}
+      config={config}
+      moduleEnabled={enabled}
+      overlayUrl={overlayUrl}
+      goalsScope={goalsScope}
+      initialStatus={status}
+    />
   );
 }

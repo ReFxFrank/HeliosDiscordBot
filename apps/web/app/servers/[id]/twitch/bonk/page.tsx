@@ -8,9 +8,8 @@ import {
   freshBonkOverlayStatus,
 } from '../../../../../lib/twitch-bonk';
 import { BonkEditor } from '../../../../../components/twitch/bonk-editor';
-import { BonkLive, type BonkModelRow } from '../../../../../components/twitch/bonk-live';
+import type { BonkModelRow } from '../../../../../components/twitch/bonk-live';
 import { BonkSetup } from '../../../../../components/twitch/bonk-setup';
-import { PageHeader } from '../../../../../components/twitch/ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,25 +40,17 @@ export default async function TwitchBonkPage({ params }: { params: Promise<{ id:
   const overlayUrl = `${base}/overlay/bonk/${await overlayLinkKey(id, 'bonk')}`;
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader title="Bonk">
-        Viewers throw things at your VTube Studio model on stream: with !bonk and !barrage (paid
-        with points), channel point rewards, bits, subs, gift subs, follows and raids. The OBS
-        overlay animates the throws and makes your model flinch through VTube Studio’s plugin API.
-      </PageHeader>
-
-      <BonkLive
-        guildId={id}
-        initialStatus={status}
-        initialModels={models}
-        vtsPort={config.bonk.vtsPort}
-        bonkOn={enabled && config.bonk.enabled}
-        moduleEnabled={enabled}
-      />
-
-      <BonkSetup guildId={id} overlayUrl={overlayUrl} vtsPort={config.bonk.vtsPort} />
-
-      <BonkEditor guildId={id} config={config} broadcasterConnected={broadcaster} />
-    </div>
+    <BonkEditor
+      guildId={id}
+      config={config}
+      broadcasterConnected={broadcaster}
+      live={{
+        initialStatus: status,
+        initialModels: models,
+        bonkOn: enabled && config.bonk.enabled,
+        moduleEnabled: enabled,
+      }}
+      setup={<BonkSetup guildId={id} overlayUrl={overlayUrl} vtsPort={config.bonk.vtsPort} />}
+    />
   );
 }

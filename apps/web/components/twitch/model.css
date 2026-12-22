@@ -1,0 +1,165 @@
+/* The Model page: the rehearsal stage beside the list of actions. */
+@layer components {
+  .pg-model {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .pg-model > * {
+    min-width: 0;
+  }
+  .pg-model .theatre {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .pg-model .house {
+    position: relative;
+    flex: 1;
+    min-height: 300px;
+    overflow: hidden;
+    background: #33211b;
+  }
+  .pg-model .beam {
+    position: absolute;
+    inset: 0;
+    background: #43291f;
+    clip-path: polygon(34% 0, 66% 0, 94% 100%, 6% 100%);
+  }
+  .pg-model .floor {
+    position: absolute;
+    inset: auto 0 0;
+    height: 72px;
+    border-top: 5px solid #4a2c24;
+    background: repeating-linear-gradient(90deg, #8a5a40 0 88px, #7a4d36 88px 91px);
+  }
+  .pg-model .actor {
+    position: absolute;
+    left: 50%;
+    bottom: 34px;
+    width: 200px;
+    margin-left: -100px;
+    transform-origin: 50% 100%;
+  }
+  .pg-model .actor .art-frog {
+    width: 100%;
+    height: auto;
+  }
+  .pg-model .actor[data-act='move'] {
+    animation: model-dance 0.7s ease-in-out 3;
+  }
+  .pg-model .actor[data-act='face'] {
+    animation: model-pop 0.5s var(--spring, ease-out);
+  }
+  .pg-model .curtain {
+    position: absolute;
+    top: 0;
+    bottom: 26px;
+    width: 14%;
+    background: repeating-linear-gradient(90deg, #a8443f 0 18px, #c0544c 18px 30px);
+    border-bottom: 5px solid #4a2c24;
+    transition: width 0.6s ease;
+  }
+  .pg-model .curtain.left {
+    left: 0;
+    border-right: 4px solid #4a2c24;
+    border-radius: 0 0 40px 0;
+  }
+  .pg-model .curtain.right {
+    right: 0;
+    border-left: 4px solid #4a2c24;
+    border-radius: 0 0 0 40px;
+  }
+  .pg-model .house[data-shut='true'] .curtain {
+    width: 50.5%;
+    border-radius: 0;
+  }
+  .pg-model .valance {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 30px;
+    background: radial-gradient(
+        circle at 50% 0,
+        #c0544c 0 28px,
+        #4a2c24 28px 32px,
+        transparent 32px
+      )
+      0 0 / 64px 100% repeat-x;
+  }
+  .pg-model .now {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    padding: 12px 16px;
+  }
+  .pg-model .clock {
+    display: block;
+    height: 4px;
+    margin-top: 6px;
+    border-radius: 4px;
+    background: var(--color-accent);
+    transform-origin: 0 50%;
+    animation: model-clock var(--len) linear forwards;
+  }
+  .pg-model .cast {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 340px;
+    overflow-y: auto;
+    padding: 8px;
+  }
+  .pg-model .part {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px 0 0;
+    border-radius: 12px;
+  }
+  .pg-model .part[data-on='true'] {
+    background: var(--color-surface-sunken);
+    box-shadow: inset 3px 0 0 var(--color-accent);
+  }
+  .pg-model .part > button:first-child {
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pg-model .actor,
+  .pg-model .clock {
+    animation: none !important;
+  }
+  .pg-model .curtain {
+    transition: none;
+  }
+}
+@keyframes model-dance {
+  25% {
+    transform: translateY(-14px) rotate(-7deg);
+  }
+  75% {
+    transform: translateY(-14px) rotate(7deg);
+  }
+}
+@keyframes model-pop {
+  40% {
+    transform: scale(1.08, 0.92);
+  }
+  70% {
+    transform: scale(0.96, 1.05);
+  }
+}
+@keyframes model-clock {
+  to {
+    transform: scaleX(0);
+  }
+}

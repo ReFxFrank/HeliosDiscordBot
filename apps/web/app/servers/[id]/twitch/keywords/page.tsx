@@ -8,7 +8,7 @@ export default async function TwitchKeywordsPage({ params }: { params: Promise<{
   const { id } = await params;
   const { config } = await loadTwitchPage(id);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Keywords">
         Reply when a message contains certain words, without anyone typing a command. Great for
         answering “what game is this?” or “how do I join the Discord?”.

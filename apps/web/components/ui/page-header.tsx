@@ -24,10 +24,7 @@ export function PageHeader({
 }) {
   return (
     <header
-      className={cn(
-        'relative flex flex-wrap items-end justify-between gap-x-6 gap-y-4',
-        className,
-      )}
+      className={cn('relative flex flex-wrap items-end justify-between gap-x-6 gap-y-4', className)}
     >
       {motif && (
         <span
@@ -43,16 +40,10 @@ export function PageHeader({
         {eyebrow && (
           <p className="mb-1.5 text-xs font-medium text-[var(--color-accent)]">{eyebrow}</p>
         )}
-        <h1 className="n-h1">
-          {title}
-        </h1>
-        {description && (
-          <p className="n-lead mt-1.5">
-            {description}
-          </p>
-        )}
+        <h1 className="n-h1">{title}</h1>
+        {description && <p className="n-lead mt-1.5">{description}</p>}
       </div>
-      {actions && <div className="relative flex shrink-0 flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="relative flex min-w-0 flex-wrap gap-2">{actions}</div>}
     </header>
   );
 }

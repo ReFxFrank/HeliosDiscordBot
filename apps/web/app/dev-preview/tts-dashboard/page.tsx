@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import { twitchChatConfigSchema } from '@refx/shared';
 import { DashboardShell } from '../../../components/dashboard-shell';
 import { TtsEditor } from '../../../components/twitch/tts-editor';
-import { PageHeader } from '../../../components/twitch/ui';
 
 /**
  * DEV ONLY: the dashboard's TTS settings with the "Viewer website" card, with
@@ -49,23 +48,21 @@ export default async function TtsDashboardPreview({
       mode="twitch"
       activeHref={`/servers/${GUILD_ID}/twitch/tts`}
     >
-      <div className="flex flex-col gap-5">
-        <PageHeader title="Text to speech">
-          Viewers’ messages are read aloud on stream: with !tts, the viewer website, a channel point
-          reward, bits cheers or resub messages.
-        </PageHeader>
-        <TtsEditor
-          guildId={GUILD_ID}
-          config={config}
-          overlayUrl="https://thesleepyfroggo.com/overlay/tts/preview"
-          rewardAccess="ok"
-          polly={{ configured: true, ok: true, monthChars: 12_345, limit: 1_000_000 }}
-          siteUrl="https://thesleepyfroggo.com/tts"
-          queueUrl="https://thesleepyfroggo.com/tts/queue"
-          siteAccess={query.access === 'reconnect' || query.access === 'missing' ? query.access : 'ok'}
-          queueModCheck={query.modcheck === 'reconnect' || query.modcheck === 'missing' ? query.modcheck : 'ok'}
-        />
-      </div>
+      <TtsEditor
+        guildId={GUILD_ID}
+        config={config}
+        overlayUrl="https://thesleepyfroggo.com/overlay/tts/preview"
+        rewardAccess="ok"
+        polly={{ configured: true, ok: true, monthChars: 12_345, limit: 1_000_000 }}
+        siteUrl="https://thesleepyfroggo.com/tts"
+        queueUrl="https://thesleepyfroggo.com/tts/queue"
+        siteAccess={
+          query.access === 'reconnect' || query.access === 'missing' ? query.access : 'ok'
+        }
+        queueModCheck={
+          query.modcheck === 'reconnect' || query.modcheck === 'missing' ? query.modcheck : 'ok'
+        }
+      />
     </DashboardShell>
   );
 }

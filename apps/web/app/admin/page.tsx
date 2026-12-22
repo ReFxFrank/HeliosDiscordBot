@@ -1,21 +1,12 @@
+import Link from 'next/link';
 import { prisma } from '@refx/database';
 import { guardOwnerPage } from '../../lib/auth-guards';
-import { MODULE_META } from '../../lib/modules';
+import { MODULE_META, moduleGroup } from '../../lib/modules';
 import { NightPage } from '../../components/dash/night-page';
-import { GlassCard } from '../../components/ui/glass-card';
 import { PageHeader } from '../../components/ui/page-header';
-import { EmptyState } from '../../components/ui/empty-state';
-import { AdminPanel, StatCard, type BlacklistEntry } from '../../components/admin-panel';
-
-interface GlobalAuditEntry {
-  id: string;
-  guildId: string;
-  guildName: string | null;
-  userId: string;
-  action: string;
-  module: string | null;
-  createdAt: string;
-}
+import { AdminPanel, type BlacklistEntry } from '../../components/admin-panel';
+import { AuditLog, type AuditEntry } from '../../components/discord/audit-log';
+import { buttonClass } from '../../components/ui/button';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +28,11 @@ export default async function AdminPage() {
     }),
   ]);
 
-  const features = MODULE_META.map((meta) => ({ module: meta.module, name: meta.name }));
+  const features = MODULE_META.map((meta) => ({
+    module: meta.module,
+    name: meta.name,
+    group: moduleGroup(meta.module),
+  }));
   const disabledModules = (flagRows as { module: string; enabled: boolean }[])
     .filter((flag) => !flag.enabled)
     .map((flag) => flag.module);
@@ -58,7 +53,7 @@ export default async function AdminPage() {
     createdAt: entry.createdAt.toISOString(),
   }));
 
-  const auditEntries: GlobalAuditEntry[] = (
+  const auditEntries: AuditEntry[] = (
     auditRows as {
       id: string;
       guildId: string;
@@ -80,58 +75,33 @@ export default async function AdminPage() {
 
   return (
     <NightPage>
-      <PageHeader
-        title="Admin"
-        description="Owner-only controls for global modules and the blacklist."
-      />
+      <div className="pg-admin flex flex-col gap-6">
+        <PageHeader
+          title="Admin"
+          description="Only the bot's owner can open this. What you change here changes for every server."
+          actions={
+            <>
+              <dl className="facts">
+                <div>
+                  <dt>{totalServers === 1 ? 'server' : 'servers'}</dt>
+                  <dd>{totalServers.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>blacklisted</dt>
+                  <dd>{blacklistedCount.toLocaleString()}</dd>
+                </div>
+              </dl>
+              <Link href="/servers" prefetch={false} className={buttonClass('secondary', 'sm')}>
+                Your servers
+              </Link>
+            </>
+          }
+        />
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <StatCard label="Total servers" value={totalServers} />
-        <StatCard label="Blacklisted" value={blacklistedCount} />
+        <AdminPanel blacklist={blacklist} features={features} disabledModules={disabledModules}>
+          <AuditLog entries={auditEntries} />
+        </AdminPanel>
       </div>
-
-      <AdminPanel blacklist={blacklist} features={features} disabledModules={disabledModules} />
-
-      <section className="flex flex-col gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-[var(--color-fg)]">Global audit log</h2>
-          <p className="text-sm text-[var(--color-fg-muted)]">
-            Every dashboard change across all servers, most recent first. Owner-only — clients only
-            see their own server&apos;s log.
-          </p>
-        </div>
-        {auditEntries.length === 0 ? (
-          <GlassCard>
-            <EmptyState compact title="No changes recorded yet" />
-          </GlassCard>
-        ) : (
-          <GlassCard className="divide-y divide-[var(--color-line-soft)] p-0">
-            {auditEntries.map((entry) => (
-              <div
-                key={entry.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm"
-              >
-                <span className="font-medium text-[var(--color-fg)]">{entry.action}</span>
-                {entry.module && (
-                  <span className="rounded bg-[var(--color-surface-raised)] px-1.5 py-0.5 font-mono text-xs text-[var(--color-fg-muted)]">
-                    {entry.module}
-                  </span>
-                )}
-                <span className="truncate text-xs text-[var(--color-fg-muted)]">
-                  {entry.guildName ?? 'Unknown'}{' '}
-                  <span className="font-mono text-[var(--color-fg-subtle)]">({entry.guildId})</span>
-                </span>
-                <span className="font-mono text-xs text-[var(--color-fg-subtle)]">
-                  by {entry.userId}
-                </span>
-                <span className="ml-auto text-xs text-[var(--color-fg-subtle)]">
-                  {entry.createdAt}
-                </span>
-              </div>
-            ))}
-          </GlassCard>
-        )}
-      </section>
     </NightPage>
   );
 }

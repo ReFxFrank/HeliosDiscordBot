@@ -1,0 +1,44 @@
+@layer components {
+  .pg-defaults {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .pg-defaults .note {
+    padding: 12px 20px 0;
+    max-width: 90ch;
+  }
+  .pg-defaults .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 190px 96px auto;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--line-soft);
+    transition: background-color 0.18s;
+  }
+  .pg-defaults .n-card-h + .row {
+    border-top: 0;
+  }
+  .pg-defaults .row:hover {
+    background: var(--raised);
+  }
+  .pg-defaults .row:last-child {
+    border-radius: 0 0 15px 15px;
+  }
+  .pg-defaults .row.is-off > div > p:first-child {
+    color: var(--text-3);
+  }
+  .pg-defaults .cool > .n-input {
+    padding-right: 30px;
+  }
+  @media (max-width: 760px) {
+    .pg-defaults .row {
+      grid-template-columns: minmax(0, 1fr) 96px auto;
+      padding: 12px 14px;
+    }
+    .pg-defaults .row > div {
+      grid-column: 1 / -1;
+    }
+  }
+}

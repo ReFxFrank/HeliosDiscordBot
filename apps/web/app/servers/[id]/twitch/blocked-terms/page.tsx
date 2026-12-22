@@ -12,7 +12,7 @@ export default async function TwitchBlockedTermsPage({
   const { id } = await params;
   const { config } = await loadTwitchPage(id);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Blocked Terms">
         Words and phrases that are never allowed, matched anywhere in a message, even when disguised
         with lookalike characters. Use * for “any letters”, or tick regex for patterns.

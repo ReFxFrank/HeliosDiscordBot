@@ -15,6 +15,7 @@ import {
   RaidPartyView,
   useRaidPartyCycle,
 } from '../../../../components/twitch/stream-alerts/party-view';
+import { KeepPlaying } from '../../../../components/twitch/stream-alerts/stickers';
 import {
   EMPTY_STREAM_ALERTS_LANES,
   INITIAL_STREAM_ALERTS_POLL,
@@ -305,22 +306,25 @@ export function StreamAlertsPlayer({ apiKey }: { apiKey: string }) {
       }}
     >
       {party && (
-        <PlayingParty
-          key={party.id}
-          item={party}
-          masterVolume={masterVolume}
-          stopToken={stopToken}
-          onDone={onPartyDone}
-        />
+        // One that can't be drawn counts as done, so whatever waits behind it still plays.
+        <KeepPlaying key={party.id} onError={() => onPartyDone(party.id)}>
+          <PlayingParty
+            item={party}
+            masterVolume={masterVolume}
+            stopToken={stopToken}
+            onDone={onPartyDone}
+          />
+        </KeepPlaying>
       )}
       {alert && (
-        <PlayingAlert
-          key={alert.id}
-          item={alert}
-          masterVolume={masterVolume}
-          skipToken={skipToken}
-          onDone={onAlertDone}
-        />
+        <KeepPlaying key={alert.id} onError={() => onAlertDone(alert.id)}>
+          <PlayingAlert
+            item={alert}
+            masterVolume={masterVolume}
+            skipToken={skipToken}
+            onDone={onAlertDone}
+          />
+        </KeepPlaying>
       )}
       <Preloads settings={settings} />
     </div>

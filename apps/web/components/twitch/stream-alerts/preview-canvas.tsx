@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -8,7 +10,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
-import { Play, Square } from 'lucide-react';
+import { Play, Square, Sun, Volume2, VolumeX, ZapOff } from 'lucide-react';
 import {
   STROBE_WARNING,
   type RaidPartyConfig,
@@ -19,9 +21,12 @@ import {
 } from '@refx/shared';
 import { inputClass } from '../../ui/form';
 import { buttonClass } from '../../ui/button';
-import { Switch } from '../../ui/switch';
+import { Art } from '../../pond/art';
+import { pond } from '../../pond/pond';
+import { phaseMs, streamAlertTiming } from '../../../lib/stream-alert-motion';
 import { unlockStreamAlertAudio } from '../../../lib/stream-alert-audio';
 import { StreamAlertStyles, StreamAlertView, useStreamAlertCycle } from './alert-view';
+import { MoreFields } from './design-fields';
 import { RaidPartyView, useRaidPartyCycle } from './party-view';
 import {
   SAMPLE_NAME,
@@ -34,8 +39,8 @@ import {
 } from './stream-alerts-form';
 
 /**
- * The live previews: a 16:9 checkerboard (like OBS shows a see-through
- * source) rendering the real alert or party, with handles to drag things into
+ * The live previews: a 16:9 window onto a pretend stream (a campfire at night,
+ * or a bright one to check the words stay readable) rendering the real alert or party, with handles to drag things into
  * place and to set their width. The overlay is never iframed here (its CSP
  * forbids that); the same React components render directly.
  */
@@ -57,18 +62,8 @@ type Drag =
 /** How close to a box's dot a finger must press to move it (px). */
 const TOUCH_GRAB_PX = 28;
 
-const CHECKER = {
-  dark: {
-    backgroundColor: '#2a2a31',
-    backgroundImage:
-      'linear-gradient(45deg,#33333b 25%,transparent 25%),linear-gradient(-45deg,#33333b 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#33333b 75%),linear-gradient(-45deg,transparent 75%,#33333b 75%)',
-  },
-  light: {
-    backgroundColor: '#d9dadf',
-    backgroundImage:
-      'linear-gradient(45deg,#c7c8ce 25%,transparent 25%),linear-gradient(-45deg,#c7c8ce 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#c7c8ce 75%),linear-gradient(-45deg,transparent 75%,#c7c8ce 75%)',
-  },
-} as const;
+/** Moved further than this in one go (% of the canvas), an alert hops to its new place. */
+const HOP_FROM = 2.5;
 
 /**
  * The 16:9 canvas. Pressing anywhere picks the nearest box and drags it; the
@@ -79,6 +74,9 @@ export function PreviewStage({
   boxes,
   selected,
   light = false,
+  happy = false,
+  hopTo,
+  badge,
   onSelect,
   onMove,
   onResize,
@@ -87,6 +85,12 @@ export function PreviewStage({
   boxes: readonly StageBox[];
   selected?: string | null;
   light?: boolean;
+  /** The frog on camera likes what is playing. */
+  happy?: boolean;
+  /** Where the one thing on the canvas sits: it hops there when that changes by a snap. */
+  hopTo?: { x: number; y: number };
+  /** Something to say over the picture. */
+  badge?: ReactNode;
   onSelect?: (id: string) => void;
   onMove: (id: string, at: { x: number; y: number }) => void;
   onResize: (id: string, width: number) => void;
@@ -95,6 +99,27 @@ export function PreviewStage({
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const [dragging, setDragging] = useState(false);
+  const show = useRef<HTMLDivElement>(null);
+  const was = useRef(hopTo);
+
+  useLayoutEffect(() => {
+    const from = was.current;
+    was.current = hopTo;
+    if (!from || !hopTo || drag.current || pond.still()) return;
+    const dx = from.x - hopTo.x;
+    const dy = from.y - hopTo.y;
+    if (!(Math.hypot(dx, dy) > HOP_FROM)) return;
+    show.current?.animate(
+      [
+        { translate: `${dx}% ${dy}%` },
+        { translate: `${dx / 2}% ${dy / 2 - 9}%`, easing: 'cubic-bezier(.4,0,.9,.6)' },
+        { translate: '0% 0%' },
+      ],
+      { duration: 460, easing: 'cubic-bezier(.1,.6,.4,1)' },
+    );
+    // Only the place counts, not the object it comes in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hopTo?.x, hopTo?.y]);
 
   const rect = () => ref.current?.getBoundingClientRect() ?? null;
   const pointerPct = (event: PointerEvent, box: DOMRect) => ({
@@ -183,23 +208,33 @@ export function PreviewStage({
   return (
     <div
       ref={ref}
-      className="relative w-full touch-pan-y overflow-hidden rounded-lg border border-[var(--color-line)] select-none"
-      style={{
-        aspectRatio: '16 / 9',
-        ...CHECKER[light ? 'light' : 'dark'],
-        backgroundSize: '20px 20px',
-        backgroundPosition: '0 0,0 10px,10px -10px,-10px 0',
-        cursor: dragging ? 'grabbing' : 'grab',
-      }}
+      className="n-screen show"
+      data-bright={light || undefined}
+      data-held={dragging || undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={end}
       onPointerCancel={end}
     >
-      {children}
+      <Art n="forest" />
+      <span className="host">
+        <Art n="frog" wear="headphones" mood={happy ? 'happy' : undefined} />
+      </span>
+      <div ref={show} className="show-in">
+        {children}
+      </div>
+      {badge}
+      {dragging &&
+        boxes.map((box) =>
+          box.id === selected ? (
+            <span key={box.id} aria-hidden>
+              {Math.abs(box.x - 50) < 0.6 && <span className="guide guide-x" />}
+              {Math.abs(box.y - 50) < 0.6 && <span className="guide guide-y" />}
+            </span>
+          ) : null,
+        )}
       {boxes.map((box) => {
         const active = box.id === selected;
-        const color = active ? 'var(--color-accent)' : 'rgb(255 255 255 / 0.55)';
         const left = Math.max(0, box.x - box.width / 2);
         const right = Math.min(100, box.x + box.width / 2);
         // The name sits beside the box (left, else right) so it never covers
@@ -219,23 +254,12 @@ export function PreviewStage({
                 }
               : { left: `${box.x}%`, top: '6px', transform: 'translate(-50%, 0)' };
         return (
-          <div key={box.id} className="pointer-events-none absolute inset-0">
+          <div key={box.id} className="grip" data-on={active || undefined}>
             <div
-              className="absolute border-t border-dashed"
-              style={{
-                left: `${left}%`,
-                width: `${right - left}%`,
-                top: `${box.y}%`,
-                borderColor: color,
-              }}
+              className="grip-line"
+              style={{ left: `${left}%`, width: `${right - left}%`, top: `${box.y}%` }}
             />
-            <span
-              className="absolute rounded px-1 text-2xs font-medium whitespace-nowrap text-black"
-              style={{
-                ...labelStyle,
-                background: active ? 'var(--color-accent)' : 'rgb(255 255 255 / 0.75)',
-              }}
-            >
+            <span className="grip-name" style={labelStyle}>
               {box.label}
             </span>
             <button
@@ -243,8 +267,8 @@ export function PreviewStage({
               aria-label={`Move ${box.label}. Arrow keys nudge it.`}
               onKeyDown={onKey(box)}
               onFocus={() => onSelect?.(box.id)}
-              className="pointer-events-auto absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 border-black/60 outline-none before:absolute before:-inset-3 before:content-[''] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
-              style={{ left: `${box.x}%`, top: `${box.y}%`, background: color }}
+              className="grip-dot"
+              style={{ left: `${box.x}%`, top: `${box.y}%` }}
             />
             <div
               role="presentation"
@@ -254,8 +278,8 @@ export function PreviewStage({
                 event.stopPropagation();
                 start(event, { id: box.id, mode: 'resize' });
               }}
-              className="pointer-events-auto absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none border-2 border-black/60 before:absolute before:-inset-2.5 before:content-['']"
-              style={{ left: `${right}%`, top: `${box.y}%`, background: color }}
+              className="grip-end"
+              style={{ left: `${right}%`, top: `${box.y}%` }}
             />
           </div>
         );
@@ -264,60 +288,149 @@ export function PreviewStage({
   );
 }
 
-/** The bar under a preview: play, and switches for sound, motion and background. */
-function PreviewControls({
-  playing,
-  onPlay,
-  onStop,
-  playLabel,
-  sound,
-  onSound,
-  reduceMotion,
-  onReduceMotion,
-  light,
-  onLight,
-  children,
-}: {
-  playing: boolean;
-  onPlay: () => void;
-  onStop: () => void;
-  playLabel: string;
+/** How a preview is shown: with sound, without motion, on a bright picture. */
+interface PreviewLook {
   sound: boolean;
-  onSound: (next: boolean) => void;
   reduceMotion: boolean;
-  onReduceMotion: (next: boolean) => void;
   light: boolean;
-  onLight: (next: boolean) => void;
-  children?: ReactNode;
+}
+
+function PreviewSwitches({
+  look,
+  onLook,
+}: {
+  look: PreviewLook;
+  onLook: (change: Partial<PreviewLook>) => void;
 }) {
-  const toggle = (label: string, checked: boolean, onChange: (next: boolean) => void) => (
-    <span className="flex items-center gap-2 text-xs text-[var(--color-fg-muted)]">
-      <Switch checked={checked} onChange={onChange} label={label} />
-      {label}
+  const toggle = (label: string, on: boolean, icon: ReactNode, change: Partial<PreviewLook>) => (
+    <button
+      type="button"
+      className="n-btn n-btn-icon peek-set"
+      aria-pressed={on}
+      aria-label={label}
+      title={label}
+      onClick={() => onLook(change)}
+    >
+      {icon}
+    </button>
+  );
+  const Speaker = look.sound ? Volume2 : VolumeX;
+  return (
+    <span className="peek-sets" role="group" aria-label="In the preview">
+      {toggle('Sound in the preview', look.sound, <Speaker className="i" size={17} aria-hidden />, {
+        sound: !look.sound,
+      })}
+      {toggle(
+        'Reduce motion in preview',
+        look.reduceMotion,
+        <ZapOff className="i" size={17} aria-hidden />,
+        { reduceMotion: !look.reduceMotion },
+      )}
+      {toggle('Light background', look.light, <Sun className="i" size={17} aria-hidden />, {
+        light: !look.light,
+      })}
     </span>
   );
+}
+
+function PlayButton({
+  playing,
+  label,
+  onPlay,
+  onStop,
+}: {
+  playing: boolean;
+  label: string;
+  onPlay: () => void;
+  onStop: () => void;
+}) {
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <button
+      type="button"
+      className={buttonClass('primary', 'md', 'play')}
+      onClick={() => {
+        if (playing) {
+          onStop();
+          return;
+        }
+        unlockStreamAlertAudio();
+        onPlay();
+      }}
+    >
       {playing ? (
-        <button type="button" className={buttonClass('secondary', 'sm')} onClick={onStop}>
-          <Square className="h-3.5 w-3.5" aria-hidden /> Stop
-        </button>
+        <Square className="i" size={14} fill="currentColor" aria-hidden />
       ) : (
-        <button
-          type="button"
-          className={buttonClass('secondary', 'sm')}
-          onClick={() => {
-            unlockStreamAlertAudio();
-            onPlay();
-          }}
-        >
-          <Play className="h-3.5 w-3.5" aria-hidden /> {playLabel}
-        </button>
+        <Play className="i" size={15} fill="currentColor" aria-hidden />
       )}
-      {children}
-      {toggle('Sound', sound, onSound)}
-      {toggle('Reduce motion in preview', reduceMotion, onReduceMotion)}
-      {toggle('Light background', light, onLight)}
+      {playing ? 'Stop' : label}
+    </button>
+  );
+}
+
+/** "0.5 s", "6 s". */
+const secondsText = (ms: number) => `${Math.round(ms / 100) / 10} s`;
+
+/**
+ * An alert's life from left to right: in, up, out. The marker runs along it
+ * while the preview plays.
+ */
+function AlertLane({
+  design,
+  phase,
+  playKey,
+}: {
+  design: StreamAlertDesign;
+  /** The part playing now, or null at rest. */
+  phase: 'in' | 'shown' | 'out' | null;
+  playKey: number | null;
+}) {
+  const { animation } = design;
+  const inMs = phaseMs(animation.in, 'in', animation.inMs, false);
+  const outMs = phaseMs(animation.out, 'out', animation.outMs, false);
+  const { shownMs, waitForMedia, maxShownMs } = streamAlertTiming(design);
+  const total = inMs + shownMs + outMs;
+  // The ends stay wide enough to read, however short they are.
+  const share = (ms: number) => Math.min(28, Math.max(13, (ms / total) * 100));
+  const a = share(inMs);
+  const b = 100 - share(outMs);
+  const run = {
+    in: { from: 0, to: a, ms: inMs },
+    shown: { from: a, to: b, ms: waitForMedia ? maxShownMs : shownMs },
+    out: { from: b, to: 100, ms: outMs },
+  };
+  const now = phase ? run[phase] : null;
+  return (
+    <div
+      className="lane"
+      role="img"
+      aria-label={`Comes in over ${secondsText(inMs)}, stays ${waitForMedia ? 'until its video or sound ends' : secondsText(shownMs)}, goes out over ${secondsText(outMs)}`}
+    >
+      <span className="lane-in" style={{ width: `${a}%` }} data-on={phase === 'in' || undefined}>
+        In
+      </span>
+      <span className="lane-up" data-on={phase === 'shown' || undefined}>
+        {waitForMedia ? 'Until it ends' : `Stays ${secondsText(shownMs)}`}
+      </span>
+      <span
+        className="lane-out"
+        style={{ width: `${100 - b}%` }}
+        data-on={phase === 'out' || undefined}
+      >
+        Out
+      </span>
+      {now && (
+        <i
+          key={`${playKey}-${phase}`}
+          className="lane-head"
+          style={
+            {
+              '--a': `${now.from}%`,
+              '--b': `${now.to}%`,
+              '--ms': `${Math.max(1, now.ms)}ms`,
+            } as CSSProperties
+          }
+        />
+      )}
     </div>
   );
 }
@@ -334,9 +447,51 @@ export function mergeVars(base: StreamAlertVars, typed: Record<string, string>):
   return vars;
 }
 
+/** The values the preview and the OBS test fill into an alert's words. */
+export function SampleValues({
+  trigger,
+  name,
+  typed,
+  onTyped,
+}: {
+  trigger: StreamAlertTrigger;
+  /** The alert's name (fills $(goal) in the sample). */
+  name: string;
+  typed: Record<string, string>;
+  onTyped: (typed: Record<string, string>) => void;
+}) {
+  const names = varsForTrigger(trigger);
+  const base = sampleVars(trigger, name);
+  if (names.length === 0) return null;
+  return (
+    <MoreFields title="Sample values" hint="What the preview and the test fill in">
+      <p className="n-hint">
+        “Send test to OBS” sends the alert as it is here, saved or not, with these values. It plays
+        even while alerts are switched off.
+      </p>
+      <div className="three">
+        {names.map((varName) => (
+          <label key={varName} className="n-field">
+            <span className="n-hint">
+              <code>{`$(${varName})`}</code>
+            </span>
+            <input
+              className={inputClass}
+              value={typed[varName] ?? ''}
+              placeholder={base[varName] === undefined ? '' : String(base[varName])}
+              maxLength={200}
+              onChange={(e) => onTyped({ ...typed, [varName]: e.target.value })}
+            />
+          </label>
+        ))}
+      </div>
+    </MoreFields>
+  );
+}
+
 /**
  * The designer's live preview: the alert held on screen so it can be dragged,
- * ▶ Replay to watch it come in, stay and go, and editable sample values.
+ * and a strip under it to play it through and send it to OBS.
  */
 export function AlertPreview({
   design,
@@ -344,8 +499,9 @@ export function AlertPreview({
   name,
   masterVolume,
   onPosition,
-  typed: typedProp,
-  onTyped,
+  typed,
+  cue = 0,
+  children,
 }: {
   design: StreamAlertDesign;
   trigger: StreamAlertTrigger;
@@ -353,34 +509,38 @@ export function AlertPreview({
   name: string;
   masterVolume: number;
   onPosition: (change: Partial<StreamAlertDesign['position']>) => void;
-  /** Sample values typed in, when the parent keeps them (so the OBS test uses them too). */
-  typed?: Record<string, string>;
-  onTyped?: (typed: Record<string, string>) => void;
+  /** Sample values typed in. */
+  typed: Record<string, string>;
+  /** Goes up when a choice is best seen by playing the alert (without its sound). */
+  cue?: number;
+  /** The test button, at the end of the strip. */
+  children?: ReactNode;
 }) {
   const [play, setPlay] = useState<number | null>(null);
-  const [sound, setSound] = useState(true);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const [light, setLight] = useState(false);
-  const [ownTyped, setOwnTyped] = useState<Record<string, string>>({});
-  const typed = typedProp ?? ownTyped;
-  const setTyped = (update: (prev: Record<string, string>) => Record<string, string>) => {
-    const next = update(typed);
-    if (onTyped) onTyped(next);
-    else setOwnTyped(next);
-  };
+  const [quiet, setQuiet] = useState(false);
+  const [look, setLook] = useState<PreviewLook>({ sound: true, reduceMotion: false, light: false });
   const cycle = useStreamAlertCycle(design, play ?? 'hold', () => setPlay(null));
   const playing = play !== null;
-  const base = sampleVars(trigger, name);
-  const vars = mergeVars(base, typed);
-  const names = varsForTrigger(trigger);
+  const vars = mergeVars(sampleVars(trigger, name), typed);
+
+  const seen = useRef(cue);
+  useEffect(() => {
+    if (seen.current === cue) return;
+    seen.current = cue;
+    if (pond.still()) return;
+    setQuiet(true);
+    setPlay(Date.now());
+  }, [cue]);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="view">
       <StreamAlertStyles />
       <PreviewStage
-        light={light}
+        light={look.light}
+        happy={playing}
         selected="alert"
         boxes={[{ id: 'alert', label: 'Alert', ...design.position, minWidth: 5 }]}
+        hopTo={design.position}
         onMove={(_, at) => onPosition(at)}
         onResize={(_, width) => onPosition({ width })}
       >
@@ -390,47 +550,31 @@ export function AlertPreview({
           vars={vars}
           phase={playing ? cycle.phase : 'shown'}
           playKey={play ?? 'hold'}
-          muted={!sound}
-          reduceMotion={reduceMotion}
+          muted={!look.sound || quiet}
+          reduceMotion={look.reduceMotion}
           preview
           masterVolume={masterVolume}
           onPhaseEnd={playing ? cycle.onPhaseEnd : undefined}
           onMediaEnd={playing ? cycle.onMediaEnd : undefined}
         />
       </PreviewStage>
-      <PreviewControls
-        playing={playing}
-        onPlay={() => setPlay(Date.now())}
-        onStop={() => setPlay(null)}
-        playLabel="Replay"
-        sound={sound}
-        onSound={setSound}
-        reduceMotion={reduceMotion}
-        onReduceMotion={setReduceMotion}
-        light={light}
-        onLight={setLight}
-      />
-      {names.length > 0 && (
-        <details className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2">
-          <summary className="cursor-pointer text-sm text-[var(--color-fg)] select-none">
-            Sample values
-          </summary>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {names.map((varName) => (
-              <label key={varName} className="flex flex-col gap-1">
-                <span className="font-mono text-xs text-[var(--color-fg-muted)]">{`$(${varName})`}</span>
-                <input
-                  className={inputClass}
-                  value={typed[varName] ?? ''}
-                  placeholder={base[varName] === undefined ? '' : String(base[varName])}
-                  maxLength={200}
-                  onChange={(e) => setTyped((prev) => ({ ...prev, [varName]: e.target.value }))}
-                />
-              </label>
-            ))}
-          </div>
-        </details>
-      )}
+      <div className="reel">
+        <PlayButton
+          playing={playing}
+          label="Play"
+          onPlay={() => {
+            setQuiet(false);
+            setPlay(Date.now());
+          }}
+          onStop={() => setPlay(null)}
+        />
+        <AlertLane design={design} phase={playing ? cycle.phase : null} playKey={play} />
+        <PreviewSwitches
+          look={look}
+          onLook={(change) => setLook((prev) => ({ ...prev, ...change }))}
+        />
+        {children}
+      </div>
     </div>
   );
 }
@@ -438,44 +582,69 @@ export function AlertPreview({
 /** Which part of the party is being dragged: the text block or a picture by id. */
 export type PartyTarget = 'text' | string;
 
-/**
- * The Raid Party preview: held in full swing so the text and pictures can be
- * dragged, or played through (5 seconds of party, or its full length). The
- * strobe only flashes here after a confirm.
- */
-export function PartyPreview({
-  party,
-  masterVolume,
-  selected,
-  onSelect,
-  onTextPosition,
-  onItemPosition,
-}: {
-  party: RaidPartyConfig;
-  masterVolume: number;
-  selected: PartyTarget | null;
-  onSelect: (target: PartyTarget) => void;
-  onTextPosition: (change: Partial<RaidPartyConfig['text']['position']>) => void;
-  onItemPosition: (id: string, change: { x?: number; y?: number; width?: number }) => void;
-}) {
+/** The party preview's own state, shared by the stage, its buttons and the timeline. */
+export function usePartyPreview(party: RaidPartyConfig) {
   const [play, setPlay] = useState<number | null>(null);
   const [full, setFull] = useState(false);
-  const [sound, setSound] = useState(false);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const [light, setLight] = useState(false);
   const [strobeOk, setStrobeOk] = useState(false);
+  const [look, setLook] = useState<PreviewLook>({
+    sound: false,
+    reduceMotion: false,
+    light: false,
+  });
   const cycle = useRaidPartyCycle(play ?? 'hold', () => setPlay(null));
-  const playing = play !== null;
-  const strobeOn = party.lights.strobe.enabled;
   // Rows still waiting for an upload are left out; the quick preview plays 5 seconds of party.
   const ready: RaidPartyConfig = {
     ...party,
     music: { ...party.music, tracks: party.music.tracks.filter((track) => track.url) },
     items: party.items.filter((item) => item.url),
   };
+  const playing = play !== null;
   const shown: RaidPartyConfig =
     playing && !full ? { ...ready, durationSeconds: 5, endWithTrack: false } : ready;
+  return {
+    play,
+    playing,
+    phase: cycle.phase,
+    onPhaseEnd: cycle.onPhaseEnd,
+    start: () => setPlay(Date.now()),
+    stop: () => (playing ? cycle.stop() : undefined),
+    full,
+    setFull,
+    strobeOk,
+    setStrobeOk,
+    look,
+    setLook,
+    shown,
+  };
+}
+export type PartyPreviewState = ReturnType<typeof usePartyPreview>;
 
+/**
+ * The Raid Party's stage: held in full swing so the text and pictures can be
+ * dragged, or played through (5 seconds of party, or its full length).
+ */
+export function PartyPreview({
+  party,
+  preview,
+  masterVolume,
+  selected,
+  running,
+  onSelect,
+  onTextPosition,
+  onItemPosition,
+}: {
+  party: RaidPartyConfig;
+  preview: PartyPreviewState;
+  masterVolume: number;
+  selected: PartyTarget | null;
+  /** A party is on stream right now. */
+  running: boolean;
+  onSelect: (target: PartyTarget) => void;
+  onTextPosition: (change: Partial<RaidPartyConfig['text']['position']>) => void;
+  onItemPosition: (id: string, change: { x?: number; y?: number; width?: number }) => void;
+}) {
+  const { play, playing, look } = preview;
   const boxes: StageBox[] = [
     { id: 'text', label: 'Text', ...party.text.position, minWidth: 5 },
     ...party.items.map((item, index) => ({
@@ -489,12 +658,21 @@ export function PartyPreview({
   ];
 
   return (
-    <div className="flex flex-col gap-3">
+    <>
       <StreamAlertStyles />
       <PreviewStage
-        light={light}
+        light={look.light}
+        happy
         boxes={boxes}
         selected={selected}
+        badge={
+          running && (
+            <span className="n-badge is-live on-stage" data-in="pop">
+              <span className="n-dot n-dot-live" aria-hidden />
+              Party on stream
+            </span>
+          )
+        }
         onSelect={onSelect}
         onMove={(id, at) => (id === 'text' ? onTextPosition(at) : onItemPosition(id, at))}
         onResize={(id, width) =>
@@ -503,66 +681,88 @@ export function PartyPreview({
       >
         <RaidPartyView
           key={playing ? `play-${play}` : 'hold'}
-          party={shown}
+          party={preview.shown}
           raider={{ name: SAMPLE_NAME, login: 'froggofan', avatar: null }}
           viewers={SAMPLE_VIEWERS}
-          phase={playing ? cycle.phase : 'main'}
+          phase={playing ? preview.phase : 'main'}
           playKey={play ?? 'hold'}
-          muted={!sound || !playing}
-          reduceMotion={reduceMotion}
+          muted={!look.sound || !playing}
+          reduceMotion={look.reduceMotion}
           preview
-          strobeAllowed={strobeOn && strobeOk}
+          strobeAllowed={party.lights.strobe.enabled && preview.strobeOk}
           masterVolume={masterVolume}
-          onPhaseEnd={playing ? cycle.onPhaseEnd : undefined}
+          onPhaseEnd={playing ? preview.onPhaseEnd : undefined}
         />
       </PreviewStage>
-      <PreviewControls
-        playing={playing}
-        onPlay={() => setPlay(Date.now())}
-        onStop={() => (playing ? cycle.stop() : undefined)}
-        playLabel={full ? 'Play the whole party' : 'Play 5 seconds'}
-        sound={sound}
-        onSound={setSound}
-        reduceMotion={reduceMotion}
-        onReduceMotion={setReduceMotion}
-        light={light}
-        onLight={setLight}
-      >
-        <span className="flex items-center gap-2 text-xs text-[var(--color-fg-muted)]">
-          <Switch checked={full} onChange={setFull} label="Full length" />
-          Full length
-        </span>
-      </PreviewControls>
-      {strobeOn && (
-        <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-fg-muted)]">
-          {strobeOk ? (
-            <>
-              <span>The strobe flashes in this preview.</span>
-              <button
-                type="button"
-                className={buttonClass('ghost', 'sm')}
-                onClick={() => setStrobeOk(false)}
-              >
-                Hide the strobe
-              </button>
-            </>
-          ) : (
-            <>
-              <span>The strobe is hidden in this preview.</span>
-              <button
-                type="button"
-                className={buttonClass('secondary', 'sm')}
-                onClick={() => {
-                  if (window.confirm(`${STROBE_WARNING}\n\nShow the strobe in this preview?`)) {
-                    setStrobeOk(true);
-                  }
-                }}
-              >
-                Show the strobe
-              </button>
-            </>
-          )}
-        </div>
+    </>
+  );
+}
+
+/**
+ * The buttons under the party's stage: play it here, how it's shown, and the
+ * test button. The strobe only flashes in the preview after a confirm.
+ */
+export function PartyPreviewControls({
+  party,
+  preview,
+  children,
+}: {
+  party: RaidPartyConfig;
+  preview: PartyPreviewState;
+  /** The test button, at the end of the row. */
+  children?: ReactNode;
+}) {
+  return (
+    <div className="onair">
+      <PlayButton
+        playing={preview.playing}
+        label="Play"
+        onPlay={preview.start}
+        onStop={preview.stop}
+      />
+      <div className="n-seg" role="group" aria-label="How much of the party to play here">
+        <span className="marker" data-marker="on" aria-hidden />
+        <button
+          type="button"
+          aria-pressed={!preview.full}
+          aria-label="5 seconds"
+          onClick={() => preview.setFull(false)}
+        >
+          5 s
+        </button>
+        <button
+          type="button"
+          aria-pressed={preview.full}
+          aria-label="The whole party"
+          onClick={() => preview.setFull(true)}
+        >
+          All
+        </button>
+      </div>
+      <PreviewSwitches
+        look={preview.look}
+        onLook={(change) => preview.setLook((prev) => ({ ...prev, ...change }))}
+      />
+      {children}
+      {party.lights.strobe.enabled && (
+        <p className="n-hint strobe-peek">
+          {preview.strobeOk
+            ? 'The strobe flashes in this preview.'
+            : 'The strobe is hidden in this preview.'}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              if (preview.strobeOk) {
+                preview.setStrobeOk(false);
+              } else if (window.confirm(`${STROBE_WARNING}\n\nShow the strobe in this preview?`)) {
+                preview.setStrobeOk(true);
+              }
+            }}
+          >
+            {preview.strobeOk ? 'Hide the strobe' : 'Show the strobe'}
+          </button>
+        </p>
       )}
     </div>
   );

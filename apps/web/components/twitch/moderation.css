@@ -1,0 +1,210 @@
+@layer components {
+  .pg-filters,
+  .pg-terms {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .pg-filters .mesh {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 372px;
+    gap: 20px;
+    align-items: start;
+  }
+  .pg-filters .strands {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .pg-filters .strand {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-right: 12px;
+    transition: border-color 0.18s;
+  }
+  .pg-filters .strand:hover {
+    border-color: var(--line-strong);
+  }
+  .pg-filters .strand.sel {
+    border-color: var(--accent);
+    background: #17231c;
+  }
+  .pg-filters .strand-go {
+    flex: 1;
+    min-width: 0;
+    min-height: 78px;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 6px 10px 14px;
+    border: 0;
+    border-radius: 15px;
+    background: none;
+    text-align: left;
+  }
+  .pg-filters .knot {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    background: #1b2a21;
+    color: var(--accent);
+  }
+  .pg-filters .strand-go b,
+  .pg-filters .strand-go small {
+    display: block;
+    line-height: 1.35;
+  }
+  .pg-filters .strand-go small {
+    font-size: 13px;
+    color: var(--text-3);
+  }
+  .pg-filters .is-off b {
+    color: var(--text-3);
+  }
+  .pg-filters .is-off .knot {
+    background: var(--raised);
+    color: var(--text-3);
+  }
+  .pg-filters .tune {
+    position: sticky;
+    top: 88px;
+    scroll-margin-top: 76px;
+  }
+  .pg-filters .tune-in {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 18px 20px 22px;
+  }
+  .pg-filters .nbox {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 82px;
+    gap: 4px 14px;
+    align-items: center;
+  }
+  .pg-filters .nbox > span {
+    grid-column: 1 / -1;
+    font: 500 14px/1.35 var(--body-night);
+  }
+  .pg-filters .rules {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  }
+  .pg-filters .rules > div {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px;
+  }
+  .pg-filters .rules > div + div {
+    border-left: 1px solid var(--line-soft);
+  }
+  .pg-filters .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    align-items: start;
+  }
+  .pg-terms .term-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .pg-terms .term {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) auto 128px 124px minmax(0, 1fr) auto auto;
+    grid-template-areas: 'phrase regex act secs why on del';
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .pg-terms .term.is-off > input:first-child {
+    color: var(--text-3);
+  }
+  .pg-terms .t-phrase {
+    grid-area: phrase;
+  }
+  .pg-terms .t-regex {
+    grid-area: regex;
+    min-height: 44px;
+  }
+  .pg-terms .t-act {
+    grid-area: act;
+  }
+  .pg-terms .t-sec {
+    grid-area: secs;
+  }
+  .pg-terms .t-sec .n-input {
+    padding-right: 30px;
+  }
+  .pg-terms .t-why {
+    grid-area: why;
+  }
+  .pg-terms .term > .n-switch {
+    grid-area: on;
+  }
+  .pg-terms .t-del {
+    grid-area: del;
+  }
+  .pg-terms .warn {
+    grid-column: 1 / -1;
+    font-size: 13px;
+    color: var(--color-warning);
+  }
+  .pg-terms .looks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+    padding: 18px 20px;
+  }
+  .pg-terms .looks > div {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  @media (max-width: 1150px) {
+    .pg-filters .mesh {
+      grid-template-columns: minmax(0, 1fr) 320px;
+    }
+    .pg-filters .strands {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pg-terms .term {
+      grid-template-columns: auto minmax(0, 1fr) 124px auto auto;
+      grid-template-areas:
+        'phrase phrase phrase on del'
+        'regex act secs . .'
+        'why why why why why';
+    }
+  }
+  @media (max-width: 900px) {
+    .pg-filters .mesh,
+    .pg-filters .rules,
+    .pg-terms .looks {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pg-filters .tune {
+      position: static;
+    }
+    .pg-filters .rules > div + div {
+      border-left: 0;
+      border-top: 1px solid var(--line-soft);
+    }
+  }
+  @media (max-width: 600px) {
+    .pg-terms .term {
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      grid-template-areas:
+        'phrase phrase on del'
+        'regex act act act'
+        'secs secs secs secs'
+        'why why why why';
+    }
+  }
+}

@@ -1,0 +1,247 @@
+/* The Homepage editor: the words on the left, a drawing of the page on the right. */
+@layer components {
+  :where(.pg-homepage) {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  :where(.pg-homepage) .hp-desk {
+    display: grid;
+    grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  :where(.pg-homepage) .hp-desk > * {
+    min-width: 0;
+  }
+  :where(.pg-homepage) .hp-one + .hp-one {
+    border-top: 1px solid var(--line-soft);
+  }
+  .night :where(.pg-homepage) .hp-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 64px;
+    padding: 10px 18px;
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    color: var(--text);
+    text-align: left;
+  }
+  :where(.pg-homepage) .hp-head > span:nth-child(2) {
+    flex: 1;
+    min-width: 0;
+  }
+  :where(.pg-homepage) .hp-head b {
+    display: block;
+    font: 600 17px/1.3 var(--display);
+  }
+  :where(.pg-homepage) .hp-head small {
+    display: block;
+    overflow: hidden;
+    color: var(--text-3);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  :where(.pg-homepage) .hp-head > svg {
+    flex: none;
+    color: var(--text-3);
+    transition: rotate 0.25s;
+  }
+  :where(.pg-homepage) .hp-head[aria-expanded='true'] > svg {
+    rotate: 180deg;
+  }
+  :where(.pg-homepage) .hp-body:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 6px 18px 20px;
+    animation: hp-open 0.25s ease-out;
+  }
+  @keyframes hp-open {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+
+  :where(.pg-homepage) .hp-preview {
+    position: sticky;
+    top: 84px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  :where(.pg-homepage) .hp-tools {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  :where(.pg-homepage) .hp-window {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+  :where(.pg-homepage) .hp-address {
+    margin: 10px 14px;
+    overflow: hidden;
+    padding: 7px 14px;
+    border-radius: 9px;
+    background: var(--sunken);
+    color: var(--text-2);
+    font-size: 13.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  :where(.pg-homepage) .hp-screen {
+    height: min(640px, calc(100vh - 230px));
+    min-height: 360px;
+    overflow-y: auto;
+    background: #fbf3e4;
+  }
+  :where(.pg-homepage) .hp-screen:has([data-phone='true']) {
+    background: var(--sunken);
+  }
+  :where(.pg-homepage) .hp-site {
+    container-type: inline-size;
+    background: #fbf3e4;
+    color: #2b1a15;
+    font-size: 13px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-homepage) .hp-site[data-phone='true'] {
+    max-width: 320px;
+    margin: 0 auto;
+  }
+  :where(.pg-homepage) .hp-site [data-now='true'] {
+    outline: 3px solid #1d7a4a;
+    outline-offset: -5px;
+    border-radius: 12px;
+  }
+  :where(.pg-homepage) .hp-hero {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 24px 24px 96px;
+    text-align: left;
+    background:
+      linear-gradient(transparent calc(100% - 72px), #cbe0b6 0),
+      repeating-linear-gradient(90deg, rgb(233 165 149 / 0.18) 0 22px, transparent 22px 44px),
+      repeating-linear-gradient(0deg, rgb(233 165 149 / 0.18) 0 22px, transparent 22px 44px),
+      #fdf1e6;
+  }
+  :where(.pg-homepage) .hp-name {
+    color: #2f5d34;
+    font: 700 clamp(28px, 9cqw, 58px) / 1.05 var(--display);
+  }
+  :where(.pg-homepage) .hp-chip,
+  :where(.pg-homepage) .hp-tags li {
+    padding: 3px 10px;
+    border: 2px solid #4a2c24;
+    border-radius: 999px;
+    background: #e3efd6;
+    font-size: 12px;
+  }
+  :where(.pg-homepage) .hp-live {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #c63b2c;
+    color: #fff;
+    font-weight: 600;
+    font-size: 12px;
+  }
+  :where(.pg-homepage) .hp-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  :where(.pg-homepage) .hp-btn {
+    padding: 7px 14px;
+    border: 2px solid #4a2c24;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 3px 0 #4a2c24;
+    font: 600 13px/1.2 var(--display);
+  }
+  :where(.pg-homepage) .hp-go {
+    background: #35693d;
+    color: #fff;
+  }
+  :where(.pg-homepage) .hp-frog {
+    position: absolute;
+    right: 8%;
+    bottom: 10px;
+  }
+  :where(.pg-homepage) .hp-part,
+  :where(.pg-homepage) .hp-foot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 22px 20px;
+    border-top: 2px solid #4a2c24;
+    white-space: pre-line;
+  }
+  :where(.pg-homepage) .hp-foot {
+    background: #cbe0b6;
+  }
+  :where(.pg-homepage) .hp-ribbon {
+    padding: 5px 18px;
+    border: 2px solid #4a2c24;
+    border-radius: 8px;
+    background: #e9a595;
+    font: 600 16px/1.3 var(--display);
+  }
+  :where(.pg-homepage) .hp-days,
+  :where(.pg-homepage) .hp-tags {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+  :where(.pg-homepage) .hp-days {
+    gap: 12px;
+  }
+  :where(.pg-homepage) .hp-days li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 76px;
+    line-height: 1.3;
+  }
+  :where(.pg-homepage) .hp-days b {
+    font: 600 13px/1.3 var(--display);
+  }
+  :where(.pg-homepage) .hp-days small {
+    color: #6b514a;
+    font-size: 11px;
+  }
+  :where(.pg-homepage) .hp-rules {
+    display: grid;
+    gap: 4px;
+    padding-left: 20px;
+    list-style: decimal;
+    text-align: left;
+  }
+  @media (max-width: 1180px) {
+    :where(.pg-homepage) .hp-desk {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :where(.pg-homepage) .hp-preview {
+      position: static;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(.pg-homepage) .hp-body:not([hidden]) {
+      animation: none;
+    }
+  }
+}

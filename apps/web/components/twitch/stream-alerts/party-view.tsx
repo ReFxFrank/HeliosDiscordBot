@@ -23,14 +23,19 @@ import {
   seeded,
   u,
 } from '../../../lib/stream-alert-motion';
-import {
-  AlertText,
-  Motion,
-  StreamAlertStage,
-  StreamAlertStyles,
-  alertTextStyle,
-} from './alert-view';
+import { AlertText, StreamAlertStage, StreamAlertStyles, alertTextStyle } from './alert-view';
 import { RaidPartyLights } from './lights';
+import { Motion } from './motion-layer';
+import {
+  Bunting,
+  DancingFrogs,
+  KeepPlaying,
+  STICKER,
+  StickerLetters,
+  StickerPortrait,
+  StickerRibbon,
+  partyWearsStickers,
+} from './stickers';
 
 /**
  * The Raid Party as it shows on stream: music, pictures and GIFs (behind or
@@ -42,6 +47,9 @@ import { RaidPartyLights } from './lights';
  * (lights and music fade in), main (durationSeconds, or until the track
  * ends with endWithTrack) and outro (music fades out, everything leaves).
  * The caller moves `phase` on; a "Stop party" just sets phase to "outro".
+ *
+ * Text still in its first colours is drawn as the pond's stickers, and a
+ * party without pictures of its own gets flags and dancing frogs.
  */
 
 /** A party picture, placed and moving as set. */
@@ -289,6 +297,23 @@ export function RaidPartyView({
         : idleAnimation(text.animation.idle, reduceMotion);
   const hidden = phase === 'outro' && text.animation.out === 'none';
 
+  // ── Look ──
+  const stickers = partyWearsStickers(party);
+  // The frogs dance along the bottom, so they stay away when the words are down there.
+  const dressed = stickers && party.items.length === 0;
+  const frogs = dressed && (!(title || subtitle || text.showAvatar) || text.position.y <= 50);
+  const portrait = Math.round(Math.min(260, Math.max(90, text.size * (stickers ? 2.6 : 2))));
+  const words = stickers
+    ? {
+        ...text,
+        color: STICKER.cream,
+        highlight: '#F7D98C',
+        outline: 'none' as const,
+        shadow: false,
+      }
+    : text;
+  const ribbonText = { ...words, color: STICKER.text, highlight: '#6F2F25' };
+
   const back = party.items.filter((item) => item.layer === 'back');
   const front = party.items.filter((item) => item.layer !== 'back');
   const itemProps = { phase, reduceMotion, introMs: timing.introMs, outroMs: timing.outroMs };
@@ -307,7 +332,21 @@ export function RaidPartyView({
         strobeAllowed={strobeAllowed}
         reduceMotion={reduceMotion}
         playKey={playKey}
+        pondConfetti={stickers}
       />
+      {dressed && (
+        <KeepPlaying key={`dressing-${String(playKey)}`}>
+          <Bunting leaving={phase === 'outro'} outMs={timing.outroMs} still={reduceMotion} />
+          {frogs && (
+            <DancingFrogs
+              viewers={viewers}
+              leaving={phase === 'outro'}
+              outMs={timing.outroMs}
+              still={reduceMotion}
+            />
+          )}
+        </KeepPlaying>
+      )}
       {front.map((item) => (
         <PartyItem key={`${String(playKey)}-${item.id}`} item={item} {...itemProps} />
       ))}
@@ -318,21 +357,40 @@ export function RaidPartyView({
             animation={textAnimation}
             style={{ opacity: hidden ? 0 : undefined }}
           >
-            {text.showAvatar && (
+            {text.showAvatar && stickers && (
+              <KeepPlaying>
+                <StickerPortrait url={raider.avatar} size={portrait} still={reduceMotion} />
+              </KeepPlaying>
+            )}
+            {text.showAvatar && !stickers && (
               <Avatar
                 url={raider.avatar}
                 name={raider.name}
                 ring={text.avatarRing}
-                size={Math.round(Math.min(260, Math.max(90, text.size * 2)))}
+                size={portrait}
                 reduceMotion={reduceMotion}
               />
             )}
-            {title && (
+            {title && stickers && (
+              <p style={{ ...alertTextStyle(words), lineHeight: 1.22 }}>
+                <StickerLetters size={text.size} sizeUnit={u}>
+                  <AlertText template={title} vars={vars} highlight={words.highlight} />
+                </StickerLetters>
+              </p>
+            )}
+            {subtitle && stickers && (
+              <p style={{ ...alertTextStyle(ribbonText, 0.55), marginTop: title ? u(26) : 0 }}>
+                <StickerRibbon>
+                  <AlertText template={subtitle} vars={vars} highlight={ribbonText.highlight} />
+                </StickerRibbon>
+              </p>
+            )}
+            {title && !stickers && (
               <p style={alertTextStyle(text)}>
                 <AlertText template={title} vars={vars} highlight={text.highlight} />
               </p>
             )}
-            {subtitle && (
+            {subtitle && !stickers && (
               <p style={{ ...alertTextStyle(text, 0.55), marginTop: title ? u(12) : 0 }}>
                 <AlertText template={subtitle} vars={vars} highlight={text.highlight} />
               </p>

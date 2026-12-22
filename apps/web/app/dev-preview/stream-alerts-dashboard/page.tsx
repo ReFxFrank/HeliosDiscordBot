@@ -5,7 +5,6 @@ import { DashboardShell } from '../../../components/dashboard-shell';
 import { StreamAlertsEditor } from '../../../components/twitch/stream-alerts/editor';
 import type { GoalsScope } from '../../../components/twitch/stream-alerts/twitch-goals-panel';
 import { blankAlert } from '../../../components/twitch/stream-alerts/stream-alerts-form';
-import { PageHeader } from '../../../components/twitch/ui';
 
 /**
  * DEV ONLY: the dashboard's Stream Alerts page (overlay card, goals, event
@@ -65,30 +64,23 @@ export default async function StreamAlertsDashboardPreview({
       mode="twitch"
       activeHref={`/servers/${GUILD_ID}/twitch/stream-alerts`}
     >
-      <div className="flex flex-col gap-5">
-        <PageHeader title="Stream Alerts">
-          Alerts on stream when you reach a follower, sub or bits goal, for single follows, subs,
-          cheers and raids if you like, and a raid party with music, pictures and flashing lights
-          when someone raids. Every alert’s picture, sound, words and look are yours to pick.
-        </PageHeader>
-        <StreamAlertsEditor
-          guildId={GUILD_ID}
-          config={config(query.state === 'empty')}
-          moduleEnabled={query.off !== '1'}
-          overlayUrl={`http://localhost:3107/overlay/alerts/${GUILD_ID}-previewpreviewpreviewpreviewprev`}
-          goalsScope={goalsScope}
-          initialStatus={
-            query.status === 'none'
-              ? null
-              : {
-                  overlayOpen: true,
-                  partyRunning: false,
-                  live: true,
-                  goals: [{ alertId: 'followers100', window: 'stream:preview', count: 23 }],
-                }
-          }
-        />
-      </div>
+      <StreamAlertsEditor
+        guildId={GUILD_ID}
+        config={config(query.state === 'empty')}
+        moduleEnabled={query.off !== '1'}
+        overlayUrl={`http://localhost:3107/overlay/alerts/${GUILD_ID}-previewpreviewpreviewpreviewprev`}
+        goalsScope={goalsScope}
+        initialStatus={
+          query.status === 'none'
+            ? null
+            : {
+                overlayOpen: true,
+                partyRunning: false,
+                live: true,
+                goals: [{ alertId: 'followers100', window: 'stream:preview', count: 23 }],
+              }
+        }
+      />
     </DashboardShell>
   );
 }

@@ -3,7 +3,9 @@
 import type { TwitchChatConfig } from '@refx/shared';
 import { GlassCard } from '../ui/glass-card';
 import { Field, inputClass, monoInputClass } from '../ui/form';
+import { Art } from '../pond/art';
 import { Badge, useSection } from './ui';
+import './integrations.css';
 
 const RIOT_REGIONS = [
   'na1',
@@ -45,8 +47,50 @@ export function IntegrationsEditor({
       <Badge tone="warn">needs {env} on the server</Badge>
     );
 
+  /** One lily pad per account, from what is typed in and which keys the server has. */
+  const pad = (field: string, name: string, filled: string, key = true) => ({
+    field,
+    name,
+    state: !key ? 'key' : filled.trim() ? 'set' : 'empty',
+  });
+  const pads = [
+    pad('youtube', 'YouTube', value.youtubeChannelId),
+    pad('tiktok', 'TikTok', value.tiktokUser),
+    pad('mastodon', 'Mastodon', value.mastodon),
+    pad('lastfm', 'Last.fm', value.lastfmUser, keys.lastfm),
+    pad('riot', 'League and TFT', value.riotId, keys.riot),
+    pad('valorant', 'Valorant', value.riotId, keys.henrik),
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="pg-integrations">
+      <section className="pond" data-in="rise" aria-label="Accounts at a glance">
+        <span className="frog" aria-hidden="true">
+          <Art n="frog" />
+          <Art n="pad" />
+        </span>
+        <ul>
+          {pads.map((pad) => (
+            <li key={pad.field}>
+              <button
+                type="button"
+                data-state={pad.state}
+                onClick={() => document.getElementById(`int-${pad.field}`)?.focus()}
+              >
+                <b>{pad.name}</b>
+                <small>
+                  {pad.state === 'set'
+                    ? 'Filled in'
+                    : pad.state === 'key'
+                      ? 'Needs a key'
+                      : 'Not set'}
+                </small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <GlassCard className="flex flex-col gap-4 p-5">
         <h3 className="text-sm font-semibold text-[var(--color-fg)]">Socials</h3>
         <p className="-mt-3 text-xs text-[var(--color-fg-muted)]">
@@ -55,6 +99,7 @@ export function IntegrationsEditor({
         <div className="grid gap-4 md:grid-cols-3">
           <Field label="YouTube channel id" hint="Starts with UC…">
             <input
+              id="int-youtube"
               className={monoInputClass}
               value={value.youtubeChannelId}
               onChange={(e) => set({ youtubeChannelId: e.target.value.trim() })}
@@ -62,6 +107,7 @@ export function IntegrationsEditor({
           </Field>
           <Field label="TikTok username">
             <input
+              id="int-tiktok"
               className={monoInputClass}
               value={value.tiktokUser}
               placeholder="thesleepyfroggo"
@@ -70,6 +116,7 @@ export function IntegrationsEditor({
           </Field>
           <Field label="Mastodon account" hint="name@instance.social">
             <input
+              id="int-mastodon"
               className={monoInputClass}
               value={value.mastodon}
               onChange={(e) => set({ mastodon: e.target.value })}
@@ -85,6 +132,7 @@ export function IntegrationsEditor({
         <div className="max-w-sm">
           <Field label="Last.fm username" hint="For $(lastfm): what’s playing now.">
             <input
+              id="int-lastfm"
               className={monoInputClass}
               value={value.lastfmUser}
               onChange={(e) => set({ lastfmUser: e.target.value })}
@@ -105,6 +153,7 @@ export function IntegrationsEditor({
         <div className="grid gap-4 md:grid-cols-3">
           <Field label="Riot ID" hint="Name#TAG">
             <input
+              id="int-riot"
               className={monoInputClass}
               value={value.riotId}
               placeholder="Froggo#NA1"
@@ -126,6 +175,7 @@ export function IntegrationsEditor({
           </Field>
           <Field label="Valorant region">
             <select
+              id="int-valorant"
               className={inputClass}
               value={value.valorantRegion}
               onChange={(e) =>

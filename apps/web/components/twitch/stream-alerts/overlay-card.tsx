@@ -1,99 +1,153 @@
 'use client';
 
+import { useState } from 'react';
+import { Check, Link2, Volume2 } from 'lucide-react';
 import type { TwitchStreamAlerts } from '@refx/shared';
-import { Card } from '../../ui/glass-card';
-import { Field } from '../../ui/form';
-import { Badge } from '../../ui/badge';
-import { ToggleRow } from '../ui';
+import { Switch } from '../../ui/switch';
+import { PageHeader } from '../../ui/page-header';
 import { OverlayLinkField } from '../overlay-link-field';
-import { NumberBox } from './design-fields';
+import { DialField, MoreFields } from './design-fields';
 import { ObsSetupHelp } from './obs-setup-help';
 import { QueueButtons } from './test-buttons';
 
 /**
- * The card at the top of the Stream Alerts page: the master switch, the
- * secret OBS link, whether the overlay is open, the master volume and the
- * queue buttons, with the setup steps folded under them.
+ * What belongs to the whole overlay, not to one alert: the page's head (the
+ * master switch, whether OBS has it open, its link), the volume and queue
+ * buttons beside the tabs, and the setup card under the list.
  */
-export function OverlayCard({
-  guildId,
+
+type Change = (change: Partial<Pick<TwitchStreamAlerts, 'enabled' | 'general'>>) => void;
+
+/** Copies the secret OBS link without showing it, for when she is live. */
+function CopyLinkButton({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="n-btn"
+      onClick={() => {
+        void navigator.clipboard.writeText(url).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1800);
+        });
+      }}
+    >
+      {copied ? (
+        <Check className="i" size={17} aria-hidden />
+      ) : (
+        <Link2 className="i" size={17} aria-hidden />
+      )}
+      <span aria-live="polite">{copied ? 'Copied' : 'Copy OBS link'}</span>
+    </button>
+  );
+}
+
+export function OverlayHead({
   overlayUrl,
-  value,
+  enabled,
   overlayOpen,
   onChange,
 }: {
-  guildId: string;
   /** The secret overlay address, or null where there's none (previews). */
   overlayUrl: string | null;
-  value: TwitchStreamAlerts;
+  enabled: boolean;
   overlayOpen: boolean;
-  onChange: (change: Partial<Pick<TwitchStreamAlerts, 'enabled' | 'general'>>) => void;
+  onChange: Change;
 }) {
   return (
-    <Card className="flex flex-col gap-4 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Stream Alerts overlay</h3>
-          <p className="text-xs text-[var(--color-fg-muted)]">
-            One browser source plays every goal alert, event alert and the raid party.
-          </p>
+    <PageHeader
+      title="Stream Alerts"
+      description="What pops up on stream, and the party when someone raids. Every picture, sound and word is yours to pick."
+      actions={
+        <div className="head-do">
+          <span className="head-on">
+            <span>
+              <b>Alerts on stream</b>
+              {!enabled && <span className="n-hint">Goals keep counting. Tests still work.</span>}
+            </span>
+            <Switch
+              checked={enabled}
+              onChange={(next) => onChange({ enabled: next })}
+              label="Alerts on stream"
+            />
+          </span>
+          <span className={overlayOpen ? 'n-badge is-good' : 'n-badge is-warn'}>
+            <span className={overlayOpen ? 'n-dot n-dot-live' : 'n-dot'} aria-hidden />
+            {overlayOpen ? 'Open in OBS' : 'Not open in OBS'}
+          </span>
+          {overlayUrl && <CopyLinkButton url={overlayUrl} />}
         </div>
-        {overlayOpen ? (
-          <Badge tone="success" dot>
-            Open in OBS
-          </Badge>
-        ) : (
-          <Badge tone="warning" dot>
-            Not open
-          </Badge>
-        )}
-      </div>
+      }
+    />
+  );
+}
 
-      <ToggleRow
-        title="Stream alerts"
-        description="Off: nothing plays on stream, but goals keep counting. Tests still work."
-        checked={value.enabled}
-        onChange={(enabled) => onChange({ enabled })}
-      />
-
-      {overlayUrl && (
-        <OverlayLinkField
-          guildId={guildId}
-          purpose="alerts"
-          label="OBS browser source"
-          value={overlayUrl}
-          hint="Add a Browser Source with this address over your whole canvas. Keep the link secret."
+/** Beside the tabs: the master volume, and what to do with the alerts on stream now. */
+export function OverlayTools({
+  guildId,
+  general,
+  onChange,
+}: {
+  guildId: string;
+  general: TwitchStreamAlerts['general'];
+  onChange: Change;
+}) {
+  return (
+    <div className="tools" role="group" aria-label="On stream now">
+      <div className="tools-vol" title="On top of each sound’s and song’s own volume">
+        <Volume2 className="i" size={19} aria-hidden />
+        <DialField
+          label="Master volume"
+          value={general.masterVolume}
+          min={0}
+          max={100}
+          unit="%"
+          onChange={(masterVolume) => onChange({ general: { ...general, masterVolume } })}
         />
-      )}
-      <ObsSetupHelp />
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field
-          label="Master volume (%)"
-          hint="Applied on top of each sound’s and song’s own volume."
-        >
-          <NumberBox
-            value={value.general.masterVolume}
-            min={0}
-            max={100}
-            onChange={(masterVolume) => onChange({ general: { ...value.general, masterVolume } })}
-          />
-        </Field>
-        <Field label="Pause between alerts (ms)" hint="0 to 3,000. Alerts never overlap.">
-          <NumberBox
-            value={value.general.gapMs}
-            min={0}
-            max={3000}
-            step={100}
-            onChange={(gapMs) => onChange({ general: { ...value.general, gapMs } })}
-          />
-        </Field>
       </div>
+      <QueueButtons guildId={guildId} />
+    </div>
+  );
+}
 
-      <div className="flex flex-col gap-1.5">
-        <p className="text-sm font-medium text-[var(--color-fg)]">On stream now</p>
-        <QueueButtons guildId={guildId} />
+/** Under the list: the pause between alerts, and setting the overlay up in OBS. */
+export function OverlayCard({
+  guildId,
+  overlayUrl,
+  general,
+  onChange,
+}: {
+  guildId: string;
+  overlayUrl: string | null;
+  general: TwitchStreamAlerts['general'];
+  onChange: Change;
+}) {
+  return (
+    <section className="n-card a-more" aria-label="The overlay">
+      <div className="n-pad">
+        <DialField
+          label="Pause between alerts"
+          hint="Alerts never overlap."
+          value={general.gapMs}
+          min={0}
+          max={3000}
+          step={100}
+          unit="ms"
+          onChange={(gapMs) => onChange({ general: { ...general, gapMs } })}
+        />
       </div>
-    </Card>
+      <MoreFields title="Set it up in OBS or Streamlabs">
+        {overlayUrl && (
+          <OverlayLinkField
+            guildId={guildId}
+            purpose="alerts"
+            label="OBS browser source"
+            value={overlayUrl}
+            hint="One source plays every alert and the raid party. Put it over your whole canvas, and keep the link secret."
+          />
+        )}
+        <ObsSetupHelp />
+      </MoreFields>
+    </section>
   );
 }

@@ -64,10 +64,7 @@ function useAction(success: string, shared?: MessageSlot) {
 function MessageText({ message }: { message: Message }) {
   if (!message) return null;
   return (
-    <span
-      role="status"
-      className={`text-xs ${message.ok ? 'text-[var(--color-success)]' : 'text-[var(--color-warning)]'}`}
-    >
+    <span role="status" data-in="fade" className={message.ok ? 'said' : 'said said-no'}>
       {message.text}
     </span>
   );
@@ -80,6 +77,7 @@ function ActionButton({
   variant = 'secondary',
   disabled,
   pending,
+  big = false,
   onClick,
 }: {
   label: string;
@@ -88,6 +86,8 @@ function ActionButton({
   variant?: ButtonVariant;
   disabled?: boolean;
   pending: boolean;
+  /** Full height, for the page's main actions. */
+  big?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -95,7 +95,7 @@ function ActionButton({
       type="button"
       onClick={onClick}
       disabled={pending || disabled}
-      className={buttonClass(variant, 'sm')}
+      className={buttonClass(variant, big ? 'md' : 'sm')}
     >
       {icon}
       {pending ? pendingLabel : label}
@@ -108,7 +108,6 @@ export function AlertTestButton({
   guildId,
   alert,
   label = 'Send test to OBS',
-  compact = false,
   vars,
 }: {
   guildId: string;
@@ -116,17 +115,16 @@ export function AlertTestButton({
   /** The sample values to send; the built-in ones when not given. */
   vars?: StreamAlertVars;
   label?: string;
-  /** In a list row: a smaller button whose message wraps under it. */
-  compact?: boolean;
 }) {
   const { pending, message, setMessage, run } = useAction('Sent. It should play in OBS now.');
   const trigger = alert.trigger;
   return (
-    <div className={`flex flex-wrap items-center gap-2 ${compact ? '' : 'gap-3'}`}>
+    <>
       <ActionButton
         label={label}
         pendingLabel="Sending…"
-        icon={<Send className="h-3.5 w-3.5" aria-hidden />}
+        icon={<Send className="i" size={16} aria-hidden />}
+        big
         pending={pending}
         onClick={() => {
           // The same checks as saving, so an emptied box gets a plain sentence.
@@ -146,7 +144,7 @@ export function AlertTestButton({
         }}
       />
       <MessageText message={message} />
-    </div>
+    </>
   );
 }
 
@@ -211,25 +209,55 @@ export function ResetGoalButton({
   );
 }
 
-/**
- * The Raid Party's buttons: Test party on stream (the party as edited),
- * Start raid party now (the saved party, with an optional raider and viewer
- * count) and Stop party (always on: a real raid can start one between status
- * checks, and stopping when nothing plays does no harm).
- */
-export function PartyButtons({
+/** Test party on stream: the party as edited, saved or not. */
+export function PartyTestButton({
   guildId,
   party,
-  partyRunning,
   onChanged,
 }: {
   guildId: string;
   party: RaidPartyConfig;
+  /** Ask for the status again. */
+  onChanged: () => void;
+}) {
+  const test = useAction('Sent. The party should start in OBS now.');
+  return (
+    <>
+      <ActionButton
+        label="Test party on stream"
+        pendingLabel="Sending…"
+        icon={<Send className="i" size={16} aria-hidden />}
+        big
+        pending={test.pending}
+        onClick={() => {
+          const problem = raidPartyProblem(party);
+          if (problem) {
+            test.setMessage({ ok: false, text: problem });
+            return;
+          }
+          test.run(() => raidPartyTest(guildId, party), onChanged);
+        }}
+      />
+      <MessageText message={test.message} />
+    </>
+  );
+}
+
+/**
+ * Start raid party now (the saved party, with an optional raider and viewer
+ * count) and Stop party (always on: a real raid can start one between status
+ * checks, and stopping when nothing plays does no harm).
+ */
+export function PartyStartCard({
+  guildId,
+  partyRunning,
+  onChanged,
+}: {
+  guildId: string;
   partyRunning: boolean;
   /** Ask for the status again (after Start or Stop). */
   onChanged: () => void;
 }) {
-  const test = useAction('Sent. The party should start in OBS now.');
   const slot = useState<Message>(null);
   const start = useAction('The party is on.', slot);
   const stop = useAction('Stopping the party.', slot);
@@ -238,106 +266,97 @@ export function PartyButtons({
   const [startError, setStartError] = useState<string | null>(null);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <ActionButton
-          label="Test party on stream"
-          pendingLabel="Sending…"
-          icon={<Send className="h-3.5 w-3.5" aria-hidden />}
-          pending={test.pending}
-          onClick={() => {
-            const problem = raidPartyProblem(party);
-            if (problem) {
-              test.setMessage({ ok: false, text: problem });
-              return;
-            }
-            test.run(() => raidPartyTest(guildId, party), onChanged);
-          }}
-        />
-        <MessageText message={test.message} />
+    <section className="n-card go-now" aria-labelledby="party-now">
+      <div className="go-say">
+        <h2 id="party-now" className="n-h2">
+          Start raid party now
+        </h2>
+        <p className="n-hint">
+          For a raid the bot missed, or just because. Plays the saved party and skips the cooldown
+          and smallest raid, so save your changes first.
+        </p>
       </div>
-      <p className="-mt-2 text-xs text-[var(--color-fg-muted)]">
-        Plays the party as it’s set up here, saved or not, with FroggoFan raiding with{' '}
-        {SAMPLE_VIEWERS} viewers.
-      </p>
-
-      <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-3">
-        <div>
-          <p className="text-sm font-medium text-[var(--color-fg)]">Start raid party now</p>
-          <p className="text-xs text-[var(--color-fg-muted)]">
-            For a raid the bot missed, or just because. Plays the saved party and skips the cooldown
-            and smallest raid, so save your changes first.
-          </p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Raider" hint="Optional. Their Twitch name, for the picture.">
-            <input
-              className={inputClass}
-              value={raider}
-              maxLength={26}
-              placeholder="Their Twitch name"
-              onChange={(e) => {
-                setRaider(e.target.value);
-                setStartError(null);
-              }}
-            />
-          </Field>
-          <Field label="Viewers">
-            <NumberBox
-              value={viewers}
-              min={0}
-              max={10_000_000}
-              onChange={(next) => {
-                setViewers(next);
-                setStartError(null);
-              }}
-            />
-          </Field>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <ActionButton
-            label="Start raid party now"
-            pendingLabel="Starting…"
-            icon={<PartyPopper className="h-3.5 w-3.5" aria-hidden />}
-            variant="primary"
-            pending={start.pending}
-            onClick={() => {
-              const input = manualPartyInput(raider, viewers);
-              if (!input.ok) {
-                setStartError(input.error);
-                return;
-              }
-              if (
-                !window.confirm(
-                  `Start the raid party on stream now, for ${input.raider || 'a raider'} with ${input.viewers} viewers?`,
-                )
-              ) {
-                return;
-              }
-              start.run(
-                () => raidPartyStart(guildId, { raider: input.raider, viewers: input.viewers }),
-                onChanged,
-              );
+      <div className="go-who">
+        <Field label="Raider (optional)">
+          <input
+            className={inputClass}
+            value={raider}
+            maxLength={26}
+            placeholder="Their Twitch name"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => {
+              setRaider(e.target.value);
+              setStartError(null);
             }}
           />
-          <ActionButton
-            label="Stop party"
-            pendingLabel="Stopping…"
-            icon={<Square className="h-3.5 w-3.5" aria-hidden />}
-            variant="danger"
-            pending={stop.pending}
-            onClick={() => stop.run(() => raidPartyStop(guildId), onChanged)}
+        </Field>
+        <Field label="Viewers">
+          <NumberBox
+            value={viewers}
+            min={0}
+            max={10_000_000}
+            onChange={(next) => {
+              setViewers(next);
+              setStartError(null);
+            }}
           />
+        </Field>
+      </div>
+      <div className="go-do">
+        <ActionButton
+          label="Start raid party now"
+          pendingLabel="Starting…"
+          icon={<PartyPopper className="i" size={17} aria-hidden />}
+          variant="primary"
+          big
+          pending={start.pending}
+          onClick={() => {
+            const input = manualPartyInput(raider, viewers);
+            if (!input.ok) {
+              setStartError(input.error);
+              return;
+            }
+            if (
+              !window.confirm(
+                `Start the raid party on stream now, for ${input.raider || 'a raider'} with ${input.viewers} viewers?`,
+              )
+            ) {
+              return;
+            }
+            start.run(
+              () => raidPartyStart(guildId, { raider: input.raider, viewers: input.viewers }),
+              onChanged,
+            );
+          }}
+        />
+        <ActionButton
+          label="Stop party"
+          pendingLabel="Stopping…"
+          icon={<Square className="i" size={14} aria-hidden />}
+          variant="danger"
+          big
+          pending={stop.pending}
+          onClick={() => stop.run(() => raidPartyStop(guildId), onChanged)}
+        />
+      </div>
+      {(startError ?? slot[0] ?? partyRunning) && (
+        <div className="go-back">
+          {partyRunning && (
+            <span className="n-badge is-live">
+              <span className="n-dot n-dot-live" aria-hidden />
+              Party on stream
+            </span>
+          )}
           {startError ? (
-            <span className="text-xs text-[var(--color-danger)]">{startError}</span>
+            <span role="alert" className="said said-no">
+              {startError}
+            </span>
           ) : (
             <MessageText message={slot[0]} />
           )}
         </div>
-        {partyRunning && (
-          <p className="text-xs text-[var(--color-success)]">A party is running on stream now.</p>
-        )}
-      </div>
-    </div>
+      )}
+    </section>
   );
 }

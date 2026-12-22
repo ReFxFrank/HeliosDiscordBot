@@ -2,7 +2,8 @@ import { publicPagePath } from '@refx/shared';
 import { linkHome } from '../../../../../lib/public-pages';
 import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { CommandsEditor } from '../../../../../components/twitch/commands-editor';
-import { PageHeader } from '../../../../../components/twitch/ui';
+import { PageHeader } from '../../../../../components/ui/page-header';
+import { buttonClass } from '../../../../../components/ui/button';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,19 +13,21 @@ export default async function TwitchCommandsPage({ params }: { params: Promise<{
   // The homepage channel's server links to its short /commands.
   const publicHref = publicPagePath('commands', id, config.channel ?? '', await linkHome(id));
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader title="Commands">
-        Custom !commands. Mods can also manage them from chat: !addcmd, !editcmd, !delcmd and !cmd
-        (alias, cooldown, level). Options like -ul=mod -cd=30 -type=reply work there too.{' '}
-        <a
-          href={publicHref}
-          target="_blank"
-          rel="noreferrer"
-          className="text-[var(--color-accent)] hover:underline"
-        >
-          Public command list ↗
-        </a>
-      </PageHeader>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Commands"
+        description="Your own !commands. Pick one to change what it says and who can use it."
+        actions={
+          <a
+            href={publicHref}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonClass('secondary')}
+          >
+            Public command list ↗<span className="sr"> (opens in a new tab)</span>
+          </a>
+        }
+      />
       <CommandsEditor guildId={id} config={config} />
     </div>
   );

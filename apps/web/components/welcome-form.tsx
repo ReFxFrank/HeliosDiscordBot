@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
+import { DoorOpen } from 'lucide-react';
 import {
+  BRAND,
   WELCOME_THUMBNAILS,
   welcomeConfigSchema,
   type WelcomeConfig,
@@ -11,7 +13,8 @@ import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { saveWelcomeConfig } from '../lib/config-actions';
 import { ChannelSelect } from './ui/entity-select';
 import { Switch } from './ui/switch';
-import { SettingsSection } from './ui/settings-section';
+import { Art } from './pond/art';
+import { DcChannel, DcEmbed, DcMessage, DcText, Tabs, type Fills } from './discord/dc';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 import { MessageComposer, WELCOME_PLACEHOLDERS } from './ui/message-composer';
 import { ImageUrlField } from './ui/image-url-field';
@@ -47,13 +50,65 @@ function ToggleRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
+    <div className="dx-toggle">
       <div>
-        <p className="text-sm text-[var(--color-fg)]">{title}</p>
-        <p className="text-xs text-[var(--color-fg-muted)]">{description}</p>
+        <p>{title}</p>
+        <p className="dx-hint">{description}</p>
       </div>
       <Switch checked={checked} onChange={onChange} label={title} />
     </div>
+  );
+}
+
+type Tab = 'welcome' | 'dm' | 'leave' | 'boost';
+
+const PAD_SPOTS = [
+  { left: '12%', bottom: 6 },
+  { left: '37%', bottom: 22 },
+  { left: '63%', bottom: 4 },
+  { left: '88%', bottom: 18 },
+];
+
+/** A newcomer hops over the pads; pressing again shows the greeting arriving again. */
+function Crossing({ onArrive }: { onArrive: () => void }) {
+  const guest = useRef<HTMLSpanElement>(null);
+  function play(): void {
+    onArrive();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const frames: Keyframe[] = [];
+    PAD_SPOTS.forEach((spot, i) => {
+      const prev = PAD_SPOTS[i - 1];
+      if (prev) {
+        frames.push({
+          left: `${(parseFloat(prev.left) + parseFloat(spot.left)) / 2}%`,
+          bottom: `${Math.max(prev.bottom, spot.bottom) + 66}px`,
+        });
+      }
+      frames.push({ left: spot.left, bottom: `${spot.bottom + 28}px` });
+    });
+    guest.current?.animate(frames, { duration: 1100, easing: 'ease-in-out' });
+  }
+  return (
+    <section className="n-card dx-cross" aria-label="Try it">
+      <div className="dx-pads" aria-hidden="true">
+        {PAD_SPOTS.map((spot) => (
+          <span key={spot.left} style={spot}>
+            <Art n="pad" />
+          </span>
+        ))}
+        <span
+          ref={guest}
+          className="dx-guest"
+          style={{ left: PAD_SPOTS[3]?.left, bottom: (PAD_SPOTS[3]?.bottom ?? 0) + 28 }}
+        >
+          <Art n="frog" />
+        </span>
+      </div>
+      <button type="button" className="n-btn n-btn-go" onClick={play}>
+        <DoorOpen aria-hidden className="i" size={18} />
+        Let someone in
+      </button>
+    </section>
   );
 }
 
@@ -62,8 +117,10 @@ export function WelcomeForm({
   initial,
   roles: _roles,
   channels,
+  serverName = BRAND.community,
 }: {
   guildId: string;
+  serverName?: string;
   initial: WelcomeConfig;
   roles: RoleOption[];
   channels: ChannelOption[];
@@ -75,6 +132,8 @@ export function WelcomeForm({
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [tab, setTab] = useState<Tab>('welcome');
+  const [arrivals, setArrivals] = useState(0);
 
   function update<K extends keyof WelcomeConfig>(key: K, value: WelcomeConfig[K]): void {
     setConfig((prev) => ({ ...prev, [key]: value }));
@@ -133,198 +192,268 @@ export function WelcomeForm({
     });
   }
 
-  return (
-    <div className="flex flex-col gap-4">
-      <SettingsSection
-        title="Welcome Message"
-        description="Greet new members in a channel when they join, as a message, an embed, or both."
-      >
-        <div className="flex flex-col gap-5">
-          <div className="max-w-md">
-            <Field label="Welcome channel" hint="Blank disables the join message.">
-              <ChannelSelect
-                channels={channels}
-                only="text"
-                placeholder="None"
-                selected={config.channelId ? [config.channelId] : []}
-                onChange={(ids) => update('channelId', ids[0] ?? null)}
-              />
-            </Field>
-          </div>
+  // The same sample newcomer the message editors have always used.
+  const fills: Fills = Object.fromEntries(
+    WELCOME_PLACEHOLDERS.map((p) => [p.token, p.token === '{server}' ? serverName : p.sample]),
+  );
+  const channelName = (id: string | null): string =>
+    channels.find((c) => c.id === id)?.name ?? 'no channel picked';
 
-          <div className="max-w-2xl">
-            <Field
-              label="Banner"
-              hint="Optional. A picture shown at the top of every welcome. Wide images (about 3:1, e.g. 1200×400) look best. PNG, JPEG, GIF or WebP up to 8 MB."
-            >
-              <ImageUrlField
-                guildId={guildId}
-                value={config.bannerUrl ?? ''}
-                onChange={(url) => update('bannerUrl', url || null)}
-                placeholder="Paste an image link, or upload one"
-                previewClassName="h-20 max-w-80"
-              />
-            </Field>
-          </div>
+  const spec = config.embedEnabled ? draftToSpec(embedDraft) : undefined;
+  const thumb =
+    config.thumbnail === 'custom' && spec?.thumbnailUrl ? (
+      <img className="dx-thumb" src={spec.thumbnailUrl} alt="" />
+    ) : config.thumbnail === 'server' ? (
+      <span className="dx-thumb" title="Server icon">
+        {serverName.slice(0, 1)}
+      </span>
+    ) : config.thumbnail === 'user' ? (
+      <span className="dx-thumb" title="Member's avatar">
+        N
+      </span>
+    ) : null;
+  const card = config.cardEnabled ? (
+    <div
+      className="dx-card"
+      role="img"
+      aria-label="Welcome card with the member's avatar, name and number"
+    >
+      {config.cardBackground?.trim() && <img src={config.cardBackground.trim()} alt="" />}
+      <span className="dx-card-ava" style={{ borderColor: BRAND.colorHex }}>
+        N
+      </span>
+      <span style={{ top: '65%', fontSize: '3.9cqw', fontWeight: 700 }}>WELCOME</span>
+      <span style={{ top: '79%', fontSize: '2.9cqw', fontWeight: 700, color: BRAND.colorHex }}>
+        NewMember
+      </span>
+      <span style={{ top: '91%', fontSize: '2.1cqw', color: '#c2cde0' }}>
+        Member #{fills['{memberCount}']}
+      </span>
+    </div>
+  ) : null;
+  const banner = config.bannerUrl?.trim();
+  const plain = (text: string, empty: string) => (
+    <DcMessage>
+      {text.trim() ? <DcText text={text} fills={fills} /> : <p className="dx-empty">{empty}</p>}
+    </DcMessage>
+  );
 
-          <ToggleRow
-            title="Send as an embed"
-            description="A rich card (title, description, colour, images) with optional text above it."
-            checked={config.embedEnabled}
-            onChange={(next) => update('embedEnabled', next)}
-          />
-
-          {config.embedEnabled ? (
-            <>
-              <EmbedBuilder
-                guildId={guildId}
-                bannerUrl={config.bannerUrl ?? undefined}
-                value={embedDraft}
-                onChange={updateEmbed}
-                variables={EMBED_VARIABLES}
-                content={config.message}
-                onContentChange={(v) => update('message', v)}
-                contentPlaceholder="Optional, e.g. {user} — mentions only ping from the message text."
-              />
-              <div className="max-w-md">
-                <Field
-                  label="Thumbnail"
-                  hint="The small image in the embed's corner. Custom uses the thumbnail URL set above."
-                >
-                  <select
-                    className={inputClass}
-                    value={config.thumbnail}
-                    onChange={(e) => update('thumbnail', e.target.value as WelcomeThumbnail)}
-                  >
-                    {WELCOME_THUMBNAILS.map((key) => (
-                      <option key={key} value={key}>
-                        {THUMBNAIL_LABELS[key]}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+  const preview =
+    tab === 'welcome' ? (
+      <DcChannel name={channelName(config.channelId)} note={serverName}>
+        <div className="dx-pop" key={arrivals}>
+          <DcMessage>
+            {config.message.trim() && <DcText text={config.message} fills={fills} />}
+            {banner && (
+              <div
+                className="dc-embed"
+                style={{ ['--c' as string]: spec?.color ?? BRAND.colorHex }}
+              >
+                <img className="dx-image" src={banner} alt="Your banner" />
               </div>
-            </>
-          ) : (
-            <Field label="Message" hint="Click a chip to insert a variable.">
-              <MessageComposer
-                value={config.message}
-                onChange={(v) => update('message', v)}
-                placeholders={WELCOME_PLACEHOLDERS}
-              />
-            </Field>
-          )}
+            )}
+            {spec ? <DcEmbed spec={spec} fills={fills} thumbnail={thumb} image={card} /> : card}
+            {!config.message.trim() && !banner && !spec && !card && (
+              <p className="dx-empty">Your message will appear here.</p>
+            )}
+          </DcMessage>
         </div>
-      </SettingsSection>
+      </DcChannel>
+    ) : tab === 'dm' ? (
+      <DcChannel name={BRAND.name} dm note="In their DMs">
+        {config.dmEnabled ? (
+          plain(config.dmMessage, 'Write the message they get.')
+        ) : (
+          <p className="dx-empty">Nothing is sent. Direct messages are off.</p>
+        )}
+      </DcChannel>
+    ) : tab === 'leave' ? (
+      <DcChannel name={channelName(config.leaveChannelId)} note={serverName}>
+        {plain(config.leaveMessage, 'No message, so nothing is posted.')}
+      </DcChannel>
+    ) : (
+      <DcChannel name={channelName(config.boostChannelId)} note={serverName}>
+        {plain(config.boostMessage, 'No message, so nothing is posted.')}
+      </DcChannel>
+    );
 
-      <SettingsSection
-        title="Welcome Card"
-        description="Attach a generated image with the member's avatar and name to the welcome message."
-        defaultOpen={false}
-      >
-        <div className="flex flex-col gap-5">
-          <ToggleRow
-            title="Enable welcome card"
-            description="Render a banner image with each welcome."
-            checked={config.cardEnabled}
-            onChange={(next) => update('cardEnabled', next)}
-          />
+  const channelField = (
+    label: string,
+    hint: string,
+    key: 'channelId' | 'leaveChannelId' | 'boostChannelId',
+  ) => (
+    <Field label={label} hint={hint}>
+      <ChannelSelect
+        channels={channels}
+        only="text"
+        placeholder="None"
+        selected={config[key] ? [config[key]] : []}
+        onChange={(ids) => update(key, ids[0] ?? null)}
+      />
+    </Field>
+  );
+  const composer = (key: 'dmMessage' | 'leaveMessage' | 'boostMessage') => (
+    <MessageComposer
+      value={config[key]}
+      onChange={(v) => update(key, v)}
+      placeholders={WELCOME_PLACEHOLDERS}
+      rows={5}
+      preview={false}
+    />
+  );
+
+  return (
+    <div className="dx-page">
+      <Tabs
+        label="Messages"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'welcome', name: 'Welcome', badge: config.channelId ? undefined : 'Off' },
+          { id: 'dm', name: 'Direct message', badge: config.dmEnabled ? undefined : 'Off' },
+          { id: 'leave', name: 'Leave', badge: config.leaveChannelId ? undefined : 'Off' },
+          { id: 'boost', name: 'Boost thanks', badge: config.boostChannelId ? undefined : 'Off' },
+        ]}
+      />
+      {tab === 'welcome' && <Crossing onArrive={() => setArrivals((n) => n + 1)} />}
+
+      <div className="dx-split" role="tabpanel">
+        <div className="dx-col">
+          <section className="n-card dx-form" aria-label="Message settings">
+            {tab === 'welcome' && (
+              <>
+                {channelField('Welcome channel', 'Blank disables the join message.', 'channelId')}
+                <ToggleRow
+                  title="Send as an embed"
+                  description="A card with a title, colour and pictures, with optional text above it."
+                  checked={config.embedEnabled}
+                  onChange={(next) => update('embedEnabled', next)}
+                />
+                {config.embedEnabled ? (
+                  <>
+                    <div className="dx-noprev">
+                      <EmbedBuilder
+                        guildId={guildId}
+                        value={embedDraft}
+                        onChange={updateEmbed}
+                        variables={EMBED_VARIABLES}
+                        content={config.message}
+                        onContentChange={(v) => update('message', v)}
+                        contentPlaceholder="Optional, e.g. {user}. Mentions only ping from the message text."
+                      />
+                    </div>
+                    <Field
+                      label="Thumbnail"
+                      hint="The small image in the embed's corner. Custom uses the thumbnail URL set above."
+                    >
+                      <select
+                        className={inputClass}
+                        value={config.thumbnail}
+                        onChange={(e) => update('thumbnail', e.target.value as WelcomeThumbnail)}
+                      >
+                        {WELCOME_THUMBNAILS.map((key) => (
+                          <option key={key} value={key}>
+                            {THUMBNAIL_LABELS[key]}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </>
+                ) : (
+                  <Field label="Message" hint="Click a chip to insert a variable.">
+                    <MessageComposer
+                      value={config.message}
+                      onChange={(v) => update('message', v)}
+                      placeholders={WELCOME_PLACEHOLDERS}
+                      rows={5}
+                      preview={false}
+                    />
+                  </Field>
+                )}
+                <Field
+                  label="Banner"
+                  hint="Optional. A picture shown at the top of every welcome. Wide images (about 3:1, e.g. 1200×400) look best. PNG, JPEG, GIF or WebP up to 8 MB."
+                >
+                  <ImageUrlField
+                    guildId={guildId}
+                    value={config.bannerUrl ?? ''}
+                    onChange={(url) => update('bannerUrl', url || null)}
+                    placeholder="Paste an image link, or upload one"
+                    previewClassName="h-20 max-w-80"
+                  />
+                </Field>
+              </>
+            )}
+            {tab === 'dm' && (
+              <>
+                <ToggleRow
+                  title="DM new members"
+                  description="Send a private welcome on join."
+                  checked={config.dmEnabled}
+                  onChange={(next) => update('dmEnabled', next)}
+                />
+                {config.dmEnabled && <Field label="DM message">{composer('dmMessage')}</Field>}
+              </>
+            )}
+            {tab === 'leave' && (
+              <>
+                {channelField(
+                  'Leave channel',
+                  'Blank disables the leave message.',
+                  'leaveChannelId',
+                )}
+                <Field label="Message">{composer('leaveMessage')}</Field>
+              </>
+            )}
+            {tab === 'boost' && (
+              <>
+                {channelField('Boost channel', 'Blank disables boost thanks.', 'boostChannelId')}
+                <Field label="Message">{composer('boostMessage')}</Field>
+              </>
+            )}
+          </section>
+        </div>
+        <div className="dx-col dx-stick">{preview}</div>
+      </div>
+
+      {tab === 'welcome' && (
+        <section className="n-card" aria-label="The welcome card">
+          <div className="dx-head">
+            <div>
+              <h2 className="n-h2">The welcome card</h2>
+              <p>A picture made fresh for each person, with their avatar, name and number.</p>
+            </div>
+            <Switch
+              checked={config.cardEnabled}
+              onChange={(next) => update('cardEnabled', next)}
+              label="Enable welcome card"
+            />
+          </div>
           {config.cardEnabled && (
-            <Field
-              label="Background image"
-              hint="Optional. Upload a picture or paste a link. A 1024×256 image works best; blank uses the default gradient."
-            >
-              <ImageUrlField
-                guildId={guildId}
-                value={config.cardBackground ?? ''}
-                onChange={(url) => update('cardBackground', url || null)}
-                previewClassName="h-16 max-w-80"
-              />
-            </Field>
+            <div className="dx-form dx-split">
+              {card}
+              <Field
+                label="Background image"
+                hint="Optional. Upload a picture or paste a link. 1024 by 320 fits exactly; blank uses the plain card."
+              >
+                <ImageUrlField
+                  guildId={guildId}
+                  value={config.cardBackground ?? ''}
+                  onChange={(url) => update('cardBackground', url || null)}
+                  previewClassName="h-16 max-w-80"
+                />
+              </Field>
+            </div>
           )}
-        </div>
-      </SettingsSection>
+        </section>
+      )}
 
-      <SettingsSection
-        title="Direct Message"
-        description="Optionally send a private greeting to the member on join."
-        defaultOpen={false}
-      >
-        <div className="flex flex-col gap-5">
-          <ToggleRow
-            title="DM new members"
-            description="Send a private welcome on join."
-            checked={config.dmEnabled}
-            onChange={(next) => update('dmEnabled', next)}
-          />
-          {config.dmEnabled && (
-            <Field label="DM message">
-              <MessageComposer
-                value={config.dmMessage}
-                onChange={(v) => update('dmMessage', v)}
-                placeholders={WELCOME_PLACEHOLDERS}
-              />
-            </Field>
-          )}
-        </div>
-      </SettingsSection>
-
-      <SettingsSection
-        title="Goodbye Message"
-        description="Announce when a member leaves the server."
-        defaultOpen={false}
-      >
-        <div className="flex flex-col gap-5">
-          <div className="max-w-md">
-            <Field label="Leave channel" hint="Blank disables the leave message.">
-              <ChannelSelect
-                channels={channels}
-                only="text"
-                placeholder="None"
-                selected={config.leaveChannelId ? [config.leaveChannelId] : []}
-                onChange={(ids) => update('leaveChannelId', ids[0] ?? null)}
-              />
-            </Field>
-          </div>
-          <Field label="Message">
-            <MessageComposer
-              value={config.leaveMessage}
-              onChange={(v) => update('leaveMessage', v)}
-              placeholders={WELCOME_PLACEHOLDERS}
-            />
-          </Field>
-        </div>
-      </SettingsSection>
-
-      <SettingsSection
-        title="Boost Thanks"
-        description="Thank members publicly when they boost the server."
-        defaultOpen={false}
-      >
-        <div className="flex flex-col gap-5">
-          <div className="max-w-md">
-            <Field label="Boost channel" hint="Blank disables boost thanks.">
-              <ChannelSelect
-                channels={channels}
-                only="text"
-                placeholder="None"
-                selected={config.boostChannelId ? [config.boostChannelId] : []}
-                onChange={(ids) => update('boostChannelId', ids[0] ?? null)}
-              />
-            </Field>
-          </div>
-          <Field label="Message">
-            <MessageComposer
-              value={config.boostMessage}
-              onChange={(v) => update('boostMessage', v)}
-              placeholders={WELCOME_PLACEHOLDERS}
-            />
-          </Field>
-        </div>
-      </SettingsSection>
-
-      <div className="flex flex-col gap-2 pt-1">
-        {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
+      <div className="flex flex-col gap-2">
+        {error && (
+          <p role="alert" className="text-sm text-[var(--color-danger)]">
+            {error}
+          </p>
+        )}
         <SaveBar pending={pending} status={status} onSave={save} />
       </div>
     </div>

@@ -1,26 +1,21 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 import { prisma } from '@refx/database';
 import { TWITCH_FILTERS } from '@refx/shared';
 import { getGuildEntities } from '../../../../../lib/discord-guild';
 import { getRedis } from '../../../../../lib/redis';
 import { loadTwitchPage } from '../../../../../lib/twitch-page';
-import { PageHeader } from '../../../../../components/twitch/ui';
+import { PageHeader } from '../../../../../components/ui/page-header';
 import { GlassCard } from '../../../../../components/ui/glass-card';
 import { EmptyState } from '../../../../../components/ui/empty-state';
+import { HourHeatmap, StackedBarChart } from '../../../../../components/twitch/analytics-charts';
 import {
-  BarChart,
-  HourHeatmap,
-  LineChart,
-  StackedBarChart,
-} from '../../../../../components/twitch/analytics-charts';
-import { formatLength } from '../../../../../lib/analytics-format';
-import {
+  DayByDay,
   RecapSettings,
   StreamsPanel,
   type StreamSummary,
 } from '../../../../../components/twitch/analytics-panels';
 import { dashboardHref } from '../../../../../lib/dashboard-paths';
+import '../../../../../components/twitch/analytics.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,28 +51,6 @@ function seriesIndex(source: string): number {
   if (source.startsWith('filter:')) return 0;
   if (source === 'blocked_term') return 1;
   return 2;
-}
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <GlassCard className="flex flex-col gap-0.5 p-4">
-      <span className="text-xs text-[var(--color-fg-muted)]">{label}</span>
-      <span className="text-2xl font-semibold tabular-nums text-[var(--color-fg)]">{value}</span>
-      {sub && <span className="text-xs text-[var(--color-fg-muted)]">{sub}</span>}
-    </GlassCard>
-  );
-}
-
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <div>
-        <h3 className="text-base font-semibold text-[var(--color-fg)]">{title}</h3>
-        {hint && <p className="text-xs text-[var(--color-fg-muted)]">{hint}</p>}
-      </div>
-      {children}
-    </section>
-  );
 }
 
 export default async function TwitchAnalyticsPage({
@@ -243,31 +216,49 @@ export default async function TwitchAnalyticsPage({
 
   const hasAnyData = streamRows.length > 0 || dailyRows.length > 0 || modRows.length > 0;
 
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title="Analytics">
-        {config.channel ? (
-          <>
-            How <span className="font-mono text-[var(--color-fg-secondary)]">{config.channel}</span>’s streams, chat
-            and community are doing. Counting started when the bot joined; Twitch doesn’t share
-            older history.
-          </>
-        ) : (
-          'Set the Twitch channel on the Overview page to start collecting analytics.'
-        )}
-      </PageHeader>
+  const dayRows = days.map((d) => {
+    const row = byDay.get(d);
+    return {
+      key: d,
+      label: dayLabel(d),
+      messages: row?.messages ?? 0,
+      chatters: row?.chatters ?? 0,
+      follows: row?.follows ?? 0,
+      subs: (row?.subs ?? 0) + (row?.giftedSubs ?? 0),
+      bits: row?.bits ?? 0,
+    };
+  });
+  const lastSubs = subPoints[subPoints.length - 1]?.v;
+  const mostMessages = topChatters[0]?.messages ?? 1;
 
-      <div className="flex flex-wrap gap-1.5">
-        {RANGES.map((r) => (
-          <Link
-            key={r}
-            href={dashboardHref(id, `/twitch/analytics${r === 30 ? '' : `?range=${r}`}`)}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${range === r ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]' : 'border-[var(--color-line)] text-[var(--color-fg-muted)] hover:border-[var(--color-line-strong)] hover:text-[var(--color-fg)]'}`}
-          >
-            {RANGE_LABELS[r]}
-          </Link>
-        ))}
-      </div>
+  return (
+    <div className="pg-analytics flex flex-col gap-6">
+      <PageHeader
+        title="Analytics"
+        description={
+          config.channel ? (
+            <>
+              How {config.channel}’s streams, chat and community are doing. Counting started when
+              the bot joined; Twitch doesn’t share older history.
+            </>
+          ) : (
+            'Set the Twitch channel on the Overview page to start collecting analytics.'
+          )
+        }
+        actions={
+          <nav className="n-seg ranges" aria-label="How far back">
+            {RANGES.map((r) => (
+              <Link
+                key={r}
+                href={dashboardHref(id, `/twitch/analytics${r === 30 ? '' : `?range=${r}`}`)}
+                aria-current={range === r ? 'page' : undefined}
+              >
+                {RANGE_LABELS[r]}
+              </Link>
+            ))}
+          </nav>
+        }
+      />
 
       {!hasAnyData && (
         <GlassCard>
@@ -278,248 +269,153 @@ export default async function TwitchAnalyticsPage({
         </GlassCard>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Streams" value={fmt(streams.length)} sub={`${formatLength(liveMs)} live`} />
-        <Stat label="Average viewers" value={fmt(weightedAvg)} sub={`peak ${fmt(peak)}`} />
-        <Stat
-          label="Chat messages"
-          value={fmt(total('messages'))}
-          sub={`${fmt(unique)} chatters`}
-        />
-        <Stat
-          label="New followers"
-          value={fmt(total('follows'))}
-          sub={`${fmt(total('subs') + total('giftedSubs'))} subs · ${fmt(total('bits'))} bits`}
-        />
-      </div>
+      <section aria-label="Streams">
+        <StreamsPanel streams={streams} summary={{ average: weightedAvg, peak, liveMs }} />
+      </section>
 
-      <Section
-        title="Streams"
-        hint="Viewers are sampled every 5 minutes while live. Pick a stream for its viewer graph."
-      >
-        <StreamsPanel streams={streams} />
-      </Section>
-
-      <Section title="Chat activity">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Messages" value={fmt(total('messages'))} />
-          <Stat label="Unique chatters" value={fmt(unique)} />
-          <Stat label="New chatters" value={fmt(newChatters)} sub="first message ever" />
-          <Stat label="Returning chatters" value={fmt(Math.max(unique - newChatters, 0))} />
-        </div>
-        <GlassCard className="p-5">
-          <h4 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">Messages per day</h4>
-          <BarChart
-            data={days.map((d) => {
-              const row = byDay.get(d);
-              return {
-                key: d,
-                label: dayLabel(d),
-                value: row?.messages ?? 0,
-                tip: (
-                  <>
-                    <div className="text-[var(--color-fg-muted)]">{dayLabel(d)}</div>
-                    <b>{fmt(row?.messages ?? 0)}</b> messages · <b>{fmt(row?.chatters ?? 0)}</b>{' '}
-                    chatters
-                  </>
-                ),
-              };
-            })}
-            empty="No chat yet."
-          />
-        </GlassCard>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <GlassCard className="p-5">
-            <h4 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">Busiest hours</h4>
+      <div className="duo">
+        <section className="n-card" data-in="rise" aria-label="When chat is busiest">
+          <div className="n-card-h">
+            <h3 className="n-h2">When chat is busiest</h3>
+          </div>
+          <div className="busy-in">
             <HourHeatmap hours={hourRows.map((h) => [h.hour.getTime(), h.messages])} />
-          </GlassCard>
-          <GlassCard className="overflow-x-auto p-0">
-            <h4 className="px-5 pt-4 text-sm font-semibold text-[var(--color-fg)]">Top chatters</h4>
-            <table className="mt-2 w-full text-left text-sm">
-              <thead className="text-xs text-[var(--color-fg-muted)]">
+          </div>
+        </section>
+        <section className="n-card" data-in="rise" aria-label="Top chatters">
+          <div className="n-card-h">
+            <h3 className="n-h2">Top chatters</h3>
+            <span className="n-hint">Last {RANGE_LABELS[range]}</span>
+          </div>
+          {topChatters.length === 0 ? (
+            <EmptyState compact art="pad" title="No chat yet." />
+          ) : (
+            <table className="n-table chat-t text-sm">
+              <thead>
                 <tr>
-                  <th className="px-5 py-2 font-medium">Chatter</th>
-                  <th className="px-5 py-2 text-right font-medium">Messages</th>
-                  <th className="px-5 py-2 text-right font-medium">Days active</th>
+                  <th>Chatter</th>
+                  <th className="r">Messages</th>
+                  <th className="r">Days</th>
                 </tr>
               </thead>
               <tbody>
-                {topChatters.length === 0 && (
-                  <tr>
-                    <td colSpan={3} className="px-5 py-6 text-center text-[var(--color-fg-muted)]">
-                      No chat yet.
+                {topChatters.map((c) => (
+                  <tr key={c.userId}>
+                    <td className="who">
+                      <span className="cut">{c.login}</span>
+                      <span
+                        className="bar"
+                        data-in="grow"
+                        style={{ width: `${(c.messages / mostMessages) * 100}%` }}
+                      />
                     </td>
-                  </tr>
-                )}
-                {topChatters.map((c, i) => (
-                  <tr key={c.userId} className="border-t border-[var(--color-line-soft)]">
-                    <td className="px-5 py-2 font-mono text-xs text-[var(--color-fg-secondary)]">
-                      <span className="mr-2 text-[var(--color-fg-subtle)]">{i + 1}</span>
-                      {c.login}
-                    </td>
-                    <td className="px-5 py-2 text-right tabular-nums text-[var(--color-fg-secondary)]">
-                      {fmt(c.messages)}
-                    </td>
-                    <td className="px-5 py-2 text-right tabular-nums text-[var(--color-fg-muted)]">
-                      {fmt(c.days)}
-                    </td>
+                    <td className="r">{fmt(c.messages)}</td>
+                    <td className="r">{fmt(c.days)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </GlassCard>
-        </div>
-      </Section>
+          )}
+        </section>
+      </div>
 
-      <Section title="Growth & support">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat
-            label="Followers"
-            value={followerPoints.length ? fmt(followerPoints[followerPoints.length - 1]!.v) : '—'}
-            sub={
-              followerChange !== null
-                ? `${followerChange >= 0 ? '+' : ''}${fmt(followerChange)} this period`
-                : undefined
-            }
-          />
-          <Stat
-            label="Subscribers"
-            value={subPoints.length ? fmt(subPoints[subPoints.length - 1]!.v) : '—'}
-            sub={subPoints.length ? undefined : 'needs the streamer’s account connected'}
-          />
-          <Stat
-            label="Subs & resubs"
-            value={fmt(total('subs'))}
-            sub={`plus ${fmt(total('giftedSubs'))} gifted`}
-          />
-          <Stat
-            label="Raids received"
-            value={fmt(total('raids'))}
-            sub={`${fmt(total('raidViewers'))} viewers brought · ${fmt(total('bits'))} bits`}
-          />
-        </div>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <GlassCard className="p-5">
-            <h4 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">Follower count</h4>
-            <LineChart
-              points={followerPoints}
-              unit="followers"
-              timeFormat="date"
-              zeroBased={false}
-              empty="Follower totals are recorded hourly; the line appears after the second day."
-            />
-          </GlassCard>
-          <GlassCard className="p-5">
-            <h4 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">New followers per day</h4>
-            <BarChart
-              data={days.map((d) => {
-                const row = byDay.get(d);
-                return {
-                  key: d,
-                  label: dayLabel(d),
-                  value: row?.follows ?? 0,
-                  tip: (
-                    <>
-                      <div className="text-[var(--color-fg-muted)]">{dayLabel(d)}</div>
-                      <b>{fmt(row?.follows ?? 0)}</b> follows ·{' '}
-                      <b>{fmt((row?.subs ?? 0) + (row?.giftedSubs ?? 0))}</b> subs
-                      {row?.bits ? (
-                        <>
-                          {' '}
-                          · <b>{fmt(row.bits)}</b> bits
-                        </>
-                      ) : null}
-                    </>
-                  ),
-                };
-              })}
-              empty="No new followers yet."
-            />
-          </GlassCard>
-        </div>
-      </Section>
+      <DayByDay
+        days={dayRows}
+        followers={followerPoints}
+        facts={{
+          messages: [
+            { label: 'Messages', value: fmt(total('messages')) },
+            { label: 'Unique chatters', value: fmt(unique) },
+            { label: 'New chatters', value: fmt(newChatters), sub: 'First message ever' },
+            { label: 'Returning chatters', value: fmt(Math.max(unique - newChatters, 0)) },
+          ],
+          follows: [
+            { label: 'New followers', value: fmt(total('follows')) },
+            {
+              label: 'Subs and resubs',
+              value: fmt(total('subs')),
+              sub: `plus ${fmt(total('giftedSubs'))} gifted`,
+            },
+            { label: 'Bits', value: fmt(total('bits')) },
+            {
+              label: 'Raids received',
+              value: fmt(total('raids')),
+              sub: `${fmt(total('raidViewers'))} viewers brought`,
+            },
+          ],
+          followers: [
+            {
+              label: 'Followers',
+              value: lastFollowers === undefined ? '—' : fmt(lastFollowers),
+              sub:
+                followerChange === null
+                  ? undefined
+                  : `${followerChange >= 0 ? '+' : ''}${fmt(followerChange)} this period`,
+            },
+            {
+              label: 'Subscribers',
+              value: lastSubs === undefined ? '—' : fmt(lastSubs),
+              sub: lastSubs === undefined ? 'Needs the streamer’s account connected' : undefined,
+            },
+          ],
+        }}
+      />
 
-      <Section
-        title="Moderation"
-        hint="What the bot did on its own: spam filters, blocked terms and nukes."
-      >
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Actions" value={fmt(modTotal)} />
-          <Stat label="Timeouts" value={fmt(timeouts)} />
-          <Stat label="Bans" value={fmt(bans)} />
-          <Stat
-            label="Per 1,000 messages"
-            value={
-              total('messages') > 0
-                ? (Math.round((modTotal / total('messages')) * 10_000) / 10).toString()
-                : '—'
-            }
-          />
+      <section className="n-card" data-in="rise" aria-label="Moderation">
+        <div className="n-card-h">
+          <h3 className="n-h2">What the bot stepped in on</h3>
+          <span className="n-hint">On its own: spam filters, blocked terms and nukes</span>
         </div>
-        <GlassCard className="p-5">
-          <h4 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">Actions per day</h4>
-          <StackedBarChart
-            series={MOD_SERIES}
-            data={days.map((d) => ({
-              key: d,
-              label: dayLabel(d),
-              title: dayLabel(d),
-              values: modByDay.get(d) ?? [0, 0, 0],
-            }))}
-            empty="The bot hasn’t had to step in yet."
-          />
-        </GlassCard>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <GlassCard className="overflow-x-auto p-0">
-            <h4 className="px-5 pt-4 text-sm font-semibold text-[var(--color-fg)]">By rule</h4>
-            <table className="mt-2 w-full text-left text-sm">
-              <tbody>
-                {modBySource.size === 0 && (
-                  <tr>
-                    <td className="px-5 py-6 text-center text-[var(--color-fg-muted)]">Nothing yet.</td>
-                  </tr>
-                )}
-                {[...modBySource.entries()]
-                  .sort((a, b) => b[1].total - a[1].total)
-                  .map(([source, entry]) => (
-                    <tr key={source} className="border-t border-[var(--color-line-soft)]">
-                      <td className="px-5 py-2 text-[var(--color-fg-secondary)]">{sourceLabel(source)}</td>
-                      <td className="px-5 py-2 text-xs text-[var(--color-fg-muted)]">
-                        {[...entry.actions.entries()].map(([a, c]) => `${fmt(c)} ${a}`).join(' · ')}
-                      </td>
-                      <td className="px-5 py-2 text-right tabular-nums text-[var(--color-fg-secondary)]">
-                        {fmt(entry.total)}
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </GlassCard>
-          <GlassCard className="overflow-x-auto p-0">
-            <h4 className="px-5 pt-4 text-sm font-semibold text-[var(--color-fg)]">
-              Most moderated chatters{' '}
-              <span className="font-normal text-[var(--color-fg-muted)]">(last 30 days max)</span>
-            </h4>
-            <table className="mt-2 w-full text-left text-sm">
-              <tbody>
-                {offenders.length === 0 && (
-                  <tr>
-                    <td className="px-5 py-6 text-center text-[var(--color-fg-muted)]">Nobody yet.</td>
-                  </tr>
-                )}
+        <div className="guard">
+          <div className="flex flex-col gap-4">
+            <p className="guard-say">
+              {fmt(modTotal)} {modTotal === 1 ? 'action' : 'actions'}
+              {total('messages') > 0
+                ? `, about ${Math.round((modTotal / total('messages')) * 10_000) / 10} in every 1,000 messages`
+                : ''}
+              . {fmt(timeouts)} {timeouts === 1 ? 'timeout' : 'timeouts'} and {fmt(bans)}{' '}
+              {bans === 1 ? 'ban' : 'bans'}.
+            </p>
+            <StackedBarChart
+              series={MOD_SERIES}
+              data={days.map((d) => ({
+                key: d,
+                label: dayLabel(d),
+                title: dayLabel(d),
+                values: modByDay.get(d) ?? [0, 0, 0],
+              }))}
+              empty="The bot hasn’t had to step in yet."
+            />
+            <h4 className="n-h3">Most moderated, last 30 days at most</h4>
+            {offenders.length === 0 ? (
+              <p className="n-hint">Nobody yet.</p>
+            ) : (
+              <p className="naughty">
                 {offenders.map((o) => (
-                  <tr key={o.userLogin} className="border-t border-[var(--color-line-soft)]">
-                    <td className="px-5 py-2 font-mono text-xs text-[var(--color-fg-secondary)]">{o.userLogin}</td>
-                    <td className="px-5 py-2 text-right tabular-nums text-[var(--color-fg-secondary)]">
-                      {fmt(o._count._all)} action{o._count._all === 1 ? '' : 's'}
-                    </td>
-                  </tr>
+                  <span key={o.userLogin}>
+                    {o.userLogin}, {fmt(o._count._all)} action{o._count._all === 1 ? '' : 's'}
+                  </span>
                 ))}
-              </tbody>
-            </table>
-          </GlassCard>
+              </p>
+            )}
+          </div>
+          <div>
+            <h4 className="n-h3 mb-2">By rule</h4>
+            {modBySource.size === 0 && <p className="n-hint">Nothing yet.</p>}
+            {[...modBySource.entries()]
+              .sort((a, b) => b[1].total - a[1].total)
+              .map(([source, entry]) => (
+                <p key={source} className="rule">
+                  <b>{sourceLabel(source)}</b>
+                  <span className="tabular-nums">{fmt(entry.total)}</span>
+                  <small>
+                    {[...entry.actions.entries()].map(([a, c]) => `${fmt(c)} ${a}`).join(' · ')}
+                  </small>
+                </p>
+              ))}
+          </div>
         </div>
-      </Section>
+      </section>
 
       <RecapSettings guildId={id} initial={config.analytics} channels={entities.channels} />
     </div>

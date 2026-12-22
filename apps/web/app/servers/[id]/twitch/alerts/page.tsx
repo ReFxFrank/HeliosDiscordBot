@@ -8,10 +8,11 @@ export default async function TwitchAlertsPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const { config } = await loadTwitchPage(id);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Chat Alerts">
         Messages the bot posts in chat when things happen: subs, gifts, bits, raids, follows, going
-        live and more. Ones marked “needs broadcaster” work once the streamer connects on Overview.
+        live and more. Ones marked “Needs the broadcaster” work once the streamer connects on
+        Overview.
       </PageHeader>
       <AlertsEditor
         guildId={id}

@@ -324,6 +324,24 @@ export async function saveCounter(
   return { ok: true };
 }
 
+/** Add to a counter (or take away): chat may have counted since the page was read. */
+export async function addToCounter(
+  guildId: string,
+  name: string,
+  delta: number,
+): Promise<ActionResult> {
+  const session = await requireSession();
+  await assertCanManage(session, guildId);
+  if (delta !== 1 && delta !== -1) return { ok: false, error: 'Add or take away one at a time.' };
+  const { count } = await prisma.twitchCounter.updateMany({
+    where: { guildId, name, value: { gt: -2_000_000_000, lt: 2_000_000_000 } },
+    data: { value: { increment: delta } },
+  });
+  if (count === 0) return { ok: false, error: 'That counter can’t change. Reload the page.' };
+  revalidatePath(`/servers/${guildId}/twitch/counters`);
+  return { ok: true };
+}
+
 /** Turn "reset to 0 when a stream starts" on or off for a counter. */
 export async function setCounterResetEachStream(
   guildId: string,

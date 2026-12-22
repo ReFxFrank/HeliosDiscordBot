@@ -1,10 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import {
-  RewardAlertCard,
-  RewardAlertStyles,
-  type RewardAlertCardData,
-} from '../../../components/twitch/reward-alert-card';
+import type { RewardAlertCardData } from '../../../components/twitch/reward-alert-card';
+import { RewardSticker, RewardStickerStyles } from '../../../components/twitch/reward-sticker';
 import { REWARD_ALERTS_SOURCE_SIZE } from '../../../lib/reward-alerts';
 import { RewardAlertReplay } from './replay';
 
@@ -99,7 +96,7 @@ export default async function RewardAlertPreview({
       className="min-h-screen p-8"
       style={{ background: light ? '#f4f1e8' : '#0e0e10', color: light ? '#18181b' : '#efeff1' }}
     >
-      <RewardAlertStyles />
+      <RewardStickerStyles />
       <div className="mx-auto flex max-w-3xl flex-col gap-8">
         <header className="flex flex-col gap-1">
           <h1 className="text-xl font-semibold">Reward alert</h1>
@@ -119,7 +116,7 @@ export default async function RewardAlertPreview({
         {VARIANTS.map((variant) => (
           <section key={variant.label} className="flex flex-col gap-2">
             <h2 className="text-sm font-medium opacity-70">{variant.label}</h2>
-            <RewardAlertCard alert={variant.alert} still />
+            <RewardSticker alert={variant.alert} still />
           </section>
         ))}
       </div>

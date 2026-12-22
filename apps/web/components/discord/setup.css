@@ -1,0 +1,135 @@
+/* Server setup: layouts to pick from, and a little Discord showing the pick. */
+@layer components {
+  .pg-setup {
+    display: grid;
+  }
+  @media (min-width: 900px) {
+    .pg-setup {
+      grid-template-columns: 280px minmax(0, 1fr);
+    }
+  }
+  .pg-setup .picks {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    padding: 12px;
+    border-right: 1px solid var(--line);
+  }
+  .pg-setup .pick {
+    display: grid;
+    gap: 2px;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .pg-setup .pick:hover {
+    background: var(--line);
+  }
+  .pg-setup .pick[aria-pressed='true'] {
+    background: #1b2b22;
+  }
+  .pg-setup .pick b {
+    font: 600 15.5px/1.3 var(--display);
+  }
+  .pg-setup .pick small {
+    font-size: 13px;
+    color: var(--text-3);
+  }
+  .pg-setup .preview {
+    display: grid;
+    align-content: start;
+    gap: 14px;
+    min-width: 0;
+    padding: 20px;
+  }
+  .pg-setup .server {
+    border: 1px solid #3a3c42;
+    border-radius: 12px;
+    background: #2b2d31;
+    color: #b5bac1;
+    overflow: hidden;
+  }
+  .pg-setup .server-h {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 12px 18px;
+    border-bottom: 1px solid #1f2023;
+    font-size: 13px;
+  }
+  .pg-setup .server h2 {
+    margin: 0;
+    font: 600 15px/1.3 var(--body-night);
+    color: #fff;
+  }
+  .pg-setup .tree {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    align-content: start;
+    gap: 16px;
+    min-height: 240px;
+    padding: 14px 18px;
+  }
+  .pg-setup .tree h3 {
+    margin: 0 0 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .pg-setup .tree ul,
+  .pg-setup .roles {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pg-setup .tree li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding-left: 6px;
+    font-size: 14.5px;
+    overflow-wrap: anywhere;
+    animation: setup-in 0.35s var(--spring) backwards;
+  }
+  @keyframes setup-in {
+    from {
+      opacity: 0;
+      transform: translateX(-12px);
+    }
+  }
+  .pg-setup .roles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pg-setup .roles li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .pg-setup .roles i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  @media (max-width: 899px) {
+    .pg-setup .picks {
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pg-setup .tree li {
+      animation: none;
+    }
+  }
+}

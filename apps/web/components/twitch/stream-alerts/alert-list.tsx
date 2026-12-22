@@ -1,21 +1,36 @@
 'use client';
 
-import { ArrowDown, ArrowUp, Copy, Pencil, Trash2 } from 'lucide-react';
-import { STREAM_ALERT_EVENT_LABELS, type StreamAlert } from '@refx/shared';
-import { Switch } from '../../ui/switch';
-import { Badge } from '../../ui/badge';
-import { buttonClass } from '../../ui/button';
-import { AlertTestButton, ResetGoalButton } from './test-buttons';
-import { StartCountingButton } from './trigger-fields';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  eventVariantLabel,
+  Flag,
+  Gem,
+  Gift,
+  Heart,
+  PackageOpen,
+  PartyPopper,
+  Plus,
+  Repeat,
+  Star,
+  Target,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  STREAM_ALERTS_MAX,
+  STREAM_ALERT_EVENTS,
+  STREAM_ALERT_EVENT_LABELS,
+  type StreamAlert,
+  type StreamAlertEventName,
+  type StreamAlertTrigger,
+} from '@refx/shared';
+import { Switch } from '../../ui/switch';
+import {
   goalPastNote,
   goalProgressLabel,
-  groupEventAlerts,
   triggerSummary,
+  type AlertKind,
 } from './stream-alerts-form';
 
-/** The lists of alerts on the Goal alerts and Event alerts tabs. */
+/** The list of alerts beside the designer, and the picker that adds one. */
 
 export interface AlertListActions {
   onEdit: (id: string) => void;
@@ -26,210 +41,203 @@ export interface AlertListActions {
   onStatus: () => void;
 }
 
-/** One alert: name, what sets it off, progress, a switch and its buttons. */
+type Mark = { icon: LucideIcon; tone: 'lily' | 'plum' | 'blush' | 'gold' | 'rose' };
+
+const MARKS: Record<'goal' | 'twitch-goal' | StreamAlertEventName, Mark> = {
+  goal: { icon: Target, tone: 'lily' },
+  'twitch-goal': { icon: Flag, tone: 'plum' },
+  follow: { icon: Heart, tone: 'blush' },
+  sub: { icon: Star, tone: 'gold' },
+  resub: { icon: Repeat, tone: 'gold' },
+  giftsub: { icon: Gift, tone: 'blush' },
+  giftbomb: { icon: PackageOpen, tone: 'blush' },
+  bits: { icon: Gem, tone: 'plum' },
+  raid: { icon: PartyPopper, tone: 'rose' },
+};
+const markOf = (trigger: StreamAlertTrigger): Mark =>
+  MARKS[trigger.type === 'event' ? trigger.event : trigger.type];
+
+/** One alert: its picture, name, what sets it off (or how far it is), and its switch. */
 export function AlertRow({
-  guildId,
   alert,
   count,
-  first,
-  last,
-  full,
+  selected,
   problem,
   actions,
 }: {
-  guildId: string;
   alert: StreamAlert;
   /** A dashboard goal's count now, when known. */
   count: number | null;
-  first: boolean;
-  last: boolean;
-  full: boolean;
+  /** This alert is the one on the stage. */
+  selected: boolean;
   /** This alert is what stops the page saving. */
   problem: boolean;
   actions: AlertListActions;
 }) {
-  const trigger = alert.trigger;
-  const progress = goalProgressLabel(trigger, count);
-  const past = goalPastNote(trigger, count);
+  const { icon: Icon, tone } = markOf(alert.trigger);
+  const progress = goalProgressLabel(alert.trigger, count);
   const name = alert.name.trim() || 'New alert';
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-[var(--color-line)] px-3 py-2.5">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => actions.onEdit(alert.id)}
-          className="flex min-w-0 flex-1 flex-col items-start text-left"
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <span
-              className={`truncate text-sm font-medium ${alert.enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-subtle)]'}`}
-            >
-              {name}
-            </span>
-            {problem && <Badge tone="danger">Fix</Badge>}
-            {progress && (
-              <Badge tone="accent" className="font-mono">
-                {progress}
-              </Badge>
-            )}
-          </span>
-          <span className="truncate text-xs text-[var(--color-fg-muted)]">
-            {triggerSummary(trigger)}
-          </span>
-        </button>
-        <Switch
-          checked={alert.enabled}
-          onChange={(enabled) => actions.onPatch(alert.id, { enabled })}
-          label={`Turn ${name} on or off`}
-        />
-      </div>
-      {past && <p className="text-xs text-[var(--color-warning)]">{past}</p>}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <AlertTestButton guildId={guildId} alert={alert} label="Test" compact />
-        <button
-          type="button"
-          className={buttonClass('secondary', 'sm')}
-          onClick={() => actions.onEdit(alert.id)}
-        >
-          <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
-        </button>
-        <button
-          type="button"
-          className={buttonClass('ghost', 'sm')}
-          disabled={full}
-          onClick={() => actions.onDuplicate(alert.id)}
-        >
-          <Copy className="h-3.5 w-3.5" aria-hidden /> Duplicate
-        </button>
-        <button
-          type="button"
-          className={buttonClass('ghost', 'sm')}
-          disabled={first}
-          onClick={() => actions.onMove(alert.id, -1)}
-          aria-label={`Move ${name} up`}
-        >
-          <ArrowUp className="h-3.5 w-3.5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className={buttonClass('ghost', 'sm')}
-          disabled={last}
-          onClick={() => actions.onMove(alert.id, 1)}
-          aria-label={`Move ${name} down`}
-        >
-          <ArrowDown className="h-3.5 w-3.5" aria-hidden />
-        </button>
-        {trigger.type === 'goal' && trigger.scope === 'since' && (
-          <StartCountingButton
-            since={trigger.since}
-            onStart={(since) => actions.onPatch(alert.id, { trigger: { ...trigger, since } })}
-          />
-        )}
-        {trigger.type === 'goal' && trigger.scope === 'since' && (
-          <ResetGoalButton guildId={guildId} alert={alert} onDone={actions.onStatus} />
-        )}
-        <button
-          type="button"
-          className="ml-auto rounded-md p-1.5 text-[var(--color-fg-subtle)] hover:text-[var(--color-danger)]"
-          onClick={() => {
-            if (window.confirm(`Delete “${name}”? It’s gone once you save.`))
-              actions.onRemove(alert.id);
-          }}
-          aria-label={`Delete ${name}`}
-        >
-          <Trash2 className="h-4 w-4" aria-hidden />
-        </button>
-      </div>
+    <div className="pick-row" data-flip-id={alert.id} data-live={alert.enabled}>
+      <button
+        type="button"
+        className="pick-go"
+        aria-pressed={selected}
+        onClick={() => actions.onEdit(alert.id)}
+      >
+        <span className="tile" data-tone={alert.enabled ? tone : undefined}>
+          <Icon className="i" size={20} aria-hidden />
+        </span>
+        <span className="pick-say">
+          <b>
+            <span className="cut">{name}</span>
+            {problem && <span className="n-badge is-warn">Fix</span>}
+          </b>
+          <small className="cut">{triggerSummary(alert.trigger)}</small>
+          {progress && (
+            <small className="num pick-n">
+              {progress}
+              {goalPastNote(alert.trigger, count) && ', already past'}
+            </small>
+          )}
+        </span>
+      </button>
+      <Switch
+        checked={alert.enabled}
+        onChange={(enabled) => actions.onPatch(alert.id, { enabled })}
+        label={`Turn ${name} on or off`}
+      />
     </div>
   );
 }
 
-/** A plain list of alerts (goals, or Twitch goals). */
-export function AlertList({
-  guildId,
+/** A titled group of alerts. */
+export function AlertGroup({
+  title,
+  aside,
   alerts,
   counts,
-  full,
+  selected,
   problemIds,
   actions,
+  children,
 }: {
-  guildId: string;
+  title: string;
+  /** Beside the title. */
+  aside?: ReactNode;
   alerts: readonly StreamAlert[];
   counts: Record<string, number>;
-  full: boolean;
+  selected: string | null;
   /** Alerts with something to fix before saving. */
   problemIds: ReadonlySet<string>;
   actions: AlertListActions;
+  /** Notes under the rows. */
+  children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      {alerts.map((alert, index) => (
+    <section className="pick" aria-label={title}>
+      <div className="pick-h">
+        <h2 className="n-h3">{title}</h2>
+        {aside}
+      </div>
+      {alerts.map((alert) => (
         <AlertRow
           key={alert.id}
-          guildId={guildId}
           alert={alert}
           count={counts[alert.id] ?? null}
-          first={index === 0}
-          last={index === alerts.length - 1}
-          full={full}
+          selected={selected === alert.id}
           problem={problemIds.has(alert.id)}
           actions={actions}
         />
       ))}
-    </div>
+      {children}
+    </section>
   );
 }
 
-/**
- * Event alerts grouped by event, each group with chips for its versions
- * ("Bits ≥ 500"): the one with the highest number the amount reaches plays.
- */
-export function EventAlertGroups({
-  guildId,
-  alerts,
+/** "Add an alert": opens into everything an alert can be for. */
+export function AddAlert({
   full,
-  problemIds,
-  actions,
+  empty,
+  onAdd,
 }: {
-  guildId: string;
-  alerts: readonly StreamAlert[];
   full: boolean;
-  /** Alerts with something to fix before saving. */
-  problemIds: ReadonlySet<string>;
-  actions: AlertListActions;
+  /** There are no alerts yet, so this is the page's main button. */
+  empty: boolean;
+  onAdd: (kind: AlertKind, event?: StreamAlertEventName) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
+  useEffect(() => {
+    // Opening goes to the first choice, "Never mind" back to the button.
+    if (moved.current) box.current?.querySelector<HTMLElement>('button')?.focus();
+    moved.current = false;
+  }, [open]);
+  const flip = (next: boolean) => {
+    moved.current = true;
+    setOpen(next);
+  };
+  const choice = (key: keyof typeof MARKS, label: string, make: () => void) => {
+    const { icon: Icon } = MARKS[key];
+    return (
+      <button
+        key={key}
+        type="button"
+        className="n-pick"
+        onClick={() => {
+          setOpen(false);
+          make();
+        }}
+      >
+        <Icon className="i" size={16} aria-hidden />
+        {label}
+      </button>
+    );
+  };
   return (
-    <div className="flex flex-col gap-4">
-      {groupEventAlerts(alerts).map((group) => (
-        <div key={group.event} className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-sm font-semibold text-[var(--color-fg)]">
-              {STREAM_ALERT_EVENT_LABELS[group.event]}
-            </h4>
-            {group.alerts.length > 1 &&
-              group.alerts.map((alert) =>
-                alert.trigger.type === 'event' ? (
-                  <button
-                    key={alert.id}
-                    type="button"
-                    onClick={() => actions.onEdit(alert.id)}
-                    className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-1.5 py-0.5 text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
-                  >
-                    {eventVariantLabel(alert.trigger)}
-                  </button>
-                ) : null,
-              )}
+    <div ref={box} className="pick-add">
+      {open && !full ? (
+        <div
+          className="n-sunk kinds"
+          data-in="drop"
+          role="group"
+          aria-label="Add an alert"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') flip(false);
+          }}
+        >
+          <div className="n-field">
+            <span className="n-label">A goal</span>
+            <div className="n-picks">
+              {choice('goal', 'Set here', () => onAdd('goal'))}
+              {choice('twitch-goal', 'Set on Twitch', () => onAdd('twitch-goal'))}
+            </div>
           </div>
-          <AlertList
-            guildId={guildId}
-            alerts={group.alerts}
-            counts={{}}
-            full={full}
-            problemIds={problemIds}
-            actions={actions}
-          />
+          <div className="n-field">
+            <span className="n-label">Something that happens</span>
+            <div className="n-picks">
+              {STREAM_ALERT_EVENTS.map((event) =>
+                choice(event, STREAM_ALERT_EVENT_LABELS[event], () => onAdd('event', event)),
+              )}
+            </div>
+          </div>
+          <button type="button" className="n-btn n-btn-ghost n-btn-sm" onClick={() => flip(false)}>
+            Never mind
+          </button>
         </div>
-      ))}
+      ) : (
+        <button
+          type="button"
+          className={empty ? 'n-btn n-btn-go' : 'n-btn'}
+          disabled={full}
+          onClick={() => flip(true)}
+        >
+          <Plus className="i" size={17} aria-hidden />
+          Add an alert
+        </button>
+      )}
+      {full && <span className="n-hint">{STREAM_ALERTS_MAX} alerts at most.</span>}
     </div>
   );
 }

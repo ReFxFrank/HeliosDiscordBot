@@ -10,6 +10,8 @@ import {
 import { Switch } from '../ui/switch';
 import { Badge, NumberInput, PermissionSelect, useSection } from './ui';
 import { useDashboardPath } from '../dashboard-links';
+import { SaveDock } from '../ui/form';
+import './defaults.css';
 
 const GROUPS = [
   'Information',
@@ -39,49 +41,40 @@ export function DefaultsEditor({
   ) => update((prev) => ({ ...prev, [key]: { ...prev[key], ...change } }));
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="pg-defaults">
       {GROUPS.map((group) => (
-        <div key={group} className="flex flex-col gap-2">
-          <h3 className="flex items-center gap-2 text-xs font-medium text-[var(--color-fg-subtle)]">
+        <section key={group} className="n-card">
+          <h2 className="n-card-h n-h3">
             {group}
             {group === 'Points' && !config.points.enabled && <Badge tone="warn">points off</Badge>}
             {group === 'TTS' && !twitchDefaultAvailable({ group }, config) && (
               <Badge tone="warn">TTS off</Badge>
             )}
             {group === 'Bonk' && !config.bonk.enabled && <Badge tone="warn">Bonk off</Badge>}
-          </h3>
+          </h2>
           {group === 'Points' && (
-            <p className="-mt-1 text-xs text-[var(--color-fg-muted)]">
+            <p className="note n-hint">
               These only answer while loyalty points are turned on, on the{' '}
-              <Link
-                href={dash(guildId, '/twitch/points')}
-                className="text-[var(--color-fg-secondary)] hover:underline"
-              >
+              <Link href={dash(guildId, '/twitch/points')} className="underline underline-offset-2">
                 Points page
               </Link>
-              , which also has the bet limits, payouts and game cooldowns. The !ribbit check-in
-              is the exception: it answers while check-ins are on there, even with points off.
+              , which also has the bet limits, payouts and game cooldowns. The !ribbit check-in is
+              the exception: it answers while check-ins are on there, even with points off.
             </p>
           )}
           {group === 'TTS' && (
-            <p className="-mt-1 text-xs text-[var(--color-fg-muted)]">
+            <p className="note n-hint">
               Only answers while text to speech and its !tts command are turned on, on the{' '}
-              <Link
-                href={dash(guildId, '/twitch/tts')}
-                className="text-[var(--color-fg-secondary)] hover:underline"
-              >
+              <Link href={dash(guildId, '/twitch/tts')} className="underline underline-offset-2">
                 Text to Speech page
               </Link>
               , which also has the cost, limits and filters.
             </p>
           )}
           {group === 'Bonk' && (
-            <p className="-mt-1 text-xs text-[var(--color-fg-muted)]">
+            <p className="note n-hint">
               Only answer while Bonk and that command are turned on, on the{' '}
-              <Link
-                href={dash(guildId, '/twitch/bonk')}
-                className="text-[var(--color-fg-secondary)] hover:underline"
-              >
+              <Link href={dash(guildId, '/twitch/bonk')} className="underline underline-offset-2">
                 Bonk page
               </Link>
               , which also has the costs, cooldowns and items.
@@ -90,14 +83,13 @@ export function DefaultsEditor({
           {TWITCH_DEFAULTS.filter((doc) => doc.group === group).map((doc) => {
             const setting = value[doc.key];
             return (
-              <div
-                key={doc.key}
-                className="grid items-center gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5 md:grid-cols-[1fr_170px_110px_auto]"
-              >
+              <div key={doc.key} className={`row ${setting.enabled ? '' : 'is-off'}`}>
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-1.5 font-mono text-sm text-[var(--color-fg)]">
                     !{doc.name}
-                    {'usage' in doc && <span className="text-xs text-[var(--color-fg-muted)]">{doc.usage}</span>}
+                    {'usage' in doc && (
+                      <span className="text-xs text-[var(--color-fg-muted)]">{doc.usage}</span>
+                    )}
                     {'aliases' in doc && <Badge>also !{doc.aliases.join(', !')}</Badge>}
                     {doc.group === 'Bonk' &&
                       config.bonk.enabled &&
@@ -122,14 +114,15 @@ export function DefaultsEditor({
                   value={setting.permission}
                   onChange={(permission) => patch(doc.key, { permission })}
                 />
-                <label className="flex items-center gap-1.5 text-xs text-[var(--color-fg-muted)]">
+                <label className="n-unit cool">
+                  <span className="sr">Cooldown for !{doc.name}, seconds</span>
                   <NumberInput
                     value={setting.cooldown}
                     min={0}
                     max={3600}
                     onChange={(cooldown) => patch(doc.key, { cooldown })}
                   />
-                  s
+                  <span aria-hidden>s</span>
                 </label>
                 <Switch
                   checked={setting.enabled}
@@ -139,9 +132,9 @@ export function DefaultsEditor({
               </div>
             );
           })}
-        </div>
+        </section>
       ))}
-      {bar}
+      <SaveDock>{bar}</SaveDock>
     </div>
   );
 }

@@ -59,6 +59,8 @@ export default async function CounterOverlayPage({
   const label = (one(search.label) ?? (await labelFor(guildId, name))).slice(0, 60);
   const size = Math.min(Math.max(Number(one(search.size)) || 64, 12), 400);
   const align = one(search.align);
+  const color = one(search.color);
+  const outline = one(search.outline);
   return (
     <>
       {/* OBS shows the page's background; keep it see-through. */}
@@ -68,8 +70,9 @@ export default async function CounterOverlayPage({
         name={name}
         label={label}
         size={size}
-        color={colour(one(search.color), '#ffffff')}
-        outline={colour(one(search.outline), '#000000')}
+        color={colour(color, '#ffffff')}
+        outline={colour(outline, '#000000')}
+        stickers={!color && !outline}
         align={align === 'center' || align === 'right' ? align : 'left'}
       />
     </>

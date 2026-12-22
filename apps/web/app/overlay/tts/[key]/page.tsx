@@ -20,12 +20,13 @@ export default async function TtsOverlayPage({
 }) {
   const { key } = await params;
   if (!(await verifyOverlayLinkKey(key, 'tts'))) notFound();
-  const options = parseTtsOverlayOptions(await searchParams);
+  const search = await searchParams;
+  const options = parseTtsOverlayOptions(search);
   return (
     <>
       {/* OBS shows the page's background; keep it see-through. */}
       <style>{'html,body{background:transparent!important;background-image:none!important}'}</style>
-      <TtsPlayer apiKey={key} {...options} />
+      <TtsPlayer apiKey={key} {...options} ownColour={Boolean(search.color)} />
     </>
   );
 }

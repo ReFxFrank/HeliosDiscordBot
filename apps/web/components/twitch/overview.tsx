@@ -3,6 +3,20 @@
 import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import {
+  BellRing,
+  BarChart3,
+  Ban,
+  Clock,
+  Coins,
+  KeyRound,
+  Music,
+  ShieldCheck,
+  SlidersHorizontal,
+  SquareTerminal,
+  Terminal,
+  type LucideIcon,
+} from 'lucide-react';
 import { setModuleEnabled } from '../../lib/config-actions';
 import {
   disconnectTwitchAccount,
@@ -15,6 +29,9 @@ import { Field, monoInputClass } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { buttonClass } from '../ui/button';
 import { useDashboardPath } from '../dashboard-links';
+import { StreamStrip, type TonightStream } from './overview-stream';
+import { WaitingCard, type Waiting } from './overview-waiting';
+import './overview.css';
 
 type Account = { login: string; displayName: string } | null;
 
@@ -36,6 +53,8 @@ export function TwitchOverview({
   twitchReady,
   notice,
   counts,
+  stream = null,
+  waiting,
 }: {
   guildId: string;
   enabled: boolean;
@@ -47,6 +66,8 @@ export function TwitchOverview({
   twitchReady: boolean;
   notice: { ok: boolean; text: string } | null;
   counts: Record<'commands' | 'keywords' | 'timers' | 'terms' | 'filters' | 'alerts', number>;
+  stream?: TonightStream | null;
+  waiting?: Waiting;
 }) {
   const dash = useDashboardPath();
   const router = useRouter();
@@ -69,6 +90,14 @@ export function TwitchOverview({
       clearInterval(timer);
     };
   }, [guildId]);
+
+  // The stream's figures and the waiting lists come with the page: ask again while it is in view.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') router.refresh();
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [router]);
 
   const toggle = (next: boolean) =>
     startTransition(async () => {
@@ -123,22 +152,22 @@ export function TwitchOverview({
     );
   }
 
-  const links: [string, string, string][] = [
-    ['/analytics', 'Analytics', 'Streams, chat, growth'],
-    ['/commands', 'Commands', `${counts.commands} custom`],
-    ['/defaults', 'Default Commands', '!uptime, !so, !quote…'],
-    ['/keywords', 'Keywords', `${counts.keywords} set up`],
-    ['/timers', 'Timers', `${counts.timers} set up`],
-    ['/filters', 'Spam Filters', `${counts.filters} on`],
-    ['/blocked-terms', 'Blocked Terms', `${counts.terms} terms`],
-    ['/alerts', 'Chat Alerts', `${counts.alerts} on`],
-    ['/songs', 'Song Requests', '!sr with an OBS player'],
-    ['/points', 'Points', 'Watch-time points, games, raffles'],
-    ['/controls', 'Bot Controls', 'Nukes, say, shoutout'],
+  const links: [string, string, string, LucideIcon][] = [
+    ['/analytics', 'Analytics', 'Streams, chat, growth', BarChart3],
+    ['/commands', 'Commands', `${counts.commands} custom`, Terminal],
+    ['/defaults', 'Default Commands', '!uptime, !so, !quote…', SquareTerminal],
+    ['/keywords', 'Keywords', `${counts.keywords} set up`, KeyRound],
+    ['/timers', 'Timers', `${counts.timers} set up`, Clock],
+    ['/filters', 'Spam Filters', `${counts.filters} on`, ShieldCheck],
+    ['/blocked-terms', 'Blocked Terms', `${counts.terms} terms`, Ban],
+    ['/alerts', 'Chat Alerts', `${counts.alerts} on`, BellRing],
+    ['/songs', 'Song Requests', '!sr with an OBS player', Music],
+    ['/points', 'Points', 'Watch-time points, games, raffles', Coins],
+    ['/controls', 'Bot Controls', 'Nukes, say, shoutout', SlidersHorizontal],
   ];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       {notice && (
         <p
           className={`rounded-lg border px-3 py-2 text-sm text-[var(--color-fg-secondary)] ${notice.ok ? 'border-[var(--color-success)]/30 bg-[var(--color-success)]/10' : 'border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10'}`}
@@ -155,45 +184,59 @@ export function TwitchOverview({
         </p>
       )}
 
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h3 className="text-sm font-semibold text-[var(--color-fg)]">Twitch Chat Bot</h3>
-            <p className="text-xs text-[var(--color-fg-muted)]">
-              {enabled
-                ? 'On: the bot is in chat when everything below is green.'
-                : 'Off: the bot stays out of chat.'}
-            </p>
-          </div>
-          <Switch checked={enabled} disabled={pending} onChange={toggle} label="Twitch Chat Bot" />
-        </div>
-        {enabled && status && (
-          <ul className="flex flex-col gap-1.5 text-sm text-[var(--color-fg-secondary)]">
-            <li className="flex items-center gap-2">
-              <Dot ok={status.connected} />
-              {status.connected ? `Reading ${status.channel}’s chat` : 'Not in chat'}
-            </li>
-            <li className="flex items-center gap-2">
-              <Dot ok={status.isModerator} />
-              {status.isModerator
-                ? 'Moderator in the channel'
-                : status.isModerator === false
-                  ? 'Not a moderator yet'
-                  : 'Moderator: checking…'}
-            </li>
-            <li className="flex items-center gap-2">
-              <Dot ok={status.live ? true : null} />
-              {status.live ? 'Live now' : 'Offline'}
-            </li>
-            {status.problem && <li className="pl-4 text-xs text-[var(--color-fg-muted)]">{status.problem}</li>}
-          </ul>
-        )}
-        {enabled && !status && (
-          <p className="text-xs text-[var(--color-fg-muted)]">Waiting for the bot to report in…</p>
-        )}
-      </GlassCard>
+      <StreamStrip stream={stream} live={status ? status.live : null} channel={channel} />
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="now">
+        {waiting && <WaitingCard guildId={guildId} waiting={waiting} />}
+        <GlassCard className="flex flex-col gap-4 p-5">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--color-fg)]">Twitch Chat Bot</h3>
+              <p className="text-xs text-[var(--color-fg-muted)]">
+                {enabled
+                  ? 'On: the bot is in chat when everything below is green.'
+                  : 'Off: the bot stays out of chat.'}
+              </p>
+            </div>
+            <Switch
+              checked={enabled}
+              disabled={pending}
+              onChange={toggle}
+              label="Twitch Chat Bot"
+            />
+          </div>
+          {enabled && status && (
+            <ul className="flex flex-col gap-1.5 text-sm text-[var(--color-fg-secondary)]">
+              <li className="flex items-center gap-2">
+                <Dot ok={status.connected} />
+                {status.connected ? `Reading ${status.channel}’s chat` : 'Not in chat'}
+              </li>
+              <li className="flex items-center gap-2">
+                <Dot ok={status.isModerator} />
+                {status.isModerator
+                  ? 'Moderator in the channel'
+                  : status.isModerator === false
+                    ? 'Not a moderator yet'
+                    : 'Moderator: checking…'}
+              </li>
+              <li className="flex items-center gap-2">
+                <Dot ok={status.live ? true : null} />
+                {status.live ? 'Live now' : 'Offline'}
+              </li>
+              {status.problem && (
+                <li className="pl-4 text-xs text-[var(--color-fg-muted)]">{status.problem}</li>
+              )}
+            </ul>
+          )}
+          {enabled && !status && (
+            <p className="text-xs text-[var(--color-fg-muted)]">
+              Waiting for the bot to report in…
+            </p>
+          )}
+        </GlassCard>
+      </div>
+
+      <div className="accounts">
         <GlassCard className="flex flex-col gap-3 p-5">
           <div>
             <h3 className="text-sm font-semibold text-[var(--color-fg)]">Bot account</h3>
@@ -205,15 +248,12 @@ export function TwitchOverview({
             <>
               {status?.botNeedsReconnect && (
                 <p className="text-xs text-[var(--color-warning)]">
-                  New features need extra permissions: press Reconnect while signed in to Twitch
-                  as {bot?.login}.
+                  New features need extra permissions: press Reconnect while signed in to Twitch as{' '}
+                  {bot?.login}.
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                <a
-                  href={connectUrl('bot')}
-                  className={buttonClass('primary', 'md')}
-                >
+                <a href={connectUrl('bot')} className={buttonClass('primary', 'md')}>
                   {bot ? 'Reconnect' : 'Connect bot account'}
                 </a>
                 {bot && (
@@ -257,10 +297,7 @@ export function TwitchOverview({
           )}
           <div className="flex flex-wrap gap-2">
             {channel ? (
-              <a
-                href={connectUrl('broadcaster')}
-                className={buttonClass('secondary', 'md')}
-              >
+              <a href={connectUrl('broadcaster')} className={buttonClass('secondary', 'md')}>
                 {broadcaster ? 'Reconnect' : `Connect ${channel}`}
               </a>
             ) : (
@@ -281,50 +318,53 @@ export function TwitchOverview({
             Must be signed in to Twitch as {channel ?? 'the streamer'}.
           </p>
         </GlassCard>
+
+        <GlassCard className="flex flex-col gap-3 p-5">
+          <div>
+            <Field
+              label="Twitch channel"
+              hint="The streamer’s username. Make the bot a moderator there: /mod <bot name>."
+            >
+              <div className="flex gap-2">
+                <input
+                  className={monoInputClass}
+                  value={channelText}
+                  placeholder="thesleepyfroggo"
+                  onChange={(e) => {
+                    setChannelText(e.target.value);
+                    setChannelMessage(null);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={saveChannel}
+                  className={buttonClass('primary', 'md')}
+                >
+                  Save
+                </button>
+              </div>
+            </Field>
+            {channelMessage && (
+              <p className="mt-1 text-xs text-[var(--color-fg-muted)]">{channelMessage}</p>
+            )}
+          </div>
+        </GlassCard>
       </div>
 
-      <GlassCard className="flex flex-col gap-3 p-5">
-        <div className="max-w-md">
-          <Field
-            label="Twitch channel"
-            hint="The streamer’s username. Make the bot a moderator there: /mod <bot name>."
-          >
-            <div className="flex gap-2">
-              <input
-                className={monoInputClass}
-                value={channelText}
-                placeholder="thesleepyfroggo"
-                onChange={(e) => {
-                  setChannelText(e.target.value);
-                  setChannelMessage(null);
-                }}
-              />
-              <button
-                type="button"
-                disabled={pending}
-                onClick={saveChannel}
-                className={buttonClass('primary', 'md')}
-              >
-                Save
-              </button>
-            </div>
-          </Field>
-          {channelMessage && <p className="mt-1 text-xs text-[var(--color-fg-muted)]">{channelMessage}</p>}
-        </div>
-      </GlassCard>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {links.map(([path, title, subtitle]) => (
-          <Link
-            key={path}
-            href={dash(guildId, `/twitch${path}`)}
-            className="glass rounded-xl px-4 py-3 transition-colors hover:bg-[var(--color-surface-raised)]"
-          >
-            <p className="text-sm font-medium text-[var(--color-fg)]">{title}</p>
-            <p className="text-xs text-[var(--color-fg-muted)]">{subtitle}</p>
+      <nav className="quick" aria-label="Twitch pages">
+        {links.map(([path, title, subtitle, Icon]) => (
+          <Link key={path} href={dash(guildId, `/twitch${path}`)} className="n-card">
+            <span className="quick-ic">
+              <Icon aria-hidden size={18} />
+            </span>
+            <span className="min-w-0">
+              <b>{title}</b>
+              <small>{subtitle}</small>
+            </span>
           </Link>
         ))}
-      </div>
+      </nav>
     </div>
   );
 }

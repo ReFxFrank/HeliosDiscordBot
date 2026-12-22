@@ -44,7 +44,7 @@ export function BonkSetup({
             and turn on {em('Start API')}. Its port must be {em(String(vtsPort))}
             {vtsPort === 8001
               ? ', VTube Studio’s default'
-              : ', as set under Look & feel below (VTube Studio’s default is 8001)'}
+              : ', as set on this tab (VTube Studio’s default is 8001)'}
             .
           </p>
         </Step>
@@ -74,8 +74,8 @@ export function BonkSetup({
         </Step>
         <Step n={4} title="Calibrate and test">
           <p>
-            Run the calibration above for each model you use, then try the test buttons. Until a
-            model is calibrated, throws aim at the fallback spot under Look &amp; feel.
+            Run the calibration (on this tab) for each model you use, then try the test buttons.
+            Until a model is calibrated, throws aim at the fallback spot set on this tab.
           </p>
         </Step>
       </ol>

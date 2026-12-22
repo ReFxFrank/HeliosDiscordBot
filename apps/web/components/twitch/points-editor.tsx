@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useTransition, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { Gem, Gift, Heart, PartyPopper, Star, X } from 'lucide-react';
 import {
+  TWITCH_DEFAULTS,
   TWITCH_POINTS_DEFAULT_IGNORED,
   TWITCH_POINTS_MAX,
   TWITCH_RAFFLE_MAX_TICKETS,
@@ -11,17 +12,20 @@ import {
   type TwitchChatConfig,
 } from '@refx/shared';
 import { saveTwitchSections, type TwitchSectionValues } from '../../lib/twitch-chat-actions';
-import { GlassCard } from '../ui/glass-card';
 import { Field, SaveBar, inputClass, type SaveStatus, SaveDock } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { CheckInEditor, checkInProblem } from './check-in-editor';
-import { CopyField, NumberInput, ToggleRow } from './ui';
+import { CopyField, NumberInput } from './ui';
+import { PageTabs, tabPanel } from './community-tabs';
+import { PointsJar } from './points-jar';
+import './points.css';
 import { buttonClass } from '../ui/button';
 
 type Points = TwitchChatConfig['points'];
 type CheckIn = TwitchChatConfig['checkIn'];
 type GameKey = 'gamble' | 'slots' | 'duel' | 'heist';
 
+const CHECKIN_NAME = TWITCH_DEFAULTS.find((doc) => doc.key === 'checkin')?.name ?? 'ribbit';
 const LOGIN = /^[a-z0-9_]{1,25}$/;
 const GAME_LABELS: Record<GameKey, string> = {
   gamble: 'Gamble',
@@ -57,11 +61,11 @@ function DecimalInput({
   );
 }
 
-function CardTitle({ title, hint }: { title: string; hint?: ReactNode }) {
+function CardHead({ title, hint }: { title: string; hint?: ReactNode }) {
   return (
-    <div>
-      <h3 className="text-sm font-semibold text-[var(--color-fg)]">{title}</h3>
-      {hint && <p className="text-xs text-[var(--color-fg-muted)]">{hint}</p>}
+    <div className="n-card-h">
+      <h2 className="n-h2">{title}</h2>
+      {hint && <span className="n-hint">{hint}</span>}
     </div>
   );
 }
@@ -134,6 +138,15 @@ function pointsProblem(p: Points): string | null {
   return null;
 }
 
+type PointsTab = 'earning' | 'games' | 'raffles';
+
+/** The tab that has the box a refused save is about. */
+function problemTab(problem: string): PointsTab {
+  if (/^(Gamble|Slots|Duel|Heist)\b/.test(problem)) return 'games';
+  if (/^(Raffle length|Most raffle tickets)/.test(problem)) return 'raffles';
+  return 'earning';
+}
+
 const parseSymbols = (text: string) =>
   text
     .split(/[\s,]+/)
@@ -162,6 +175,7 @@ export function PointsEditor({
   const [error, setError] = useState<string | null>(null);
   const [pending, startSave] = useTransition();
   const [symbolsText, setSymbolsText] = useState(points.slots.symbols.join(' '));
+  const [tab, setTab] = useState<PointsTab>('earning');
   const [login, setLogin] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
 
@@ -192,12 +206,14 @@ export function PointsEditor({
           : null;
 
   const save = () => {
+    const own = pointsProblem(points) ?? checkInProblem(checkIn);
     const problem =
-      pointsProblem(points) ??
-      checkInProblem(checkIn) ??
-      twitchChatConfigProblems({ ...config, commands, points, checkIn })[0] ??
-      null;
+      own ?? twitchChatConfigProblems({ ...config, commands, points, checkIn })[0] ?? null;
     if (problem) {
+      // Show the box it names, unless that is above the tabs or on another page.
+      if (own ? points.name.trim() : /^(Gamble|Slots|Heist)\b|check-in command/.test(problem)) {
+        setTab(problemTab(problem));
+      }
       setError(problem);
       setStatus('error');
       return;
@@ -256,251 +272,289 @@ export function PointsEditor({
   ) => {
     const game = points[key];
     return (
-      <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4">
-        <div className="flex items-center justify-between gap-3">
-          <p
-            className={`text-sm font-medium ${game.enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]'}`}
-          >
-            {GAME_LABELS[key]}
-          </p>
+      <section className="n-card pts-game" data-on={game.enabled} aria-label={GAME_LABELS[key]}>
+        <div className="n-card-h">
+          <h2 className="n-h2">{GAME_LABELS[key]}</h2>
           <Switch
             checked={game.enabled}
             onChange={(enabled) => patchGame(key, { enabled })}
             label={`Enable ${GAME_LABELS[key]}`}
           />
         </div>
-        <Usage items={usage} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Min bet">
-            <NumberInput
-              value={game.min}
-              min={0}
-              max={TWITCH_POINTS_MAX}
-              onChange={(min) => patchGame(key, { min })}
-            />
-          </Field>
-          <Field label="Max bet" hint="0 = no limit">
-            <NumberInput
-              value={game.max}
-              min={0}
-              max={TWITCH_POINTS_MAX}
-              onChange={(max) => patchGame(key, { max })}
-            />
-          </Field>
-          <Field label={cooldownLabel} hint={cooldownHint}>
-            <NumberInput
-              value={game.cooldown}
-              min={0}
-              max={key === 'heist' ? 7200 : 3600}
-              onChange={(cooldown) => patchGame(key, { cooldown })}
-            />
-          </Field>
-          {extra}
+        <div className="pts-body">
+          <Usage items={usage} />
+          <div className="pts-fields">
+            <Field label="Min bet">
+              <NumberInput
+                value={game.min}
+                min={0}
+                max={TWITCH_POINTS_MAX}
+                onChange={(min) => patchGame(key, { min })}
+              />
+            </Field>
+            <Field label="Max bet" hint="0 = no limit">
+              <NumberInput
+                value={game.max}
+                min={0}
+                max={TWITCH_POINTS_MAX}
+                onChange={(max) => patchGame(key, { max })}
+              />
+            </Field>
+            <Field label={cooldownLabel} hint={cooldownHint}>
+              <NumberInput
+                value={game.cooldown}
+                min={0}
+                max={key === 'heist' ? 7200 : 3600}
+                onChange={(cooldown) => patchGame(key, { cooldown })}
+              />
+            </Field>
+            {extra}
+          </div>
         </div>
-      </div>
+      </section>
     );
   };
 
+  const sentence = (
+    label: string,
+    value: number,
+    onChange: (next: number) => void,
+    min: number,
+    max: number,
+    step = 1,
+  ) => (
+    <input
+      type="number"
+      className="n-input num"
+      aria-label={label}
+      value={Number.isFinite(value) ? value : ''}
+      min={min}
+      max={max}
+      step={step}
+      onChange={(e) => onChange(e.target.value === '' ? Number.NaN : Number(e.target.value))}
+    />
+  );
+  const bonuses = [
+    ['followBonus', 'Follow', 'Once per viewer, the first time they follow.', Heart],
+    ['subBonus', 'Sub / resub', 'Every time they sub or resub.', Star],
+    ['giftBonus', 'Per gifted sub', 'Goes to the gifter.', Gift],
+    ['bitsBonus', 'Per 100 bits', 'Goes to whoever cheered.', Gem],
+    ['raidBonus', 'Raid', 'Goes to the streamer who raids in.', PartyPopper],
+  ] as const;
+
   return (
-    <div className="flex flex-col gap-4">
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <ToggleRow
-          title="Loyalty points"
-          description="Viewers earn points for watching and chatting, then spend them on mini-games and raffles."
-          checked={points.enabled}
-          onChange={(enabled) => set('enabled', enabled)}
-        />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Currency name" hint="What chat calls them, e.g. “frogcoins”.">
-            <input
-              className={inputClass}
-              value={points.name}
-              maxLength={20}
-              placeholder="points"
-              onChange={(e) => set('name', e.target.value)}
-            />
-          </Field>
+    <div className="pg-points">
+      <section className="n-card pts-desk" aria-label="Loyalty points">
+        <div className="pts-one">
+          <Switch
+            checked={points.enabled}
+            onChange={(enabled) => set('enabled', enabled)}
+            label="Loyalty points"
+          />
+          Viewers earn {currency}
         </div>
-      </GlassCard>
-
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <CardTitle
-          title="Earning"
-          hint="While the stream is live, everyone in chat earns points each interval, lurkers included. People who chatted during that interval also get the active bonus."
-        />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label={`${currency} per interval`}>
-            <NumberInput
-              value={points.perInterval}
-              min={0}
-              max={TWITCH_POINTS_MAX}
-              onChange={(perInterval) => set('perInterval', perInterval)}
-            />
-          </Field>
-          <Field label="Interval (minutes)">
-            <NumberInput
-              value={points.intervalMinutes}
-              min={1}
-              max={60}
-              onChange={(intervalMinutes) => set('intervalMinutes', intervalMinutes)}
-            />
-          </Field>
-          <Field label="Active chatter bonus" hint="Extra each interval for people who chatted.">
-            <NumberInput
-              value={points.activeBonus}
-              min={0}
-              max={TWITCH_POINTS_MAX}
-              onChange={(activeBonus) => set('activeBonus', activeBonus)}
-            />
-          </Field>
-          <Field label="Offline points per interval" hint="Earned while offline; 0 = none.">
-            <NumberInput
-              value={points.offlinePerInterval}
-              min={0}
-              max={TWITCH_POINTS_MAX}
-              onChange={(offlinePerInterval) => set('offlinePerInterval', offlinePerInterval)}
-            />
-          </Field>
-          <Field
-            label="Subscriber multiplier"
-            hint="Subs’ interval points are multiplied by this (1 = same as everyone)."
-          >
-            <DecimalInput
-              value={points.subMultiplier}
-              min={1}
-              max={10}
-              onChange={(subMultiplier) => set('subMultiplier', subMultiplier)}
-            />
-          </Field>
+        <label className="pts-one">
+          Called
+          <input
+            className={`${inputClass} pts-name`}
+            value={points.name}
+            maxLength={20}
+            placeholder="points"
+            aria-label="Currency name"
+            onChange={(e) => set('name', e.target.value)}
+          />
+        </label>
+        <div className="pts-one">
+          <Switch
+            checked={points.publicLeaderboard}
+            onChange={(publicLeaderboard) => set('publicLeaderboard', publicLeaderboard)}
+            label="Public leaderboard"
+          />
+          <span>
+            Public leaderboard
+            <span className="n-hint block">Top 100 by points or watch time. !top links to it.</span>
+          </span>
         </div>
-      </GlassCard>
+        {points.publicLeaderboard && (
+          <div className="pts-link">
+            <CopyField
+              label="Leaderboard link"
+              value={leaderboardUrl}
+              hint={
+                !config.channel
+                  ? 'Shows as private until the Twitch channel is set on the Overview page.'
+                  : points.enabled
+                    ? 'Safe to share. It updates live.'
+                    : 'Shows as private until loyalty points are turned on and saved.'
+              }
+            />
+          </div>
+        )}
+      </section>
 
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <CardTitle title="Bonuses" hint="One-off rewards on top of watch-time points. 0 = off." />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Follow" hint="Once per viewer, the first time they follow.">
-            <NumberInput
-              value={points.followBonus}
-              min={0}
-              max={TWITCH_POINTS_MAX}
-              onChange={(followBonus) => set('followBonus', followBonus)}
-            />
-          </Field>
-          <Field label="Sub / resub">
-            <NumberInput
-              value={points.subBonus}
-              min={0}
-              max={TWITCH_POINTS_MAX}
-              onChange={(subBonus) => set('subBonus', subBonus)}
-            />
-          </Field>
-          <Field label="Per gifted sub" hint="Goes to the gifter.">
-            <NumberInput
-              value={points.giftBonus}
-              min={0}
-              max={TWITCH_POINTS_MAX}
-              onChange={(giftBonus) => set('giftBonus', giftBonus)}
-            />
-          </Field>
-          <Field label="Per 100 bits">
-            <NumberInput
-              value={points.bitsBonus}
-              min={0}
-              max={TWITCH_POINTS_MAX}
-              onChange={(bitsBonus) => set('bitsBonus', bitsBonus)}
-            />
-          </Field>
-          <Field label="Raid" hint="Goes to the streamer who raids in.">
-            <NumberInput
-              value={points.raidBonus}
-              min={0}
-              max={TWITCH_POINTS_MAX}
-              onChange={(raidBonus) => set('raidBonus', raidBonus)}
-            />
-          </Field>
-        </div>
-      </GlassCard>
-
-      <CheckInEditor
-        guildId={guildId}
-        config={config}
-        checkIn={checkIn}
-        update={updateCheckIn}
-        commands={commands}
-        onCommandsChange={setCommands}
-        pointsEnabled={points.enabled}
-        currency={currency}
+      <PageTabs
+        label="Points settings"
+        idBase="points"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'earning', label: 'Earning' },
+          { id: 'games', label: 'Games' },
+          { id: 'raffles', label: 'Raffles' },
+        ]}
       />
 
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <CardTitle
-          title="Ignored users"
-          hint="These accounts never earn points and stay off the leaderboard. Add other bots here."
-        />
-        <div className="flex flex-wrap gap-1.5">
-          {points.ignored.length === 0 && (
-            <span className="text-sm text-[var(--color-fg-muted)]">Nobody is ignored.</span>
-          )}
-          {points.ignored.map((name) => (
-            <span
-              key={name}
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] py-0.5 pl-2 pr-1 font-mono text-xs text-[var(--color-fg-secondary)]"
-            >
-              {name}
-              <button
-                type="button"
-                aria-label={`Stop ignoring ${name}`}
-                onClick={() =>
-                  set(
-                    'ignored',
-                    points.ignored.filter((n) => n !== name),
-                  )
-                }
-                className="rounded p-0.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          ))}
+      <div {...tabPanel('points', 'earning', tab)}>
+        <div className="pts-pour">
+          <PointsJar points={points} checkIn={checkIn} currency={currency} command={CHECKIN_NAME} />
+          <div className="pts-side">
+            <section className="n-card" aria-label="Earning">
+              <CardHead title="While you’re live" hint="Lurkers earn too" />
+              <p className="pts-saying">
+                Everyone in chat earns
+                {sentence(
+                  `${currency} per interval`,
+                  points.perInterval,
+                  (perInterval) => set('perInterval', perInterval),
+                  0,
+                  TWITCH_POINTS_MAX,
+                )}
+                every
+                {sentence(
+                  'Interval (minutes)',
+                  points.intervalMinutes,
+                  (intervalMinutes) => set('intervalMinutes', intervalMinutes),
+                  1,
+                  60,
+                )}
+                minutes. Anyone who chatted gets
+                {sentence(
+                  'Active chatter bonus',
+                  points.activeBonus,
+                  (activeBonus) => set('activeBonus', activeBonus),
+                  0,
+                  TWITCH_POINTS_MAX,
+                )}
+                more. Subs earn
+                {sentence(
+                  'Subscriber multiplier',
+                  points.subMultiplier,
+                  (subMultiplier) => set('subMultiplier', subMultiplier),
+                  1,
+                  10,
+                  0.1,
+                )}
+                times as much. While you’re offline, people earn
+                {sentence(
+                  'Offline points per interval',
+                  points.offlinePerInterval,
+                  (offlinePerInterval) => set('offlinePerInterval', offlinePerInterval),
+                  0,
+                  TWITCH_POINTS_MAX,
+                )}
+                {points.offlinePerInterval === 0 ? 'which is nothing.' : 'each time.'}
+              </p>
+            </section>
+            <section className="n-card" aria-label="Bonuses">
+              <CardHead title="One-off bonuses" hint="0 turns one off" />
+              <div>
+                {bonuses.map(([key, name, hint, Icon]) => (
+                  <label key={key} className="pts-bonus">
+                    <span className="n-icon" aria-hidden>
+                      <Icon className="h-[18px] w-[18px]" />
+                    </span>
+                    <span>
+                      <b>{name}</b>
+                      <span className="n-hint">{hint}</span>
+                    </span>
+                    <NumberInput
+                      value={points[key]}
+                      min={0}
+                      max={TWITCH_POINTS_MAX}
+                      onChange={(next) => set(key, next)}
+                    />
+                  </label>
+                ))}
+              </div>
+            </section>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            className={`${inputClass} max-w-xs font-mono`}
-            value={login}
-            placeholder="username"
-            onChange={(e) => {
-              setLogin(e.target.value);
-              setLoginError(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                addIgnored();
-              }
-            }}
-          />
-          <button type="button" onClick={addIgnored} className={buttonClass('secondary', 'md')}>
-            Add
-          </button>
-          {missingBots.length > 0 && (
-            <button
-              type="button"
-              onClick={() => set('ignored', [...points.ignored, ...missingBots].slice(0, 100))}
-              className="text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
-            >
-              Add common bots ({missingBots.length})
-            </button>
-          )}
-        </div>
-        {loginError && <p className="text-sm text-[var(--color-danger)]">{loginError}</p>}
-      </GlassCard>
 
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <CardTitle
-          title="Mini-games"
-          hint={`Each game is also listed on Default Commands. Gamble and heist bets accept a number, “all” or a percentage of the player’s ${currency}.`}
+        <CheckInEditor
+          guildId={guildId}
+          config={config}
+          checkIn={checkIn}
+          update={updateCheckIn}
+          commands={commands}
+          onCommandsChange={setCommands}
+          pointsEnabled={points.enabled}
+          currency={currency}
         />
-        <div className="grid gap-3 lg:grid-cols-2">
+
+        <section className="n-card" aria-label="Ignored users">
+          <CardHead title="Never earn" hint="Bots, mostly. They stay off the leaderboard too." />
+          <div className="pts-body">
+            <div className="pts-names">
+              {points.ignored.length === 0 && <p className="n-hint">Nobody is ignored.</p>}
+              {points.ignored.map((name) => (
+                <span key={name}>
+                  {name}
+                  <button
+                    type="button"
+                    aria-label={`Stop ignoring ${name}`}
+                    onClick={() =>
+                      set(
+                        'ignored',
+                        points.ignored.filter((n) => n !== name),
+                      )
+                    }
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className={`${inputClass} max-w-xs font-mono`}
+                value={login}
+                placeholder="username"
+                aria-label="Username to ignore"
+                onChange={(e) => {
+                  setLogin(e.target.value);
+                  setLoginError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addIgnored();
+                  }
+                }}
+              />
+              <button type="button" onClick={addIgnored} className={buttonClass('secondary', 'md')}>
+                Add
+              </button>
+              {missingBots.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => set('ignored', [...points.ignored, ...missingBots].slice(0, 100))}
+                  className={buttonClass('ghost', 'md')}
+                >
+                  Add common bots ({missingBots.length})
+                </button>
+              )}
+            </div>
+            {loginError && <p className="text-sm text-[var(--color-danger)]">{loginError}</p>}
+          </div>
+        </section>
+      </div>
+
+      <div {...tabPanel('points', 'games', tab)}>
+        <p className="n-hint">
+          Each game is also listed on Default Commands. Gamble and heist bets accept a number, “all”
+          or a percentage of the player’s {currency}.
+        </p>
+        <div className="pts-games">
           {gameCard(
             'gamble',
             ['!gamble 100', '!gamble all', '!gamble 50%'],
@@ -607,98 +661,81 @@ export function PointsEditor({
             </>,
           )}
         </div>
-      </GlassCard>
+      </div>
 
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <CardTitle
-          title="Raffles"
-          hint={
-            points.raffle.mode === 'tickets'
-              ? `A mod starts a raffle with a ticket price; viewers buy tickets with their ${currency} and the winner takes the whole pot. More tickets, better odds. Cancelling (or a bot restart) refunds every ticket.`
-              : `A mod starts a raffle for a prize of ${currency}; viewers type !join for free and one random entrant wins.`
-          }
-        />
-        <Usage
-          items={
-            points.raffle.mode === 'tickets'
-              ? [
-                  '!raffle 50 [5m]',
-                  '!join · !join 5 · !join max',
-                  '!raffle end',
-                  '!raffle cancel',
-                  '!raffle free 1000',
-                ]
-              : [
-                  '!raffle 1000 [5m]',
-                  '!join',
-                  '!raffle end',
-                  '!raffle cancel',
-                  '!raffle tickets 50',
-                ]
-          }
-        />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field
-            label="!raffle <amount> starts"
-            hint="The other kind is always !raffle free … or !raffle tickets …."
-          >
-            <select
-              className={inputClass}
-              value={points.raffle.mode}
-              onChange={(e) =>
-                patchGame('raffle', { mode: e.target.value === 'free' ? 'free' : 'tickets' })
+      <div {...tabPanel('points', 'raffles', tab)}>
+        <section className="n-card" aria-label="Raffles">
+          <CardHead title="Raffles" />
+          <div className="pts-body">
+            <p className="n-hint">
+              {points.raffle.mode === 'tickets'
+                ? `A mod starts a raffle with a ticket price; viewers buy tickets with their ${currency} and the winner takes the whole pot. More tickets, better odds. Cancelling (or a bot restart) refunds every ticket.`
+                : `A mod starts a raffle for a prize of ${currency}; viewers type !join for free and one random entrant wins.`}
+            </p>
+            <Usage
+              items={
+                points.raffle.mode === 'tickets'
+                  ? [
+                      '!raffle 50 [5m]',
+                      '!join · !join 5 · !join max',
+                      '!raffle end',
+                      '!raffle cancel',
+                      '!raffle free 1000',
+                    ]
+                  : [
+                      '!raffle 1000 [5m]',
+                      '!join',
+                      '!raffle end',
+                      '!raffle cancel',
+                      '!raffle tickets 50',
+                    ]
               }
-            >
-              <option value="tickets">A ticket pot (viewers pay in)</option>
-              <option value="free">A free raffle for a prize</option>
-            </select>
-          </Field>
-          <Field label="Most tickets per viewer" hint="In a ticket pot.">
-            <NumberInput
-              value={points.raffle.maxTickets}
-              min={1}
-              max={TWITCH_RAFFLE_MAX_TICKETS}
-              onChange={(maxTickets) => patchGame('raffle', { maxTickets })}
             />
-          </Field>
-          <Field
-            label="Open for (seconds)"
-            hint="When no time is given. !raffle end draws early; !raffle cancel stops it with no winner."
-          >
-            <NumberInput
-              value={points.raffle.seconds}
-              min={10}
-              max={1800}
-              onChange={(seconds) => patchGame('raffle', { seconds })}
-            />
-          </Field>
-        </div>
-      </GlassCard>
-
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <ToggleRow
-          title="Public leaderboard"
-          description="A page anyone can open, showing the top 100 by points or watch time. !top links to it."
-          checked={points.publicLeaderboard}
-          onChange={(publicLeaderboard) => set('publicLeaderboard', publicLeaderboard)}
-        />
-        {points.publicLeaderboard && (
-          <CopyField
-            label="Leaderboard link"
-            value={leaderboardUrl}
-            hint={
-              !config.channel
-                ? 'Shows as private until the Twitch channel is set on the Overview page.'
-                : points.enabled
-                  ? 'Safe to share. It updates live.'
-                  : 'Shows as private until loyalty points are turned on and saved.'
-            }
-          />
-        )}
-      </GlassCard>
+            <div className="pts-fields">
+              <Field
+                label="!raffle <amount> starts"
+                hint="The other kind is always !raffle free … or !raffle tickets …."
+              >
+                <select
+                  className={inputClass}
+                  value={points.raffle.mode}
+                  onChange={(e) =>
+                    patchGame('raffle', { mode: e.target.value === 'free' ? 'free' : 'tickets' })
+                  }
+                >
+                  <option value="tickets">A ticket pot (viewers pay in)</option>
+                  <option value="free">A free raffle for a prize</option>
+                </select>
+              </Field>
+              <Field label="Most tickets per viewer" hint="In a ticket pot.">
+                <NumberInput
+                  value={points.raffle.maxTickets}
+                  min={1}
+                  max={TWITCH_RAFFLE_MAX_TICKETS}
+                  onChange={(maxTickets) => patchGame('raffle', { maxTickets })}
+                />
+              </Field>
+              <Field
+                label="Open for (seconds)"
+                hint="When no time is given. !raffle end draws early; !raffle cancel stops it with no winner."
+              >
+                <NumberInput
+                  value={points.raffle.seconds}
+                  min={10}
+                  max={1800}
+                  onChange={(seconds) => patchGame('raffle', { seconds })}
+                />
+              </Field>
+            </div>
+          </div>
+        </section>
+      </div>
 
       <SaveDock>
-        <div className="flex flex-col gap-2 pt-1">
+        <div
+          className="flex flex-col gap-2 pt-1"
+          data-rest={!unsaved && status === 'idle' && !pending ? '' : undefined}
+        >
           {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
           {unsaved && status !== 'error' && !pending && (
             <p className="text-xs text-[var(--color-warning)]">{unsaved}</p>

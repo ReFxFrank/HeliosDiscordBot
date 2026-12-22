@@ -1,0 +1,100 @@
+@layer components {
+  .pg-logs {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .pg-logs .kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .night .pg-logs .kinds .n-pick {
+    text-decoration: none;
+  }
+  .night .pg-logs .kinds .n-pick[aria-current='page'] {
+    border-color: var(--accent);
+    background: #17231c;
+    color: #fff;
+  }
+  .pg-logs table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    text-align: left;
+  }
+  .pg-logs th {
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-3);
+  }
+  .pg-logs td {
+    padding: 10px 16px;
+    border-top: 1px solid var(--line-soft);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  .pg-logs tbody tr:hover {
+    background: var(--raised);
+  }
+  .pg-logs .when {
+    white-space: nowrap;
+    font-size: 13px;
+    color: var(--text-3);
+  }
+  .pg-logs .what {
+    white-space: nowrap;
+  }
+  .pg-logs .what .i {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 8px;
+    vertical-align: -3px;
+    color: var(--accent);
+  }
+  .pg-logs small {
+    font-size: 12.5px;
+    color: var(--text-3);
+  }
+  .pg-logs .who {
+    font: 500 13px/1.5 var(--mono);
+  }
+  @media (min-width: 761px) {
+    /* A long action mustn't squeeze the member's id into a thin column. */
+    .pg-logs .who {
+      min-width: 20ch;
+    }
+  }
+  @media (max-width: 1000px) {
+    .pg-logs .what {
+      white-space: normal;
+    }
+  }
+  @media (max-width: 760px) {
+    .pg-logs thead {
+      display: none;
+    }
+    .pg-logs table,
+    .pg-logs tbody,
+    .pg-logs tr,
+    .pg-logs td {
+      display: block;
+    }
+    .pg-logs tr {
+      padding: 10px 14px;
+      border-top: 1px solid var(--line-soft);
+    }
+    .pg-logs tr:first-child {
+      border-top: 0;
+    }
+    .pg-logs td {
+      padding: 1px 0;
+      border: 0;
+    }
+    .pg-logs .what {
+      white-space: normal;
+    }
+  }
+}

@@ -13,7 +13,7 @@ import { Field } from '../ui/form';
 import { buttonClass } from '../ui/button';
 import { NumberInput, ToggleRow } from './ui';
 import { OverlayLinkField } from './overlay-link-field';
-import { RewardAlertCard, RewardAlertStyles } from './reward-alert-card';
+import { RewardSticker, RewardStickerStyles } from './reward-sticker';
 import { rewardAlertTest, type RewardAlertTestSample } from '../../lib/reward-alert-actions';
 import { REWARD_ALERTS_SOURCE_SIZE, sampleRewardAlert } from '../../lib/reward-alerts';
 import { playRewardChime, unlockRewardChime } from '../../lib/reward-alert-sound';
@@ -128,8 +128,9 @@ export function RewardAlertPreview({
         backgroundPosition: '0 0,0 10px,10px -10px,-10px 0',
       }}
     >
-      <div className="flex justify-center">
-        <RewardAlertCard alert={sampleRewardAlert(reward, currency, { showInput })} still />
+      {/* Smaller on phones, or the reward's name doesn't fit. */}
+      <div className="flex justify-center max-sm:[zoom:0.6]">
+        <RewardSticker alert={sampleRewardAlert(reward, currency, { showInput })} still />
       </div>
     </div>
   );
@@ -159,7 +160,7 @@ export function RewardAlertsCard({
   const sample = reward ?? SAMPLE_REWARD;
   return (
     <Card className="flex flex-col gap-4 p-5">
-      <RewardAlertStyles />
+      <RewardStickerStyles />
       <ToggleRow
         title="On-screen alerts"
         description="A card pops up on stream for every redeem, like Twitch’s channel points alerts, from chat and the website."
@@ -226,7 +227,7 @@ export function RewardAlertsCard({
         overlay={value}
       />
       <p className="text-xs text-[var(--color-fg-muted)]">
-        Each reward’s colour and icon are set in the reward itself, above.
+        Each reward’s colour and icon are set in the reward itself, on the Rewards tab.
       </p>
     </Card>
   );

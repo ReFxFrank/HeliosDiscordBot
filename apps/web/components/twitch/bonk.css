@@ -1,0 +1,171 @@
+/* The Bonk page: the throwing stage and the settings under it. */
+@layer components {
+  .pg-bonk {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .pg-bonk > * {
+    min-width: 0;
+  }
+  .pg-bonk .bonk-card {
+    overflow: hidden;
+  }
+  .pg-bonk .range {
+    position: relative;
+    height: 320px;
+    overflow: hidden;
+    background: #33211b;
+    cursor: crosshair;
+    user-select: none;
+    touch-action: manipulation;
+  }
+  .pg-bonk .wood {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .pg-bonk .host {
+    position: absolute;
+    left: 50%;
+    bottom: 40px;
+    width: 220px;
+    margin-left: -110px;
+    transform-origin: 50% 100%;
+  }
+  .pg-bonk .host .art-frog {
+    width: 100%;
+    height: auto;
+  }
+  .pg-bonk .fly {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 6;
+    pointer-events: none;
+  }
+  .pg-bonk .fly > * {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .pg-bonk .pow {
+    position: absolute;
+    left: 50%;
+    bottom: 130px;
+    z-index: 7;
+    display: grid;
+    place-items: center;
+    width: 150px;
+    height: 118px;
+    margin-left: -20px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .pg-bonk .pow svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .pg-bonk .pow b {
+    position: relative;
+    font: 700 27px/1 var(--display);
+    color: #2b1a15;
+    rotate: -7deg;
+  }
+  .pg-bonk .say {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    z-index: 8;
+    max-width: calc(100% - 24px);
+    margin: 0;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #101113;
+    color: #e8e6e1;
+    font-size: 12px;
+    font-weight: 600;
+    pointer-events: none;
+  }
+  .pg-bonk .shelf {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 4;
+    display: flex;
+    justify-content: safe center;
+    align-items: flex-end;
+    height: 82px;
+    padding: 0 12px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    cursor: default;
+    background: linear-gradient(transparent 62px, #4a2c24 62px 66px, #8a5a40 66px);
+  }
+  .pg-bonk .thing {
+    display: grid;
+    flex: 0 0 62px;
+    place-items: end center;
+    height: 66px;
+    padding: 0 0 6px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    cursor: pointer;
+  }
+  .pg-bonk .thing img {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    transition:
+      translate 0.45s var(--spring, ease),
+      scale 0.45s var(--spring, ease);
+  }
+  .pg-bonk .thing:hover img {
+    translate: 0 -5px;
+  }
+  .pg-bonk .thing[aria-pressed='true'] img,
+  .pg-bonk .thing[aria-pressed='true'] .any {
+    translate: 0 -9px;
+    scale: 1.18;
+  }
+  .pg-bonk .any {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 4px solid #4a2c24;
+    border-radius: 14px;
+    background: #fffaf0;
+    color: #4a2c24;
+    font: 700 23px/1 var(--display);
+  }
+  .pg-bonk .thing[aria-pressed='true'] .any {
+    background: #f3c969;
+  }
+  .pg-bonk .tab {
+    flex: none;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--color-fg-muted);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .pg-bonk .tab[aria-selected='true'] {
+    border-bottom-color: var(--color-accent);
+    color: var(--color-fg);
+  }
+  .pg-bonk .pane {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .pg-bonk .pane[hidden] {
+    display: none;
+  }
+}

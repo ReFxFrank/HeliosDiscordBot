@@ -1,0 +1,1458 @@
+/* The Stream Alerts page: only what it adds to components/pond/pond.css. */
+@layer components {
+  .pg-alerts {
+    /* How much the bar at the top covers: it only stays put on a desktop. */
+    --bar: 0px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  @media (min-width: 900px) {
+    .pg-alerts {
+      --bar: 68px;
+    }
+  }
+  .pg-alerts > .n-save {
+    justify-self: center;
+  }
+
+  /* ── Head and tabs ── */
+  .pg-alerts > header > :first-child {
+    flex: 1 1 340px;
+  }
+  .pg-alerts > header > :last-child {
+    max-width: 100%;
+  }
+  :where(.pg-alerts) .head-do {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  :where(.pg-alerts) .head-do .n-badge {
+    min-height: 32px;
+    padding-inline: 13px;
+    font-size: 13.5px;
+  }
+  :where(.pg-alerts) .head-on {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-right: 6px;
+  }
+  :where(.pg-alerts) :is(.head-on, .line) b {
+    display: block;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  :where(.pg-alerts) :is(.head-on, .line) .n-hint {
+    display: block;
+  }
+  :where(.pg-alerts) .heads {
+    display: flex;
+    gap: 12px;
+    padding: 12px 16px;
+    color: var(--text-2);
+  }
+  :where(.pg-alerts) .heads > .i {
+    flex: none;
+    margin-top: 2px;
+    color: var(--warn);
+  }
+  :where(.pg-alerts) .row-tabs {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  :where(.pg-alerts) .row-tabs > .n-tabs {
+    flex: none;
+    margin-bottom: -1px;
+    border-bottom: 0;
+  }
+  :where(.pg-alerts) .tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-bottom: 6px;
+  }
+  :where(.pg-alerts) .tools > div:last-child {
+    justify-content: flex-end;
+  }
+  :where(.pg-alerts) .tools-vol {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-right: 10px;
+  }
+  :where(.pg-alerts) .tools-vol > .i {
+    flex: none;
+    color: var(--text-3);
+  }
+  :where(.pg-alerts) .tools-vol .n-range {
+    width: 130px;
+  }
+  /* The speaker says what it is; the label is for screen readers. */
+  .night :where(.pg-alerts) .tools-vol label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* ── Small parts ── */
+  :where(.pg-alerts) .link {
+    border: 0;
+    background: none;
+    padding: 6px 0;
+    margin: -6px 0;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .night .n-old :where(.pg-alerts) a.link {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  :where(.pg-alerts) .said {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--accent);
+  }
+  :where(.pg-alerts) .said-no,
+  :where(.pg-alerts) .past {
+    font-size: 13px;
+    line-height: 1.45;
+    color: #f0b45c;
+  }
+  :where(.pg-alerts) .part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  :where(.pg-alerts) .part-2 {
+    padding-top: 18px;
+    border-top: 1px solid var(--line-soft);
+  }
+  :where(.pg-alerts) .two {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+    gap: 20px 24px;
+    align-items: start;
+  }
+  :where(.pg-alerts) .pan .two {
+    grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  }
+  :where(.pg-alerts) .three {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+    gap: 16px 18px;
+    align-items: start;
+  }
+  :where(.pg-alerts) .wide {
+    grid-column: 1 / -1;
+  }
+  :where(.pg-alerts) .duo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 96px;
+    gap: 10px;
+  }
+  :where(.pg-alerts) .rows {
+    display: grid;
+    gap: 14px;
+  }
+  :where(.pg-alerts) .rows > .line + .line {
+    padding-top: 14px;
+    border-top: 1px solid var(--line-soft);
+  }
+  :where(.pg-alerts) .line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  :where(.pg-alerts) .two > .line {
+    align-self: center;
+  }
+  :where(.pg-alerts) .dial {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+  }
+  /* No browser arrows in the number boxes: they take the room of a digit. The arrow keys still work. */
+  :where(.pg-alerts) input[type='number'] {
+    appearance: textfield;
+  }
+  :where(.pg-alerts) input[type='number']::-webkit-inner-spin-button {
+    display: none;
+  }
+  :where(.pg-alerts) .unit {
+    flex: none;
+    width: 88px;
+  }
+  /* Room for four or five digits. */
+  :where(.pg-alerts) .unit:has(input[max$='000']) {
+    width: 106px;
+  }
+  :where(.pg-alerts) .unit > .n-input {
+    min-height: 40px;
+    padding: 7px 36px 7px 12px;
+  }
+  :where(.pg-alerts) .unit > span {
+    right: 11px;
+  }
+  :where(.pg-alerts) .file {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 62px;
+    padding: 14px;
+  }
+  :where(.pg-alerts) .add-one {
+    padding: 14px;
+    border: 1px dashed var(--line-strong);
+    border-radius: 12px;
+  }
+  :where(.pg-alerts) .col {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0 4px 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: var(--sunken);
+  }
+  :where(.pg-alerts) .col:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--soft);
+  }
+  :where(.pg-alerts) .col > input[type='color'] {
+    flex: none;
+    width: 34px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  :where(.pg-alerts) .col > input::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+  :where(.pg-alerts) .col > input::-webkit-color-swatch {
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+  }
+  :where(.pg-alerts) .col > .n-input {
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 8px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font: 500 14px/1.4 var(--mono);
+  }
+  :where(.pg-alerts) .cols {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  :where(.pg-alerts) .cols .col button {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-3);
+  }
+  :where(.pg-alerts) .cols .col button:hover {
+    color: var(--bad);
+  }
+  :where(.pg-alerts) .more {
+    border-top: 1px solid var(--line-soft);
+  }
+  :where(.pg-alerts) .more > summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 54px;
+    padding: 0 20px;
+    cursor: pointer;
+    list-style: none;
+  }
+  :where(.pg-alerts) .more > summary::-webkit-details-marker {
+    display: none;
+  }
+  :where(.pg-alerts) .more > summary b {
+    flex: none;
+    max-width: 88%;
+    font-weight: 500;
+  }
+  :where(.pg-alerts) .more > summary small {
+    min-width: 0;
+    color: var(--text-3);
+    font-size: 13px;
+  }
+  :where(.pg-alerts) .more > summary > .i {
+    flex: none;
+    margin-left: auto;
+    color: var(--text-3);
+    transition: rotate 0.35s var(--spring);
+  }
+  :where(.pg-alerts) .more[open] > summary > .i {
+    rotate: 180deg;
+  }
+  :where(.pg-alerts) .more > summary:focus-visible {
+    outline-offset: -4px;
+    border-radius: 12px;
+  }
+  :where(.pg-alerts) .more-in {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding: 4px 20px 22px;
+  }
+  /* A fold at the end of a padded panel reaches its edges. */
+  :where(.pg-alerts) :is(.parts, .pan) .more {
+    margin-inline: -20px;
+  }
+  :where(.pg-alerts) .more + .more {
+    margin-top: -20px;
+  }
+  :where(.pg-alerts) :is(.parts .part, .pan) > .more:last-child {
+    margin-bottom: -20px;
+  }
+  :where(.pg-alerts) .steps {
+    margin: 0;
+    padding-left: 20px;
+    display: grid;
+    gap: 9px;
+    list-style: decimal;
+    color: var(--text-2);
+    font-size: 14.5px;
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  :where(.pg-alerts) .steps b {
+    font-weight: 500;
+    color: var(--text);
+  }
+  :where(.pg-alerts) .steps li::marker {
+    color: var(--text-4);
+  }
+
+  /* ── The studio: the list, the designer beside it ── */
+  :where(.pg-alerts) .studio {
+    display: grid;
+    grid-template: 'list make' auto 'more make' 1fr / minmax(300px, 0.44fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  :where(.pg-alerts) .studio[data-empty] {
+    grid-template: 'list' auto 'more' auto / minmax(0, 1fr);
+  }
+  :where(.pg-alerts) .a-list {
+    grid-area: list;
+  }
+  :where(.pg-alerts) .a-make {
+    grid-area: make;
+    scroll-margin-top: 84px;
+  }
+  :where(.pg-alerts) .a-more {
+    grid-area: more;
+  }
+  :where(.pg-alerts) .pick {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 8px 10px 0;
+  }
+  :where(.pg-alerts) .pick-h {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    min-height: 48px;
+    padding: 4px 6px 4px 10px;
+  }
+  :where(.pg-alerts) .pick-h .n-seg > button {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  :where(.pg-alerts) .pick-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  :where(.pg-alerts) .pick-row > .n-switch {
+    margin-right: 8px;
+  }
+  :where(.pg-alerts) .pick-go {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 62px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    text-align: left;
+    transition: background-color 0.2s;
+  }
+  :where(.pg-alerts) .pick-go:hover {
+    background: var(--raised);
+  }
+  :where(.pg-alerts) .pick-go[aria-pressed='true'] {
+    background: #1b2a21;
+    box-shadow: inset 0 0 0 1px #2c5a3e;
+  }
+  :where(.pg-alerts) .pick-say {
+    flex: 1;
+    min-width: 0;
+  }
+  :where(.pg-alerts) .pick-say b {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  :where(.pg-alerts) .pick-say small {
+    display: block;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--text-3);
+  }
+  :where(.pg-alerts) .pick-say .pick-n {
+    color: var(--accent);
+  }
+  :where(.pg-alerts) .pick-row[data-live='false'] .pick-say :is(b, .pick-n) {
+    color: var(--text-3);
+    font-weight: 500;
+  }
+  .night :where(.pg-alerts) .pick-note {
+    margin: 2px 10px 8px;
+  }
+  .night :where(.pg-alerts) .pick-note.n-sunk {
+    padding: 10px 12px;
+  }
+  :where(.pg-alerts) .tile {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    background: var(--raised);
+    color: var(--text-4);
+    transition: scale 0.4s var(--spring);
+  }
+  :where(.pg-alerts) .pick-go:hover .tile {
+    scale: 1.06;
+  }
+  :where(.pg-alerts) .tile[data-tone='lily'] {
+    background: #1b2a21;
+    color: #80dca0;
+  }
+  :where(.pg-alerts) .pick-go[aria-pressed='true'] .tile[data-tone='lily'] {
+    background: #24382c;
+  }
+  :where(.pg-alerts) .tile[data-tone='plum'] {
+    background: #241f33;
+    color: #c3a3ff;
+  }
+  :where(.pg-alerts) .tile[data-tone='blush'] {
+    background: #2c211f;
+    color: #eab4a6;
+  }
+  :where(.pg-alerts) .tile[data-tone='gold'] {
+    background: #2b2618;
+    color: #f5c451;
+  }
+  :where(.pg-alerts) .tile[data-tone='rose'] {
+    background: #331d1c;
+    color: #ff9191;
+  }
+  :where(.pg-alerts) .pick-add {
+    display: grid;
+    gap: 8px;
+    padding: 12px 20px 20px;
+  }
+  :where(.pg-alerts) .studio[data-empty] .pick-add {
+    justify-items: center;
+    padding-bottom: 40px;
+  }
+  :where(.pg-alerts) .kinds {
+    display: grid;
+    gap: 14px;
+    padding: 14px;
+  }
+  :where(.pg-alerts) .kinds .n-pick {
+    min-height: 38px;
+    padding: 0 12px;
+  }
+  :where(.pg-alerts) .kinds .n-pick > .i {
+    color: var(--text-3);
+  }
+  :where(.pg-alerts) .kinds > .n-btn {
+    justify-self: start;
+    margin-left: -10px;
+  }
+
+  /* ── Who you are working on ── */
+  :where(.pg-alerts) .who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    min-height: 66px;
+    padding: 10px 12px 10px 20px;
+  }
+  :where(.pg-alerts) .who-is {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+  :where(.pg-alerts) .who-name {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--text-4);
+    cursor: text;
+  }
+  :where(.pg-alerts) .who-in {
+    field-sizing: content;
+    min-width: 3ch;
+    max-width: calc(100% - 20px);
+    min-height: 32px;
+    margin-left: -9px;
+    padding: 1px 8px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: none;
+    color: var(--text);
+    font: 600 19px/1.3 var(--display);
+  }
+  :where(.pg-alerts) .who-in:hover {
+    border-color: var(--line-strong);
+  }
+  :where(.pg-alerts) .who-in:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--soft);
+  }
+  :where(.pg-alerts) .who-do {
+    display: flex;
+    gap: 2px;
+  }
+  :where(.pg-alerts) .who-do .n-btn {
+    color: var(--text-3);
+  }
+  :where(.pg-alerts) .who-do .n-btn:hover {
+    color: var(--text);
+  }
+  :where(.pg-alerts) .who-do .n-btn[disabled] {
+    border-color: transparent;
+    background: none;
+    color: var(--line-strong);
+  }
+  :where(.pg-alerts) .who-fix {
+    flex: 1 1 100%;
+  }
+
+  /* ── The stage ── */
+  :where(.pg-alerts) .view {
+    position: sticky;
+    top: var(--bar);
+    z-index: 6;
+    padding: 0 20px 12px;
+    border-bottom: 1px solid var(--line-soft);
+    background: var(--surface);
+  }
+  :where(.pg-alerts) .show {
+    margin-inline: auto;
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+  }
+  :where(.pg-alerts) .view .show {
+    width: min(100%, 44vh * 16 / 9);
+  }
+  :where(.pg-alerts) .show[data-held] {
+    cursor: grabbing;
+  }
+  /* A bright game, to check the words still read on it. */
+  :where(.pg-alerts) .show[data-bright] {
+    background: linear-gradient(#d3e6ea 66%, #bcd19c 66%);
+  }
+  :where(.pg-alerts) .show[data-bright] > .art-forest {
+    opacity: 0;
+  }
+  :where(.pg-alerts) .show-in {
+    position: absolute;
+    inset: 0;
+  }
+  :where(.pg-alerts) .host {
+    position: absolute;
+    right: 4%;
+    bottom: -12%;
+    width: 21%;
+    pointer-events: none;
+  }
+  :where(.pg-alerts) .host .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-alerts) .on-stage {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+  }
+  /* The handles show up when they can be used: under the mouse, with the keyboard, on touch. */
+  :where(.pg-alerts) .grip {
+    position: absolute;
+    inset: 0;
+    --grip: #fffaf0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s;
+  }
+  :where(.pg-alerts) .grip[data-on] {
+    --grip: var(--accent);
+  }
+  :where(.pg-alerts) .show:is(:hover, :focus-within, [data-held]) .grip {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    :where(.pg-alerts) .grip {
+      opacity: 0.85;
+    }
+  }
+  :where(.pg-alerts) .grip-line {
+    position: absolute;
+    border-top: 1px dashed var(--grip);
+  }
+  :where(.pg-alerts) .grip-name {
+    position: absolute;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--grip);
+    color: #14100d;
+    font: 600 11px/1.3 var(--body-night);
+    white-space: nowrap;
+  }
+  :where(.pg-alerts) :is(.grip-dot, .grip-end) {
+    position: absolute;
+    width: 15px;
+    height: 15px;
+    padding: 0;
+    translate: -50% -50%;
+    border: 2px solid #2b1a15;
+    background: var(--grip);
+    touch-action: none;
+    pointer-events: auto;
+  }
+  :where(.pg-alerts) .grip-dot {
+    border-radius: 50%;
+  }
+  :where(.pg-alerts) .grip-end {
+    border-radius: 4px;
+    cursor: ew-resize;
+  }
+  :where(.pg-alerts) :is(.grip-dot, .grip-end)::before {
+    content: '';
+    position: absolute;
+    inset: -12px;
+  }
+  :where(.pg-alerts) .guide {
+    position: absolute;
+    background: var(--accent);
+    pointer-events: none;
+  }
+  :where(.pg-alerts) .guide-x {
+    inset: 0 auto 0 50%;
+    width: 1px;
+  }
+  :where(.pg-alerts) .guide-y {
+    inset: 50% 0 auto;
+    height: 1px;
+  }
+
+  /* ── Under the stage: play it, its life as a strip, how it's shown, send it ── */
+  :where(.pg-alerts) .reel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding-top: 12px;
+  }
+  :where(.pg-alerts) .reel > .said {
+    flex: 1 0 100%;
+    text-align: right;
+  }
+  :where(.pg-alerts) .play {
+    min-width: 92px;
+  }
+  :where(.pg-alerts) .peek-sets {
+    display: flex;
+    gap: 4px;
+  }
+  :where(.pg-alerts) .peek-set {
+    width: 40px;
+    height: 42px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+    color: var(--text-3);
+  }
+  :where(.pg-alerts) .peek-set:hover {
+    color: var(--text);
+  }
+  :where(.pg-alerts) .peek-set[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: #17231c;
+    color: var(--accent);
+  }
+  :where(.pg-alerts) .lane {
+    position: relative;
+    flex: 1 1 200px;
+    min-width: 0;
+    height: 40px;
+    display: flex;
+    gap: 3px;
+  }
+  :where(.pg-alerts) .lane > span {
+    flex: none;
+    min-width: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 9px;
+    font-size: 12.5px;
+    white-space: nowrap;
+    transition: color 0.2s;
+  }
+  :where(.pg-alerts) .lane > .lane-up {
+    flex: 1;
+    background: var(--raised);
+    color: var(--text-3);
+  }
+  :where(.pg-alerts) .lane > .lane-in {
+    background: #1b3a29;
+    color: #a5e6bd;
+  }
+  :where(.pg-alerts) .lane > .lane-out {
+    background: #3a2622;
+    color: #f0c0b4;
+  }
+  :where(.pg-alerts) .lane > span[data-on] {
+    color: #fff;
+  }
+  /* The marker is as wide as its strip, so moving it by percent needs no measuring. */
+  :where(.pg-alerts) .lane-head {
+    position: absolute;
+    inset: -3px 0 -4px;
+    translate: var(--b) 0;
+    pointer-events: none;
+    animation: alerts-head var(--ms) linear both;
+  }
+  :where(.pg-alerts) .lane-head::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 -1px;
+    width: 2px;
+    border-radius: 2px;
+    background: #fff;
+  }
+  :where(.pg-alerts) .lane-head::after {
+    content: '';
+    position: absolute;
+    left: -8px;
+    top: -7px;
+    width: 16px;
+    height: 16px;
+    background: #fff;
+    -webkit-mask: var(--lily) center / contain no-repeat;
+    mask: var(--lily) center / contain no-repeat;
+  }
+
+  /* ── The designer's parts ── */
+  :where(.pg-alerts) .parts-tabs {
+    padding: 0 12px;
+  }
+  :where(.pg-alerts) .parts {
+    padding: 20px;
+  }
+  :where(.pg-alerts) .parts :is(button, input, select, textarea) {
+    scroll-margin-top: calc(44vh + 150px);
+  }
+  :where(.pg-alerts) .looks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+    gap: 8px;
+  }
+  :where(.pg-alerts) .look {
+    display: grid;
+    gap: 7px;
+    padding: 6px 6px 9px;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    background: var(--sunken);
+    color: var(--text-2);
+    font: 500 13.5px/1.2 var(--body-night);
+    text-align: center;
+    transition: border-color 0.18s;
+  }
+  :where(.pg-alerts) .look:hover {
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
+  :where(.pg-alerts) .look[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: #fff;
+  }
+  :where(.pg-alerts) .look > i {
+    display: grid;
+    place-items: center;
+    height: 56px;
+    border-radius: 8px;
+    background: #33211b;
+    font: 700 12px/1 var(--display);
+    overflow: hidden;
+  }
+  :where(.pg-alerts) .look > i > span {
+    padding: 7px 10px;
+    transition: scale 0.4s var(--spring);
+  }
+  :where(.pg-alerts) .look:hover > i > span {
+    scale: 1.08;
+  }
+  :where(.pg-alerts) .lays {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
+    gap: 6px;
+  }
+  :where(.pg-alerts) .lay {
+    display: grid;
+    place-items: center;
+    min-height: 48px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--sunken);
+    color: var(--text-4);
+  }
+  :where(.pg-alerts) .lay:hover {
+    border-color: var(--line-strong);
+    color: var(--text-2);
+  }
+  :where(.pg-alerts) .lay[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: #17231c;
+    color: var(--accent);
+  }
+  :where(.pg-alerts) .lay svg {
+    width: 32px;
+    height: auto;
+  }
+  :where(.pg-alerts) .spot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 20px;
+  }
+  :where(.pg-alerts) .spot-n {
+    flex: 1 1 240px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 12px;
+  }
+  :where(.pg-alerts) .snap {
+    display: grid;
+    grid-template-columns: repeat(3, 44px);
+    gap: 2px 6px;
+    width: fit-content;
+    padding: 6px 8px;
+  }
+  :where(.pg-alerts) .snap button {
+    display: grid;
+    place-items: center;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: #3a3d43;
+    transition: color 0.18s;
+  }
+  :where(.pg-alerts) .snap button:hover {
+    color: var(--text-3);
+  }
+  :where(.pg-alerts) .snap button svg {
+    transition: rotate 0.5s var(--spring);
+  }
+  :where(.pg-alerts) .snap button[aria-pressed='true'] {
+    color: var(--accent);
+  }
+  :where(.pg-alerts) .snap button[aria-pressed='true'] svg {
+    rotate: 200deg;
+  }
+  :where(.pg-alerts) .prog {
+    display: grid;
+    gap: 10px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--sunken);
+  }
+  :where(.pg-alerts) .prog p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+  }
+  :where(.pg-alerts) .prog b {
+    font: 600 24px/1 var(--display);
+  }
+  :where(.pg-alerts) .bar {
+    height: 8px;
+    border-radius: 8px;
+    background: var(--raised);
+    overflow: hidden;
+  }
+  :where(.pg-alerts) .bar > i {
+    display: block;
+    height: 100%;
+    border-radius: 8px;
+    background: var(--accent);
+    transform-origin: 0 50%;
+    transition: scale 0.5s var(--out);
+  }
+  :where(.pg-alerts) .sticker-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 12px 16px;
+    color: var(--text-2);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  :where(.pg-alerts) .sticker-note > p {
+    flex: 1 1 260px;
+  }
+  :where(.pg-alerts) .since {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding: 12px 16px;
+  }
+  :where(.pg-alerts) .ticks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: 8px;
+  }
+  :where(.pg-alerts) .ticks .n-pick {
+    cursor: pointer;
+  }
+  :where(.pg-alerts) .ticks .n-pick[data-on] {
+    border-color: var(--accent);
+    background: #17231c;
+    color: #fff;
+  }
+  :where(.pg-alerts) .ticks input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+  }
+
+  /* ── The raid party's desk ── */
+  :where(.pg-alerts) .party {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  :where(.pg-alerts) .desk {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  :where(.pg-alerts) .desk-l {
+    position: sticky;
+    top: var(--bar);
+    min-width: 0;
+  }
+  :where(.pg-alerts) .desk-r {
+    align-self: stretch;
+    min-width: 0;
+    border-left: 1px solid var(--line-soft);
+  }
+  :where(.pg-alerts) .stick {
+    padding: 14px 14px 0;
+  }
+  :where(.pg-alerts) .stick .show {
+    width: min(100%, (100vh - 430px) * 16 / 9);
+    min-width: min(100%, 320px);
+  }
+  :where(.pg-alerts) .onair {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+    padding: 12px 14px;
+  }
+  :where(.pg-alerts) .onair > .n-btn:not(.play) {
+    margin-left: auto;
+  }
+  :where(.pg-alerts) .onair > .said {
+    flex: 1 0 100%;
+    text-align: right;
+  }
+  :where(.pg-alerts) .onair > .n-seg > button {
+    padding: 0 12px;
+  }
+  :where(.pg-alerts) .strobe-peek {
+    flex: 1 0 100%;
+    display: flex;
+    gap: 10px;
+  }
+  :where(.pg-alerts) .lanes {
+    --name: 134px;
+    position: relative;
+    display: grid;
+    gap: 4px;
+    padding: 4px 14px 14px;
+  }
+  :where(.pg-alerts) .rule {
+    display: flex;
+    justify-content: space-between;
+    margin-left: var(--name);
+    height: 24px;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  :where(.pg-alerts) .ln {
+    display: grid;
+    grid-template-columns: var(--name) minmax(0, 1fr);
+    align-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    text-align: left;
+  }
+  :where(.pg-alerts) .ln-go {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 40px;
+    margin-right: 10px;
+    padding: 0 9px;
+    border-radius: 10px;
+    color: var(--text-2);
+    transition: background-color 0.2s;
+  }
+  :where(.pg-alerts) .ln-go > span {
+    min-width: 0;
+  }
+  :where(.pg-alerts) .ln-go > .i {
+    flex: none;
+    color: var(--text-3);
+  }
+  :where(.pg-alerts) .ln-go b {
+    display: block;
+    font: 600 14px/1.15 var(--body-night);
+  }
+  :where(.pg-alerts) .ln-go small {
+    display: block;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 1.25;
+    color: var(--text-3);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  :where(.pg-alerts) .ln:hover .ln-go b {
+    color: var(--text);
+  }
+  :where(.pg-alerts) .ln[aria-pressed='true'] .ln-go {
+    background: #1b2a21;
+    box-shadow: inset 0 0 0 1px #2c5a3e;
+  }
+  :where(.pg-alerts) .ln[aria-pressed='true'] :is(b, .ln-go > .i) {
+    color: #fff;
+  }
+  :where(.pg-alerts) .tr {
+    position: relative;
+    display: block;
+    height: 36px;
+    border-radius: 9px;
+    background: var(--sunken);
+  }
+  :where(.pg-alerts) .clip {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    border-radius: 9px;
+    background: #26282d;
+    color: var(--text-2);
+    font: 500 13px/1.2 var(--body-night);
+  }
+  :where(.pg-alerts) .clip > .cut {
+    position: relative;
+    padding-inline: 13px;
+  }
+  :where(.pg-alerts) .clip-none {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--text-4);
+  }
+  :where(.pg-alerts) .clip-song {
+    background: #16281e;
+    color: #d5f5e0;
+  }
+  :where(.pg-alerts) .clip-song > .cut {
+    margin-inline: auto;
+  }
+  :where(.pg-alerts) .swell {
+    position: absolute;
+    inset: 0;
+    background: #2a6b45;
+  }
+  :where(.pg-alerts) .clip-lights > i {
+    flex: 1;
+    align-self: stretch;
+    opacity: 0.8;
+  }
+  :where(.pg-alerts) .clip-words {
+    background: #3a2622;
+    color: #f6cfc5;
+    font: 600 13.5px/1.2 var(--display);
+  }
+  :where(.pg-alerts) .clip-pics {
+    background: #2b2618;
+  }
+  :where(.pg-alerts) .thumb {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    color: #f5c451;
+  }
+  :where(.pg-alerts) .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  :where(.pg-alerts) .ph {
+    position: absolute;
+    inset: 26px 14px 12px calc(14px + var(--name));
+    pointer-events: none;
+  }
+  :where(.pg-alerts) .pan {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 20px;
+    padding: 18px 20px 22px;
+  }
+  :where(.pg-alerts) .pan-h {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  .night :where(.pg-alerts) .pan-h .n-hint {
+    margin-top: 3px;
+  }
+  :where(.pg-alerts) .song {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 12px 14px 16px;
+  }
+  :where(.pg-alerts) .song-h {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  :where(.pg-alerts) .song-h b {
+    font-weight: 600;
+  }
+  :where(.pg-alerts) .film {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+    gap: 8px;
+  }
+  :where(.pg-alerts) .shot {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #33211b;
+    color: #f5c451;
+  }
+  :where(.pg-alerts) .shot img {
+    width: 70%;
+    height: 70%;
+    object-fit: contain;
+    transition: scale 0.4s var(--spring);
+  }
+  :where(.pg-alerts) .shot:hover img {
+    scale: 1.1;
+  }
+  :where(.pg-alerts) .shot[aria-pressed='true'] {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  :where(.pg-alerts) .pal {
+    display: inline-flex;
+  }
+  :where(.pg-alerts) .pal i {
+    width: 15px;
+    height: 15px;
+    margin-left: -5px;
+    border: 2px solid var(--sunken);
+    border-radius: 50%;
+  }
+  :where(.pg-alerts) .pal i:first-child {
+    margin-left: 0;
+  }
+  :where(.pg-alerts) .strobe {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 14px 16px;
+    border: 1px solid rgb(232 162 59 / 0.34);
+    border-radius: 14px;
+    background: #1c1a15;
+  }
+  :where(.pg-alerts) .strobe-ask {
+    display: grid;
+    gap: 14px;
+  }
+  :where(.pg-alerts) .strobe-ask .past {
+    display: flex;
+    gap: 10px;
+    font-size: 14px;
+  }
+  :where(.pg-alerts) .strobe-ask .past > .i {
+    flex: none;
+    margin-top: 2px;
+  }
+  :where(.pg-alerts) .tick {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 30px;
+    cursor: pointer;
+  }
+  :where(.pg-alerts) .tick input {
+    width: 20px;
+    height: 20px;
+    accent-color: #e8a23b;
+  }
+  :where(.pg-alerts) .go-now {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 16px 24px;
+    padding: 20px;
+  }
+  :where(.pg-alerts) .go-say {
+    flex: 1 1 260px;
+    align-self: center;
+  }
+  :where(.pg-alerts) .go-who {
+    flex: 1 1 300px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 100px;
+    gap: 12px;
+  }
+  :where(.pg-alerts) .go-do {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  :where(.pg-alerts) .go-back {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  /* ── Narrower ── */
+  @media (max-width: 1240px) {
+    :where(.pg-alerts) .row-tabs {
+      flex-direction: column-reverse;
+      align-items: stretch;
+      gap: 14px;
+      border-bottom: 0;
+    }
+    :where(.pg-alerts) .row-tabs > .n-tabs {
+      margin: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    :where(.pg-alerts) .tools {
+      padding: 0;
+    }
+  }
+  @media (max-width: 1160px) {
+    :where(.pg-alerts) .studio {
+      grid-template: 'list' auto 'make' auto 'more' auto / minmax(0, 1fr);
+    }
+    /* One column: only the stage stays in sight, everything else goes under it. */
+    :where(.pg-alerts) .desk {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+    }
+    :where(.pg-alerts) .desk-l {
+      display: contents;
+    }
+    :where(.pg-alerts) .stick {
+      position: sticky;
+      top: var(--bar);
+      z-index: 6;
+      padding-bottom: 12px;
+      border-radius: 16px 16px 0 0;
+      background: var(--surface);
+    }
+    :where(.pg-alerts) .stick .show {
+      width: min(100%, 36vh * 16 / 9);
+    }
+    :where(.pg-alerts) .desk-r {
+      border-left: 0;
+      border-top: 1px solid var(--line-soft);
+    }
+    :where(.pg-alerts) .desk-r :is(button, input, select, textarea) {
+      scroll-margin-top: calc(36vh + 110px);
+    }
+  }
+  @media (max-width: 899px) {
+    :where(.pg-alerts) .view .show {
+      width: min(100%, 34vh * 16 / 9);
+    }
+  }
+  @media (max-width: 760px) {
+    :where(.pg-alerts) .unit > .n-input,
+    :where(.pg-alerts) .who-in {
+      min-height: 44px;
+    }
+    :where(.pg-alerts) .col > input[type='color'] {
+      width: 44px;
+      height: 40px;
+    }
+    :where(.pg-alerts) .snap button {
+      height: 44px;
+    }
+    :where(.pg-alerts) .cols .col button {
+      width: 40px;
+      height: 44px;
+    }
+    :where(.pg-alerts) .pick-h .n-seg > button,
+    :where(.pg-alerts) .kinds .n-pick {
+      min-height: 44px;
+    }
+    :where(.pg-alerts) .peek-set {
+      width: 44px;
+    }
+    :where(.pg-alerts) .ln-go {
+      min-height: 44px;
+    }
+  }
+  @media (max-width: 600px) {
+    :where(.pg-alerts) .head-on {
+      flex: 1 1 100%;
+      justify-content: space-between;
+      margin: 0;
+    }
+    :where(.pg-alerts) .tools-vol {
+      flex: 1 1 100%;
+      margin: 0;
+    }
+    :where(.pg-alerts) .tools-vol > .n-field {
+      flex: 1;
+    }
+    :where(.pg-alerts) .tools-vol .n-range {
+      width: 100%;
+    }
+    :where(.pg-alerts) .tools > div:last-child {
+      flex: 1 1 100%;
+      justify-content: flex-start;
+    }
+    :where(.pg-alerts) .view {
+      padding-inline: 0;
+    }
+    :where(.pg-alerts) .view .show {
+      border-inline: 0;
+      border-radius: 0;
+    }
+    :where(.pg-alerts) .reel {
+      padding-inline: 14px;
+    }
+    .pg-alerts > header > :last-child {
+      width: 100%;
+    }
+    :where(.pg-alerts) .reel > .peek-sets {
+      margin-left: auto;
+    }
+    /* Too thin for words here: their colours say it. */
+    .night :where(.pg-alerts) .lane > :is(.lane-in, .lane-out) {
+      font-size: 0;
+    }
+    :where(.pg-alerts) .reel > .lane {
+      order: 1;
+      flex-basis: 120px;
+    }
+    :where(.pg-alerts) .reel > .n-btn:not(.play) {
+      order: 2;
+      padding-inline: 12px;
+    }
+    :where(.pg-alerts) .reel > .said {
+      order: 3;
+    }
+    :where(.pg-alerts) .onair > .n-btn:not(.play) {
+      flex: 1 1 140px;
+      margin: 0;
+    }
+    :where(.pg-alerts) .parts-tabs > .n-tab {
+      padding-inline: 12px;
+    }
+    :where(.pg-alerts) .lanes {
+      --name: 112px;
+    }
+    :where(.pg-alerts) .go-do > .n-btn {
+      flex: 1 1 200px;
+    }
+  }
+}
+@keyframes alerts-head {
+  from {
+    translate: var(--a) 0;
+  }
+}

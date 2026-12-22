@@ -8,6 +8,7 @@ import {
   bonkForgetCalibration,
   bonkStatus,
   bonkTest,
+  type BonkActionResult,
 } from '../../lib/twitch-bonk-actions';
 import { BONK_TEST_BITS, bonkCalibrationProblem, type BonkTest } from '../../lib/twitch-bonk';
 import { GlassCard } from '../ui/glass-card';
@@ -123,6 +124,10 @@ export function BonkLive({
   vtsPort,
   bonkOn,
   moduleEnabled,
+  stage,
+  onTest,
+  tabs,
+  setupOpen = true,
 }: {
   guildId: string;
   initialStatus: TwitchBonkOverlayStatus | null;
@@ -132,6 +137,13 @@ export function BonkLive({
   /** The Twitch Chat module and Bonk are both on (as saved). */
   bonkOn: boolean;
   moduleEnabled: boolean;
+  /** The picture the test buttons sit under. */
+  stage?: ReactNode;
+  /** A test button was pressed, so the stage can show it too. */
+  onTest?: (what: BonkTest) => void;
+  tabs?: ReactNode;
+  /** Calibration shows on the Setup tab, and always while it's running or has just ended. */
+  setupOpen?: boolean;
 }) {
   const [status, setStatus] = useState(initialStatus);
   const [models, setModels] = useState(initialModels);
@@ -210,9 +222,13 @@ export function BonkLive({
     return () => clearTimeout(timer);
   }, [waiting, position, status]);
 
-  const runTest = (what: BonkTest) =>
+  const runTest = (what: BonkTest) => {
+    onTest?.(what);
     startTest(async () => {
-      const result = await bonkTest(guildId, what);
+      const result = await bonkTest(guildId, what).catch((): BonkActionResult => ({
+        ok: false,
+        error: 'Couldn’t reach the dashboard. Try again in a moment.',
+      }));
       setTestResult(
         result.ok
           ? {
@@ -222,11 +238,15 @@ export function BonkLive({
           : { tone: 'bad', message: result.error ?? 'The test couldn’t be sent.' },
       );
     });
+  };
 
   const calibrate = (next: CalibrateStep) =>
     startSend(async () => {
       setCalibrateError(null);
-      const result = await bonkCalibrate(guildId, next);
+      const result = await bonkCalibrate(guildId, next).catch((): BonkActionResult => ({
+        ok: false,
+        error: 'Couldn’t reach the dashboard. Try again in a moment.',
+      }));
       if (!result.ok) {
         setCalibrateError(result.error ?? 'Couldn’t reach the overlay.');
         return;
@@ -264,7 +284,37 @@ export function BonkLive({
   const loadedId = status?.vts === 'connected' ? status.model?.id : undefined;
 
   return (
-    <div className="flex flex-col gap-4">
+    <>
+      <GlassCard className="bonk-card">
+        {stage}
+        <div className="flex flex-col gap-2 p-4">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Test throws">
+            {TESTS.map(({ what, label, icon: Icon, hint }, i) => (
+              <button
+                key={what}
+                type="button"
+                disabled={testing}
+                onClick={() => runTest(what)}
+                title={hint}
+                className={buttonClass(i === 0 ? 'primary' : 'secondary')}
+              >
+                <Icon className="h-4 w-4" aria-hidden />
+                {label}
+              </button>
+            ))}
+            <p className="min-w-52 flex-1 text-xs text-[var(--color-fg-muted)]">
+              These buttons also throw on the OBS overlay. They work while offline and cost nothing.
+              Raid tests throw your channel’s own emotes there.
+            </p>
+          </div>
+          {testResult && (
+            <p role="status" className={`text-xs ${TONE_TEXT[testResult.tone]}`}>
+              {testResult.message}
+            </p>
+          )}
+        </div>
+      </GlassCard>
+
       <GlassCard className="grid gap-3 p-4 sm:grid-cols-3">
         {status ? (
           <StatusLine tone="good" title="Overlay connected">
@@ -272,7 +322,7 @@ export function BonkLive({
           </StatusLine>
         ) : (
           <StatusLine tone="warn" title="Overlay not connected">
-            Add the OBS link below as a browser source and keep OBS open.
+            Add the OBS link (Setup tab) as a browser source and keep OBS open.
           </StatusLine>
         )}
         {vts ? (
@@ -291,7 +341,7 @@ export function BonkLive({
           >
             {status.calibrated
               ? 'Calibrated: throws aim at its face.'
-              : 'Not calibrated yet: throws aim at the fallback spot until you calibrate it below.'}
+              : 'Not calibrated yet: throws aim at the fallback spot until you calibrate it (Setup tab).'}
           </StatusLine>
         ) : (
           <StatusLine tone="muted" title="No model loaded">
@@ -306,41 +356,13 @@ export function BonkLive({
         <p className="rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/10 px-3 py-2 text-sm text-[var(--color-warning)]">
           {!moduleEnabled
             ? 'The Twitch chat bot is turned off on the Overview page, so viewers can’t throw anything. Setup and calibration still work.'
-            : 'Bonk is turned off below, so viewers can’t throw anything. Turn it on and save when you’re ready. Setup and calibration still work.'}
+            : 'Bonk is turned off at the top, so viewers can’t throw anything. Turn it on and save when you’re ready. Setup and calibration still work.'}
         </p>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <GlassCard className="flex flex-col gap-4 p-5">
-          <CardTitle
-            title="Test throws"
-            hint="Try it without going live: these work while offline and cost nothing."
-          />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {TESTS.map(({ what, label, icon: Icon, hint }) => (
-              <button
-                key={what}
-                type="button"
-                disabled={testing}
-                onClick={() => runTest(what)}
-                title={hint}
-                className="flex flex-col items-center gap-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-3 text-sm text-[var(--color-fg-secondary)] hover:border-[var(--color-accent-line)] hover:text-[var(--color-fg)] disabled:opacity-50"
-              >
-                <Icon className="h-5 w-5" aria-hidden />
-                {label}
-              </button>
-            ))}
-          </div>
-          {testResult && (
-            <p role="status" className={`text-xs ${TONE_TEXT[testResult.tone]}`}>
-              {testResult.message}
-            </p>
-          )}
-          <p className="text-xs text-[var(--color-fg-muted)]">
-            Raid tests throw your channel’s own emotes, the way a real raid throws the raider’s.
-          </p>
-        </GlassCard>
+      {tabs}
 
+      {(setupOpen || calibrating || step === 'done' || step === 'failed' || calibrateError) && (
         <GlassCard className="flex flex-col gap-4 p-5">
           <CardTitle
             title="Calibration"
@@ -431,7 +453,9 @@ export function BonkLive({
           )}
 
           <div className="flex flex-col gap-2 border-t border-[var(--color-line)] pt-4">
-            <p className="text-sm font-medium text-[var(--color-fg-secondary)]">Calibrated models</p>
+            <p className="text-sm font-medium text-[var(--color-fg-secondary)]">
+              Calibrated models
+            </p>
             {models.length === 0 ? (
               <p className="text-sm text-[var(--color-fg-muted)]">None yet.</p>
             ) : (
@@ -454,7 +478,7 @@ export function BonkLive({
                     disabled={forgetting === model.modelId}
                     onClick={() => forget(model)}
                     aria-label={`Forget the calibration for ${model.modelName}`}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-danger)] disabled:opacity-50"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 py-1 text-xs sm:min-h-0 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)] disabled:opacity-50"
                   >
                     {forgetting === model.modelId ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -473,7 +497,7 @@ export function BonkLive({
             )}
           </div>
         </GlassCard>
-      </div>
-    </div>
+      )}
+    </>
   );
 }

@@ -930,6 +930,10 @@ a.d-card:active {
 }
 /* While the menu loads, its stand-in is already the folded bar's height on a phone, so nothing jumps. */
 @media (max-width: 875px) {
+  /* Menu over page: a short page leaves its spare height at the bottom, not between them. */
+  .n-app {
+    align-content: flex-start;
+  }
   .n-side .sc-placeholder {
     height: 68px !important;
   }
@@ -1595,6 +1599,11 @@ select.n-input {
   bottom: calc(100% - 3px);
   width: 74px;
   height: auto;
+}
+/* Nothing to save: it waits at the end of the page instead of covering it. */
+.n-save:has(> [data-rest]) {
+  position: relative;
+  bottom: auto;
 }
 /* On a phone the sentence has a row of its own and the two buttons share the next one. */
 @media (max-width: 560px) {

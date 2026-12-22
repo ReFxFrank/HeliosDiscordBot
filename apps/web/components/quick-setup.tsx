@@ -3,22 +3,11 @@
 import { BRAND } from '@refx/shared';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  ArrowRight,
-  Gamepad2,
-  Radio,
-  LifeBuoy,
-  Loader2,
-  Sparkles,
-  Users,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
+import { Gamepad2, Radio, LifeBuoy, Loader2, Sparkles, Users, type LucideIcon } from 'lucide-react';
 import { SETUP_PRESETS, type SetupPreset } from '../lib/setup-presets';
 import { applySetupPreset, dismissSetup } from '../lib/setup-actions';
-import { SpotlightCard } from './ui/spotlight-card';
-import { Badge } from './ui/badge';
-import { cn } from '../lib/utils';
+import { Card } from './ui/glass-card';
+import { buttonClass } from './ui/button';
 
 const PRESET_ICONS: Record<SetupPreset['icon'], LucideIcon> = {
   Users,
@@ -44,7 +33,16 @@ function cleanName(name: string): string {
  * again). Each card applies a curated bundle of modules with the bot's own
  * defaults; the grid below then reflects the result after revalidation.
  */
-export function QuickSetup({ guildId, guildName }: { guildId: string; guildName: string }) {
+export function QuickSetup({
+  guildId,
+  guildName,
+  enabled = {},
+}: {
+  guildId: string;
+  guildName: string;
+  /** module key -> on, to say how many more each pick would turn on. */
+  enabled?: Record<string, boolean>;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   // Which action is in flight, so we can spin only that card / the skip link.
@@ -73,82 +71,57 @@ export function QuickSetup({ guildId, guildName }: { guildId: string; guildName:
   }
 
   return (
-    <section className="card relative overflow-hidden rounded-2xl border-[var(--color-accent-line)] p-6 sm:p-8">
-      <button
-        type="button"
-        onClick={skip}
-        disabled={pending}
-        aria-label="Skip setup"
-        className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-md text-[var(--color-fg-subtle)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)] disabled:opacity-50"
-      >
-        {active === '__skip' ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <X className="h-4 w-4" />
-        )}
-      </button>
+    <Card className="overflow-hidden">
+      <section aria-labelledby="quick-setup">
+        <div className="n-card-h" style={{ border: 0 }}>
+          <h2 id="quick-setup" className="n-h2">
+            Quick setup
+          </h2>
+          <button
+            type="button"
+            onClick={skip}
+            disabled={pending}
+            aria-label="Skip setup"
+            className={buttonClass('ghost', 'sm')}
+          >
+            {active === '__skip' && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
+            Skip for now
+          </button>
+          <p className="n-hint" style={{ flexBasis: '100%' }}>
+            Welcome to {BRAND.name}. Pick a starting point for <bdi>{cleanName(guildName)}</bdi> and
+            we&rsquo;ll turn on a sensible set of modules. You can change everything afterwards.
+          </p>
+        </div>
 
-      <div className="relative">
-        <Badge tone="accent">
-          <Sparkles className="h-3.5 w-3.5" /> Quick setup
-        </Badge>
-        <h2 className="mt-3 text-xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-2xl">
-          Welcome to {BRAND.name} — let&rsquo;s set up{' '}
-          <bdi className="text-[var(--color-accent)]">{cleanName(guildName)}</bdi>
-        </h2>
-        <p className="mt-2 max-w-2xl text-sm text-pretty text-[var(--color-fg-muted)]">
-          Pick a starting point and we&rsquo;ll turn on a sensible bundle of modules with smart
-          defaults. You can fine-tune everything below afterward — nothing here is permanent.
-        </p>
-
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="kits">
           {SETUP_PRESETS.map((preset) => {
             const Icon = PRESET_ICONS[preset.icon];
-            const isActive = active === preset.key;
+            const more = preset.modules.filter((module) => !enabled[module]).length;
             return (
-              <SpotlightCard
+              <button
                 key={preset.key}
-                className={cn(
-                  'rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-sunken)]',
-                  'hover:border-[var(--color-accent-line)]',
-                  pending && !isActive && 'opacity-50',
-                )}
+                type="button"
+                className="kit"
+                onClick={() => apply(preset.key)}
+                disabled={pending}
               >
-                <button
-                  type="button"
-                  onClick={() => apply(preset.key)}
-                  disabled={pending}
-                  className="group flex h-full w-full flex-col gap-3 rounded-xl p-4 text-left disabled:cursor-not-allowed"
-                >
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--color-accent-soft)] text-[var(--color-accent)] inset-ring inset-ring-[var(--color-accent-line)]">
-                    {isActive ? (
-                      <Loader2 className="h-[18px] w-[18px] animate-spin" />
-                    ) : (
-                      <Icon className="h-[18px] w-[18px]" />
-                    )}
-                  </span>
-                  <div>
-                    <p className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-fg)]">
-                      {preset.name}
-                      <ArrowRight className="h-3.5 w-3.5 -translate-x-1 text-[var(--color-fg-subtle)] opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
-                    </p>
-                    <p className="mt-1 text-xs text-[var(--color-fg-muted)]">{preset.tagline}</p>
-                  </div>
-                </button>
-              </SpotlightCard>
+                <span className="n-icon n-icon-on" aria-hidden="true">
+                  {active === preset.key ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    <Icon className="h-5 w-5" />
+                  )}
+                </span>
+                <span>
+                  <b>{preset.name}</b>
+                  <small>{preset.tagline}</small>
+                  <em>{more ? `Turns on ${more} more` : 'All of these are on'}</em>
+                </span>
+              </button>
             );
           })}
         </div>
-
-        <button
-          type="button"
-          onClick={skip}
-          disabled={pending}
-          className="mt-4 text-sm font-medium text-[var(--color-fg-muted)] transition-colors hover:text-[var(--color-fg)] disabled:opacity-50"
-        >
-          Skip for now — I&rsquo;ll configure modules myself
-        </button>
-      </div>
-    </section>
+      </section>
+    </Card>
   );
 }

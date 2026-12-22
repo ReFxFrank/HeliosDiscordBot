@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { TTS_GAP_MS } from '@refx/shared';
+import { Art } from '../../../../components/pond/art';
+import { KeepPlaying, STICKER } from '../../../../components/twitch/stream-alerts/stickers';
+import { streamAlertFontFamily } from '../../../../lib/stream-alert-fonts';
 import {
   TTS_DONE_RETRY_MS,
   TTS_OVERLAY_POLL_MS,
@@ -39,6 +42,79 @@ declare global {
 /** Extra time for a clip to load before the safety stop counts from playback. */
 const LOAD_SLACK_MS = 10_000;
 
+/** Professor Hopps beside the bubble with what he's reading. The size option sets all of it. */
+function SpokenSticker({
+  item,
+  size,
+  align,
+}: {
+  item: Item;
+  size: number;
+  align: TtsOverlayOptions['align'];
+}) {
+  const line = Math.max(3, Math.round(size * 0.13));
+  return (
+    <div
+      style={{
+        maxWidth: '92%',
+        display: 'flex',
+        flexDirection: align === 'right' ? 'row-reverse' : 'row',
+        alignItems: 'flex-end',
+        gap: Math.round(size * 0.3),
+        // The hard shadow counts as part of the bubble.
+        paddingBottom: line * 2,
+      }}
+    >
+      <div className="tts-hopps" aria-hidden style={{ flex: 'none', marginBottom: -line }}>
+        <div className="tts-hopps-in">
+          <Art n="frog" mood="wow" wear="glasses" w={Math.round(size * 3)} />
+        </div>
+      </div>
+      <div
+        style={{
+          minWidth: 0,
+          boxSizing: 'border-box',
+          padding: `${Math.round(size * 0.36)}px ${Math.round(size * 0.7)}px ${Math.round(size * 0.44)}px`,
+          borderRadius: Math.round(size * 0.85),
+          background: STICKER.cream,
+          border: `${line}px solid ${STICKER.outline}`,
+          boxShadow: `0 ${line * 2}px 0 ${STICKER.outline}`,
+          transformOrigin: align === 'right' ? '100% 100%' : '0% 100%',
+          animation: 'tts-bubble 460ms 120ms cubic-bezier(.3,.7,.4,1) both',
+        }}
+      >
+        <p
+          style={{
+            margin: 0,
+            color: STICKER.text,
+            fontFamily: streamAlertFontFamily('nunito'),
+            fontSize: size,
+            fontWeight: 600,
+            lineHeight: 1.25,
+            textAlign: align,
+            overflowWrap: 'anywhere',
+            display: '-webkit-box',
+            WebkitBoxOrient: 'vertical',
+            WebkitLineClamp: 5,
+            overflow: 'hidden',
+          }}
+        >
+          <span
+            style={{
+              fontFamily: streamAlertFontFamily('fredoka'),
+              fontWeight: 700,
+              color: STICKER.sageInk,
+            }}
+          >
+            {item.name}:
+          </span>{' '}
+          {item.text}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 const gain = (volume: number) => Math.min(Math.max((Number(volume) || 0) / 100, 0), 1);
 
 /**
@@ -56,7 +132,12 @@ export function TtsPlayer({
   color,
   position,
   align,
-}: { apiKey: string } & TtsOverlayOptions) {
+  ownColour = color.toLowerCase() !== '#ffffff',
+}: {
+  apiKey: string;
+  /** The link asks for a colour, so the caption keeps the plain look that colour was picked for. */
+  ownColour?: boolean;
+} & TtsOverlayOptions) {
   const [shown, setShown] = useState<Item | null>(null);
   const [needsClick, setNeedsClick] = useState(false);
   const unlock = useRef<(() => void) | null>(null);
@@ -269,7 +350,13 @@ export function TtsPlayer({
         fontFamily: 'system-ui, "Segoe UI", sans-serif',
       }}
     >
-      {caption && shown && (
+      {caption && shown && !ownColour && (
+        // The words are extra: if they can't be drawn, the reading goes on.
+        <KeepPlaying key={shown.id}>
+          <SpokenSticker item={shown} size={size} align={align} />
+        </KeepPlaying>
+      )}
+      {caption && shown && ownColour && (
         <div
           key={shown.id}
           style={{
@@ -301,12 +388,16 @@ export function TtsPlayer({
           onClick={() => unlock.current?.()}
           style={{
             pointerEvents: 'auto',
-            padding: '8px 14px',
-            borderRadius: 8,
-            border: '1px solid rgba(255, 255, 255, 0.3)',
-            background: 'rgba(12, 14, 28, 0.85)',
-            color: '#fff',
-            fontSize: 14,
+            minHeight: 44,
+            padding: '8px 18px 9px',
+            borderRadius: 16,
+            border: `3px solid ${STICKER.outline}`,
+            boxShadow: `0 4px 0 ${STICKER.outline}`,
+            background: STICKER.cream,
+            color: STICKER.text,
+            fontFamily: streamAlertFontFamily('fredoka'),
+            fontSize: 16,
+            fontWeight: 600,
             cursor: 'pointer',
           }}
         >
@@ -315,7 +406,14 @@ export function TtsPlayer({
       )}
       <style>
         {'@keyframes tts-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}' +
-          '@media (prefers-reduced-motion: reduce){@keyframes tts-in{from,to{opacity:1;transform:none}}}'}
+          '@keyframes tts-bubble{0%{opacity:0;transform:scale(.4)}60%{opacity:1;transform:scale(1.04)}100%{opacity:1;transform:none}}' +
+          '@keyframes tts-hopps-up{0%{opacity:0;transform:translateY(60%) scale(.8)}50%{opacity:1;transform:translateY(-9%) scale(.97,1.05)}74%{transform:scale(1.08,.9)}100%{opacity:1;transform:none}}' +
+          '@keyframes tts-hopps-talk{0%,100%{transform:none}50%{transform:scale(1.03,.955)}}' +
+          '.tts-hopps{transform-origin:50% 100%;animation:tts-hopps-up 520ms ease-out both}' +
+          '.tts-hopps-in{transform-origin:50% 100%;animation:tts-hopps-talk 420ms 560ms ease-in-out infinite}' +
+          // A source too short for him still shows all the words.
+          `@media (max-height:${Math.round(size * 4.4)}px){.tts-hopps{display:none}}` +
+          '@media (prefers-reduced-motion: reduce){@keyframes tts-in{from,to{opacity:1;transform:none}}@keyframes tts-bubble{from,to{opacity:1;transform:none}}.tts-hopps,.tts-hopps-in{animation:none}}'}
       </style>
     </div>
   );

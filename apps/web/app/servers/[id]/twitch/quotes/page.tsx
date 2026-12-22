@@ -13,7 +13,7 @@ export default async function TwitchQuotesPage({ params }: { params: Promise<{ i
     orderBy: { number: 'desc' },
   });
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Quotes">
         Memorable lines from stream. In chat: !quote (random), !quote 12, !quote frog (search),
         !quote add, and for mods !quote edit / !quote del.

@@ -15,7 +15,6 @@ import { getRedis } from '../../../../../lib/redis';
 import { parseTtsEngineStatus, ttsAgo, ttsPollyInfo } from '../../../../../lib/twitch-tts';
 import { TtsEditor, type TtsRewardAccess } from '../../../../../components/twitch/tts-editor';
 import { TtsQueue, type TtsQueueItem } from '../../../../../components/twitch/tts-queue';
-import { PageHeader } from '../../../../../components/twitch/ui';
 import { GlassCard } from '../../../../../components/ui/glass-card';
 import { viewerSiteAccess, viewerSiteUrl } from '../../../../../lib/viewer-site';
 import type { TtsModCheck } from '../../../../../lib/tts-queue';
@@ -65,7 +64,17 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
     cost: true,
     createdAt: true,
   } as const;
-  const [active, history, engineRaw, overlayBeat, paused, owner, pollyUsed, siteAccess, queueModCheck] = await Promise.all([
+  const [
+    active,
+    history,
+    engineRaw,
+    overlayBeat,
+    paused,
+    owner,
+    pollyUsed,
+    siteAccess,
+    queueModCheck,
+  ] = await Promise.all([
     prisma.twitchTtsMessage.findMany({
       where: { guildId: id, status: { in: [...TTS_ACTIVE_STATUSES] } },
       orderBy: { createdAt: 'asc' },
@@ -131,84 +140,87 @@ export default async function TwitchTtsPage({ params }: { params: Promise<{ id: 
   const host = (await headers()).get('host') ?? '';
   const base = (process.env.AUTH_URL ?? `https://${host}`).replace(/\/+$/, '');
   const overview = (
-    <Link href={dashboardHref(id, '/twitch')} className="text-[var(--color-fg-secondary)] hover:underline">
+    <Link
+      href={dashboardHref(id, '/twitch')}
+      className="text-[var(--color-fg-secondary)] hover:underline"
+    >
       Overview page
     </Link>
   );
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader title="Text to Speech">
-        Viewers’ messages are read aloud on stream by a free voice that runs on this server or a
-        classic Amazon Polly voice like Brian: with !tts (paid with points), the viewer website, a
-        channel point reward, bits cheers or resub messages. Mods can type !tts skip, pause, resume or clear in chat.
-      </PageHeader>
-
-      <GlassCard className="grid gap-3 p-4 sm:grid-cols-3">
-        {engine?.ok ? (
-          <Status tone="good" title="Voice engine online">
-            {engine.voices.length > 0
-              ? `${engine.voices.length} voice${engine.voices.length === 1 ? '' : 's'} ready`
-              : undefined}
-          </Status>
-        ) : (
-          <Status tone="bad" title="Voice engine offline">
-            {polly.configured && polly.ok !== false
-              ? 'The free voices need the tts container running next to the bot. Amazon Polly voices still work.'
-              : 'TTS needs the tts container running next to the bot.'}
-          </Status>
-        )}
-        {overlayBeat > 0 ? (
-          <Status tone="good" title="Overlay connected">
-            OBS checked in within the last 30 seconds.
-          </Status>
-        ) : (
-          <Status tone="warn" title="Overlay not connected">
-            Add the OBS link below as a browser source.
-          </Status>
-        )}
-        {rewardAccess === 'ok' ? (
-          <Status tone="good" title="Bot can manage rewards">
-            Channel point TTS refunds automatically.
-          </Status>
-        ) : rewardAccess === 'reconnect' ? (
-          <Status tone="warn" title="Can’t manage rewards">
-            Reconnect the broadcaster on the {overview} to allow it.
-          </Status>
-        ) : (
-          <Status tone="warn" title="No broadcaster connected">
-            Connect the broadcaster on the {overview} for channel point TTS.
-          </Status>
-        )}
-      </GlassCard>
-
-      <TtsQueue
-        guildId={id}
-        enabled={config.tts.enabled}
-        paused={paused}
-        currency={config.points.name.trim() || 'points'}
-        playing={playing ? item(playing) : null}
-        pending={active.filter((row) => row.status === 'pending').map(item)}
-        queued={active.filter((row) => row.status === 'queued').map(item)}
-        history={history.map(item)}
-      />
-
-      <TtsEditor
-        guildId={id}
-        config={config}
-        overlayUrl={`${base}/overlay/tts/${await overlayLinkKey(id, 'tts')}`}
-        rewardAccess={rewardAccess}
-        polly={polly}
-        siteUrl={config.channel ? viewerSiteUrl(config.channel, host || null, process.env, 'tts') : null}
-        queueUrl={config.channel ? viewerSiteUrl(config.channel, host || null, process.env, 'ttsqueue') : null}
-        siteAccess={siteAccess}
-        queueModCheck={queueModCheck}
-      />
-
-      <p className="text-center text-xs text-[var(--color-fg-subtle)]">
-        Voices by Piper (GPL-3.0). Cori voice: Hi-Fi TTS dataset, CC BY 4.0. Brian and the other
-        classic voices are Amazon Polly.
-      </p>
-    </div>
+    <TtsEditor
+      guildId={id}
+      config={config}
+      overlayUrl={`${base}/overlay/tts/${await overlayLinkKey(id, 'tts')}`}
+      rewardAccess={rewardAccess}
+      polly={polly}
+      siteUrl={
+        config.channel ? viewerSiteUrl(config.channel, host || null, process.env, 'tts') : null
+      }
+      queueUrl={
+        config.channel ? viewerSiteUrl(config.channel, host || null, process.env, 'ttsqueue') : null
+      }
+      siteAccess={siteAccess}
+      queueModCheck={queueModCheck}
+      status={
+        <GlassCard className="grid gap-3 p-4 sm:grid-cols-3">
+          {engine?.ok ? (
+            <Status tone="good" title="Voice engine online">
+              {engine.voices.length > 0
+                ? `${engine.voices.length} voice${engine.voices.length === 1 ? '' : 's'} ready`
+                : undefined}
+            </Status>
+          ) : (
+            <Status tone="bad" title="Voice engine offline">
+              {polly.configured && polly.ok !== false
+                ? 'The free voices need the tts container running next to the bot. Amazon Polly voices still work.'
+                : 'TTS needs the tts container running next to the bot.'}
+            </Status>
+          )}
+          {overlayBeat > 0 ? (
+            <Status tone="good" title="Overlay connected">
+              OBS checked in within the last 30 seconds.
+            </Status>
+          ) : (
+            <Status tone="warn" title="Overlay not connected">
+              Add the OBS link below as a browser source.
+            </Status>
+          )}
+          {rewardAccess === 'ok' ? (
+            <Status tone="good" title="Bot can manage rewards">
+              Channel point TTS refunds automatically.
+            </Status>
+          ) : rewardAccess === 'reconnect' ? (
+            <Status tone="warn" title="Can’t manage rewards">
+              Reconnect the broadcaster on the {overview} to allow it.
+            </Status>
+          ) : (
+            <Status tone="warn" title="No broadcaster connected">
+              Connect the broadcaster on the {overview} for channel point TTS.
+            </Status>
+          )}
+        </GlassCard>
+      }
+      waiting={
+        <TtsQueue
+          guildId={id}
+          enabled={config.tts.enabled}
+          paused={paused}
+          currency={config.points.name.trim() || 'points'}
+          playing={playing ? item(playing) : null}
+          pending={active.filter((row) => row.status === 'pending').map(item)}
+          queued={active.filter((row) => row.status === 'queued').map(item)}
+          history={history.map(item)}
+        />
+      }
+      waitingCount={active.filter((row) => row.status === 'pending').length}
+      footer={
+        <p className="text-center text-xs text-[var(--color-fg-subtle)]">
+          Voices by Piper (GPL-3.0). Cori voice: Hi-Fi TTS dataset, CC BY 4.0. Brian and the other
+          classic voices are Amazon Polly.
+        </p>
+      }
+    />
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import {
   TWITCH_BLOCKED_TERMS_MAX,
@@ -10,11 +11,12 @@ import {
   type TwitchChatConfig,
   type TwitchFilterAction,
 } from '@refx/shared';
-import { Field, inputClass, monoInputClass } from '../ui/form';
+import { Field, SaveDock, inputClass, monoInputClass } from '../ui/form';
 import { EmptyState } from '../ui/empty-state';
 import { buttonClass } from '../ui/button';
 import { Switch } from '../ui/switch';
 import { NumberInput, ToggleRow, newId, useSection } from './ui';
+import './moderation.css';
 
 /**
  * Why the bot will ignore a regex term (and which part to remove), or null
@@ -49,10 +51,123 @@ export function BlockedTermsEditor({
       terms: prev.terms.map((t) => (t.id === id ? { ...t, ...change } : t)),
     }));
 
+  // The new row is at the bottom, away from the button: the cursor takes you there.
+  const [added, setAdded] = useState<string | null>(null);
+  const addTerm = () => {
+    const id = newId('term');
+    setAdded(id);
+    update((prev) => ({
+      ...prev,
+      terms: [
+        ...prev.terms,
+        {
+          id,
+          phrase: '',
+          regex: false,
+          action: 'timeout',
+          timeoutSeconds: 600,
+          reason: '',
+          enabled: true,
+        },
+      ],
+    }));
+  };
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid gap-4 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4 md:grid-cols-2">
-        <div className="flex flex-col gap-2">
+    <div className="pg-terms">
+      <section className="n-card">
+        <div className="n-card-h">
+          <h2 className="n-h2">Terms</h2>
+          <span className="n-hint">
+            {value.terms.length} of {TWITCH_BLOCKED_TERMS_MAX}
+          </span>
+          {value.terms.length < TWITCH_BLOCKED_TERMS_MAX && (
+            <button type="button" onClick={addTerm} className={buttonClass('primary', 'md')}>
+              <Plus className="h-4 w-4" aria-hidden /> Add term
+            </button>
+          )}
+        </div>
+        {value.terms.length === 0 && <EmptyState compact art="pad" title="No blocked terms yet" />}
+        <div className="term-list">
+          {value.terms.map((term) => {
+            const regexWarning = termRegexWarning(term);
+            return (
+              <div key={term.id} data-in="rise" className={`term ${term.enabled ? '' : 'is-off'}`}>
+                <input
+                  className={`${monoInputClass} t-phrase`}
+                  aria-label="Blocked word or phrase"
+                  autoFocus={term.id === added}
+                  value={term.phrase}
+                  placeholder={term.regex ? '/bad(word)?s?/' : 'bad phrase or bad*'}
+                  onChange={(e) => patchTerm(term.id, { phrase: e.target.value })}
+                />
+                <label className="t-regex n-hint flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={term.regex}
+                    onChange={(e) => patchTerm(term.id, { regex: e.target.checked })}
+                  />
+                  regex
+                </label>
+                <select
+                  className={`${inputClass} t-act`}
+                  aria-label="Action"
+                  value={term.action}
+                  onChange={(e) =>
+                    patchTerm(term.id, { action: e.target.value as TwitchFilterAction })
+                  }
+                >
+                  <option value="delete">Delete</option>
+                  <option value="timeout">Time out</option>
+                  <option value="ban">Ban</option>
+                </select>
+                {term.action === 'timeout' && (
+                  <label className="t-sec n-unit">
+                    <span className="sr">Timeout in seconds</span>
+                    <NumberInput
+                      value={term.timeoutSeconds}
+                      min={1}
+                      max={1_209_600}
+                      onChange={(timeoutSeconds) => patchTerm(term.id, { timeoutSeconds })}
+                    />
+                    <span aria-hidden>s</span>
+                  </label>
+                )}
+                <input
+                  className={`${inputClass} t-why`}
+                  aria-label="Reason (for logs)"
+                  value={term.reason}
+                  placeholder="Reason (for logs)"
+                  maxLength={200}
+                  onChange={(e) => patchTerm(term.id, { reason: e.target.value })}
+                />
+                <Switch
+                  checked={term.enabled}
+                  onChange={(enabled) => patchTerm(term.id, { enabled })}
+                  label={`Term ${term.phrase}`}
+                />
+                <button
+                  type="button"
+                  aria-label="Remove term"
+                  onClick={() =>
+                    update((prev) => ({
+                      ...prev,
+                      terms: prev.terms.filter((t) => t.id !== term.id),
+                    }))
+                  }
+                  className="t-del n-btn n-btn-ghost n-btn-icon"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden />
+                </button>
+                {regexWarning && <p className="warn">{regexWarning}</p>}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="n-card looks">
+        <div>
           <ToggleRow
             title="Match lookalikes"
             description={`Swap ${Object.entries(TWITCH_DEFAULT_LOOKALIKES)
@@ -82,106 +197,7 @@ export function BlockedTermsEditor({
           />
         </Field>
       </div>
-
-      <div className="flex flex-col gap-2">
-        {value.terms.length === 0 && <EmptyState compact art="pad" title="No blocked terms yet" />}
-        {value.terms.map((term) => {
-          const regexWarning = termRegexWarning(term);
-          return (
-            <div
-              key={term.id}
-              className="grid items-center gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-2.5 md:grid-cols-[1fr_auto_130px_110px_1fr_auto_auto]"
-            >
-              <input
-                className={monoInputClass}
-                value={term.phrase}
-                placeholder={term.regex ? '/bad(word)?s?/' : 'bad phrase or bad*'}
-                onChange={(e) => patchTerm(term.id, { phrase: e.target.value })}
-              />
-              <label className="flex items-center gap-1.5 text-xs text-[var(--color-fg-muted)]">
-                <input
-                  type="checkbox"
-                  checked={term.regex}
-                  onChange={(e) => patchTerm(term.id, { regex: e.target.checked })}
-                />
-                regex
-              </label>
-              <select
-                className={inputClass}
-                value={term.action}
-                onChange={(e) =>
-                  patchTerm(term.id, { action: e.target.value as TwitchFilterAction })
-                }
-              >
-                <option value="delete">Delete</option>
-                <option value="timeout">Time out</option>
-                <option value="ban">Ban</option>
-              </select>
-              {term.action === 'timeout' ? (
-                <NumberInput
-                  value={term.timeoutSeconds}
-                  min={1}
-                  max={1_209_600}
-                  onChange={(timeoutSeconds) => patchTerm(term.id, { timeoutSeconds })}
-                />
-              ) : (
-                <span />
-              )}
-              <input
-                className={inputClass}
-                value={term.reason}
-                placeholder="Reason (for logs)"
-                maxLength={200}
-                onChange={(e) => patchTerm(term.id, { reason: e.target.value })}
-              />
-              <Switch
-                checked={term.enabled}
-                onChange={(enabled) => patchTerm(term.id, { enabled })}
-                label={`Term ${term.phrase}`}
-              />
-              <button
-                type="button"
-                aria-label="Remove term"
-                onClick={() =>
-                  update((prev) => ({ ...prev, terms: prev.terms.filter((t) => t.id !== term.id) }))
-                }
-                className="rounded-md p-1.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-              {regexWarning && (
-                <p className="col-span-full text-xs text-[var(--color-warning)]">{regexWarning}</p>
-              )}
-            </div>
-          );
-        })}
-        {value.terms.length < TWITCH_BLOCKED_TERMS_MAX && (
-          <button
-            type="button"
-            onClick={() =>
-              update((prev) => ({
-                ...prev,
-                terms: [
-                  ...prev.terms,
-                  {
-                    id: newId('term'),
-                    phrase: '',
-                    regex: false,
-                    action: 'timeout',
-                    timeoutSeconds: 600,
-                    reason: '',
-                    enabled: true,
-                  },
-                ],
-              }))
-            }
-            className={buttonClass('secondary', 'sm')}
-          >
-            <Plus className="h-4 w-4" /> Add term
-          </button>
-        )}
-      </div>
-      {bar}
+      <SaveDock>{bar}</SaveDock>
     </div>
   );
 }

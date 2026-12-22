@@ -15,7 +15,7 @@ export default async function TwitchDefaultsPage({ params }: { params: Promise<{
       })
     : null;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Default Commands">
         Built-in commands. Switch each on or off, choose who can use it and set a cooldown. Mods and
         the broadcaster always skip cooldowns.

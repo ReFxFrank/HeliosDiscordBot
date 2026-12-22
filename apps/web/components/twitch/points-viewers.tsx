@@ -35,7 +35,7 @@ export function ViewerAdjust({ guildId, userId }: { guildId: string; userId: str
       <div className="flex items-center gap-1.5">
         <select
           aria-label="Change"
-          className={`${inputClass} w-auto px-2 py-1 text-xs`}
+          className={`${inputClass} w-auto py-1 pl-2 pr-8 text-xs max-sm:min-h-11`}
           value={mode}
           onChange={(e) => setMode(e.target.value as 'add' | 'set')}
         >
@@ -45,7 +45,7 @@ export function ViewerAdjust({ guildId, userId }: { guildId: string; userId: str
         <input
           type="number"
           aria-label="Amount"
-          className={`${inputClass} w-24 px-2 py-1 text-xs`}
+          className={`${inputClass} w-24 px-2 py-1 text-xs max-sm:min-h-11`}
           value={amount}
           placeholder={mode === 'add' ? '±0' : '0'}
           min={mode === 'add' ? -TWITCH_POINTS_MAX : 0}
@@ -62,7 +62,7 @@ export function ViewerAdjust({ guildId, userId }: { guildId: string; userId: str
           type="button"
           disabled={pending}
           onClick={apply}
-          className={buttonClass('secondary', 'sm')}
+          className={buttonClass('secondary', 'sm', 'max-sm:min-h-11')}
         >
           {pending ? '…' : 'Apply'}
         </button>

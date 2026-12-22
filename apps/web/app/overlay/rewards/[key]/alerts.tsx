@@ -2,10 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import type { TwitchRewardAlert } from '@refx/shared';
-import {
-  RewardAlertCard,
-  RewardAlertStyles,
-} from '../../../../components/twitch/reward-alert-card';
+import { RewardSticker, RewardStickerStyles } from '../../../../components/twitch/reward-sticker';
+import { KeepPlaying } from '../../../../components/twitch/stream-alerts/stickers';
 import {
   DEFAULT_REWARD_ALERTS_SETTINGS,
   REWARD_ALERTS_POLL_MS,
@@ -120,14 +118,12 @@ export function RewardAlerts({ apiKey }: { apiKey: string }) {
       }}
     >
       {shown && (
-        <RewardAlertCard
-          key={shown.alert.id}
-          alert={shown.alert}
-          leaving={shown.leaving}
-          seconds={shown.seconds}
-        />
+        // A card that can't be drawn is left out; the timers go on to the next one.
+        <KeepPlaying key={shown.alert.id}>
+          <RewardSticker alert={shown.alert} leaving={shown.leaving} seconds={shown.seconds} />
+        </KeepPlaying>
       )}
-      <RewardAlertStyles />
+      <RewardStickerStyles />
     </div>
   );
 }

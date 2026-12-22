@@ -14,42 +14,48 @@ import {
   viewerLabel,
   type RewardQueueItem,
 } from '../../lib/twitch-rewards';
-import { Card } from '../ui/glass-card';
+import { Art } from '../pond/art';
 import { Badge } from '../ui/badge';
-import { buttonClass } from '../ui/button';
 import { EmptyState } from '../ui/empty-state';
+import { noRepeat, useSwapGuard } from './use-swap-guard';
+import './rewards.css';
 
-function ItemRow({
+/** What a redemption cost, in words. */
+const priceLabel = (item: RewardQueueItem, currency: string) =>
+  item.cost > 0 ? `${item.cost.toLocaleString('en-US')} ${currency}` : 'free';
+
+const sourceLabel = (item: RewardQueueItem) => (item.source === 'WEB' ? 'Web' : 'Chat');
+
+/** One waiting redemption, pegged to the rail with its buttons. */
+function Ticket({
   item,
   currency,
   children,
 }: {
   item: RewardQueueItem;
   currency: string;
-  children?: ReactNode;
+  children: ReactNode;
 }) {
+  const who = viewerLabel(item.displayName, item.login);
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 sm:flex-row sm:items-start">
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--color-fg-muted)]">
-          <span className="font-medium text-[var(--color-fg-secondary)]">
-            {viewerLabel(item.displayName, item.login)}
-          </span>
-          <span>{item.cost > 0 ? `${item.cost.toLocaleString('en-US')} ${currency}` : 'free'}</span>
-          <span>{item.ago}</span>
-          <Badge tone={item.source === 'WEB' ? 'info' : 'neutral'}>
-            {item.source === 'WEB' ? 'Web' : 'Chat'}
-          </Badge>
-        </p>
-        <p className="text-sm text-[var(--color-fg)]">
-          <span className="font-medium">{item.rewardTitle}</span>
-          {item.input && (
-            <span className="break-words text-[var(--color-fg-secondary)]"> · {item.input}</span>
-          )}
-        </p>
-      </div>
-      {children && <div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div>}
-    </div>
+    <li className="rq-ticket">
+      <span className="rq-peg" aria-hidden />
+      <p className="rq-title">{item.rewardTitle}</p>
+      <p className="rq-who">
+        <span className="rq-face" aria-hidden>
+          {who.slice(0, 1).toUpperCase()}
+        </span>
+        {who}
+      </p>
+      {item.input && <p className="rq-said">{item.input}</p>}
+      <p className="rq-meta">
+        {item.cost > 0 && <Art n="ribbit" w={18} />}
+        <b>{priceLabel(item, currency)}</b>
+        <span>{sourceLabel(item)}</span>
+        <span>{item.ago}</span>
+      </p>
+      <div className="rq-do">{children}</div>
+    </li>
   );
 }
 
@@ -88,7 +94,10 @@ export function RewardsQueue({
     return () => clearTimeout(timer);
   }, [error]);
 
-  const act = (item: RewardQueueItem, action: RewardQueueAction) => {
+  // The next ticket slides under the same buttons: a second tap mustn't answer it too.
+  const moved = useSwapGuard(pending);
+  const act = (item: RewardQueueItem, action: RewardQueueAction, clicks: number) => {
+    if (moved(clicks)) return;
     const question = action === 'refund' ? refundConfirmText(item, currency) : null;
     if (question && !window.confirm(question)) return;
     setError(null);
@@ -107,82 +116,122 @@ export function RewardsQueue({
   };
 
   const hiddenNote = hiddenPendingNote(pending.length, pendingTotal);
+  const waiting = Math.max(pendingTotal, pending.length);
+  const onTheRail = pending.reduce((sum, item) => sum + item.cost, 0);
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card className="flex flex-col gap-3 p-5">
-        <h3 className="text-sm font-semibold text-[var(--color-fg)]">
-          Waiting ({Math.max(pendingTotal, pending.length).toLocaleString('en-US')})
-        </h3>
-        {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
-        {hiddenNote && <p className="text-xs text-[var(--color-fg-muted)]">{hiddenNote}</p>}
+    <div className="rq" onKeyDown={noRepeat}>
+      <section className="rq-scene" aria-label="Waiting">
+        {error && (
+          <p role="alert" className="rq-error">
+            {error}
+          </p>
+        )}
         {pending.length === 0 ? (
-          <EmptyState compact art="pad" title="Nothing waiting." />
+          <div className="rq-none">
+            <Art n="frog" mood="sleep" w={96} />
+            <p>Nothing waiting.</p>
+          </div>
         ) : (
-          pending.map((item) => (
-            <ItemRow key={item.id} item={item} currency={currency}>
-              {item.checking ? (
-                // The bot checks web text and bans first, and may refund it
-                // itself: Done waits until it has (Refund doesn't).
-                <span title="The bot is checking the text and whether the viewer is banned. It may refund it itself.">
-                  <Badge tone="info" dot>
+          <ul className="rq-rail">
+            {pending.map((item) => (
+              <Ticket key={item.id} item={item} currency={currency}>
+                {item.checking ? (
+                  // The bot checks web text and bans first, and may refund it
+                  // itself: Done waits until it has (Refund doesn't).
+                  <span
+                    className="rq-check"
+                    title="The bot is checking the text and whether the viewer is banned. It may refund it itself."
+                  >
                     Checking…
-                  </Badge>
-                </span>
-              ) : (
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy && working === item.id}
+                    onClick={(e) => act(item, 'done', e.detail)}
+                    className="rq-btn rq-go"
+                  >
+                    <Check className="h-4 w-4" aria-hidden /> Done
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={busy && working === item.id}
-                  onClick={() => act(item, 'done')}
-                  className={buttonClass('secondary', 'sm')}
+                  onClick={(e) => act(item, 'refund', e.detail)}
+                  className="rq-btn"
                 >
-                  <Check className="h-4 w-4" aria-hidden /> Done
+                  <Undo2 className="h-4 w-4" aria-hidden /> Refund
                 </button>
-              )}
-              <button
-                type="button"
-                disabled={busy && working === item.id}
-                onClick={() => act(item, 'refund')}
-                className={buttonClass('ghost', 'sm')}
-              >
-                <Undo2 className="h-4 w-4" aria-hidden /> Refund
-              </button>
-            </ItemRow>
-          ))
+              </Ticket>
+            ))}
+          </ul>
         )}
-      </Card>
+        <div className="rq-counter">
+          {pending.length > 0 && pending.length < 4 && (
+            <span className="rq-host" aria-hidden>
+              <Art n="frog" wear="glasses" mood="happy" w={120} />
+            </span>
+          )}
+          <h3>
+            Waiting ({waiting.toLocaleString('en-US')})
+            {onTheRail > 0 && waiting === pending.length
+              ? `, ${onTheRail.toLocaleString('en-US')} ${currency}`
+              : ''}
+          </h3>
+          {hiddenNote && <p>{hiddenNote}</p>}
+        </div>
+      </section>
 
-      <Card className="flex flex-col gap-3 p-5">
-        <h3 className="text-sm font-semibold text-[var(--color-fg)]">Recent</h3>
+      <section className="n-card" aria-label="Recent">
+        <div className="n-card-h">
+          <h2 className="n-h2">Recent</h2>
+          <span className="n-hint">The latest first</span>
+        </div>
         {recent.length === 0 ? (
-          <EmptyState compact art="none" title="Nothing redeemed yet." />
+          <div className="p-5">
+            <EmptyState compact art="none" title="Nothing redeemed yet." />
+          </div>
         ) : (
-          recent.map((item) => {
-            const by = resolvedByLabel(item.resolvedBy);
-            const why = refundReasonLabel(item.refundReason);
-            return (
-              <ItemRow key={item.id} item={item} currency={currency}>
-                {by && (
-                  <span className="text-xs text-[var(--color-fg-subtle)]">
-                    {by}
-                    {why && `: ${why}`}
-                  </span>
-                )}
-                {item.checking ? (
-                  // Skips the queue, but the bot hasn't checked it yet.
-                  <Badge tone="info" dot>
-                    Checking…
-                  </Badge>
-                ) : (
-                  <Badge tone={item.status === 'REFUNDED' ? 'warning' : 'success'}>
-                    {item.status === 'REFUNDED' ? 'Refunded' : 'Done'}
-                  </Badge>
-                )}
-              </ItemRow>
-            );
-          })
+          <ul className="n-list">
+            {recent.map((item) => {
+              const by = resolvedByLabel(item.resolvedBy);
+              const why = refundReasonLabel(item.refundReason);
+              return (
+                <li key={item.id} className="n-row">
+                  <div className="min-w-0 flex-1 break-words">
+                    <p className="n-row-t">
+                      {viewerLabel(item.displayName, item.login)}{' '}
+                      <span className="font-normal">{item.rewardTitle}</span>
+                      {item.input && (
+                        <span className="font-normal text-[var(--color-fg-muted)]">
+                          {' '}
+                          · {item.input}
+                        </span>
+                      )}
+                    </p>
+                    <p className="n-hint">
+                      {priceLabel(item, currency)} · {sourceLabel(item)} · {item.ago}
+                      {by && ` · ${by}`}
+                      {by && why && `: ${why}`}
+                    </p>
+                  </div>
+                  {item.checking ? (
+                    // Skips the queue, but the bot hasn't checked it yet.
+                    <Badge tone="info" dot>
+                      Checking…
+                    </Badge>
+                  ) : (
+                    <Badge tone={item.status === 'REFUNDED' ? 'warning' : 'success'}>
+                      {item.status === 'REFUNDED' ? 'Refunded' : 'Done'}
+                    </Badge>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
-      </Card>
+      </section>
     </div>
   );
 }

@@ -1,0 +1,352 @@
+/* Analytics: the waterline of streams, then chat, days and moderation. */
+@layer components {
+  :where(.pg-analytics) .ranges > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 9px;
+    color: var(--text-3);
+    font: 500 14px/1 var(--body-night);
+    white-space: nowrap;
+    text-decoration: none;
+  }
+  .night :where(.pg-analytics) .ranges > a[aria-current='page'] {
+    background: #2a2c31;
+    color: var(--text);
+  }
+
+  .night :where(.pg-analytics) .tide {
+    overflow: hidden;
+    background: #0f1713;
+    border-color: #20382a;
+  }
+  :where(.pg-analytics) .tide-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px 24px;
+    padding: 22px 24px 0;
+  }
+  :where(.pg-analytics) .tide-say {
+    flex: 1 1 360px;
+    max-width: 34ch;
+    font: 500 clamp(20px, 2vw, 25px)/1.38 var(--display);
+    color: #b9c4bc;
+  }
+  :where(.pg-analytics) .tide-say b {
+    font-weight: 600;
+    color: #fff;
+  }
+  :where(.pg-analytics) .tide-ctl {
+    display: grid;
+    gap: 12px;
+    justify-items: end;
+    margin-left: auto;
+  }
+  :where(.pg-analytics) .sea-key {
+    display: flex;
+    gap: 18px;
+    font-size: 13px;
+    color: #b9c4bc;
+  }
+  :where(.pg-analytics) .sea-key span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  :where(.pg-analytics) .sea-key i {
+    width: 18px;
+    border-top: 3px solid #5fcf86;
+  }
+  :where(.pg-analytics) .sea-key i.peak {
+    border-top-width: 1px;
+    opacity: 0.6;
+  }
+  :where(.pg-analytics) .sea {
+    position: relative;
+    height: 300px;
+  }
+  :where(.pg-analytics) .sea > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  :where(.pg-analytics) .surf {
+    position: absolute;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    transition:
+      left 0.45s var(--spring),
+      top 0.45s var(--spring);
+  }
+  :where(.pg-analytics) .surf > .art {
+    position: absolute;
+    max-width: none;
+  }
+  :where(.pg-analytics) .surf > .art-pad {
+    left: -26px;
+    top: -10px;
+  }
+  :where(.pg-analytics) .surf > .art-frog {
+    left: -20px;
+    top: -38px;
+  }
+  :where(.pg-analytics) .sea-picks {
+    position: absolute;
+    inset: 0;
+    display: flex;
+  }
+  :where(.pg-analytics) .sea-picks > button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .night :where(.pg-analytics) .sea-picks > button:focus-visible {
+    outline-offset: -2px;
+  }
+  :where(.pg-analytics) .sea-read {
+    min-height: 34px;
+    padding: 8px 24px 0;
+    background: #1e4a30;
+    color: #fff;
+    font-size: 13.5px;
+  }
+  :where(.pg-analytics) .sea-x {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 24px 14px;
+    background: #1e4a30;
+    color: #b9d0c1;
+    font-size: 12.5px;
+  }
+  :where(.pg-analytics) .list-in {
+    margin-top: 14px;
+    max-height: 420px;
+    overflow: auto;
+    border-top: 1px solid #20382a;
+  }
+  :where(.pg-analytics) .row-go {
+    display: block;
+    max-width: 100%;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font-weight: 500;
+    text-align: left;
+  }
+
+  :where(.pg-analytics) .duo {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    gap: 20px;
+  }
+  :where(.pg-analytics) .duo > * {
+    min-width: 0;
+  }
+  :where(.pg-analytics) .busy-in {
+    padding: 18px 20px;
+  }
+  :where(.pg-analytics) .heat {
+    display: grid;
+    grid-template-columns: 34px repeat(24, minmax(0, 1fr)) 50px;
+    align-items: center;
+    font-size: 12.5px;
+    color: var(--text-3);
+  }
+  :where(.pg-analytics) .hc {
+    display: grid;
+    place-items: center;
+    height: 42px;
+  }
+  :where(.pg-analytics) .hc::before {
+    content: '';
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #26282d;
+  }
+  :where(.pg-analytics) .hc[data-on='true']::before {
+    width: min(28px, 100%);
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 0;
+    background: #8fe3ab;
+    opacity: var(--o);
+    scale: var(--z);
+    rotate: var(--t);
+    -webkit-mask: var(--lily) center / contain no-repeat;
+    mask: var(--lily) center / contain no-repeat;
+    transition: scale 0.4s var(--spring);
+  }
+  :where(.pg-analytics) .hc[data-on='true']:hover::before {
+    scale: 1.15;
+  }
+  :where(.pg-analytics) .heat .tot {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  :where(.pg-analytics) .heat .hr {
+    padding-top: 8px;
+    white-space: nowrap;
+  }
+  :where(.pg-analytics) .chat-t {
+    table-layout: fixed;
+  }
+  :where(.pg-analytics) .chat-t th:not(:first-child) {
+    width: 92px;
+  }
+  :where(.pg-analytics) .chat-t th:last-child {
+    width: 72px;
+  }
+  :where(.pg-analytics) .chat-t td {
+    height: 43px;
+    padding-block: 4px;
+  }
+  :where(.pg-analytics) .who > .cut {
+    display: block;
+  }
+  :where(.pg-analytics) .bar {
+    display: block;
+    height: 6px;
+    margin-top: 5px;
+    border-radius: 6px;
+    background: #22563a;
+  }
+
+  :where(.pg-analytics) .dayb {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    gap: 16px 34px;
+    padding: 22px 24px 20px;
+  }
+  :where(.pg-analytics) .facts {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+    margin: 0;
+  }
+  :where(.pg-analytics) .facts dt {
+    font-size: 14px;
+    color: var(--text-3);
+  }
+  :where(.pg-analytics) .facts dd {
+    margin: 0;
+    font: 600 23px/1.15 var(--display);
+    font-variant-numeric: tabular-nums;
+  }
+  :where(.pg-analytics) .facts > div:first-child > dd:not(.sub) {
+    font-size: 38px;
+  }
+  .night :where(.pg-analytics) .facts dd.sub {
+    font: 400 13px/1.4 var(--body-night);
+    color: var(--text-3);
+  }
+  :where(.pg-analytics) .lil {
+    max-height: 260px;
+    overflow: auto;
+  }
+
+  :where(.pg-analytics) .guard {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 26px 34px;
+    padding: 22px 24px;
+  }
+  :where(.pg-analytics) .guard > * {
+    min-width: 0;
+  }
+  :where(.pg-analytics) .guard-say {
+    font: 500 18px/1.4 var(--display);
+    color: var(--text-2);
+  }
+  :where(.pg-analytics) .rule {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 14px;
+    padding: 9px 0;
+    border-top: 1px solid var(--line-soft);
+  }
+  :where(.pg-analytics) .rule b {
+    font-weight: 500;
+  }
+  :where(.pg-analytics) .rule small {
+    font-size: 13px;
+    color: var(--text-3);
+  }
+  :where(.pg-analytics) .naughty {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  :where(.pg-analytics) .naughty > span {
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: var(--raised);
+    font-size: 13.5px;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 1180px) {
+    :where(.pg-analytics) .duo,
+    :where(.pg-analytics) .guard,
+    :where(.pg-analytics) .dayb {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :where(.pg-analytics) .facts {
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    }
+  }
+  @media (max-width: 700px) {
+    /* The three day views fit a phone, not the last one half off the side. */
+    .night :where(.pg-analytics) .n-card-h > .n-seg {
+      width: 100%;
+    }
+    .night :where(.pg-analytics) .n-card-h > .n-seg > button {
+      flex: 1 1 auto;
+      padding-inline: 6px;
+      white-space: normal;
+    }
+    :where(.pg-analytics) .tide-ctl {
+      margin-left: 0;
+      justify-items: start;
+    }
+    :where(.pg-analytics) .sea {
+      height: 220px;
+    }
+    :where(.pg-analytics) .tide-top,
+    :where(.pg-analytics) .busy-in,
+    :where(.pg-analytics) .dayb,
+    :where(.pg-analytics) .guard {
+      padding-inline: 16px;
+    }
+    :where(.pg-analytics) .heat {
+      grid-template-columns: 30px repeat(24, minmax(0, 1fr)) 40px;
+      font-size: 11.5px;
+    }
+    :where(.pg-analytics) .hc {
+      height: 28px;
+    }
+    :where(.pg-analytics) .hc::before {
+      width: 2px;
+      height: 2px;
+    }
+    :where(.pg-analytics) .hr.alt {
+      visibility: hidden;
+    }
+    :where(.pg-analytics) .ranges > a {
+      min-height: 44px;
+      padding: 0 11px;
+    }
+    :where(.pg-analytics) .row-go {
+      min-height: 44px;
+    }
+  }
+}

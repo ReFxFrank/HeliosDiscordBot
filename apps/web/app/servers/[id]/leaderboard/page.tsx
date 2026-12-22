@@ -5,7 +5,8 @@ import { levelingConfigSchema } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { PageHeader } from '../../../../components/ui/page-header';
 import { buttonClass } from '../../../../components/ui/button';
-import { LeaderboardList, type LeaderboardRow } from '../../../../components/leaderboard-list';
+import type { LeaderboardRow } from '../../../../components/leaderboard-list';
+import { MemberTable } from '../../../../components/discord/member-table';
 import { dashboardHref } from '../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,14 @@ export default async function LeaderboardPage({ params }: { params: Promise<{ id
       where: { guildId: id },
       orderBy: { xp: 'desc' },
       take: 100,
-      select: { userId: true, xp: true, username: true, avatar: true, messages: true, voiceMinutes: true },
+      select: {
+        userId: true,
+        xp: true,
+        username: true,
+        avatar: true,
+        messages: true,
+        voiceMinutes: true,
+      },
     }),
     prisma.guildModuleConfig.findUnique({
       where: { guildId_module: { guildId: id, module: 'LEVELING' } },
@@ -32,7 +40,7 @@ export default async function LeaderboardPage({ params }: { params: Promise<{ id
   const leaderboard = rows as unknown as LeaderboardRow[];
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title={
           <span className="flex items-center gap-2">
@@ -59,7 +67,7 @@ export default async function LeaderboardPage({ params }: { params: Promise<{ id
         }
       />
 
-      <LeaderboardList rows={leaderboard} />
+      <MemberTable rows={leaderboard} />
     </div>
   );
 }

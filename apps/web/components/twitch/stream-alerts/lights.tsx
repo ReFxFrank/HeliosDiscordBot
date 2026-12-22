@@ -13,8 +13,8 @@ import {
   type LightsInput,
 } from '../../../lib/stream-alert-lights';
 import { seeded, u } from '../../../lib/stream-alert-motion';
-import { Motion } from './alert-view';
 import { ConfettiCanvas } from './confetti-canvas';
+import { Motion } from './motion-layer';
 
 /**
  * The Raid Party's on-screen lights: colour wash, edge glow, disco beams,
@@ -102,6 +102,7 @@ export function RaidPartyLights({
   strobeAllowed = false,
   reduceMotion = false,
   playKey,
+  pondConfetti = false,
 }: {
   lights: LightsInput;
   phase: RaidPartyPhase;
@@ -112,6 +113,8 @@ export function RaidPartyLights({
   strobeAllowed?: boolean;
   reduceMotion?: boolean;
   playKey?: string | number;
+  /** Confetti as leaves, stars and blossoms instead of paper (the palette's colours stay). */
+  pondConfetti?: boolean;
 }) {
   const plan = lightsPlan(lights, { strobeAllowed, reduceMotion });
   const key = paletteKey(plan.colors);
@@ -298,6 +301,7 @@ export function RaidPartyLights({
             mode="rain"
             active={phase !== 'outro'}
             playKey={playKey}
+            shapes={pondConfetti ? 'pond' : 'paper'}
           />
         </div>
       )}

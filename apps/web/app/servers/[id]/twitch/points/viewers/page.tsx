@@ -12,14 +12,13 @@ import { inputClass } from '../../../../../../components/ui/form';
 import { buttonClass } from '../../../../../../components/ui/button';
 import { EmptyState } from '../../../../../../components/ui/empty-state';
 import { dashboardHref } from '../../../../../../lib/dashboard-paths';
+import '../../../../../../components/twitch/points.css';
 
 export const dynamic = 'force-dynamic';
 
 const SORTS = { points: 'Points', watch: 'Watch time' } as const;
 type Sort = keyof typeof SORTS;
 
-const pill = (active: boolean) =>
-  `rounded-full border px-3 py-1 text-xs ${active ? 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]' : 'border-[var(--color-line)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]'}`;
 const pagerLink = buttonClass('secondary', 'sm');
 const pagerOff = buttonClass('secondary', 'sm', 'pointer-events-none opacity-50');
 
@@ -93,7 +92,7 @@ export default async function TwitchPointsViewersPage({
   const now = Date.now();
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="pg-viewers">
       <PageHeader title="Viewers">
         Everyone the bot has seen in chat, with their {currency} and watch time. Adjust anyone by
         hand; changes are logged under Logs → Points.
@@ -102,139 +101,139 @@ export default async function TwitchPointsViewersPage({
       {!config.points.enabled && (
         <GlassCard className="p-4 text-sm text-[var(--color-fg-muted)]">
           Loyalty points are off, so nobody is earning right now. Turn them on on the{' '}
-          <Link href={dashboardHref(id, '/twitch/points')} className="text-[var(--color-fg)] hover:underline">
+          <Link
+            href={dashboardHref(id, '/twitch/points')}
+            className="text-[var(--color-fg)] hover:underline"
+          >
             Points page
           </Link>
           .
         </GlassCard>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <form method="get" action={basePath} className="flex flex-wrap items-center gap-2">
+      <div className="vw-bar">
+        <form method="get" action={basePath} className="vw-find">
           <input
             name="q"
             defaultValue={q}
             placeholder="Search by username"
+            aria-label="Search by username"
             className={`${inputClass} max-w-xs`}
           />
           {sort !== 'points' && <input type="hidden" name="sort" value={sort} />}
-          <button
-            type="submit"
-            className={buttonClass('secondary', 'md')}
-          >
+          <button type="submit" className={buttonClass('secondary', 'md')}>
             Search
           </button>
           {q && (
             <Link
               href={sort === 'points' ? basePath : `${basePath}?sort=${sort}`}
-              className="text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
+              className={buttonClass('ghost', 'md')}
             >
               Clear
             </Link>
           )}
         </form>
-        <div className="flex flex-wrap gap-1.5">
+        <nav className="n-seg vw-sort" aria-label="Sort by">
           {(Object.keys(SORTS) as Sort[]).map((key) => (
-            <Link key={key} href={href({ sort: key })} className={pill(sort === key)}>
+            <Link key={key} href={href({ sort: key })} aria-current={sort === key}>
               {key === 'points' ? `By ${currency}` : `By ${SORTS[key].toLowerCase()}`}
             </Link>
           ))}
-        </div>
+        </nav>
       </div>
 
-      <GlassCard className="overflow-x-auto p-0">
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs text-[var(--color-fg-muted)]">
-            <tr>
-              <th className="px-4 py-2 font-medium">#</th>
-              <th className="px-4 py-2 font-medium">Viewer</th>
-              <th className="px-4 py-2 text-right font-medium capitalize">{currency}</th>
-              <th className="px-4 py-2 text-right font-medium">Watch time</th>
-              <th className="px-4 py-2 font-medium">Last seen</th>
-              <th className="px-4 py-2 font-medium">Adjust</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
+      <GlassCard className="overflow-hidden p-0">
+        <div className="overflow-x-auto">
+          <table className="n-table text-sm">
+            <thead>
               <tr>
-                <td colSpan={6}>
-                  {q ? (
-                    <EmptyState compact art="pad" title={`Nobody matching “${q}”.`} />
-                  ) : page > 1 ? (
-                    <EmptyState compact art="pad" title="Nothing on this page." />
-                  ) : (
-                    <EmptyState
-                      title="No viewers yet."
-                      description="They show up once points are on and the stream is live."
-                    />
-                  )}
-                </td>
+                <th>#</th>
+                <th>Viewer</th>
+                <th className="r capitalize">{currency}</th>
+                <th className="r">Watch time</th>
+                <th>Last seen</th>
+                <th>Adjust</th>
               </tr>
-            )}
-            {rows.map((row, index) => {
-              const rank = ranks.get(row.userId) ?? (page - 1) * VIEWERS_PAGE_SIZE + index + 1;
-              const showLogin = row.displayName.toLowerCase() !== row.login;
-              return (
-                <tr key={row.userId} className="border-t border-[var(--color-line-soft)] align-middle">
-                  <td className="whitespace-nowrap px-4 py-2 font-mono text-xs text-[var(--color-fg-muted)]">
-                    {rank}
-                  </td>
-                  <td className="px-4 py-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[var(--color-fg)]">{row.displayName || row.login}</span>
-                      {showLogin && (
-                        <span className="font-mono text-xs text-[var(--color-fg-muted)]">{row.login}</span>
-                      )}
-                      {ignored.has(row.login) && <Badge>ignored</Badge>}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-[var(--color-fg-secondary)]">
-                    {fmt(row.points)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-[var(--color-fg-muted)]">
-                    {formatWatchTime(row.watchSeconds)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2 text-xs text-[var(--color-fg-muted)]">
-                    {formatAgo(row.lastSeen.getTime(), now)}
-                  </td>
-                  <td className="px-4 py-2">
-                    <ViewerAdjust guildId={id} userId={row.userId} />
+            </thead>
+            <tbody>
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={6}>
+                    {q ? (
+                      <EmptyState compact art="pad" title={`Nobody matching “${q}”.`} />
+                    ) : page > 1 ? (
+                      <EmptyState compact art="pad" title="Nothing on this page." />
+                    ) : (
+                      <EmptyState
+                        title="No viewers yet."
+                        description="They show up once points are on and the stream is live."
+                      />
+                    )}
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </GlassCard>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs text-[var(--color-fg-muted)]">
-          Page {fmt(Math.min(page, pages))} of {fmt(pages)} · {fmt(total)}{' '}
-          {total === 1 ? 'viewer' : 'viewers'}
-        </span>
-        <div className="flex gap-2">
-          {page > 1 ? (
-            <Link
-              href={href({ page: Math.min(page - 1, pages) })}
-              className={pagerLink}
-            >
-              ← Previous
-            </Link>
-          ) : (
-            <span className={pagerOff}>← Previous</span>
-          )}
-          {page < pages ? (
-            <Link
-              href={href({ page: page + 1 })}
-              className={pagerLink}
-            >
-              Next →
-            </Link>
-          ) : (
-            <span className={pagerOff}>Next →</span>
-          )}
+              )}
+              {rows.map((row, index) => {
+                const rank = ranks.get(row.userId) ?? (page - 1) * VIEWERS_PAGE_SIZE + index + 1;
+                const showLogin = row.displayName.toLowerCase() !== row.login;
+                return (
+                  <tr key={row.userId}>
+                    <td className="num whitespace-nowrap text-[var(--color-fg-muted)]">{rank}</td>
+                    <td>
+                      <div className="vw-who">
+                        <span className="vw-face" aria-hidden>
+                          {(row.displayName || row.login).slice(0, 1).toUpperCase()}
+                        </span>
+                        <span className="text-[var(--color-fg)]">
+                          {row.displayName || row.login}
+                        </span>
+                        {showLogin && (
+                          <span className="font-mono text-xs text-[var(--color-fg-muted)]">
+                            {row.login}
+                          </span>
+                        )}
+                        {ignored.has(row.login) && <Badge>ignored</Badge>}
+                      </div>
+                    </td>
+                    <td className="r whitespace-nowrap tabular-nums">{fmt(row.points)}</td>
+                    <td className="r whitespace-nowrap tabular-nums text-[var(--color-fg-muted)]">
+                      {formatWatchTime(row.watchSeconds)}
+                    </td>
+                    <td className="whitespace-nowrap text-xs text-[var(--color-fg-muted)]">
+                      {formatAgo(row.lastSeen.getTime(), now)}
+                    </td>
+                    <td>
+                      <ViewerAdjust guildId={id} userId={row.userId} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      </div>
+
+        <div className="vw-pager">
+          <span className="text-xs text-[var(--color-fg-muted)]">
+            Page {fmt(Math.min(page, pages))} of {fmt(pages)} · {fmt(total)}{' '}
+            {total === 1 ? 'viewer' : 'viewers'}
+          </span>
+          <div className="flex gap-2">
+            {page > 1 ? (
+              <Link href={href({ page: Math.min(page - 1, pages) })} className={pagerLink}>
+                ← Previous
+              </Link>
+            ) : (
+              <span className={pagerOff}>← Previous</span>
+            )}
+            {page < pages ? (
+              <Link href={href({ page: page + 1 })} className={pagerLink}>
+                Next →
+              </Link>
+            ) : (
+              <span className={pagerOff}>Next →</span>
+            )}
+          </div>
+        </div>
+      </GlassCard>
 
       <GlassCard className="flex flex-col gap-3 p-5">
         <div>

@@ -1,0 +1,228 @@
+/* The stream night page: the stream on top, what waits for her under it, then setup. */
+@layer components {
+  :where(.pg-overview) .air {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr) auto minmax(0, 250px);
+    align-items: center;
+    gap: 14px 24px;
+    padding: 12px 24px 12px 12px;
+  }
+  :where(.pg-overview) .air-tv {
+    border-radius: 10px;
+  }
+  :where(.pg-overview) .air-tv > .n-badge {
+    position: absolute;
+    left: 7px;
+    top: 7px;
+  }
+  :where(.pg-overview) .air-tv[data-off='true'] > .art {
+    filter: saturate(0.4) brightness(0.42);
+  }
+  :where(.pg-overview) .air-say {
+    grid-column: 2;
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-overview) .air-say h2 {
+    font-size: 18px;
+    line-height: 1.3;
+  }
+  :where(.pg-overview) .air-nums {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 26px;
+    margin: 0;
+  }
+  :where(.pg-overview) .air-nums > div {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  :where(.pg-overview) .air-nums dd {
+    margin: 0;
+    font: 600 28px/1.1 var(--display);
+    font-variant-numeric: tabular-nums;
+  }
+  :where(.pg-overview) .air-nums dt {
+    margin-top: 3px;
+    font-size: 13px;
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+  :where(.pg-overview) .air-line svg {
+    display: block;
+    width: 100%;
+    height: 62px;
+    overflow: visible;
+  }
+  :where(.pg-overview) .air-ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 5px;
+  }
+
+  :where(.pg-overview) .now {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 20px;
+  }
+  :where(.pg-overview) .now > * {
+    min-width: 0;
+  }
+  :where(.pg-overview) .wait {
+    display: flex;
+    flex-direction: column;
+  }
+  :where(.pg-overview) .wait-one {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'who do' 'say do';
+    align-items: center;
+    gap: 2px 14px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--line-soft);
+  }
+  :where(.pg-overview) .wait-one:first-child {
+    border-top: 0;
+  }
+  :where(.pg-overview) .wait-who {
+    grid-area: who;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-overview) .wait-who small,
+  :where(.pg-overview) .wait-say small {
+    font-size: 13px;
+    color: var(--text-3);
+  }
+  :where(.pg-overview) .wait-say {
+    grid-area: say;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-overview) .wait-say small {
+    margin-left: 8px;
+  }
+  :where(.pg-overview) .wait-do {
+    grid-area: do;
+    display: flex;
+    gap: 6px;
+  }
+  :where(.pg-overview) .wait-error {
+    padding: 10px 20px;
+    color: var(--color-danger);
+    font-size: 14px;
+  }
+  :where(.pg-overview) .wait-frog {
+    margin-top: auto;
+    min-height: 96px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 16px 0 20px;
+  }
+  :where(.pg-overview) .wait-frog > div {
+    align-self: center;
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+  }
+  .night :where(.pg-overview) .wait-frog a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    font-size: 14px;
+  }
+
+  :where(.pg-overview) .accounts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: 20px;
+  }
+  :where(.pg-overview) .quick {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+    gap: 12px;
+  }
+  .night :where(.pg-overview) .quick > a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    color: var(--text);
+    text-decoration: none;
+    transition:
+      translate 0.3s var(--spring),
+      border-color 0.18s;
+  }
+  .night :where(.pg-overview) .quick > a:hover {
+    translate: 0 -2px;
+    border-color: var(--line-strong);
+  }
+  :where(.pg-overview) .quick-ic {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--soft);
+    color: var(--accent);
+  }
+  :where(.pg-overview) .quick b {
+    display: block;
+    font-weight: 600;
+    font-size: 14.5px;
+  }
+  :where(.pg-overview) .quick small {
+    display: block;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--text-3);
+  }
+
+  @media (max-width: 1330px) {
+    :where(.pg-overview) .air {
+      grid-template-columns: 220px minmax(0, 1fr) auto;
+    }
+    :where(.pg-overview) .air-line {
+      grid-column: 1 / -1;
+      padding: 0 8px 6px;
+    }
+  }
+  @media (max-width: 960px) {
+    :where(.pg-overview) .now {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 760px) {
+    :where(.pg-overview) .air {
+      grid-template-columns: 112px minmax(0, 1fr);
+      padding: 12px;
+    }
+    :where(.pg-overview) .air-nums {
+      grid-column: 1 / -1;
+      justify-content: space-between;
+      padding: 0 6px;
+    }
+    :where(.pg-overview) .wait-one {
+      grid-template-areas: 'who' 'say' 'do';
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :where(.pg-overview) .wait-do {
+      margin-top: 8px;
+    }
+    :where(.pg-overview) .wait-do > button {
+      min-height: 44px;
+      min-width: 96px;
+    }
+  }
+}

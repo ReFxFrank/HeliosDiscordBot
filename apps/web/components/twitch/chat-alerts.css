@@ -1,0 +1,154 @@
+/* The Chat Alerts page: only what it adds to components/pond/pond.css. */
+@layer components {
+  .pg-chat-alerts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .pg-chat-alerts > .n-save {
+    justify-self: center;
+  }
+  :where(.pg-chat-alerts) .chatty {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  :where(.pg-chat-alerts) .say-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 14px 20px 16px;
+    border-radius: 16px;
+    transition: background-color 0.2s;
+  }
+  :where(.pg-chat-alerts) .say-row + .say-row {
+    border-top: 1px solid var(--line-soft);
+    border-radius: 0 0 16px 16px;
+  }
+  :where(.pg-chat-alerts) .say-row + .say-row:not(:last-child) {
+    border-radius: 0;
+  }
+  :where(.pg-chat-alerts) .say-h {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  :where(.pg-chat-alerts) .say-h b {
+    font-weight: 500;
+  }
+  :where(.pg-chat-alerts) .say-h .n-hint {
+    display: block;
+  }
+  :where(.pg-chat-alerts) .say-t {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+  }
+  .night :where(.pg-chat-alerts) .say-in textarea {
+    field-sizing: content;
+    min-height: 44px;
+    resize: none;
+  }
+  /* The variables come out for the message being written, not for all of them at once. */
+  :where(.pg-chat-alerts) .say-row:not([data-open]) .say-in > div > :not(textarea) {
+    display: none !important; /* its own utility says flex */
+  }
+  :where(.pg-chat-alerts) .say-more {
+    display: grid;
+    gap: 8px;
+    max-width: 520px;
+  }
+  :where(.pg-chat-alerts) .say-more input {
+    max-width: 160px;
+  }
+
+  :where(.pg-chat-alerts) .say-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  @media (min-width: 1161px) {
+    :where(.pg-chat-alerts) .say-side {
+      position: sticky;
+      top: 88px;
+    }
+  }
+  :where(.pg-chat-alerts) em {
+    font-style: normal;
+    font-weight: 500;
+    color: var(--accent);
+  }
+  :where(.pg-chat-alerts) .talk {
+    justify-content: flex-start;
+    max-height: min(46vh, 460px);
+    padding: 12px 8px 14px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  :where(.pg-chat-alerts) .line-said {
+    padding: 6px 12px 8px;
+    border-radius: 10px;
+    transition: background-color 0.25s;
+  }
+  :where(.pg-chat-alerts) .line-said[data-on] {
+    background: var(--raised);
+  }
+  :where(.pg-chat-alerts) .why {
+    font-size: 13px;
+    color: var(--text-4);
+  }
+  :where(.pg-chat-alerts) .line-said > .why:first-child {
+    display: block;
+  }
+  :where(.pg-chat-alerts) .limits {
+    display: grid;
+    gap: 18px;
+    padding: 18px 20px 20px;
+  }
+
+  :where(.pg-chat-alerts) .quiet {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    gap: 10px;
+    padding: 16px 20px 20px;
+  }
+  :where(.pg-chat-alerts) .quiet > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 58px;
+    padding: 10px 14px;
+  }
+  :where(.pg-chat-alerts) .quiet-t {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  :where(.pg-chat-alerts) .quiet-t b {
+    font-weight: 500;
+  }
+  :where(.pg-chat-alerts) .caster {
+    display: inline-grid;
+    flex: none;
+    color: var(--text-4);
+  }
+  :where(.pg-chat-alerts) .n-hint > .caster {
+    display: inline-block;
+    vertical-align: -2px;
+  }
+  :where(.pg-chat-alerts) .caster[data-bad='true'] {
+    color: var(--warn);
+  }
+
+  @media (max-width: 1160px) {
+    :where(.pg-chat-alerts) .chatty {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

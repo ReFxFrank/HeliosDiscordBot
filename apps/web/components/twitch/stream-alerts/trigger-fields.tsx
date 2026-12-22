@@ -21,8 +21,13 @@ import {
 } from '@refx/shared';
 import { Field } from '../../ui/form';
 import { buttonClass } from '../../ui/button';
-import { NumberBox, SelectBox, SwitchRow } from './design-fields';
-import { TWITCH_GOAL_CHOICES, goalPastNote, toggleGoalTypes } from './stream-alerts-form';
+import { NumberBox, PickField, SegField, SelectBox, SwitchRow } from './design-fields';
+import {
+  TWITCH_GOAL_CHOICES,
+  goalPastNote,
+  goalProgressLabel,
+  toggleGoalTypes,
+} from './stream-alerts-form';
 
 /** What sets an alert off: a goal here, a Twitch goal, or one event. */
 
@@ -45,7 +50,7 @@ const MODE_LABELS: Record<StreamGoalMode, string> = {
 
 const SUB_UNIT_LABELS: Record<StreamGoalSubUnit, string> = {
   count: 'One per sub',
-  points: 'Sub points (Tier 2 = 2, Tier 3 = 6)',
+  points: 'Sub points',
 };
 
 /** "17 Dec 2026, 18:04" in the viewer's own time. */
@@ -84,6 +89,28 @@ export function StartCountingButton({
   );
 }
 
+/** How far a goal is, as a bar: towards its target, or towards the next time it plays. */
+function GoalProgress({ trigger, count }: { trigger: StreamAlertGoalTrigger; count: number }) {
+  const label = goalProgressLabel(trigger, count);
+  if (!label || !(trigger.target > 0)) return null;
+  const part =
+    trigger.mode === 'every' ? (count % trigger.target) / trigger.target : count / trigger.target;
+  return (
+    <div className="prog">
+      <p>
+        <b className="num">{label}</b>
+        <span className="n-hint">
+          {METRIC_LABELS[trigger.metric].toLowerCase()}
+          {trigger.mode === 'every' ? ' until it plays next' : ' so far'}
+        </span>
+      </p>
+      <span className="bar" aria-hidden>
+        <i style={{ scale: `${Math.min(1, Math.max(0, part))} 1` }} />
+      </span>
+    </div>
+  );
+}
+
 function GoalFields({
   trigger,
   count,
@@ -99,21 +126,22 @@ function GoalFields({
     (scope) => !(trigger.metric === 'bits' && scope === 'total'),
   );
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Counts">
-          <SelectBox
-            value={trigger.metric}
-            options={STREAM_ALERT_METRICS}
-            labels={METRIC_LABELS}
-            onChange={(metric) =>
-              set({
-                metric,
-                ...(metric === 'bits' && trigger.scope === 'total' ? { scope: 'stream' } : {}),
-              })
-            }
-          />
-        </Field>
+    <div className="part">
+      {count !== null && Number.isFinite(count) && <GoalProgress trigger={trigger} count={count} />}
+      {past && <p className="past">{past}</p>}
+      <div className="two">
+        <SegField
+          label="Counts"
+          value={trigger.metric}
+          options={STREAM_ALERT_METRICS}
+          labels={METRIC_LABELS}
+          onChange={(metric) =>
+            set({
+              metric,
+              ...(metric === 'bits' && trigger.scope === 'total' ? { scope: 'stream' } : {}),
+            })
+          }
+        />
         <Field
           label="Counting"
           hint={
@@ -131,14 +159,12 @@ function GoalFields({
         </Field>
       </div>
       {trigger.scope === 'since' && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2">
-          <span className="text-sm text-[var(--color-fg-secondary)]">
-            {sinceLabel(trigger.since)}
-          </span>
+        <div className="n-sunk since">
+          <span>{sinceLabel(trigger.since)}</span>
           <StartCountingButton since={trigger.since} onStart={(since) => set({ since })} />
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="two">
         <Field label="Plays">
           <SelectBox
             value={trigger.mode}
@@ -159,10 +185,17 @@ function GoalFields({
           />
         </Field>
       </div>
-      {past && <p className="text-xs text-[var(--color-warning)]">{past}</p>}
       {trigger.metric === 'subs' && (
-        <div className="flex flex-col gap-2">
-          <div className="grid gap-2 sm:grid-cols-2">
+        <div className="two">
+          <SegField
+            label="Each sub counts as"
+            value={trigger.subUnit}
+            options={STREAM_GOAL_SUB_UNITS}
+            labels={SUB_UNIT_LABELS}
+            hint={trigger.subUnit === 'points' ? 'Tier 2 counts 2, Tier 3 counts 6.' : undefined}
+            onChange={(subUnit) => set({ subUnit })}
+          />
+          <div className="rows">
             <SwitchRow
               title="Count resubs"
               checked={trigger.countResubs}
@@ -175,17 +208,9 @@ function GoalFields({
               onChange={(giftsCount) => set({ giftsCount })}
             />
           </div>
-          <Field label="Each sub counts as">
-            <SelectBox
-              value={trigger.subUnit}
-              options={STREAM_GOAL_SUB_UNITS}
-              labels={SUB_UNIT_LABELS}
-              onChange={(subUnit) => set({ subUnit })}
-            />
-          </Field>
         </div>
       )}
-      <p className="text-xs text-[var(--color-fg-muted)]">
+      <p className="n-hint">
         {trigger.scope === 'total'
           ? trigger.metric === 'subs'
             ? 'All time comes from Twitch every few minutes, so it’s exact. Subs are counted the way Twitch counts them, which includes your own.'
@@ -204,18 +229,13 @@ function TwitchGoalFields({
   onChange: (next: StreamAlertTwitchGoalTrigger) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-sm text-[var(--color-fg-secondary)]">
-        Plays when one of these goals on your Twitch Creator Dashboard is reached.
-      </p>
-      <div className="grid gap-2 sm:grid-cols-2">
+    <div className="part">
+      <p>Plays when one of these goals on your Twitch Creator Dashboard is reached.</p>
+      <div className="ticks">
         {TWITCH_GOAL_CHOICES.map((choice) => {
           const checked = choice.types.every((type) => trigger.goalTypes.includes(type));
           return (
-            <label
-              key={choice.label}
-              className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-fg)]"
-            >
+            <label key={choice.label} className="n-pick" data-on={checked || undefined}>
               <input
                 type="checkbox"
                 className="h-4 w-4 accent-[var(--color-accent)]"
@@ -232,9 +252,7 @@ function TwitchGoalFields({
           );
         })}
       </div>
-      {trigger.goalTypes.length === 0 && (
-        <p className="text-xs text-[var(--color-warning)]">Pick at least one kind of goal.</p>
-      )}
+      {trigger.goalTypes.length === 0 && <p className="past">Pick at least one kind of goal.</p>}
     </div>
   );
 }
@@ -248,22 +266,21 @@ function EventFields({
 }) {
   const unit = STREAM_ALERT_EVENT_AMOUNTS[trigger.event];
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Event">
-          <SelectBox
-            value={trigger.event}
-            options={STREAM_ALERT_EVENTS}
-            labels={STREAM_ALERT_EVENT_LABELS}
-            onChange={(event) =>
-              onChange({
-                ...trigger,
-                event,
-                min: STREAM_ALERT_EVENT_AMOUNTS[event] ? trigger.min : 0,
-              })
-            }
-          />
-        </Field>
+    <div className="part">
+      <PickField
+        label="Event"
+        value={trigger.event}
+        options={STREAM_ALERT_EVENTS}
+        labels={STREAM_ALERT_EVENT_LABELS}
+        onChange={(event) =>
+          onChange({
+            ...trigger,
+            event,
+            min: STREAM_ALERT_EVENT_AMOUNTS[event] ? trigger.min : 0,
+          })
+        }
+      />
+      <div className="two">
         {unit && (
           <Field
             label={`At least (${unit})`}
@@ -278,7 +295,7 @@ function EventFields({
           </Field>
         )}
       </div>
-      <p className="text-xs text-[var(--color-fg-muted)]">
+      <p className="n-hint">
         {trigger.event === 'bits'
           ? 'Cheers come from chat, so a message caught by your filters plays without it. Power-ups play this alert with no message.'
           : trigger.event === 'raid'

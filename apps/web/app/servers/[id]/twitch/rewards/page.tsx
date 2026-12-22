@@ -53,20 +53,12 @@ export default async function TwitchRewardsPage({ params }: { params: Promise<{ 
   });
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Rewards">
         Things viewers redeem with {config.points.name.trim() || 'points'} by typing a command in
         chat, like channel point rewards. Redemptions wait here until you mark them done or refund
         them.
       </PageHeader>
-
-      <RewardsQueue
-        guildId={id}
-        currency={config.points.name.trim() || 'points'}
-        pending={pending.map(item)}
-        pendingTotal={pendingTotal}
-        recent={recent.map(item)}
-      />
 
       <RewardsEditor
         guildId={id}
@@ -75,6 +67,16 @@ export default async function TwitchRewardsPage({ params }: { params: Promise<{ 
         siteUrl={siteUrl}
         siteAccess={access}
         overlayUrl={overlayUrl}
+        waiting={Math.max(pendingTotal, pending.length)}
+        queue={
+          <RewardsQueue
+            guildId={id}
+            currency={config.points.name.trim() || 'points'}
+            pending={pending.map(item)}
+            pendingTotal={pendingTotal}
+            recent={recent.map(item)}
+          />
+        }
       />
     </div>
   );

@@ -30,12 +30,13 @@ export default async function RolesPage({ params }: { params: Promise<{ id: stri
   }));
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Self-assignable roles"
         description={
           <>
-            Button and select-menu role panels. Creating a panel posts it to the channel; editing one updates the posted message in place.
+            Button and select-menu role panels. Creating a panel posts it to the channel; editing
+            one updates the posted message in place.
           </>
         }
       />

@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Art } from '../../../../components/pond/art';
+import { STICKER } from '../../../../components/twitch/stream-alerts/stickers';
+import { streamAlertFontFamily } from '../../../../lib/stream-alert-fonts';
 
 interface Song {
   id: string;
@@ -145,15 +148,58 @@ export function SongPlayer({ apiKey }: { apiKey: string }) {
           style={{
             position: 'absolute',
             left: 12,
-            bottom: 12,
-            fontSize: 14,
-            textShadow: '0 1px 3px #000',
+            bottom: 18,
+            maxWidth: 'calc(100% - 24px)',
+            display: 'flex',
+            alignItems: 'center',
           }}
         >
-          {now ? `▶ ${now.title}` : `Song player ready · ${queued} in queue`}
-          <div style={{ fontSize: 11, opacity: 0.7 }}>
-            In OBS this starts on its own. In a normal browser, click the page once to allow sound.
+          <Art
+            n="pad-top"
+            w={72}
+            className="song-disc"
+            style={{ position: 'relative', zIndex: 1, marginRight: -26 }}
+          />
+          <div
+            style={{
+              minWidth: 0,
+              padding: '8px 18px 10px 38px',
+              borderRadius: 18,
+              background: STICKER.cream,
+              border: `4px solid ${STICKER.outline}`,
+              boxShadow: `0 6px 0 ${STICKER.outline}`,
+              color: STICKER.text,
+              fontFamily: streamAlertFontFamily('nunito'),
+              fontWeight: 600,
+              fontSize: 14,
+              lineHeight: 1.25,
+            }}
+          >
+            <div
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                fontFamily: streamAlertFontFamily('fredoka'),
+                fontWeight: 700,
+                fontSize: 19,
+              }}
+            >
+              {now ? now.title : 'Song player ready'}
+            </div>
+            <div style={{ color: '#6B4A3D' }}>
+              {now ? `picked by ${now.requestedBy}` : `${queued} in the queue`}
+            </div>
+            <div style={{ marginTop: 3, fontSize: 12, color: '#6B4A3D' }}>
+              In OBS this starts on its own. In a normal browser, click the page once to allow
+              sound.
+            </div>
           </div>
+          <style>
+            {'@keyframes song-disc{to{transform:rotate(360deg)}}' +
+              '.song-disc{animation:song-disc 6s linear infinite}' +
+              '@media (prefers-reduced-motion: reduce){.song-disc{animation:none}}'}
+          </style>
         </div>
       )}
     </div>

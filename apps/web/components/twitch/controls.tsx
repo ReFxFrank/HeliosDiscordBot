@@ -145,80 +145,81 @@ export function BotControls({ guildId, nukes }: { guildId: string; nukes: NukeIt
         </div>
       </GlassCard>
 
-      <GlassCard className="flex flex-col gap-3 p-5">
-        <h3 className="text-sm font-semibold text-[var(--color-fg)]">Recent nukes</h3>
-        {nukes.length === 0 && (
-          <EmptyState compact art="pad" title="No nukes in the last 30 days." />
-        )}
-        {nukes.map((item) => (
-          <div
-            key={item.id}
-            className="flex items-center gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm text-[var(--color-fg)]">{item.detail}</p>
-              <p className="text-xs text-[var(--color-fg-muted)]">
-                {item.action} · {item.actor?.startsWith('dashboard:') ? 'dashboard' : item.actor} ·{' '}
-                {new Date(item.createdAt).toLocaleString()}
-              </p>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        <GlassCard className="flex flex-col gap-3 p-5">
+          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Recent nukes</h3>
+          {nukes.length === 0 && (
+            <EmptyState compact art="pad" title="No nukes in the last 30 days." />
+          )}
+          {nukes.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-center gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm text-[var(--color-fg)]">{item.detail}</p>
+                {/* The server's clock and language can differ from the browser's. */}
+                <p className="text-xs text-[var(--color-fg-muted)]" suppressHydrationWarning>
+                  {item.action} · {item.actor?.startsWith('dashboard:') ? 'dashboard' : item.actor}{' '}
+                  · {new Date(item.createdAt).toLocaleString()}
+                </p>
+              </div>
+              {item.undone ? (
+                <span className="text-xs text-[var(--color-fg-muted)]">undone</span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={nuke.pending}
+                  onClick={() => nuke.run('rollback', { logId: item.id })}
+                  className={buttonClass('secondary', 'sm')}
+                >
+                  Undo
+                </button>
+              )}
             </div>
-            {item.undone ? (
-              <span className="text-xs text-[var(--color-fg-muted)]">undone</span>
-            ) : (
-              <button
-                type="button"
-                disabled={nuke.pending}
-                onClick={() => nuke.run('rollback', { logId: item.id })}
-                className={buttonClass('secondary', 'sm')}
-              >
-                Undo
-              </button>
-            )}
-          </div>
-        ))}
-      </GlassCard>
+          ))}
+        </GlassCard>
 
-      <GlassCard className="grid gap-4 p-5 md:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <Field label="Say in chat" hint="Posts as the bot.">
-            <input
-              className={inputClass}
-              maxLength={500}
-              value={say}
-              onChange={(e) => setSay(e.target.value)}
-            />
-          </Field>
-          <button
-            type="button"
-            disabled={other.pending || !say.trim()}
-            onClick={() => other.run('say', { message: say }, () => setSay(''))}
-            className={buttonClass('primary', 'md', 'w-fit')}
-          >
-            Send
-          </button>
-        </div>
-        <div className="flex flex-col gap-2">
-          <Field label="Shoutout" hint="Chat message plus Twitch’s shoutout card (when live).">
-            <input
-              className={monoInputClass}
-              placeholder="username"
-              value={shout}
-              onChange={(e) => setShout(e.target.value)}
-            />
-          </Field>
-          <button
-            type="button"
-            disabled={other.pending || !shout.trim()}
-            onClick={() => other.run('shoutout', { login: shout }, () => setShout(''))}
-            className={buttonClass('primary', 'md', 'w-fit')}
-          >
-            Shout out
-          </button>
-        </div>
-        <div className="md:col-span-2">
+        <GlassCard className="flex flex-col gap-5 p-5">
+          <div className="flex flex-col gap-2">
+            <Field label="Say in chat" hint="Posts as the bot.">
+              <input
+                className={inputClass}
+                maxLength={500}
+                value={say}
+                onChange={(e) => setSay(e.target.value)}
+              />
+            </Field>
+            <button
+              type="button"
+              disabled={other.pending || !say.trim()}
+              onClick={() => other.run('say', { message: say }, () => setSay(''))}
+              className={buttonClass('primary', 'md', 'w-fit')}
+            >
+              Send
+            </button>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Field label="Shoutout" hint="Chat message plus Twitch’s shoutout card (when live).">
+              <input
+                className={monoInputClass}
+                placeholder="username"
+                value={shout}
+                onChange={(e) => setShout(e.target.value)}
+              />
+            </Field>
+            <button
+              type="button"
+              disabled={other.pending || !shout.trim()}
+              onClick={() => other.run('shoutout', { login: shout }, () => setShout(''))}
+              className={buttonClass('primary', 'md', 'w-fit')}
+            >
+              Shout out
+            </button>
+          </div>
           <Result message={other.message} />
-        </div>
-      </GlassCard>
+        </GlassCard>
+      </div>
     </div>
   );
 }

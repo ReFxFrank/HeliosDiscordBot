@@ -8,7 +8,7 @@ export default async function TwitchFiltersPage({ params }: { params: Promise<{ 
   const { id } = await params;
   const { config } = await loadTwitchPage(id);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Spam Filters">
         Twelve filters that delete, time out or ban spam automatically, with a warning first if you
         like. Every hit shows up in Logs.

@@ -2,12 +2,13 @@
 
 import { useState, useTransition } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { BRAND, levelUpAnnounceModes, type LevelingConfig } from '@refx/shared';
+import { BRAND, levelUpAnnounceModes, xpForLevel, type LevelingConfig } from '@refx/shared';
 import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { saveLevelingConfig } from '../lib/config-actions';
 import { Switch } from './ui/switch';
 import { buttonClass } from './ui/button';
-import { SettingsSection } from './ui/settings-section';
+import { Art } from './pond/art';
+import { DcChannel, DcMessage, DcText, type Fills } from './discord/dc';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { MessageComposer, LEVEL_PLACEHOLDERS } from './ui/message-composer';
@@ -21,12 +22,59 @@ const ANNOUNCE_LABELS: Record<(typeof levelUpAnnounceModes)[number], string> = {
   OFF: "Don't announce",
 };
 
-const selectClass = `${inputClass} appearance-none pr-8`;
-
 const clampInt = (value: string, min: number, fallback: number): number => {
   const n = Number(value);
   return Number.isNaN(n) ? fallback : Math.max(min, Math.round(n));
 };
+
+/** What the projection counts as an ordinary day. Said on the page next to the figure. */
+const DAY_MESSAGES = 30;
+const DAY_VOICE_MINUTES = 20;
+/** Far past anything reachable, and keeps a typo from locking up the page. */
+const LEVEL_CAP = 500;
+
+const xpFor = (level: number): number => xpForLevel(Math.min(level, LEVEL_CAP));
+
+function levelAt(xp: number): number {
+  let level = 0;
+  let total = 0;
+  while (level < LEVEL_CAP && total + 5 * level * level + 50 * level + 100 <= xp) {
+    total += 5 * level * level + 50 * level + 100;
+    level += 1;
+  }
+  return level;
+}
+
+const span = (days: number): string => {
+  if (!Number.isFinite(days)) return 'never at these rates';
+  if (days <= 1) return 'the first day';
+  if (days < 14) return `after ${days} days`;
+  if (days < 84) return `after ${Math.round(days / 7)} weeks`;
+  if (days < 730) return `after ${Math.round(days / 30)} months`;
+  return `after ${Math.round(days / 365)} years`;
+};
+
+function Toggle({
+  title,
+  description,
+  checked,
+  onChange,
+}: {
+  title: string;
+  description: React.ReactNode;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className="dx-toggle">
+      <div>
+        <p>{title}</p>
+        <p className="dx-hint">{description}</p>
+      </div>
+      <Switch checked={checked} onChange={onChange} label={title} />
+    </div>
+  );
+}
 
 export function LevelingForm({
   guildId,
@@ -42,6 +90,7 @@ export function LevelingForm({
   const [config, setConfig] = useState<LevelingConfig>(initial);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
+  const [days, setDays] = useState(14);
 
   function update<K extends keyof LevelingConfig>(key: K, value: LevelingConfig[K]): void {
     setConfig((prev) => ({ ...prev, [key]: value }));
@@ -77,65 +126,106 @@ export function LevelingForm({
     });
   }
 
-  return (
-    <div className="flex flex-col gap-4">
-      <SettingsSection
-        title="XP Rates"
-        description="How much XP members earn from messages and voice activity."
-      >
-        <div className="grid max-w-2xl gap-5 sm:grid-cols-2">
-          <Field label="XP per message (min)">
-            <input
-              type="number"
-              min={0}
-              className={inputClass}
-              value={config.textXpMin}
-              onChange={(e) => update('textXpMin', clampInt(e.target.value, 0, 15))}
-            />
-          </Field>
-          <Field label="XP per message (max)" hint="Kept ≥ minimum.">
-            <input
-              type="number"
-              min={0}
-              className={inputClass}
-              value={config.textXpMax}
-              onChange={(e) => update('textXpMax', clampInt(e.target.value, 0, 25))}
-            />
-          </Field>
-          <Field
-            label="Message cooldown (seconds)"
-            hint="Minimum gap between XP awards per member."
-          >
-            <input
-              type="number"
-              min={0}
-              className={inputClass}
-              value={config.xpCooldownSeconds}
-              onChange={(e) => update('xpCooldownSeconds', clampInt(e.target.value, 0, 60))}
-            />
-          </Field>
-          <Field label="Voice XP per minute" hint="XP earned per minute in voice (0 disables).">
-            <input
-              type="number"
-              min={0}
-              className={inputClass}
-              value={config.voiceXpPerMinute}
-              onChange={(e) => update('voiceXpPerMinute', clampInt(e.target.value, 0, 10))}
-            />
-          </Field>
-        </div>
-      </SettingsSection>
+  const perDay =
+    (DAY_MESSAGES * (config.textXpMin + Math.max(config.textXpMin, config.textXpMax))) / 2 +
+    DAY_VOICE_MINUTES * config.voiceXpPerMinute;
+  const daysTo = (level: number): number =>
+    perDay > 0 ? Math.ceil(xpFor(level) / perDay) : Number.POSITIVE_INFINITY;
+  const chatterLevel = levelAt(days * perDay);
 
-      <SettingsSection
-        title="Level-Up Announcements"
-        description={`Where and how ${BRAND.name} celebrates a member reaching a new level.`}
-      >
-        <div className="flex flex-col gap-5">
-          <div className="max-w-md">
-            <Field label="Announce level-ups">
-              <div className="relative">
+  const rewarded = config.rewards.filter((r) => r.roleId).map((r) => Math.min(r.level, LEVEL_CAP));
+  const steps = [...new Set([...rewarded, 1, 5, 10, 20, 30])]
+    .sort((x, y) => x - y)
+    .filter((level, _, all) => all.length <= 8 || rewarded.includes(level) || level === 1);
+  const perch = [...steps].reverse().find((level) => level <= chatterLevel);
+
+  const fills: Fills = Object.fromEntries(LEVEL_PLACEHOLDERS.map((p) => [p.token, p.sample]));
+  const announceWhere =
+    config.announce === 'CHANNEL'
+      ? (channels.find((c) => c.id === config.announceChannelId)?.name ?? 'no channel picked')
+      : 'wherever they were chatting';
+
+  const rate = (
+    label: string,
+    key: 'textXpMin' | 'textXpMax' | 'xpCooldownSeconds' | 'voiceXpPerMinute',
+    fallback: number,
+    hint?: string,
+  ) => (
+    <Field label={label} hint={hint}>
+      <input
+        type="number"
+        min={0}
+        className={inputClass}
+        value={config[key]}
+        onChange={(e) => update(key, clampInt(e.target.value, 0, fallback))}
+      />
+    </Field>
+  );
+
+  return (
+    <div className="dx-page">
+      <section className="n-card dx-journey" aria-label="XP rates">
+        <div>
+          <h2>
+            After <em>{days === 1 ? '1 day' : `${days} days`}</em>, an ordinary chatter is{' '}
+            <em>level {chatterLevel}</em>.
+          </h2>
+          <p>
+            About {Math.round(perDay).toLocaleString('en-US')} XP a day, counting {DAY_MESSAGES}{' '}
+            messages past the cooldown and {DAY_VOICE_MINUTES} minutes in voice.
+          </p>
+          <input
+            type="range"
+            className="n-range"
+            min={1}
+            max={120}
+            value={days}
+            aria-label="Move through time, in days"
+            style={{ ['--v' as string]: `${((days - 1) / 119) * 100}%` }}
+            onChange={(e) => setDays(Number(e.target.value))}
+          />
+          <ol className="dx-ladder">
+            {steps.map((level) => {
+              const roleId = config.rewards.find((r) => r.level === level && r.roleId)?.roleId;
+              return (
+                <li key={level} data-reached={level <= chatterLevel}>
+                  <span className="dx-perch" aria-hidden="true">
+                    <Art n="pad" />
+                    {level === perch && <Art n="frog" mood="happy" />}
+                  </span>
+                  <b>Level {level}</b>
+                  <span>{span(daysTo(level))}</span>
+                  {roleId && (
+                    <span className="n-badge is-good">
+                      {roles.find((r) => r.id === roleId)?.name ?? 'Role'}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+        <div className="dx-rates">
+          {rate('XP per message (min)', 'textXpMin', 15)}
+          {rate('XP per message (max)', 'textXpMax', 25, 'Kept ≥ minimum.')}
+          {rate('Message cooldown (seconds)', 'xpCooldownSeconds', 60, 'Gap between awards.')}
+          {rate('Voice XP per minute', 'voiceXpPerMinute', 10, '0 turns voice XP off.')}
+        </div>
+      </section>
+
+      <div className="dx-split">
+        <div className="dx-col">
+          <section className="n-card" aria-label="Level-up announcements">
+            <div className="dx-head">
+              <div>
+                <h2 className="n-h2">When someone levels up</h2>
+                <p>Where and how {BRAND.name} celebrates it.</p>
+              </div>
+            </div>
+            <div className="dx-form">
+              <Field label="Announce level-ups">
                 <select
-                  className={selectClass}
+                  className={inputClass}
                   value={config.announce}
                   onChange={(e) => update('announce', e.target.value as LevelingConfig['announce'])}
                 >
@@ -145,196 +235,159 @@ export function LevelingForm({
                     </option>
                   ))}
                 </select>
-                <SelectChevron />
-              </div>
-            </Field>
-          </div>
-          {config.announce === 'CHANNEL' && (
-            <div className="max-w-md">
-              <Field label="Announcement channel">
-                <ChannelSelect
-                  channels={channels}
-                  only="text"
-                  placeholder="None"
-                  selected={config.announceChannelId ? [config.announceChannelId] : []}
-                  onChange={(ids) => update('announceChannelId', ids[0] ?? null)}
-                />
               </Field>
+              {config.announce === 'CHANNEL' && (
+                <Field label="Announcement channel">
+                  <ChannelSelect
+                    channels={channels}
+                    only="text"
+                    placeholder="None"
+                    selected={config.announceChannelId ? [config.announceChannelId] : []}
+                    onChange={(ids) => update('announceChannelId', ids[0] ?? null)}
+                  />
+                </Field>
+              )}
+              {config.announce !== 'OFF' && (
+                <>
+                  <Field label="Level-up message">
+                    <MessageComposer
+                      value={config.levelUpMessage}
+                      onChange={(v) => update('levelUpMessage', v)}
+                      placeholders={LEVEL_PLACEHOLDERS}
+                      rows={2}
+                      preview={false}
+                    />
+                  </Field>
+                  <DcChannel
+                    name={config.announce === 'DM' ? BRAND.name : announceWhere}
+                    dm={config.announce === 'DM'}
+                  >
+                    <DcMessage>
+                      <DcText text={config.levelUpMessage} fills={fills} />
+                    </DcMessage>
+                  </DcChannel>
+                </>
+              )}
             </div>
-          )}
-          {config.announce !== 'OFF' && (
-            <Field label="Level-up message">
-              <MessageComposer
-                value={config.levelUpMessage}
-                onChange={(v) => update('levelUpMessage', v)}
-                placeholders={LEVEL_PLACEHOLDERS}
-                rows={2}
+          </section>
+
+          <section className="n-card" aria-label="Rank card and leaderboard">
+            <div className="dx-form">
+              <Toggle
+                title="Enable rank cards"
+                description="/rank answers with a picture instead of text."
+                checked={config.cardEnabled}
+                onChange={(next) => update('cardEnabled', next)}
               />
-            </Field>
-          )}
-        </div>
-      </SettingsSection>
-
-      <SettingsSection
-        title="Rank Card & Leaderboard"
-        description="The /rank card and whether this server's leaderboard is publicly viewable."
-        defaultOpen={false}
-      >
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
-            <div>
-              <p className="text-sm text-[var(--color-fg)]">Enable rank cards</p>
-              <p className="text-xs text-[var(--color-fg-muted)]">
-                /rank renders a generated card instead of text.
-              </p>
+              <Toggle
+                title="Public leaderboard"
+                description={
+                  <>
+                    Anyone can view it at{' '}
+                    <a
+                      href={`/leaderboard/${guildId}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--color-accent)] underline"
+                    >
+                      /leaderboard/{guildId}
+                    </a>
+                    .
+                  </>
+                }
+                checked={config.publicLeaderboard}
+                onChange={(next) => update('publicLeaderboard', next)}
+              />
             </div>
-            <Switch
-              checked={config.cardEnabled}
-              onChange={(next) => update('cardEnabled', next)}
-              label="Enable rank cards"
-            />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
-            <div>
-              <p className="text-sm text-[var(--color-fg)]">Public leaderboard</p>
-              <p className="text-xs text-[var(--color-fg-muted)]">
-                Anyone can view the leaderboard at{' '}
-                <a
-                  href={`/leaderboard/${guildId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[var(--color-accent)] hover:underline"
-                >
-                  /leaderboard/{guildId}
-                </a>
-                .
-              </p>
+          </section>
+        </div>
+
+        <div className="dx-col">
+          <section className="n-card" aria-label="Level role rewards">
+            <div className="dx-head">
+              <div>
+                <h2 className="n-h2">Role rewards</h2>
+                <p>Grant a role when a member reaches a level.</p>
+              </div>
+              <button type="button" onClick={addReward} className={buttonClass('secondary', 'sm')}>
+                <Plus aria-hidden className="h-4 w-4" /> Add reward
+              </button>
             </div>
-            <Switch
-              checked={config.publicLeaderboard}
-              onChange={(next) => update('publicLeaderboard', next)}
-              label="Public leaderboard"
-            />
-          </div>
-        </div>
-      </SettingsSection>
-
-      <SettingsSection
-        title="XP Restrictions"
-        description="Roles and channels that earn no XP (e.g. bots, spam, or command channels)."
-        defaultOpen={false}
-      >
-        <div className="grid max-w-2xl gap-5 sm:grid-cols-2">
-          <Field label="No-XP roles">
-            <RoleSelect
-              roles={roles}
-              multiple
-              selected={config.noXpRoleIds}
-              onChange={(ids) => update('noXpRoleIds', ids)}
-            />
-          </Field>
-          <Field label="No-XP channels">
-            <ChannelSelect
-              channels={channels}
-              multiple
-              only="text"
-              selected={config.noXpChannelIds}
-              onChange={(ids) => update('noXpChannelIds', ids)}
-            />
-          </Field>
-        </div>
-      </SettingsSection>
-
-      <SettingsSection
-        title="Level Role Rewards"
-        description="Grant a role when a member reaches a level."
-        defaultOpen={false}
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
             {config.rewards.length === 0 && (
-              <p className="text-sm text-[var(--color-fg-muted)]">
-                No rewards yet. Add one to grant roles by level.
-              </p>
+              <p className="dx-form dx-hint">No rewards yet. Add one to grant roles by level.</p>
             )}
             {config.rewards.map((reward, index) => (
-              <div
-                key={index}
-                className="flex flex-wrap items-end gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-3"
-              >
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-[var(--color-fg-muted)]">At level</span>
-                  <input
-                    type="number"
-                    min={1}
-                    className={`${inputClass} w-24`}
-                    value={reward.level}
-                    onChange={(e) => patchReward(index, { level: clampInt(e.target.value, 1, 1) })}
-                  />
-                </label>
-                <label className="flex min-w-[200px] flex-1 flex-col gap-1.5">
-                  <span className="text-xs font-medium text-[var(--color-fg-muted)]">Grant role</span>
-                  <RoleSelect
-                    roles={roles}
-                    placeholder="Select a role…"
-                    selected={reward.roleId ? [reward.roleId] : []}
-                    onChange={(ids) => patchReward(index, { roleId: ids[0] ?? '' })}
-                  />
-                </label>
+              <div key={index} className="dx-reward">
+                <input
+                  type="number"
+                  min={1}
+                  className={inputClass}
+                  aria-label="At level"
+                  title="At level"
+                  value={reward.level}
+                  onChange={(e) => patchReward(index, { level: clampInt(e.target.value, 1, 1) })}
+                />
+                <RoleSelect
+                  roles={roles}
+                  placeholder="Select a role…"
+                  selected={reward.roleId ? [reward.roleId] : []}
+                  onChange={(ids) => patchReward(index, { roleId: ids[0] ?? '' })}
+                />
                 <button
                   type="button"
                   onClick={() => removeReward(index)}
-                  className={buttonClass('secondary', 'sm', 'hover:border-[var(--color-danger)]/40 hover:text-[var(--color-danger)]')}
+                  className="n-btn n-btn-icon"
+                  aria-label={`Remove the level ${reward.level} reward`}
                 >
-                  <Trash2 className="h-3.5 w-3.5" /> Remove
+                  <Trash2 aria-hidden className="h-4 w-4" />
                 </button>
+                <p className="dx-hint">
+                  Level {reward.level}: {xpFor(reward.level).toLocaleString('en-US')} XP, reached{' '}
+                  {span(daysTo(reward.level))}.
+                </p>
               </div>
             ))}
-            <button
-              type="button"
-              onClick={addReward}
-              className={buttonClass('secondary', 'md', 'w-fit')}
-            >
-              <Plus className="h-4 w-4" /> Add reward
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
-            <div>
-              <p className="text-sm text-[var(--color-fg)]">Stack reward roles</p>
-              <p className="text-xs text-[var(--color-fg-muted)]">Keep lower roles instead of replacing them.</p>
+            <div className="dx-form">
+              <Toggle
+                title="Stack reward roles"
+                description="Keep lower roles instead of replacing them."
+                checked={config.roleRewardStack}
+                onChange={(next) => update('roleRewardStack', next)}
+              />
             </div>
-            <Switch
-              checked={config.roleRewardStack}
-              onChange={(next) => update('roleRewardStack', next)}
-              label="Stack reward roles"
-            />
-          </div>
+          </section>
+
+          <section className="n-card" aria-label="XP restrictions">
+            <div className="dx-head">
+              <div>
+                <h2 className="n-h2">No XP here</h2>
+                <p>Good for bots, spam and command channels.</p>
+              </div>
+            </div>
+            <div className="dx-form">
+              <Field label="No-XP roles">
+                <RoleSelect
+                  roles={roles}
+                  multiple
+                  selected={config.noXpRoleIds}
+                  onChange={(ids) => update('noXpRoleIds', ids)}
+                />
+              </Field>
+              <Field label="No-XP channels">
+                <ChannelSelect
+                  channels={channels}
+                  multiple
+                  only="text"
+                  selected={config.noXpChannelIds}
+                  onChange={(ids) => update('noXpChannelIds', ids)}
+                />
+              </Field>
+            </div>
+          </section>
         </div>
-      </SettingsSection>
-
-      <div className="pt-1">
-        <SaveBar pending={pending} status={status} onSave={save} />
       </div>
-    </div>
-  );
-}
 
-function SelectChevron() {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 20 20"
-      fill="none"
-      className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-fg-muted)]"
-    >
-      <path
-        d="M6 8l4 4 4-4"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+      <SaveBar pending={pending} status={status} onSave={save} />
+    </div>
   );
 }

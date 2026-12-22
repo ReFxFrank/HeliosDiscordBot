@@ -22,12 +22,14 @@ export default async function TicketsConfigPage({ params }: { params: Promise<{ 
   const initial = ticketsConfigSchema.parse(row?.config ?? {});
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Tickets"
         description={
           <>
-            Private support channels: ticket types, opening questions, claiming, transcripts and auto-close. <span className="font-mono text-[var(--color-fg-subtle)]">{openCount} open</span>
+            Private support channels: ticket types, opening questions, claiming, transcripts and
+            auto-close.{' '}
+            <span className="font-mono text-[var(--color-fg-subtle)]">{openCount} open</span>
           </>
         }
       />

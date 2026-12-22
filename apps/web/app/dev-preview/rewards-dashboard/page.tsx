@@ -27,7 +27,14 @@ const config = (siteOn: boolean) =>
       viewerSite: siteOn,
       pricing: { vipDiscount: 20, modsFree: true },
       rewards: [
-        { id: 'hydrate', title: 'Hydrate🫗', command: 'hydrate', cost: 250, cooldown: 300, allowWeb: true },
+        {
+          id: 'hydrate',
+          title: 'Hydrate🫗',
+          command: 'hydrate',
+          cost: 250,
+          cooldown: 300,
+          allowWeb: true,
+        },
         {
           id: 'survivor',
           title: 'Choose My Survivor!🔦',
@@ -117,10 +124,9 @@ export default async function RewardsDashboardPreview({
     >
       <div className="flex flex-col gap-5">
         <PageHeader title="Rewards">
-          Things viewers redeem with Ribbits by typing a command in chat, like channel point rewards.
-          Redemptions wait here until you mark them done or refund them.
+          Things viewers redeem with Ribbits by typing a command in chat, like channel point
+          rewards. Redemptions wait here until you mark them done or refund them.
         </PageHeader>
-        <RewardsQueue guildId={GUILD_ID} currency="Ribbits" pending={pending} pendingTotal={3} recent={recent} />
         <RewardsEditor
           guildId={GUILD_ID}
           config={settings}
@@ -128,6 +134,16 @@ export default async function RewardsDashboardPreview({
           siteUrl="https://thesleepyfroggo.com/rewards"
           siteAccess={access}
           overlayUrl={`http://localhost:3107/overlay/rewards/${GUILD_ID}-previewpreviewpreviewpreviewprev`}
+          waiting={3}
+          queue={
+            <RewardsQueue
+              guildId={GUILD_ID}
+              currency="Ribbits"
+              pending={pending}
+              pendingTotal={3}
+              recent={recent}
+            />
+          }
         />
       </div>
     </DashboardShell>

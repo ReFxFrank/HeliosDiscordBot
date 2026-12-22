@@ -1,10 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import {
-  RewardAlertCard,
-  type RewardAlertCardData,
-} from '../../../components/twitch/reward-alert-card';
+import type { RewardAlertCardData } from '../../../components/twitch/reward-alert-card';
+import { RewardSticker } from '../../../components/twitch/reward-sticker';
 import {
   REWARD_ALERTS_SOURCE_SIZE,
   REWARD_ALERT_GAP_MS,
@@ -74,7 +72,7 @@ export function RewardAlertReplay({
         }}
       >
         {alert && shown && (
-          <RewardAlertCard
+          <RewardSticker
             key={`${run}-${shown.index}`}
             alert={alert}
             leaving={shown.leaving}

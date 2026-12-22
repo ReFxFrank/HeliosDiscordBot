@@ -8,7 +8,7 @@ export default async function TwitchTimersPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const { config } = await loadTwitchPage(id);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Timers">
         Messages posted on a schedule, with separate intervals for live and offline. A turn is
         skipped when chat has been too quiet.

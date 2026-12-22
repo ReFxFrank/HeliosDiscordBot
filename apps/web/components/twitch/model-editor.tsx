@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Loader2, Play, Plus } from 'lucide-react';
+import { Loader2, Play, Plus, Trash2 } from 'lucide-react';
 import {
   TWITCH_MODEL_ACTIONS_MAX,
   TWITCH_MODEL_EXPRESSION_MODES,
@@ -23,7 +23,11 @@ import { Field, inputClass, SaveDock } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { buttonClass } from '../ui/button';
 import { EmptyState } from '../ui/empty-state';
-import { ItemCard, NumberInput, PermissionSelect, ToggleRow, newId, useSection } from './ui';
+import { PageHeader } from '../ui/page-header';
+import { HeadSwitch } from './head-switch';
+import { ModelStage } from './model-stage';
+import './model.css';
+import { NumberInput, PermissionSelect, newId, useSection } from './ui';
 import { bonkStatusRefreshMs } from './bonk-form';
 import {
   MODEL_EXPRESSION_MODE_LABELS,
@@ -125,8 +129,8 @@ function ActionEditor({
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid gap-3 md:grid-cols-[1fr_1.4fr]">
+    <div className="grid items-start gap-4 xl:grid-cols-2">
+      <GlassCard className="flex flex-col gap-4 p-5">
         <Field label="Name" hint="Shown here and on the public commands page.">
           <input
             className={inputClass}
@@ -188,78 +192,104 @@ function ActionEditor({
             </span>
           )}
         </div>
-      </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="What it is">
-          <select
-            className={inputClass}
-            value={action.kind}
-            onChange={(e) => patch({ kind: e.target.value as TwitchModelActionKind })}
-          >
-            {TWITCH_MODEL_ACTION_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
-                {MODEL_KIND_LABELS[kind]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {action.kind === 'expression' && (
-          <Field label="Expression">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="What it is">
             <select
               className={inputClass}
-              value={action.expression.mode}
-              onChange={(e) =>
-                patch({
-                  expression: {
-                    ...action.expression,
-                    mode: e.target.value as TwitchModelExpressionMode,
-                  },
-                })
-              }
+              value={action.kind}
+              onChange={(e) => patch({ kind: e.target.value as TwitchModelActionKind })}
             >
-              {TWITCH_MODEL_EXPRESSION_MODES.map((mode) => (
-                <option key={mode} value={mode}>
-                  {MODEL_EXPRESSION_MODE_LABELS[mode]}
+              {TWITCH_MODEL_ACTION_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {MODEL_KIND_LABELS[kind]}
                 </option>
               ))}
             </select>
           </Field>
-        )}
-        {action.kind !== 'expression' && (
-          <Field
-            label="Length (seconds)"
-            hint="How long it plays. The next action waits this long, so they never stack."
-          >
-            <input
-              type="number"
-              className={inputClass}
-              value={Number.isFinite(action.length) ? action.length : ''}
-              min={0.5}
-              max={60}
-              step={0.5}
-              onChange={(e) =>
-                patch({ length: e.target.value === '' ? Number.NaN : Number(e.target.value) })
-              }
-            />
-          </Field>
-        )}
-        {action.kind === 'expression' && action.expression.mode === 'timed' && (
-          <Field
-            label="Switch back after (s)"
-            hint="Interacts like Squeeze switch back off after these seconds, so they never stay on. A new trigger restarts the clock."
-          >
-            <NumberInput
-              value={action.expression.seconds}
-              min={1}
-              max={600}
-              onChange={(seconds) => patch({ expression: { ...action.expression, seconds } })}
-            />
-          </Field>
-        )}
-      </div>
+          {action.kind === 'expression' && (
+            <Field label="Expression">
+              <select
+                className={inputClass}
+                value={action.expression.mode}
+                onChange={(e) =>
+                  patch({
+                    expression: {
+                      ...action.expression,
+                      mode: e.target.value as TwitchModelExpressionMode,
+                    },
+                  })
+                }
+              >
+                {TWITCH_MODEL_EXPRESSION_MODES.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {MODEL_EXPRESSION_MODE_LABELS[mode]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {action.kind !== 'expression' && (
+            <Field
+              label="Length (seconds)"
+              hint="How long it plays. The next action waits this long, so they never stack."
+            >
+              <input
+                type="number"
+                className={inputClass}
+                value={Number.isFinite(action.length) ? action.length : ''}
+                min={0.5}
+                max={60}
+                step={0.5}
+                onChange={(e) =>
+                  patch({ length: e.target.value === '' ? Number.NaN : Number(e.target.value) })
+                }
+              />
+            </Field>
+          )}
+          {action.kind === 'expression' && action.expression.mode === 'timed' && (
+            <Field
+              label="Switch back after (s)"
+              hint="Interacts like Squeeze switch back off after these seconds, so they never stay on. A new trigger restarts the clock."
+            >
+              <NumberInput
+                value={action.expression.seconds}
+                min={1}
+                max={600}
+                onChange={(seconds) => patch({ expression: { ...action.expression, seconds } })}
+              />
+            </Field>
+          )}
+        </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="flex flex-wrap items-center gap-3 border-t border-[var(--color-line)] pt-3">
+          <button
+            type="button"
+            disabled={playing || !action.hotkey.name.trim()}
+            onClick={onPlay}
+            className={buttonClass('primary')}
+          >
+            {playing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Play className="h-4 w-4" aria-hidden />
+            )}
+            Play now
+          </button>
+          {result ? (
+            <span role="status" className={`text-xs ${TONE_TEXT[result.tone]}`}>
+              {result.message}
+            </span>
+          ) : (
+            <span className="text-xs text-[var(--color-fg-muted)]">
+              Plays it on stream with these choices, saved or not.
+            </span>
+          )}
+        </div>
+      </GlassCard>
+
+      <GlassCard className="flex flex-col gap-3 p-5">
+        <CardTitle title="What sets it off" />
         <TriggerBox
           title="Chat command"
           enabled={action.command.enabled}
@@ -366,32 +396,7 @@ function ActionEditor({
             onEnabled={(raids) => patch({ raids })}
           />
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3 border-t border-[var(--color-line)] pt-3">
-        <button
-          type="button"
-          disabled={playing || !action.hotkey.name.trim()}
-          onClick={onPlay}
-          className={buttonClass('secondary')}
-        >
-          {playing ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Play className="h-4 w-4" aria-hidden />
-          )}
-          Play now
-        </button>
-        {result ? (
-          <span role="status" className={`text-xs ${TONE_TEXT[result.tone]}`}>
-            {result.message}
-          </span>
-        ) : (
-          <span className="text-xs text-[var(--color-fg-muted)]">
-            Plays it on stream with the choices above, saved or not.
-          </span>
-        )}
-      </div>
+      </GlassCard>
     </div>
   );
 }
@@ -420,15 +425,32 @@ export function ModelEditor({
     guildId,
     'modelActions',
     config.modelActions,
-    (next) =>
-      modelActionsProblem(next) ??
-      twitchChatConfigProblems({ ...config, modelActions: next })[0] ??
-      null,
+    (next) => {
+      const problem =
+        modelActionsProblem(next) ??
+        twitchChatConfigProblems({ ...config, modelActions: next })[0] ??
+        null;
+      // Open the action it is about: the editor shows one at a time.
+      const bad = problem
+        ? next.actions.find(
+            (action) =>
+              modelActionsProblem({ ...next, actions: [action] }) === problem ||
+              problem.startsWith(`Model action “${action.label}”:`),
+          )
+        : undefined;
+      if (bad) {
+        setSelected(bad.id);
+        setTake(0);
+      }
+      return problem;
+    },
     prepareModelActions,
   );
   const [status, setStatus] = useState(initialStatus);
   const [now, setNow] = useState(() => Date.now());
-  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const [selected, setSelected] = useState<string | null>(null);
+  const [take, setTake] = useState(0);
+  const top = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   const [result, setResult] = useState<{ id: string; result: PlayResult } | null>(null);
 
@@ -475,8 +497,13 @@ export function ModelEditor({
   const addAction = (action: ModelAction) => {
     if (full) return;
     update((prev) => ({ ...prev, actions: [...prev.actions, action] }));
-    setOpen((ids) => new Set(ids).add(action.id));
+    setSelected(action.id);
+    setTake(0);
+    // The new one is edited up by the stage, which may be off screen.
+    top.current?.scrollIntoView({ block: 'nearest' });
   };
+  const current =
+    value.actions.find((action) => action.id === selected) ?? value.actions[0] ?? null;
 
   const [resetting, setResetting] = useState(false);
   const [resetResult, setResetResult] = useState<PlayResult | null>(null);
@@ -505,7 +532,158 @@ export function ModelEditor({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="pg-model">
+      <PageHeader
+        title="Model"
+        description="Let chat and channel events play your VTube Studio model’s animations and expressions. It presses the model’s hotkeys through the Bonk overlay, so your keybinds don’t matter."
+        actions={
+          <>
+            <HeadSwitch
+              label="Only while live"
+              checked={value.liveOnly}
+              onChange={(liveOnly) => set('liveOnly', liveOnly)}
+            />
+            <HeadSwitch
+              label="Model actions"
+              checked={value.enabled}
+              onChange={(enabled) => set('enabled', enabled)}
+            />
+          </>
+        }
+      />
+      {value.liveOnly && (
+        <p className="-mt-4 text-xs text-[var(--color-fg-muted)]">
+          While offline, commands are refused (and not charged) and events are ignored. Play buttons
+          always work.
+        </p>
+      )}
+
+      {(!moduleEnabled || !value.enabled) && (
+        <p className="rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/10 px-3 py-2 text-sm text-[var(--color-warning)]">
+          {!moduleEnabled
+            ? 'The Twitch chat bot is turned off on the Overview page, so chat and channel events can’t play anything. Play buttons still work.'
+            : 'Model actions are turned off at the top, so chat and channel events can’t play anything. Turn them on and save when you’re ready. Play buttons still work.'}
+        </p>
+      )}
+
+      <div ref={top} className="scroll-mt-24">
+        <GlassCard className="grid overflow-hidden lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          <ModelStage
+            key={current?.id ?? 'none'}
+            action={current}
+            currency={currency}
+            take={take}
+          />
+          <div className="flex min-w-0 flex-col border-t border-[var(--color-line)] lg:border-t-0 lg:border-l">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-4 py-3">
+              <h2 className="text-base font-semibold text-[var(--color-fg)]">
+                {value.actions.filter((action) => action.enabled).length} of {value.actions.length}{' '}
+                on
+              </h2>
+              <button
+                type="button"
+                disabled={full}
+                onClick={() => addAction(blankModelAction(newId('act')))}
+                className={buttonClass('secondary', 'sm')}
+              >
+                <Plus className="h-4 w-4" aria-hidden /> Add an action
+              </button>
+              {full && (
+                <span className="text-xs text-[var(--color-fg-muted)]">
+                  {TWITCH_MODEL_ACTIONS_MAX} actions at most.
+                </span>
+              )}
+            </div>
+            {value.actions.length === 0 ? (
+              <EmptyState
+                compact
+                title="No actions yet"
+                description="Add the suggestions below, a hotkey from the list, or one by hand."
+              />
+            ) : (
+              <ul className="cast">
+                {value.actions.map((action) => {
+                  const name = action.label || 'New action';
+                  return (
+                    <li key={action.id} className="part" data-on={action.id === current?.id}>
+                      <button
+                        type="button"
+                        aria-pressed={action.id === current?.id}
+                        onClick={() => {
+                          setSelected(action.id);
+                          setTake(0);
+                        }}
+                      >
+                        <span
+                          className={`block truncate text-sm font-semibold ${action.enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-subtle)]'}`}
+                        >
+                          {name}
+                        </span>
+                        <span className="block truncate text-xs text-[var(--color-fg-muted)]">
+                          {modelActionSummary(action, currency)}
+                        </span>
+                      </button>
+                      <Switch
+                        checked={action.enabled}
+                        onChange={(enabled) =>
+                          patchAction(action.id, (prev) => ({ ...prev, enabled }))
+                        }
+                        label={`Enable ${name}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          // Its row goes: hand the focus to the next one, or the one before.
+                          const row = e.currentTarget.closest('li');
+                          (row?.nextElementSibling ?? row?.previousElementSibling)
+                            ?.querySelector('button')
+                            ?.focus();
+                          // The frog must not act out whichever action takes its place.
+                          if (action.id === current?.id) setTake(0);
+                          update((prev) => ({
+                            ...prev,
+                            actions: prev.actions.filter((entry) => entry.id !== action.id),
+                          }));
+                        }}
+                        aria-label={`Remove ${name}`}
+                        className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </GlassCard>
+      </div>
+
+      {current && (
+        <ActionEditor
+          key={current.id}
+          action={current}
+          hotkeys={hotkeys}
+          truncated={truncated}
+          modelName={model?.name ?? null}
+          currency={currency}
+          pointsOff={!config.points.enabled}
+          pointsHref={dash(guildId, '/twitch/points')}
+          playing={playing === current.id}
+          result={result?.id === current.id ? result.result : null}
+          onChange={(change) => patchAction(current.id, change)}
+          onPlay={() => {
+            setTake((n) => n + 1);
+            play(current.id, {
+              hotkey: { id: current.hotkey.id.trim(), name: current.hotkey.name.trim() },
+              kind: current.kind,
+              expression: current.expression,
+              length: current.length,
+            });
+          }}
+        />
+      )}
+
       <ModelStatusCard
         status={status}
         now={now}
@@ -515,14 +693,6 @@ export function ModelEditor({
         resetting={resetting}
         resetResult={resetResult}
       />
-
-      {(!moduleEnabled || !value.enabled) && (
-        <p className="rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/10 px-3 py-2 text-sm text-[var(--color-warning)]">
-          {!moduleEnabled
-            ? 'The Twitch chat bot is turned off on the Overview page, so chat and channel events can’t play anything. Play buttons still work.'
-            : 'Model actions are turned off below, so chat and channel events can’t play anything. Turn them on and save when you’re ready. Play buttons still work.'}
-        </p>
-      )}
 
       <ModelSuggestions
         rows={suggestions}
@@ -555,128 +725,39 @@ export function ModelEditor({
         }}
       />
 
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <ToggleRow
-          title="Model actions"
-          description="Let chat commands and channel events play your model’s animations and expressions."
-          checked={value.enabled}
-          onChange={(enabled) => set('enabled', enabled)}
-        />
-        <ToggleRow
-          title="Only while live"
-          description="Commands are refused (and not charged) and events are ignored while offline. Play buttons always work."
-          checked={value.liveOnly}
-          onChange={(liveOnly) => set('liveOnly', liveOnly)}
-        />
-        <div className="max-w-xs">
-          <Field
-            label="Channel cooldown (s)"
-            hint="Between any two action commands from anyone. 0 = none."
-          >
-            <NumberInput
-              value={value.globalCooldown}
-              min={0}
-              max={600}
-              onChange={(globalCooldown) => set('globalCooldown', globalCooldown)}
-            />
-          </Field>
-        </div>
-        <p className="text-xs text-[var(--color-fg-muted)]">
-          Works through the Bonk overlay in OBS, so it has to be open and allowed in VTube Studio
-          (set it up on the{' '}
-          <Link href={dash(guildId, '/twitch/bonk')} className="underline">
-            Bonk page
-          </Link>
-          ; Bonk itself can stay off). The keybinds you set in VTube Studio don’t matter: the
-          overlay presses the hotkey directly. Expressions like Hair off can switch back on their
-          own after a few seconds. Commands only charge {currency} when the overlay is open and
-          connected, and they don’t reply in chat unless something’s wrong.
-        </p>
-        {!broadcasterConnected && (
-          <p className="text-xs text-[var(--color-warning)]">
-            Connect the broadcaster on the{' '}
-            <Link href={dash(guildId, '/twitch')} className="underline">
-              Overview page
-            </Link>
-            : Twitch only tells the bot about cheers, subs and channel point rewards with the
-            streamer’s permission.
-          </p>
-        )}
-      </GlassCard>
-
-      <GlassCard className="flex flex-col gap-3 p-5">
-        <CardTitle
-          title="Actions"
-          hint="Each one presses a hotkey when any of its triggers happens. Several actions can share a reward."
-        />
-        {value.actions.length === 0 ? (
-          <EmptyState
-            compact
-            title="No actions yet"
-            description="Add the suggestions above, a hotkey from the list, or one by hand."
+      <GlassCard className="grid items-start gap-5 p-5 lg:grid-cols-[240px_1fr]">
+        <Field
+          label="Channel cooldown (s)"
+          hint="Between any two action commands from anyone. 0 = none."
+        >
+          <NumberInput
+            value={value.globalCooldown}
+            min={0}
+            max={600}
+            onChange={(globalCooldown) => set('globalCooldown', globalCooldown)}
           />
-        ) : (
-          <div className="flex flex-col gap-2">
-            {value.actions.map((action) => (
-              <ItemCard
-                key={action.id}
-                title={action.label || 'New action'}
-                subtitle={modelActionSummary(action, currency)}
-                enabled={action.enabled}
-                open={open.has(action.id)}
-                onToggle={() =>
-                  setOpen((ids) => {
-                    const next = new Set(ids);
-                    if (next.has(action.id)) next.delete(action.id);
-                    else next.add(action.id);
-                    return next;
-                  })
-                }
-                onEnabled={(enabled) => patchAction(action.id, (prev) => ({ ...prev, enabled }))}
-                onRemove={() =>
-                  update((prev) => ({
-                    ...prev,
-                    actions: prev.actions.filter((entry) => entry.id !== action.id),
-                  }))
-                }
-              >
-                <ActionEditor
-                  action={action}
-                  hotkeys={hotkeys}
-                  truncated={truncated}
-                  modelName={model?.name ?? null}
-                  currency={currency}
-                  pointsOff={!config.points.enabled}
-                  pointsHref={dash(guildId, '/twitch/points')}
-                  playing={playing === action.id}
-                  result={result?.id === action.id ? result.result : null}
-                  onChange={(change) => patchAction(action.id, change)}
-                  onPlay={() =>
-                    play(action.id, {
-                      hotkey: { id: action.hotkey.id.trim(), name: action.hotkey.name.trim() },
-                      kind: action.kind,
-                      expression: action.expression,
-                      length: action.length,
-                    })
-                  }
-                />
-              </ItemCard>
-            ))}
-          </div>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={full}
-            onClick={() => addAction(blankModelAction(newId('act')))}
-            className={buttonClass('secondary')}
-          >
-            <Plus className="h-4 w-4" aria-hidden /> Add an action
-          </button>
-          {full && (
-            <span className="text-xs text-[var(--color-fg-muted)]">
-              {TWITCH_MODEL_ACTIONS_MAX} actions at most.
-            </span>
+        </Field>
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-[var(--color-fg-muted)]">
+            Works through the Bonk overlay in OBS, so it has to be open and allowed in VTube Studio
+            (set it up on the{' '}
+            <Link href={dash(guildId, '/twitch/bonk')} className="underline">
+              Bonk page
+            </Link>
+            ; Bonk itself can stay off). The keybinds you set in VTube Studio don’t matter: the
+            overlay presses the hotkey directly. Expressions like Hair off can switch back on their
+            own after a few seconds. Commands only charge {currency} when the overlay is open and
+            connected, and they don’t reply in chat unless something’s wrong.
+          </p>
+          {!broadcasterConnected && (
+            <p className="text-xs text-[var(--color-warning)]">
+              Connect the broadcaster on the{' '}
+              <Link href={dash(guildId, '/twitch')} className="underline">
+                Overview page
+              </Link>
+              : Twitch only tells the bot about cheers, subs and channel point rewards with the
+              streamer’s permission.
+            </p>
           )}
         </div>
       </GlassCard>

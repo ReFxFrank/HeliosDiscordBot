@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition, type ReactNode } from 'react';
+import { useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import {
   TWITCH_MESSAGE_MAX,
@@ -156,9 +156,7 @@ export function TemplateInput({
         <div className="grid gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-3 sm:grid-cols-2">
           {groups.map(([group, variables]) => (
             <div key={group} className="flex flex-col gap-1">
-              <p className="text-xs font-medium text-[var(--color-fg-subtle)]">
-                {group}
-              </p>
+              <p className="text-xs font-medium text-[var(--color-fg-subtle)]">{group}</p>
               {variables.map((variable) => (
                 <button
                   key={variable.token}
@@ -169,7 +167,9 @@ export function TemplateInput({
                   <code className="shrink-0 text-xs text-[var(--color-accent)]">
                     {variable.token}
                   </code>
-                  <span className="truncate text-xs text-[var(--color-fg-muted)]">{variable.desc}</span>
+                  <span className="truncate text-xs text-[var(--color-fg-muted)]">
+                    {variable.desc}
+                  </span>
                 </button>
               ))}
             </div>
@@ -272,7 +272,7 @@ export function ItemCard({
           type="button"
           onClick={onToggle}
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 text-left max-sm:min-h-11 max-sm:flex-wrap max-sm:gap-y-0.5"
         >
           {open ? (
             <ChevronDown className="h-4 w-4 shrink-0 text-[var(--color-fg-muted)]" />
@@ -280,24 +280,32 @@ export function ItemCard({
             <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-fg-muted)]" />
           )}
           <span
-            className={`truncate font-mono text-sm ${enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-subtle)]'}`}
+            className={`truncate font-mono text-sm max-sm:max-w-[calc(100%-24px)] ${enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-subtle)]'}`}
           >
             {title}
           </span>
           {badge}
-          {subtitle && <span className="truncate text-xs text-[var(--color-fg-subtle)]">{subtitle}</span>}
+          {subtitle && (
+            <span className="truncate text-xs max-sm:basis-full max-sm:pl-6 text-[var(--color-fg-subtle)]">
+              {subtitle}
+            </span>
+          )}
         </button>
         <Switch checked={enabled} onChange={onEnabled} label={`Enable ${title}`} />
         <button
           type="button"
           onClick={onRemove}
           aria-label={`Remove ${title}`}
-          className="rounded-md p-1.5 text-[var(--color-fg-subtle)] hover:text-[var(--color-danger)]"
+          className="rounded-md p-1.5 text-[var(--color-fg-subtle)] hover:text-[var(--color-danger)] max-sm:p-3.5"
         >
           <Trash2 className="h-4 w-4" />
         </button>
       </div>
-      {open && <div className="flex flex-col gap-4 border-t border-[var(--color-line)] p-4">{children}</div>}
+      {open && (
+        <div className="flex flex-col gap-4 border-t border-[var(--color-line)] p-4">
+          {children}
+        </div>
+      )}
     </div>
   );
 }
@@ -333,13 +341,18 @@ export function useSection<S extends TwitchSection>(
   prepare?: (value: TwitchChatConfig[S]) => TwitchChatConfig[S],
 ) {
   const [value, setValue] = useState<TwitchChatConfig[S]>(initial);
+  /** What the server has: the save bar only follows the page while the value differs. */
+  const [stored, setStored] = useState<TwitchChatConfig[S]>(initial);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  /** Counts the changes, so a save knows whether more came while it ran. */
+  const edits = useRef(0);
 
   const update = (
     next: TwitchChatConfig[S] | ((prev: TwitchChatConfig[S]) => TwitchChatConfig[S]),
   ) => {
+    edits.current += 1;
     setValue(next);
     setStatus('idle');
     setError(null);
@@ -353,16 +366,29 @@ export function useSection<S extends TwitchSection>(
       setStatus('error');
       return;
     }
+    const edit = edits.current;
     startTransition(async () => {
-      const result = await saveTwitchSection(guildId, section, ready);
-      if (result.ok && prepare) setValue(ready);
-      setError(result.ok ? null : (result.error ?? 'Could not save.'));
-      setStatus(result.ok ? 'saved' : 'error');
+      try {
+        const result = await saveTwitchSection(guildId, section, ready);
+        // Something changed meanwhile isn't saved yet: keep it, and don't say it is.
+        const newer = edits.current !== edit;
+        if (result.ok) setStored(ready);
+        if (result.ok && prepare && !newer) setValue(ready);
+        setError(result.ok ? null : (result.error ?? 'Could not save.'));
+        setStatus(result.ok ? (newer ? 'idle' : 'saved') : 'error');
+      } catch {
+        setError('Couldn’t reach the dashboard. Try again in a moment.');
+        setStatus('error');
+      }
     });
   };
 
+  const changed = value !== stored && JSON.stringify(value) !== JSON.stringify(stored);
   const bar = (
-    <div className="flex flex-col gap-2 pt-1">
+    <div
+      className="flex flex-col gap-2 pt-1"
+      data-rest={!changed && status === 'idle' && !pending ? '' : undefined}
+    >
       {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
       <SaveBar pending={pending} status={status} onSave={save} />
     </div>

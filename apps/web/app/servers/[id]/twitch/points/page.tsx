@@ -7,18 +7,17 @@ import { linkHome } from '../../../../../lib/public-pages';
 import { loadTwitchPage } from '../../../../../lib/twitch-page';
 import { PointsEditor } from '../../../../../components/twitch/points-editor';
 import { PageHeader } from '../../../../../components/twitch/ui';
-import { GlassCard } from '../../../../../components/ui/glass-card';
 import { dashboardHref } from '../../../../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: ReactNode }) {
   return (
-    <GlassCard className="flex flex-col gap-0.5 p-4">
-      <span className="text-xs text-[var(--color-fg-muted)]">{label}</span>
-      <span className="text-2xl font-semibold tabular-nums text-[var(--color-fg)]">{value}</span>
-      {sub && <span className="text-xs text-[var(--color-fg-muted)]">{sub}</span>}
-    </GlassCard>
+    <div className="n-card n-stat">
+      <b>{value}</b>
+      <span>{label}</span>
+      {sub && <span className="n-hint">{sub}</span>}
+    </div>
   );
 }
 
@@ -36,10 +35,10 @@ export default async function TwitchPointsPage({ params }: { params: Promise<{ i
   const currency = config.points.name;
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader title="Points">
-        StreamElements-style loyalty points: viewers earn {currency} for watching and chatting, then
-        spend them on mini-games and raffles. The commands (!points, !gamble, !heist…) are listed on{' '}
+    <div className="flex flex-col gap-6">
+      <PageHeader title={currency.trim() || 'Points'}>
+        Viewers earn {currency} for watching and chatting, then spend them on games, raffles and
+        rewards. The commands (!points, !gamble, !heist…) are listed on{' '}
         <Link
           href={dashboardHref(id, '/twitch/defaults')}
           className="text-[var(--color-fg-secondary)] underline-offset-2 hover:underline"

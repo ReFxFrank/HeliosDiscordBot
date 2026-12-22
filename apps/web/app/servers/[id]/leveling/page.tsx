@@ -1,10 +1,11 @@
 import { prisma } from '@refx/database';
-import { levelingConfigSchema, xpProgress } from '@refx/shared';
+import { levelingConfigSchema } from '@refx/shared';
 import { guardGuildAccess } from '../../../../lib/auth-guards';
 import { getGuildEntities } from '../../../../lib/discord-guild';
 import { LevelingForm } from '../../../../components/leveling-form';
-import { EmptyState } from '../../../../components/ui/empty-state';
-import { GlassCard } from '../../../../components/ui/glass-card';
+import type { LeaderboardRow } from '../../../../components/leaderboard-list';
+import { MemberTable } from '../../../../components/discord/member-table';
+import { buttonClass } from '../../../../components/ui/button';
 import { PageHeader } from '../../../../components/ui/page-header';
 import { dashboardHref } from '../../../../lib/dashboard-paths';
 
@@ -23,56 +24,37 @@ export default async function LevelingConfigPage({ params }: { params: Promise<{
       where: { guildId: id },
       orderBy: { xp: 'desc' },
       take: 10,
-      select: { userId: true, xp: true },
+      select: {
+        userId: true,
+        xp: true,
+        username: true,
+        avatar: true,
+        messages: true,
+        voiceMinutes: true,
+      },
     }),
     getGuildEntities(id),
   ]);
   const initial = levelingConfigSchema.parse(row?.config ?? {});
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Leveling / XP"
-        description={
-          <>
-            Text XP, announcements, and role rewards.
-          </>
-        }
+        description={<>Text XP, announcements, and role rewards.</>}
       />
 
       <LevelingForm guildId={id} initial={initial} roles={roles} channels={channels} />
 
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-[var(--color-fg)]">Top members</h3>
-          <a
-            href={dashboardHref(id, '/leaderboard')}
-            className="text-xs font-medium text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]"
-          >
-            See full leaderboard →
+      <section className="flex flex-col gap-3" aria-label="Top members">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="n-h2">Top of the leaderboard</h2>
+          <a href={dashboardHref(id, '/leaderboard')} className={buttonClass('secondary', 'sm')}>
+            See full leaderboard
           </a>
         </div>
-        <GlassCard className="divide-y divide-[var(--color-line-soft)] p-0">
-          {top.length === 0 ? (
-            <EmptyState compact title="No XP earned yet" description="Members show up here once they start chatting." />
-          ) : (
-            top.map((entry, index) => {
-              const { level } = xpProgress(entry.xp);
-              return (
-                <div
-                  key={entry.userId}
-                  className="flex items-center justify-between px-4 py-2.5 text-sm"
-                >
-                  <span className="font-mono text-[var(--color-fg-subtle)]">#{index + 1}</span>
-                  <span className="font-mono text-[var(--color-fg-secondary)]">{entry.userId}</span>
-                  <span className="text-[var(--color-fg-secondary)]">Level {level}</span>
-                  <span className="font-mono text-[var(--color-fg-muted)]">{entry.xp.toLocaleString()} XP</span>
-                </div>
-              );
-            })
-          )}
-        </GlassCard>
-      </div>
+        <MemberTable rows={top as unknown as LeaderboardRow[]} />
+      </section>
     </div>
   );
 }

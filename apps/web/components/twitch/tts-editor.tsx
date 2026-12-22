@@ -34,6 +34,8 @@ import { TtsWebCard } from './tts-web-card';
 import { Badge, CopyField, NumberInput, ToggleRow, useSection } from './ui';
 import { buttonClass } from '../ui/button';
 import { useDashboardPath } from '../dashboard-links';
+import { PageHeader } from '../ui/page-header';
+import './tts.css';
 
 type Tts = TwitchChatConfig['tts'];
 
@@ -47,6 +49,23 @@ const FALLBACK_NAME =
   ttsVoiceInfo(TTS_FALLBACK_VOICE)?.label.split(' (')[0] ?? 'the built-in voice';
 const POLLY_VOICES = TWITCH_TTS_VOICES.filter((voice) => voice.provider === 'polly');
 const PIPER_VOICES = TWITCH_TTS_VOICES.filter((voice) => voice.provider === 'piper');
+
+const TABS = [
+  ['waiting', 'Waiting'],
+  ['voices', 'Voices'],
+  ['who', 'Who can use it'],
+  ['limits', 'Limits and filters'],
+  ['setup', 'Setup'],
+] as const;
+type TabId = (typeof TABS)[number][0];
+
+/** The tab holding the field a save problem names, so the save bar never points at a hidden one. */
+function tabOfProblem(problem: string): TabId {
+  if (/^(Speed|Volume)\b/.test(problem)) return 'voices';
+  if (/^(Longest|Queue size|Expire|Per-viewer|Up to \d|Blocked word)/.test(problem))
+    return 'limits';
+  return 'who';
+}
 
 /** A preview the server refused, with its readable reason. */
 class PreviewError extends Error {}
@@ -414,6 +433,10 @@ export function TtsEditor({
   queueUrl = null,
   siteAccess,
   queueModCheck,
+  status,
+  waiting,
+  waitingCount = 0,
+  footer,
 }: {
   guildId: string;
   config: TwitchChatConfig;
@@ -429,7 +452,22 @@ export function TtsEditor({
   siteAccess: ViewerSiteAccess;
   /** Whether the mods' approval page can tell who the mods are (the broadcaster token's mod scope). */
   queueModCheck: TtsModCheck;
+  /** What's connected, over the tabs. */
+  status?: ReactNode;
+  /** The Waiting tab: the queue as it is right now. */
+  waiting?: ReactNode;
+  waitingCount?: number;
+  footer?: ReactNode;
 }) {
+  const [tab, setTab] = useState<TabId>('waiting');
+  // Hidden, not unmounted: what was typed and a playing preview stay as they are.
+  const panel = (id: TabId) => ({
+    id: `tts-panel-${id}`,
+    role: 'tabpanel',
+    'aria-labelledby': `tts-tab-${id}`,
+    hidden: tab !== id,
+    className: 'tab-panel',
+  });
   const dash = useDashboardPath();
   const {
     value: tts,
@@ -439,7 +477,12 @@ export function TtsEditor({
     guildId,
     'tts',
     config.tts,
-    (next) => ttsProblem(next) ?? twitchChatConfigProblems({ ...config, tts: next })[0] ?? null,
+    (next) => {
+      const problem =
+        ttsProblem(next) ?? twitchChatConfigProblems({ ...config, tts: next })[0] ?? null;
+      if (problem) setTab(tabOfProblem(problem));
+      return problem;
+    },
     (next) => ({
       ...next,
       reward: { ...next.reward, title: next.reward.title.trim() },
@@ -493,488 +536,563 @@ export function TtsEditor({
     });
 
   return (
-    <div className="flex flex-col gap-4">
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <ToggleRow
-          title="Text to speech"
-          description="Read viewers’ messages aloud on stream through the OBS overlay below."
-          checked={tts.enabled}
-          onChange={(enabled) => set('enabled', enabled)}
-        />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="flex flex-col gap-2">
-            <Field label="Voice">
-              <select
-                className={inputClass}
-                value={tts.voice}
-                onChange={(e) => set('voice', e.target.value as TwitchTtsVoice)}
-              >
-                <optgroup label="Classic stream voices (Amazon Polly)">
-                  {POLLY_VOICES.map((voice) => (
-                    <option key={voice.id} value={voice.id}>
-                      {polly.configured
-                        ? voice.label
-                        : `${voice.label} (${polly.error ? 'turned off' : 'needs AWS key'})`}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Free built-in voices">
-                  {PIPER_VOICES.map((voice) => (
-                    <option key={voice.id} value={voice.id}>
-                      {voice.label}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </Field>
-            <PollyNote polly={polly} pollyChosen={ttsVoiceInfo(tts.voice)?.provider === 'polly'} />
-            <VoicePreview
-              guildId={guildId}
-              voice={tts.voice}
-              speed={tts.speed}
-              volume={tts.volume}
-              announceName={tts.announceName}
+    <div className="pg-voice">
+      <PageHeader
+        title="Text to speech"
+        description="Viewers’ messages are read aloud on your stream."
+        actions={
+          <label className="onoff">
+            {tts.enabled ? 'On' : 'Off'}
+            <Switch
+              checked={tts.enabled}
+              onChange={(enabled) => set('enabled', enabled)}
+              label="Text to speech"
             />
-          </div>
-          <Field label="Speed">
-            <Slider
-              label="Speed"
-              value={tts.speed}
-              min={0.7}
-              max={1.5}
-              step={0.05}
-              format={(v) => `${v.toFixed(2)}×`}
-              onChange={(speed) => set('speed', Math.round(speed * 100) / 100)}
-            />
-          </Field>
-          <Field label="Overlay volume">
-            <Slider
-              label="Overlay volume"
-              value={tts.volume}
-              min={0}
-              max={100}
-              step={1}
-              format={(v) => `${v}%`}
-              onChange={(volume) => set('volume', volume)}
-            />
-          </Field>
-          <Field label="Longest message (characters)" hint="Longer ones are cut at a word.">
-            <NumberInput
-              value={tts.maxChars}
-              min={20}
-              max={TWITCH_TTS_MAX_CHARS}
-              onChange={(maxChars) => set('maxChars', maxChars)}
-            />
-          </Field>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <ToggleRow
-            title="Say who sent it"
-            description="Reads “name says:” first, so nobody can pretend to be someone else."
-            checked={tts.announceName}
-            onChange={(announceName) => set('announceName', announceName)}
-          />
-          <ToggleRow
-            title="Only while live"
-            description="Messages are refused (and refunded) while offline. Tests always work."
-            checked={tts.liveOnly}
-            onChange={(liveOnly) => set('liveOnly', liveOnly)}
-          />
-          <ToggleRow
-            title="Mods approve each message"
-            description="New messages wait in the list above, and on the mod approval page, until someone approves them."
-            checked={tts.requireApproval}
-            onChange={(requireApproval) => set('requireApproval', requireApproval)}
-          />
-          <ToggleRow
-            title="Read other languages"
-            description={`Messages in ${TWITCH_TTS_LANGUAGE_NAMES} are read by an Amazon Polly voice that speaks them, after your voice says the name (they count toward the Polly limit). ${
-              polly.configured
-                ? 'Off: your voice reads them, and English voices can’t, so they come out silent or garbled.'
-                : polly.error
-                  ? `Amazon Polly is off on this server: ${polly.error}. Until then your voice reads them, silent or garbled.`
-                  : 'This needs an AWS key on this server; until then your voice reads them, silent or garbled.'
-            }`}
-            checked={tts.otherLanguages}
-            onChange={(otherLanguages) => set('otherLanguages', otherLanguages)}
-          />
-        </div>
-        {tts.requireApproval &&
-          queueUrl &&
-          // The page itself only opens with TTS on and the viewer website switched on.
-          (ttsQueueOpen({ channel: config.channel, rewards: config.rewards, tts }) ? (
-            <CopyField
-              label="Mod approval page"
-              value={queueUrl}
-              hint={`Share this with your mods. They sign in with Twitch there to listen to, approve or reject messages before they play. Only you and your Twitch mods can use it.${
-                queueModCheck === 'ok'
-                  ? ''
-                  : queueModCheck === 'reconnect'
-                    ? ' Until you reconnect the broadcaster on the Overview page, only you can (mods can’t be checked yet).'
-                    : ' Connect the broadcaster on the Overview page first: until then nobody can use it.'
-              }`}
-            />
-          ) : (
-            <p className="text-xs text-[var(--color-fg-muted)]">
-              {!config.rewards.viewerSite
-                ? 'Switch on the viewer website on the Rewards page to give your mods an approval page. Until then, messages wait in the list above.'
-                : 'Switch on TTS (and save) to give your mods an approval page.'}
-            </p>
-          ))}
-      </GlassCard>
+          </label>
+        }
+      />
+      {status}
 
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <CardTitle
-          title="What triggers it"
-          hint="Turn on any mix. Every trigger shares the limits and filters below."
-        />
-        <div className="grid gap-3 lg:grid-cols-2">
-          <TriggerCard
-            title="!tts command"
-            enabled={tts.command.enabled}
-            onEnabled={(enabled) => patch('command', { enabled })}
+      <div
+        className="n-tabs"
+        role="tablist"
+        aria-label="Text to speech"
+        onKeyDown={(e) => {
+          const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+          // The page's motion layer also moves tabs with the arrows: don't step a second time.
+          if (!step || e.defaultPrevented) return;
+          e.preventDefault();
+          const index = TABS.findIndex(([id]) => id === tab);
+          const [id] = TABS[(index + step + TABS.length) % TABS.length] ?? TABS[0];
+          setTab(id);
+          document.getElementById(`tts-tab-${id}`)?.focus();
+        }}
+      >
+        <span className="marker" data-marker="on" aria-hidden />
+        {TABS.map(([id, name]) => (
+          <button
+            key={id}
+            id={`tts-tab-${id}`}
+            type="button"
+            className="n-tab"
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls={`tts-panel-${id}`}
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => setTab(id)}
           >
-            <Usage
-              items={['!tts hello chat', '!tts skip', '!tts pause', '!tts resume', '!tts clear']}
-            />
-            <p className="text-xs text-[var(--color-fg-muted)]">
-              Viewers pay with loyalty points; mods can skip, pause, resume or clear. Permission and
-              cooldown are on{' '}
-              <Link
-                href={dash(guildId, '/twitch/defaults')}
-                className="text-[var(--color-fg-secondary)] hover:underline"
-              >
-                Default Commands
-              </Link>
-              .
-            </p>
-            <Field label={`Cost (${currency})`} hint="0 = free. Refunded if it’s never read.">
-              <NumberInput
-                value={tts.command.cost}
-                min={0}
-                max={TWITCH_POINTS_MAX}
-                onChange={(cost) => patch('command', { cost })}
+            {name}
+            {id === 'waiting' && waitingCount > 0 && (
+              <span className="n-badge num">{waitingCount}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      <div {...panel('waiting')}>{waiting}</div>
+
+      <div {...panel('voices')}>
+        <GlassCard className="flex flex-col gap-4 p-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="flex flex-col gap-2">
+              <Field label="Voice">
+                <select
+                  className={inputClass}
+                  value={tts.voice}
+                  onChange={(e) => set('voice', e.target.value as TwitchTtsVoice)}
+                >
+                  <optgroup label="Classic stream voices (Amazon Polly)">
+                    {POLLY_VOICES.map((voice) => (
+                      <option key={voice.id} value={voice.id}>
+                        {polly.configured
+                          ? voice.label
+                          : `${voice.label} (${polly.error ? 'turned off' : 'needs AWS key'})`}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Free built-in voices">
+                    {PIPER_VOICES.map((voice) => (
+                      <option key={voice.id} value={voice.id}>
+                        {voice.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </Field>
+              <PollyNote
+                polly={polly}
+                pollyChosen={ttsVoiceInfo(tts.voice)?.provider === 'polly'}
+              />
+              <VoicePreview
+                guildId={guildId}
+                voice={tts.voice}
+                speed={tts.speed}
+                volume={tts.volume}
+                announceName={tts.announceName}
+              />
+            </div>
+            <Field label="Speed">
+              <Slider
+                label="Speed"
+                value={tts.speed}
+                min={0.7}
+                max={1.5}
+                step={0.05}
+                format={(v) => `${v.toFixed(2)}×`}
+                onChange={(speed) => set('speed', Math.round(speed * 100) / 100)}
               />
             </Field>
-            {pointsOff && tts.command.cost > 0 && (
-              <p className="text-xs text-[var(--color-warning)]">
-                Loyalty points are off. Turn them on on the{' '}
-                <Link href={dash(guildId, '/twitch/points')} className="underline">
-                  Points page
-                </Link>{' '}
-                or set the cost to 0.
-              </p>
-            )}
-          </TriggerCard>
+            <Field label="Overlay volume">
+              <Slider
+                label="Overlay volume"
+                value={tts.volume}
+                min={0}
+                max={100}
+                step={1}
+                format={(v) => `${v}%`}
+                onChange={(volume) => set('volume', volume)}
+              />
+            </Field>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <ToggleRow
+              title="Say who sent it"
+              description="Reads “name says:” first, so nobody can pretend to be someone else."
+              checked={tts.announceName}
+              onChange={(announceName) => set('announceName', announceName)}
+            />
+            <ToggleRow
+              title="Read other languages"
+              description={`Messages in ${TWITCH_TTS_LANGUAGE_NAMES} are read by an Amazon Polly voice that speaks them, after your voice says the name (they count toward the Polly limit). ${
+                polly.configured
+                  ? 'Off: your voice reads them, and English voices can’t, so they come out silent or garbled.'
+                  : polly.error
+                    ? `Amazon Polly is off on this server: ${polly.error}. Until then your voice reads them, silent or garbled.`
+                    : 'This needs an AWS key on this server; until then your voice reads them, silent or garbled.'
+              }`}
+              checked={tts.otherLanguages}
+              onChange={(otherLanguages) => set('otherLanguages', otherLanguages)}
+            />
+          </div>
+        </GlassCard>
+      </div>
 
-          <TriggerCard
-            title="Channel point reward"
-            enabled={tts.reward.enabled}
-            onEnabled={(enabled) => patch('reward', { enabled })}
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <Field label="Reward name" hint="Up to 45 characters.">
-                  <input
-                    className={inputClass}
-                    value={tts.reward.title}
-                    maxLength={45}
-                    onChange={(e) => patch('reward', { title: e.target.value })}
+      <div {...panel('who')}>
+        <p className="n-hint about">
+          With !tts (paid with points), the viewer website, a channel point reward, bits cheers or
+          resub messages, in a free voice that runs on this server or a classic Amazon Polly voice
+          like Brian. Mods can type !tts skip, pause, resume or clear in chat.
+        </p>
+        <GlassCard className="flex flex-col gap-4 p-5">
+          <CardTitle
+            title="What triggers it"
+            hint="Turn on any mix. Every trigger shares the limits and filters below."
+          />
+          <div className="grid gap-3 lg:grid-cols-2">
+            <TriggerCard
+              title="!tts command"
+              enabled={tts.command.enabled}
+              onEnabled={(enabled) => patch('command', { enabled })}
+            >
+              <Usage
+                items={['!tts hello chat', '!tts skip', '!tts pause', '!tts resume', '!tts clear']}
+              />
+              <p className="text-xs text-[var(--color-fg-muted)]">
+                Viewers pay with loyalty points; mods can skip, pause, resume or clear. Permission
+                and cooldown are on{' '}
+                <Link
+                  href={dash(guildId, '/twitch/defaults')}
+                  className="text-[var(--color-fg-secondary)] hover:underline"
+                >
+                  Default Commands
+                </Link>
+                .
+              </p>
+              <Field label={`Cost (${currency})`} hint="0 = free. Refunded if it’s never read.">
+                <NumberInput
+                  value={tts.command.cost}
+                  min={0}
+                  max={TWITCH_POINTS_MAX}
+                  onChange={(cost) => patch('command', { cost })}
+                />
+              </Field>
+              {pointsOff && tts.command.cost > 0 && (
+                <p className="text-xs text-[var(--color-warning)]">
+                  Loyalty points are off. Turn them on on the{' '}
+                  <Link href={dash(guildId, '/twitch/points')} className="underline">
+                    Points page
+                  </Link>{' '}
+                  or set the cost to 0.
+                </p>
+              )}
+            </TriggerCard>
+
+            <TriggerCard
+              title="Channel point reward"
+              enabled={tts.reward.enabled}
+              onEnabled={(enabled) => patch('reward', { enabled })}
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Field label="Reward name" hint="Up to 45 characters.">
+                    <input
+                      className={inputClass}
+                      value={tts.reward.title}
+                      maxLength={45}
+                      onChange={(e) => patch('reward', { title: e.target.value })}
+                    />
+                  </Field>
+                </div>
+                <Field label="Cost (channel points)">
+                  <NumberInput
+                    value={tts.reward.cost}
+                    min={1}
+                    max={1_000_000}
+                    onChange={(cost) => patch('reward', { cost })}
+                  />
+                </Field>
+                <Field label="Cooldown (seconds)" hint="Channel-wide; 0 = none.">
+                  <NumberInput
+                    value={tts.reward.cooldown}
+                    min={0}
+                    max={3600}
+                    onChange={(cooldown) => patch('reward', { cooldown })}
                   />
                 </Field>
               </div>
-              <Field label="Cost (channel points)">
-                <NumberInput
-                  value={tts.reward.cost}
-                  min={1}
-                  max={1_000_000}
-                  onChange={(cost) => patch('reward', { cost })}
-                />
-              </Field>
-              <Field label="Cooldown (seconds)" hint="Channel-wide; 0 = none.">
-                <NumberInput
-                  value={tts.reward.cooldown}
-                  min={0}
-                  max={3600}
-                  onChange={(cooldown) => patch('reward', { cooldown })}
-                />
-              </Field>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-fg-muted)]">
-              {tts.reward.rewardId ? (
-                <>
-                  <Badge tone="purple">made by the bot</Badge>
-                  <span className="min-w-0 break-all font-mono">{tts.reward.rewardId}</span>
-                  <button
-                    type="button"
-                    onClick={() => patch('reward', { rewardId: null })}
-                    className="text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
-                  >
-                    Forget it
-                  </button>
-                </>
-              ) : (
-                <span>
-                  Not made by the bot yet. Until it is, any reward with this exact name is read out.
-                </span>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-fg-muted)]">
+                {tts.reward.rewardId ? (
+                  <>
+                    <Badge tone="purple">made by the bot</Badge>
+                    <span className="min-w-0 break-all font-mono">{tts.reward.rewardId}</span>
+                    <button
+                      type="button"
+                      onClick={() => patch('reward', { rewardId: null })}
+                      className="text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
+                    >
+                      Forget it
+                    </button>
+                  </>
+                ) : (
+                  <span>
+                    Not made by the bot yet. Until it is, any reward with this exact name is read
+                    out.
+                  </span>
+                )}
+              </div>
+              {rewardAccess !== 'ok' && (
+                <p className="text-xs text-[var(--color-warning)]">
+                  {rewardAccess === 'missing'
+                    ? 'Connect the broadcaster on the Overview page so the bot can make the reward.'
+                    : 'Reconnect the broadcaster on the Overview page to let the bot manage rewards.'}
+                </p>
               )}
-            </div>
-            {rewardAccess !== 'ok' && (
-              <p className="text-xs text-[var(--color-warning)]">
-                {rewardAccess === 'missing'
-                  ? 'Connect the broadcaster on the Overview page so the bot can make the reward.'
-                  : 'Reconnect the broadcaster on the Overview page to let the bot manage rewards.'}
-              </p>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={syncing || rewardAccess !== 'ok'}
-                onClick={syncReward}
-                className={buttonClass('secondary', 'sm')}
-              >
-                <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
-                {tts.reward.rewardId ? 'Update reward on Twitch' : 'Create reward on Twitch'}
-              </button>
-              <span className="text-xs text-[var(--color-fg-muted)]">Save your changes first.</span>
-            </div>
-            {syncResult && (
-              <p
-                className={`text-xs ${syncResult.ok ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'}`}
-              >
-                {syncResult.message}
-              </p>
-            )}
-            <p className="text-xs text-[var(--color-fg-muted)]">
-              A reward the bot makes is refunded automatically when a message is refused, skipped or
-              expires, and marked done once it’s read. A reward you made yourself on Twitch also
-              works (matched by name), but Twitch only lets the app that made a reward refund it, so
-              mods must refund those by hand. Channel points need Twitch Affiliate or Partner.
-            </p>
-          </TriggerCard>
-
-          <TriggerCard
-            title="Bits cheers"
-            enabled={tts.bits.enabled}
-            onEnabled={(enabled) => patch('bits', { enabled })}
-          >
-            <Field label="Minimum bits" hint="Cheers with fewer bits aren’t read out.">
-              <NumberInput
-                value={tts.bits.min}
-                min={1}
-                max={1_000_000}
-                onChange={(min) => patch('bits', { min })}
-              />
-            </Field>
-          </TriggerCard>
-
-          <TriggerCard
-            title="Resub messages"
-            enabled={tts.resub.enabled}
-            onEnabled={(enabled) => patch('resub', { enabled })}
-          >
-            <p className="text-xs text-[var(--color-fg-muted)]">
-              Reads the message viewers share when they resubscribe (only if they wrote one).
-            </p>
-          </TriggerCard>
-        </div>
-      </GlassCard>
-
-      <TtsWebCard
-        guildId={guildId}
-        config={config}
-        tts={tts}
-        onChange={(web) => set('web', web)}
-        siteUrl={siteUrl}
-        siteAccess={siteAccess}
-        pollyReady={polly.configured && polly.ok !== false}
-      />
-
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <CardTitle
-          title="Limits"
-          hint="Anything refused, skipped or expired is refunded (points, and channel points for a reward the bot made)."
-        />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Queue size" hint="Waiting plus playing.">
-            <NumberInput
-              value={tts.maxQueue}
-              min={1}
-              max={50}
-              onChange={(maxQueue) => set('maxQueue', maxQueue)}
-            />
-          </Field>
-          <Field label="Expire after (minutes)" hint="Unplayed messages are dropped.">
-            <NumberInput
-              value={tts.maxAgeMinutes}
-              min={1}
-              max={120}
-              onChange={(maxAgeMinutes) => set('maxAgeMinutes', maxAgeMinutes)}
-            />
-          </Field>
-          <Field label="Longest clip (seconds)" hint="Longer clips are refused.">
-            <NumberInput
-              value={tts.maxSeconds}
-              min={5}
-              max={120}
-              onChange={(maxSeconds) => set('maxSeconds', maxSeconds)}
-            />
-          </Field>
-          <Field label="Per-viewer cooldown (s)" hint="Across all triggers.">
-            <NumberInput
-              value={tts.userCooldown}
-              min={0}
-              max={3600}
-              onChange={(userCooldown) => set('userCooldown', userCooldown)}
-            />
-          </Field>
-        </div>
-      </GlassCard>
-
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <CardTitle
-          title="Filters"
-          hint={
-            <>
-              Links, emotes, symbol spam and long numbers are cleaned up automatically, and the
-              channel’s{' '}
-              <Link
-                href={dash(guildId, '/twitch/blocked-terms')}
-                className="text-[var(--color-fg-secondary)] hover:underline"
-              >
-                Blocked Terms
-              </Link>{' '}
-              apply too.
-            </>
-          }
-        />
-        <Field
-          label="Blocked words"
-          hint="One per line. Matched loosely (inside other words, ignoring accents, spaces and look-alike numbers), so a message with one is refused."
-        >
-          <textarea
-            className={`${inputClass} resize-y font-mono`}
-            rows={4}
-            value={wordsText}
-            onChange={(e) => {
-              setWordsText(e.target.value);
-              set('blockedWords', parseWords(e.target.value));
-            }}
-          />
-        </Field>
-        <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium text-[var(--color-fg-secondary)]">Blocked users</p>
-          <div className="flex flex-wrap gap-1.5">
-            {tts.blockedUsers.length === 0 && (
-              <span className="text-sm text-[var(--color-fg-muted)]">Nobody is blocked.</span>
-            )}
-            {tts.blockedUsers.map((name) => (
-              <span
-                key={name}
-                className="inline-flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] py-0.5 pl-2 pr-1 font-mono text-xs text-[var(--color-fg-secondary)]"
-              >
-                {name}
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  aria-label={`Unblock ${name}`}
-                  onClick={() =>
-                    set(
-                      'blockedUsers',
-                      tts.blockedUsers.filter((n) => n !== name),
-                    )
-                  }
-                  className="rounded p-0.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
+                  disabled={syncing || rewardAccess !== 'ok'}
+                  onClick={syncReward}
+                  className={buttonClass('secondary', 'sm')}
                 >
-                  <X className="h-3 w-3" />
+                  <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
+                  {tts.reward.rewardId ? 'Update reward on Twitch' : 'Create reward on Twitch'}
                 </button>
-              </span>
-            ))}
+                <span className="text-xs text-[var(--color-fg-muted)]">
+                  Save your changes first.
+                </span>
+              </div>
+              {syncResult && (
+                <p
+                  className={`text-xs ${syncResult.ok ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'}`}
+                >
+                  {syncResult.message}
+                </p>
+              )}
+              <p className="text-xs text-[var(--color-fg-muted)]">
+                A reward the bot makes is refunded automatically when a message is refused, skipped
+                or expires, and marked done once it’s read. A reward you made yourself on Twitch
+                also works (matched by name), but Twitch only lets the app that made a reward refund
+                it, so mods must refund those by hand. Channel points need Twitch Affiliate or
+                Partner.
+              </p>
+            </TriggerCard>
+
+            <TriggerCard
+              title="Bits cheers"
+              enabled={tts.bits.enabled}
+              onEnabled={(enabled) => patch('bits', { enabled })}
+            >
+              <Field label="Minimum bits" hint="Cheers with fewer bits aren’t read out.">
+                <NumberInput
+                  value={tts.bits.min}
+                  min={1}
+                  max={1_000_000}
+                  onChange={(min) => patch('bits', { min })}
+                />
+              </Field>
+            </TriggerCard>
+
+            <TriggerCard
+              title="Resub messages"
+              enabled={tts.resub.enabled}
+              onEnabled={(enabled) => patch('resub', { enabled })}
+            >
+              <p className="text-xs text-[var(--color-fg-muted)]">
+                Reads the message viewers share when they resubscribe (only if they wrote one).
+              </p>
+            </TriggerCard>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              className={`${inputClass} max-w-xs font-mono`}
-              value={login}
-              placeholder="username"
+        </GlassCard>
+
+        <TtsWebCard
+          guildId={guildId}
+          config={config}
+          tts={tts}
+          onChange={(web) => set('web', web)}
+          siteUrl={siteUrl}
+          siteAccess={siteAccess}
+          pollyReady={polly.configured && polly.ok !== false}
+        />
+      </div>
+
+      <div {...panel('limits')}>
+        <GlassCard className="flex flex-col gap-4 p-5">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <ToggleRow
+              title="Only while live"
+              description="Messages are refused (and refunded) while offline. Tests always work."
+              checked={tts.liveOnly}
+              onChange={(liveOnly) => set('liveOnly', liveOnly)}
+            />
+            <ToggleRow
+              title="Mods approve each message"
+              description="New messages wait on the Waiting tab, and on the mod approval page, until someone approves them."
+              checked={tts.requireApproval}
+              onChange={(requireApproval) => set('requireApproval', requireApproval)}
+            />
+          </div>
+          {tts.requireApproval &&
+            queueUrl &&
+            // The page itself only opens with TTS on and the viewer website switched on.
+            (ttsQueueOpen({ channel: config.channel, rewards: config.rewards, tts }) ? (
+              <CopyField
+                label="Mod approval page"
+                value={queueUrl}
+                hint={`Share this with your mods. They sign in with Twitch there to listen to, approve or reject messages before they play. Only you and your Twitch mods can use it.${
+                  queueModCheck === 'ok'
+                    ? ''
+                    : queueModCheck === 'reconnect'
+                      ? ' Until you reconnect the broadcaster on the Overview page, only you can (mods can’t be checked yet).'
+                      : ' Connect the broadcaster on the Overview page first: until then nobody can use it.'
+                }`}
+              />
+            ) : (
+              <p className="text-xs text-[var(--color-fg-muted)]">
+                {!config.rewards.viewerSite
+                  ? 'Switch on the viewer website on the Rewards page to give your mods an approval page. Until then, messages wait on the Waiting tab.'
+                  : 'Switch on TTS (and save) to give your mods an approval page.'}
+              </p>
+            ))}
+          <div className="max-w-xs">
+            <Field label="Longest message (characters)" hint="Longer ones are cut at a word.">
+              <NumberInput
+                value={tts.maxChars}
+                min={20}
+                max={TWITCH_TTS_MAX_CHARS}
+                onChange={(maxChars) => set('maxChars', maxChars)}
+              />
+            </Field>
+          </div>
+        </GlassCard>
+        <GlassCard className="flex flex-col gap-4 p-5">
+          <CardTitle
+            title="Limits"
+            hint="Anything refused, skipped or expired is refunded (points, and channel points for a reward the bot made)."
+          />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Queue size" hint="Waiting plus playing.">
+              <NumberInput
+                value={tts.maxQueue}
+                min={1}
+                max={50}
+                onChange={(maxQueue) => set('maxQueue', maxQueue)}
+              />
+            </Field>
+            <Field label="Expire after (minutes)" hint="Unplayed messages are dropped.">
+              <NumberInput
+                value={tts.maxAgeMinutes}
+                min={1}
+                max={120}
+                onChange={(maxAgeMinutes) => set('maxAgeMinutes', maxAgeMinutes)}
+              />
+            </Field>
+            <Field label="Longest clip (seconds)" hint="Longer clips are refused.">
+              <NumberInput
+                value={tts.maxSeconds}
+                min={5}
+                max={120}
+                onChange={(maxSeconds) => set('maxSeconds', maxSeconds)}
+              />
+            </Field>
+            <Field label="Per-viewer cooldown (s)" hint="Across all triggers.">
+              <NumberInput
+                value={tts.userCooldown}
+                min={0}
+                max={3600}
+                onChange={(userCooldown) => set('userCooldown', userCooldown)}
+              />
+            </Field>
+          </div>
+        </GlassCard>
+
+        <GlassCard className="flex flex-col gap-4 p-5">
+          <CardTitle
+            title="Filters"
+            hint={
+              <>
+                Links, emotes, symbol spam and long numbers are cleaned up automatically, and the
+                channel’s{' '}
+                <Link
+                  href={dash(guildId, '/twitch/blocked-terms')}
+                  className="text-[var(--color-fg-secondary)] hover:underline"
+                >
+                  Blocked Terms
+                </Link>{' '}
+                apply too.
+              </>
+            }
+          />
+          <Field
+            label="Blocked words"
+            hint="One per line. Matched loosely (inside other words, ignoring accents, spaces and look-alike numbers), so a message with one is refused."
+          >
+            <textarea
+              className={`${inputClass} resize-y font-mono`}
+              rows={4}
+              value={wordsText}
               onChange={(e) => {
-                setLogin(e.target.value);
-                setLoginError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addBlockedUsers();
-                }
+                setWordsText(e.target.value);
+                set('blockedWords', parseWords(e.target.value));
               }}
             />
-            <button
-              type="button"
-              onClick={addBlockedUsers}
-              className={buttonClass('secondary', 'md')}
-            >
-              Block
-            </button>
+          </Field>
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium text-[var(--color-fg-secondary)]">Blocked users</p>
+            <div className="flex flex-wrap gap-1.5">
+              {tts.blockedUsers.length === 0 && (
+                <span className="text-sm text-[var(--color-fg-muted)]">Nobody is blocked.</span>
+              )}
+              {tts.blockedUsers.map((name) => (
+                <span
+                  key={name}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] py-0.5 pl-2 pr-1 font-mono text-xs text-[var(--color-fg-secondary)]"
+                >
+                  {name}
+                  <button
+                    type="button"
+                    aria-label={`Unblock ${name}`}
+                    onClick={() =>
+                      set(
+                        'blockedUsers',
+                        tts.blockedUsers.filter((n) => n !== name),
+                      )
+                    }
+                    className="rounded p-0.5 text-[var(--color-fg-muted)] hover:text-[var(--color-danger)]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className={`${inputClass} max-w-xs font-mono`}
+                value={login}
+                placeholder="username"
+                onChange={(e) => {
+                  setLogin(e.target.value);
+                  setLoginError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addBlockedUsers();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                onClick={addBlockedUsers}
+                className={buttonClass('secondary', 'md')}
+              >
+                Block
+              </button>
+            </div>
+            {loginError && <p className="text-sm text-[var(--color-danger)]">{loginError}</p>}
+            <p className="text-xs text-[var(--color-fg-muted)]">
+              Accounts ignored on the Points page can’t use TTS either.
+            </p>
           </div>
-          {loginError && <p className="text-sm text-[var(--color-danger)]">{loginError}</p>}
-          <p className="text-xs text-[var(--color-fg-muted)]">
-            Accounts ignored on the Points page can’t use TTS either.
-          </p>
-        </div>
-      </GlassCard>
+        </GlassCard>
+      </div>
 
-      <GlassCard className="flex flex-col gap-4 p-5">
-        <CardTitle title="OBS setup" />
-        <OverlayLinkField
-          guildId={guildId}
-          purpose="tts"
-          label="OBS overlay"
-          value={overlayUrl}
-          hint="Add a Browser Source in OBS with this address. Keep it secret: anyone with it can play the queue."
-        />
-        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm text-[var(--color-fg-secondary)]">
-          <li>Set the size to fit the caption, e.g. width 1920 and height 300.</li>
-          <li>
-            Tick <span className="text-[var(--color-fg)]">Control audio via OBS</span>, so TTS gets
-            its own mixer fader.
-          </li>
-          <li>
-            In Advanced Audio Properties set the source to{' '}
-            <span className="text-[var(--color-fg)]">Monitor and Output</span> so you hear it too
-            (and pick a monitoring device in Settings → Audio).
-          </li>
-          <li>
-            Leave <span className="text-[var(--color-fg)]">Shutdown source when not visible</span>{' '}
-            and{' '}
-            <span className="text-[var(--color-fg)]">
-              Refresh browser when scene becomes active
-            </span>{' '}
-            off.
-          </li>
-          <li>
-            Add it to every scene where TTS should be heard (a nested “Alerts” scene makes that
-            easy).
-          </li>
-        </ol>
-        <div className="flex flex-col gap-1.5">
-          <p className="text-xs text-[var(--color-fg-muted)]">
-            Add these to the end of the link to style it:
-          </p>
-          <Usage
-            items={[
-              '&size=32',
-              '&color=ffffff',
-              '&position=top',
-              '&align=left',
-              '&caption=0 (sound only)',
-            ]}
+      <div {...panel('setup')}>
+        <GlassCard className="flex flex-col gap-4 p-5">
+          <CardTitle title="OBS setup" />
+          <OverlayLinkField
+            guildId={guildId}
+            purpose="tts"
+            label="OBS overlay"
+            value={overlayUrl}
+            hint="Add a Browser Source in OBS with this address. Keep it secret: anyone with it can play the queue."
           />
-          <p className="text-xs text-[var(--color-fg-muted)]">
-            Start the first one with ? instead of &amp;, e.g. …?size=40&amp;align=left. The overlay
-            is invisible while nothing is playing.
-          </p>
-        </div>
-      </GlassCard>
+          <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm text-[var(--color-fg-secondary)]">
+            <li>Set the size to fit the caption, e.g. width 1920 and height 300.</li>
+            <li>
+              Tick <span className="text-[var(--color-fg)]">Control audio via OBS</span>, so TTS
+              gets its own mixer fader.
+            </li>
+            <li>
+              In Advanced Audio Properties set the source to{' '}
+              <span className="text-[var(--color-fg)]">Monitor and Output</span> so you hear it too
+              (and pick a monitoring device in Settings → Audio).
+            </li>
+            <li>
+              Leave <span className="text-[var(--color-fg)]">Shutdown source when not visible</span>{' '}
+              and{' '}
+              <span className="text-[var(--color-fg)]">
+                Refresh browser when scene becomes active
+              </span>{' '}
+              off.
+            </li>
+            <li>
+              Add it to every scene where TTS should be heard (a nested “Alerts” scene makes that
+              easy).
+            </li>
+          </ol>
+          <div className="flex flex-col gap-1.5">
+            <p className="text-xs text-[var(--color-fg-muted)]">
+              Add these to the end of the link to style it:
+            </p>
+            <Usage
+              items={[
+                '&size=32',
+                '&color=ffffff',
+                '&position=top',
+                '&align=left',
+                '&caption=0 (sound only)',
+              ]}
+            />
+            <p className="text-xs text-[var(--color-fg-muted)]">
+              Start the first one with ? instead of &amp;, e.g. …?size=40&amp;align=left. The
+              overlay is invisible while nothing is playing.
+            </p>
+          </div>
+        </GlassCard>
+      </div>
 
       <SaveDock>{bar}</SaveDock>
+      {footer}
     </div>
   );
 }
