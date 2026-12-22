@@ -959,6 +959,10 @@ a.d-card:active {
   flex-direction: column;
   gap: 24px;
 }
+/* The alert designer keeps its stage beside the settings: both Alerts tabs use a wide screen's room. */
+.n-page:has(.pg-alerts, .pg-chat-alerts) {
+  max-width: 1560px;
+}
 .n-head {
   display: flex;
   flex-wrap: wrap;

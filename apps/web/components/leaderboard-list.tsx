@@ -1,4 +1,5 @@
 import { xpProgress } from '@refx/shared';
+import { discordAvatarUrl } from '../lib/discord-avatar';
 import { Card } from './ui/glass-card';
 import { EmptyState } from './ui/empty-state';
 
@@ -13,23 +14,9 @@ export interface LeaderboardRow {
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 
-/** Discord's default (embed) avatar for a snowflake — a stable colored fallback. */
-function defaultAvatar(userId: string): string {
-  let index = 0;
-  try {
-    index = Number((BigInt(userId) >> 22n) % 6n);
-  } catch {
-    index = 0;
-  }
-  return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
-}
-
 /** Real avatar (from the cached hash) or a default avatar if none is stored. */
-export function memberAvatarUrl(userId: string, avatar: string | null): string {
-  if (!avatar) return defaultAvatar(userId);
-  const ext = avatar.startsWith('a_') ? 'gif' : 'png';
-  return `https://cdn.discordapp.com/avatars/${userId}/${avatar}.${ext}?size=64`;
-}
+export const memberAvatarUrl = (userId: string, avatar: string | null): string =>
+  discordAvatarUrl(userId, avatar, 64);
 
 /** Ranked leaderboard rows with medals, avatars, level badges, and progress bars. */
 export function LeaderboardList({ rows }: { rows: LeaderboardRow[] }) {
@@ -85,7 +72,9 @@ export function LeaderboardList({ rows }: { rows: LeaderboardRow[] }) {
                 />
               </div>
               <div className="mt-1 flex items-center gap-3 text-xs text-[var(--color-fg-subtle)]">
-                <span className="font-mono text-[var(--color-fg-muted)]">{row.xp.toLocaleString()} XP</span>
+                <span className="font-mono text-[var(--color-fg-muted)]">
+                  {row.xp.toLocaleString()} XP
+                </span>
                 <span>{row.messages.toLocaleString()} msgs</span>
                 <span>{row.voiceMinutes.toLocaleString()} voice min</span>
               </div>

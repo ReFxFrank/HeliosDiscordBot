@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { auth } from '../../auth';
 import { NightPage } from '../../components/dash/night-page';
+import { Face } from '../../components/ui/face';
 import { GlassCard } from '../../components/ui/glass-card';
 import { SignOutButton } from '../../components/auth-buttons';
 
@@ -22,9 +23,12 @@ export default async function AccountPage() {
       <h1 className="n-h1">Account</h1>
       <GlassCard className="flex flex-col gap-4 p-5">
         <div className="flex items-center gap-3">
-          {session.user.image ? (
-            <img src={session.user.image} alt="" className="h-12 w-12 rounded-full" />
-          ) : null}
+          <Face
+            name={session.user.name ?? 'Discord user'}
+            image={session.user.image}
+            size={48}
+            className="rounded-full"
+          />
           <div>
             <p className="font-medium text-[var(--color-fg)]">
               {session.user.name ?? 'Discord user'}

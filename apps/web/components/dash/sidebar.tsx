@@ -10,6 +10,7 @@ import { Art } from '../pond/art';
 import { BrandIcon } from '../pond/brand-icon';
 import { useScene } from '../pond/pond';
 import { ServerSwitcher } from '../server-switcher';
+import { Face } from '../ui/face';
 import { dashGroups, itemFor, type DashGroup } from './nav';
 import { useDashStatus } from './status';
 import { openFind } from './topbar';
@@ -191,17 +192,7 @@ export function Sidebar({
             <div className="sb-me">
               {user && (
                 <>
-                  {user.image ? (
-                    <img src={user.image} alt="" width={34} height={34} className="sb-face" />
-                  ) : (
-                    <span
-                      className="face"
-                      style={{ '--s': '34px' } as React.CSSProperties}
-                      aria-hidden
-                    >
-                      {user.name.slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
+                  <Face name={user.name} image={user.image} size={34} className="sb-face" />
                   <b className="cut">{user.name}</b>
                 </>
               )}

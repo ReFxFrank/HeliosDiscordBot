@@ -69,7 +69,7 @@ export function AlertDesigner({
   const { trigger } = alert;
 
   return (
-    <>
+    <div className="bench">
       <div className="who">
         <div className="who-is">
           <label className="who-name">
@@ -158,65 +158,67 @@ export function AlertDesigner({
         />
       </AlertPreview>
 
-      <div className="n-tabs parts-tabs" role="tablist" aria-label={`Settings of ${name}`}>
-        <span className="marker" data-marker="on" aria-hidden />
-        {PARTS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            className="n-tab"
-            role="tab"
-            id={`${panel}-${entry.id}`}
-            aria-selected={part === entry.id}
-            aria-controls={panel}
-            onClick={() => setPart(entry.id)}
-          >
-            {entry.label}
-          </button>
-        ))}
-      </div>
-      <div
-        key={`${alert.id}-${part}`}
-        id={panel}
-        role="tabpanel"
-        aria-labelledby={`${panel}-${part}`}
-        className="parts"
-      >
-        {part === 'when' ? (
-          <div className="part">
-            <TriggerFields
-              trigger={trigger}
-              count={count}
-              onChange={(next) =>
-                set({ trigger: next, name: nameForTrigger(alert.name, trigger, next) })
-              }
-            />
-            {trigger.type === 'goal' && trigger.scope === 'since' && (
-              <div className="line-end">
-                <ResetGoalButton guildId={guildId} alert={alert} onDone={actions.onStatus} />
-              </div>
-            )}
-          </div>
-        ) : (
-          <DesignFields
-            guildId={guildId}
-            design={alert.design}
-            part={part}
-            vars={varsForTrigger(trigger)}
-            masterVolume={masterVolume}
-            samples={
-              <SampleValues
+      <div className="bench-r">
+        <div className="n-tabs parts-tabs" role="tablist" aria-label={`Settings of ${name}`}>
+          <span className="marker" data-marker="on" aria-hidden />
+          {PARTS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              className="n-tab"
+              role="tab"
+              id={`${panel}-${entry.id}`}
+              aria-selected={part === entry.id}
+              aria-controls={panel}
+              onClick={() => setPart(entry.id)}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
+        <div
+          key={`${alert.id}-${part}`}
+          id={panel}
+          role="tabpanel"
+          aria-labelledby={`${panel}-${part}`}
+          className="parts"
+        >
+          {part === 'when' ? (
+            <div className="part">
+              <TriggerFields
                 trigger={trigger}
-                name={alert.name}
-                typed={typed}
-                onTyped={(next) => setTypedAll((prev) => ({ ...prev, [alert.id]: next }))}
+                count={count}
+                onChange={(next) =>
+                  set({ trigger: next, name: nameForTrigger(alert.name, trigger, next) })
+                }
               />
-            }
-            onChange={(edit) => onChange((now) => ({ ...now, design: edit(now.design) }))}
-            onShow={() => setCue((n) => n + 1)}
-          />
-        )}
+              {trigger.type === 'goal' && trigger.scope === 'since' && (
+                <div className="line-end">
+                  <ResetGoalButton guildId={guildId} alert={alert} onDone={actions.onStatus} />
+                </div>
+              )}
+            </div>
+          ) : (
+            <DesignFields
+              guildId={guildId}
+              design={alert.design}
+              part={part}
+              vars={varsForTrigger(trigger)}
+              masterVolume={masterVolume}
+              samples={
+                <SampleValues
+                  trigger={trigger}
+                  name={alert.name}
+                  typed={typed}
+                  onTyped={(next) => setTypedAll((prev) => ({ ...prev, [alert.id]: next }))}
+                />
+              }
+              onChange={(edit) => onChange((now) => ({ ...now, design: edit(now.design) }))}
+              onShow={() => setCue((n) => n + 1)}
+            />
+          )}
+        </div>
       </div>
-    </>
+    </div>
   );
 }

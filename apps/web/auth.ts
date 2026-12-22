@@ -1,6 +1,7 @@
 import NextAuth from 'next-auth';
 import type { JWT } from 'next-auth/jwt';
 import Discord from 'next-auth/providers/discord';
+import { currentFace, rememberFace } from './lib/session-face';
 import { loadManageableGuilds } from './lib/session-guilds';
 
 /** Scopes: identify (who you are) + guilds (list servers for the selector). */
@@ -90,6 +91,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         );
         token.guilds = first.guilds;
         if (first.verified) token.guildsFetchedAt = Date.now();
+        if (token.picture) await rememberFace(account.providerAccountId, token.picture);
         return token;
       }
 
@@ -131,6 +133,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // errors deliberately do NOT land here — the last verified list (≤60s
         // old) stays authoritative through a blip.
         next.guilds = [];
+      }
+      if (next.accessToken && next.discordId && next.error !== 'RefreshAccessTokenError') {
+        next.picture = await currentFace(next.accessToken, next.discordId, next.picture);
       }
       return next;
     },

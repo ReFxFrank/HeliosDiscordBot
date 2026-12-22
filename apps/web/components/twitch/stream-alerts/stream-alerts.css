@@ -356,7 +356,7 @@
   /* ── The studio: the list, the designer beside it ── */
   :where(.pg-alerts) .studio {
     display: grid;
-    grid-template: 'list make' auto 'more make' 1fr / minmax(300px, 0.44fr) minmax(0, 1fr);
+    grid-template: 'list make' auto 'more make' 1fr / minmax(300px, 0.3fr) minmax(0, 1fr);
     gap: 20px;
     align-items: start;
   }
@@ -369,6 +369,7 @@
   :where(.pg-alerts) .a-make {
     grid-area: make;
     scroll-margin-top: 84px;
+    container: make / inline-size;
   }
   :where(.pg-alerts) .a-more {
     grid-area: more;
@@ -576,13 +577,36 @@
   }
 
   /* ── The stage ── */
+  /* It never lies over the settings: beside them it stays in sight in its own column, above them
+     it scrolls away with the page. */
   :where(.pg-alerts) .view {
-    position: sticky;
-    top: var(--bar);
-    z-index: 6;
     padding: 0 20px 12px;
     border-bottom: 1px solid var(--line-soft);
-    background: var(--surface);
+  }
+  :where(.pg-alerts) .bench-r {
+    min-width: 0;
+  }
+  @container make (min-width: 740px) {
+    :where(.pg-alerts) .bench {
+      display: grid;
+      grid-template: 'who who' auto 'view set' 1fr / minmax(0, 1.1fr) minmax(360px, 1fr);
+      align-items: start;
+    }
+    :where(.pg-alerts) .who {
+      grid-area: who;
+    }
+    :where(.pg-alerts) .view {
+      grid-area: view;
+      position: sticky;
+      top: calc(var(--bar) + 16px);
+      padding: 0 16px 16px 20px;
+      border-bottom: 0;
+    }
+    :where(.pg-alerts) .bench-r {
+      grid-area: set;
+      align-self: stretch;
+      border-left: 1px solid var(--line-soft);
+    }
   }
   :where(.pg-alerts) .show {
     margin-inline: auto;
@@ -797,9 +821,6 @@
   }
   :where(.pg-alerts) .parts {
     padding: 20px;
-  }
-  :where(.pg-alerts) .parts :is(button, input, select, textarea) {
-    scroll-margin-top: calc(44vh + 150px);
   }
   :where(.pg-alerts) .looks {
     display: grid;
@@ -1325,7 +1346,7 @@
     :where(.pg-alerts) .studio {
       grid-template: 'list' auto 'make' auto 'more' auto / minmax(0, 1fr);
     }
-    /* One column: only the stage stays in sight, everything else goes under it. */
+    /* One column: the stage scrolls away with the page, so it never lies over the settings. */
     :where(.pg-alerts) .desk {
       display: flex;
       flex-direction: column;
@@ -1335,12 +1356,7 @@
       display: contents;
     }
     :where(.pg-alerts) .stick {
-      position: sticky;
-      top: var(--bar);
-      z-index: 6;
       padding-bottom: 12px;
-      border-radius: 16px 16px 0 0;
-      background: var(--surface);
     }
     :where(.pg-alerts) .stick .show {
       width: min(100%, 36vh * 16 / 9);
@@ -1348,9 +1364,6 @@
     :where(.pg-alerts) .desk-r {
       border-left: 0;
       border-top: 1px solid var(--line-soft);
-    }
-    :where(.pg-alerts) .desk-r :is(button, input, select, textarea) {
-      scroll-margin-top: calc(36vh + 110px);
     }
   }
   @media (max-width: 899px) {
