@@ -43,6 +43,9 @@ export const RAID_PARTY = {
   secondsDefault: 30,
   tracksMax: 5,
   itemsMax: 12,
+  /** Frogs dancing along the bottom: the raider and up to six friends. */
+  frogsMax: 7,
+  frogsDefault: 3,
   cooldownMin: 0,
   cooldownMax: 3600,
   cooldownDefault: 120,

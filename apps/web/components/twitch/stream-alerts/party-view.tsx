@@ -34,6 +34,7 @@ import {
   StickerLetters,
   StickerPortrait,
   StickerRibbon,
+  partyFrogs,
   partyWearsStickers,
 } from './stickers';
 
@@ -299,9 +300,8 @@ export function RaidPartyView({
 
   // ── Look ──
   const stickers = partyWearsStickers(party);
-  // The frogs dance along the bottom, so they stay away when the words are down there.
   const dressed = stickers && party.items.length === 0;
-  const frogs = dressed && (!(title || subtitle || text.showAvatar) || text.position.y <= 50);
+  const frogs = partyFrogs(party, viewers);
   const portrait = Math.round(Math.min(260, Math.max(90, text.size * (stickers ? 2.6 : 2))));
   const words = stickers
     ? {
@@ -337,9 +337,9 @@ export function RaidPartyView({
       {dressed && (
         <KeepPlaying key={`dressing-${String(playKey)}`}>
           <Bunting leaving={phase === 'outro'} outMs={timing.outroMs} still={reduceMotion} />
-          {frogs && (
+          {frogs > 0 && (
             <DancingFrogs
-              viewers={viewers}
+              count={frogs}
               leaving={phase === 'outro'}
               outMs={timing.outroMs}
               still={reduceMotion}

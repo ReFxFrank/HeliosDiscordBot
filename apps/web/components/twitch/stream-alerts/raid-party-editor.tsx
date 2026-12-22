@@ -61,7 +61,7 @@ import {
   type PartyTarget,
 } from './preview-canvas';
 import { partyStickerLook } from './sticker-look';
-import { partyWearsStickers } from './stickers';
+import { frogsStayAway, partyWearsStickers } from './stickers';
 import { PartyStartCard, PartyTestButton } from './test-buttons';
 import {
   SAMPLE_NAME,
@@ -289,6 +289,14 @@ const clock = (exact: number) => {
   const seconds = Math.round(exact);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
+
+/** Under the frogs' slider: who comes, or why nobody does. */
+const FROG_HINTS = {
+  pictures: 'They stay away while the party has pictures of its own.',
+  colours: 'They only come while the words are cream stickers. See Words.',
+  words: 'They stay away while the words are in the bottom half of the screen.',
+  come: 'The raider, plus one for each viewer who comes along, up to this many. 0 for none.',
+} as const;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -760,6 +768,15 @@ export function RaidPartyEditor({
           }}
         />
       )}
+      <DialField
+        label="Dancing frogs"
+        hint={FROG_HINTS[frogsStayAway(party) ?? 'come']}
+        value={party.frogs}
+        min={0}
+        max={RAID_PARTY.frogsMax}
+        unit="max"
+        onChange={(frogs) => set({ frogs })}
+      />
     </>
   );
 

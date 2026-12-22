@@ -29,6 +29,7 @@ describe('defaults', () => {
     expect(section.raidParty.enabled).toBe(false);
     expect(section.raidParty.durationSeconds).toBe(30);
     expect(section.raidParty.cooldownSeconds).toBe(120);
+    expect(section.raidParty.frogs).toBe(3);
     expect(section.raidParty.text.title).toBe('$(raider) is raiding with $(viewers) viewers!');
     expect(section.raidParty.lights.effects).toEqual(['edgeGlow', 'beams', 'confetti']);
     expect(section.raidParty.lights.coverage).toBe('edges');
@@ -80,6 +81,8 @@ describe('media fields', () => {
   it('needs a file for each party track and picture', () => {
     expect(raidPartySchema.safeParse({ music: { tracks: [{ url: null }] } }).success).toBe(false);
     expect(raidPartySchema.safeParse({ items: [{ id: 'a' }] }).success).toBe(false);
+    expect(raidPartySchema.safeParse({ frogs: 0 }).success).toBe(true);
+    expect(raidPartySchema.safeParse({ frogs: 8 }).success).toBe(false);
     const party = raidPartySchema.parse({
       music: { tracks: [{ url: `/media/${ID}.mp3` }] },
       items: [{ id: 'a', url: `/media/${ID2}.gif` }],

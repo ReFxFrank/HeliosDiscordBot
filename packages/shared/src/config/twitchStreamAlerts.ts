@@ -377,6 +377,8 @@ export const raidPartySchema = z
       .array(raidPartyItemSchema)
       .max(RAID_PARTY.itemsMax, `Up to ${RAID_PARTY.itemsMax} pictures.`)
       .default([]),
+    /** The most frogs that dance along the bottom while the party has no pictures of its own. */
+    frogs: int(0, RAID_PARTY.frogsMax).default(RAID_PARTY.frogsDefault),
     text: z
       .object({
         title: z

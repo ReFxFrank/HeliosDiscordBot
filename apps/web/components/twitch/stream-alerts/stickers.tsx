@@ -113,6 +113,23 @@ export function partyWearsStickers(party: RaidPartyConfig): boolean {
   return starterText(party.text) && party.text.avatarRing.toUpperCase() === '#A6F28B';
 }
 
+/** Why the party's frogs can't come, or null when they can. */
+export function frogsStayAway(party: RaidPartyConfig): 'pictures' | 'colours' | 'words' | null {
+  if (party.items.length > 0) return 'pictures';
+  if (!partyWearsStickers(party)) return 'colours';
+  // They dance along the bottom, so not when the words are down there.
+  const { title, subtitle, showAvatar, position } = party.text;
+  const words = Boolean(title.trim() || subtitle.trim() || showAvatar);
+  return words && position.y > 50 ? 'words' : null;
+}
+
+/** How many dance: the raider and a friend for each viewer, never more than the party allows. */
+export function partyFrogs(party: RaidPartyConfig, viewers: number): number {
+  if (frogsStayAway(party)) return 0;
+  const came = 1 + Math.max(0, Math.floor(Number(viewers) || 0));
+  return Math.min(DANCERS.length, came, Math.max(0, Math.floor(Number(party.frogs) || 0)));
+}
+
 // ── What happened ───────────────────────────────────────────────────────────
 
 export type Occasion = 'goal' | 'raid' | 'bits' | 'gift' | 'sub' | 'follow';
@@ -661,23 +678,22 @@ const DANCERS = [
 ] as const;
 const BEAT_MS = 1200;
 
-/** Frogs hopping in along the bottom of the screen to dance: the raider and up to six friends. */
+/** Frogs hopping in along the bottom of the screen to dance, the raider first (see partyFrogs). */
 export function DancingFrogs({
-  viewers,
+  count,
   leaving,
   outMs,
   still,
 }: {
-  viewers: number;
+  count: number;
   leaving: boolean;
   outMs: number;
   still: boolean;
 }) {
-  const friends = Math.min(DANCERS.length - 1, Math.max(0, Math.floor(Number(viewers) || 0)));
   if (still && leaving) return null;
   return (
     <div aria-hidden style={{ position: 'absolute', inset: 0 }}>
-      {DANCERS.slice(0, friends + 1).map((dancer, i) => {
+      {DANCERS.slice(0, count).map((dancer, i) => {
         const wait = 500 + i * 230;
         return (
           <Motion
