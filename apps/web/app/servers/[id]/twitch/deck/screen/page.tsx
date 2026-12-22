@@ -3,7 +3,7 @@ import { bonkOverlayKey, parseBonkOverlayStatus } from '@refx/shared';
 import { loadTwitchPage } from '../../../../../../lib/twitch-page';
 import { getRedis } from '../../../../../../lib/redis';
 import { freshBonkOverlayStatus } from '../../../../../../lib/twitch-bonk';
-import { DeckScreen } from '../../../../../../components/twitch/deck/deck-screen';
+import { DeckScreen } from '../../../../../../components/pond/deck-screen/deck-screen';
 import { dashboardHref } from '../../../../../../lib/dashboard-paths';
 
 /**
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#fbf3e4',
+  themeColor: '#a9cf8f',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',

@@ -9,7 +9,7 @@ import { homepageChannel } from '../../lib/homepage-env';
 import { modsHubOpen } from '../../lib/mods-hub';
 
 /**
- * Which of a channel's public pages the froggo frame (pond-shell.tsx) links
+ * Which of a channel's public pages the pond's frame (public-shell.tsx) links
  * to, and where its wordmark goes. Pure, with no React or CSS imports, so it
  * can be tested on its own.
  */
@@ -24,8 +24,8 @@ export interface PondTab {
 
 /**
  * 'ttsqueue' is the mods' TTS queue: never a tab of its own, it counts as part
- * of TTS. 'deck' is the mods' Frog Deck and 'mods' their hub: never tabs, and
- * no tab is current on them.
+ * of TTS. 'deck' is the mods' Frog Deck, 'mods' their hub and 'songs' the song
+ * queue: never tabs, and no tab is current on them.
  */
 export type ChannelPage =
   | 'commands'
@@ -36,6 +36,7 @@ export type ChannelPage =
   | 'ttsqueue'
   | 'deck'
   | 'mods'
+  | 'songs'
   | 'leaderboard';
 
 /**
@@ -54,7 +55,8 @@ export function channelTabs(
   chatOn = true,
   home: string | null = null,
 ): PondTab[] {
-  const path = (key: ChannelPage) => publicPagePath(key, guildId, channel, home);
+  const path = (key: Exclude<ChannelPage, 'songs'>) =>
+    publicPagePath(key, guildId, channel, home);
   const leaderboard = path('leaderboard');
   if (!chatOn) {
     return page === 'leaderboard'

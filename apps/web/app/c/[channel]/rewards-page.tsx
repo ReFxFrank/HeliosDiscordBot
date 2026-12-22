@@ -2,10 +2,19 @@ import type { Metadata, Viewport } from 'next';
 import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Gift, Radio } from 'lucide-react';
-import { balanceOf, openTwitchStream, rewardSiteUsage } from '@refx/database';
+import {
+  balanceOf,
+  openTwitchStream,
+  rewardSiteUsage,
+  viewerRedemptions,
+  viewerStanding,
+} from '@refx/database';
 import { BRAND, publicPagePath, rewardPerks, viewerTtsOpen, webRewards } from '@refx/shared';
+import { PublicShell } from '../../../components/pond/public-shell';
+import { RewardsShop } from '../../../components/pond/rewards/shop';
+import { pondSite } from '../../../components/pond/site';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
-import { publicThemeViewport } from '../../../components/twitch/public-theme';
+import { publicTheme, publicThemeViewport } from '../../../components/twitch/public-theme';
 import { homepageChannel } from '../../../lib/homepage-env';
 import { publicPageAllowed } from '../../../lib/public-rate-limit';
 import {
@@ -17,8 +26,11 @@ import {
   type SearchParams,
 } from '../../../lib/public-pages';
 import { NO_ROLES, viewerRewardRoles } from '../../../lib/viewer-roles';
+import { redeemRewardAction } from '../../../lib/viewer-reward-actions';
 import {
+  VIEWER_STATE_RECENT,
   loginIgnored,
+  recentStatus,
   rewardCards,
   rewardStateEntries,
   signInNotice,
@@ -26,7 +38,7 @@ import {
   viewerStateKey,
 } from '../../../lib/viewer-rewards';
 import { readViewer } from '../../../lib/viewer-session';
-import { viewerSiteByChannel } from '../../../lib/viewer-site';
+import { viewerSiteByChannel, viewerSitePath } from '../../../lib/viewer-site';
 import { SlowDown } from '../../leaderboard/slow-down';
 import { LiveRefresh } from './live-refresh';
 import { RewardCardView } from './reward-card';
@@ -108,9 +120,62 @@ export async function RewardsPage({ route, searchParams }: { route: ChannelRoute
     },
     'rewards',
   );
+  const signin = searchParams.signin;
+  const notice = signInNotice(Array.isArray(signin) ? signin[0] : signin);
+
+  if (publicTheme(channel) === 'froggo') {
+    const home = homepageChannel();
+    const [site, standing, history] = await Promise.all([
+      pondSite({ page: 'rewards', guild, channel, config, home }),
+      viewer ? viewerStanding(guildId, viewer.sub, config.points.ignored) : null,
+      viewer ? viewerRedemptions(guildId, viewer.sub, VIEWER_STATE_RECENT) : [],
+    ]);
+    const recent = history.map((row) => ({ id: row.id, status: recentStatus(row) }));
+    return (
+      <PublicShell site={site} className="pg-rewards">
+        <LiveRefresh guildId={guildId} view="rewards" stateKey={stateKey} />
+        {/* The shop shows the viewer's receipts too: while one isn't settled, watch those as well. */}
+        {recent.some((row) => row.status === 'CHECKING' || row.status === 'PENDING') && (
+          <LiveRefresh
+            guildId={guildId}
+            view="me"
+            stateKey={viewerStateKey({ now, live: false, signedIn: true, balance, recent }, 'me')}
+          />
+        )}
+        <RewardsShop
+          guildId={guildId}
+          config={config}
+          rewards={rewards}
+          cards={cards}
+          usage={usage}
+          live={stream.live}
+          viewer={
+            viewer && standing
+              ? {
+                  name: viewer.name,
+                  roles,
+                  ignored,
+                  // One balance for the whole page: the one its prices were worked out with.
+                  standing: { ...standing, points: balance },
+                  history,
+                }
+              : null
+          }
+          links={{
+            me: viewerSitePath(channel, 'me'),
+            tts: viewerTtsOpen(config) ? viewerSitePath(channel, 'tts') : null,
+            signIn: viewerLoginHref(guildId, 'rewards'),
+          }}
+          notice={notice}
+          now={now}
+          redeem={redeemRewardAction}
+        />
+      </PublicShell>
+    );
+  }
+
   const perks = rewardPerks(config.rewards.pricing);
   const { subMultiplier } = config.points;
-  const signin = searchParams.signin;
 
   return (
     <PublicChannelShell
@@ -135,7 +200,7 @@ export async function RewardsPage({ route, searchParams }: { route: ChannelRoute
         balance={balance}
         currency={currency}
         ttsOpen={viewerTtsOpen(config)}
-        notice={signInNotice(Array.isArray(signin) ? signin[0] : signin)}
+        notice={notice}
         ignored={ignored}
       />
 

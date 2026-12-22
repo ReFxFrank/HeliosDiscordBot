@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
-import { MinecraftPage } from '../../components/minecraft/minecraft-page';
+import { MinecraftPage } from '../../components/pond/minecraft/minecraft-page';
+import { minecraftSite } from '../../components/pond/minecraft/site';
+import { PublicShell } from '../../components/pond/public-shell';
 import { loadHomepageSource, siteOrigin } from '../../lib/homepage';
 import { HOMEPAGE_APPLE_ICON, HOMEPAGE_FAVICON } from '../../lib/homepage-metadata';
 import {
@@ -60,16 +62,13 @@ export default async function MinecraftRoute() {
     loadHomepageSource().catch(() => null),
   ]);
   if (!view) notFound();
-  const invite = source?.homepage.discord.invite || null;
   return (
-    <MinecraftPage
-      view={view}
-      site={{
-        name: source?.channel ?? MINECRAFT_SERVER_FALLBACK.name,
-        homeHref: source ? '/' : null,
-        invite,
-        discordName: source?.homepage.discord.name || null,
-      }}
-    />
+    <PublicShell site={await minecraftSite(source)} className="pg-minecraft">
+      <MinecraftPage
+        view={view}
+        invite={source?.homepage.discord.invite || null}
+        discordName={source?.homepage.discord.name || null}
+      />
+    </PublicShell>
   );
 }

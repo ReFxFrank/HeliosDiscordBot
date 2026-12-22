@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { Mic, Radio, ShieldCheck } from 'lucide-react';
 import { balanceOf, openTwitchStream, prisma, ttsWebUsage, viewerTtsRequests } from '@refx/database';
 import { BRAND, publicPagePath, rewardPerks, ttsPrice, viewerSiteOpen } from '@refx/shared';
+import { pondSite } from '../../../../components/pond/site';
+import { SpeakPage } from '../../../../components/pond/speak/speak-page';
 import { PublicChannelShell } from '../../../../components/twitch/public-channel-shell';
 import { publicTheme, publicThemeViewport } from '../../../../components/twitch/public-theme';
 import { homepageChannel } from '../../../../lib/homepage-env';
@@ -22,6 +24,7 @@ import { loginIgnored, signInNotice, viewerLoginHref } from '../../../../lib/vie
 import { readViewer } from '../../../../lib/viewer-session';
 import { viewerSiteByChannel, viewerSitePath } from '../../../../lib/viewer-site';
 import { ttsHistoryStatus, ttsHistoryVoice, ttsSendState, ttsVoiceOptions } from '../../../../lib/viewer-tts';
+import { sendTtsAction } from '../../../../lib/viewer-tts-actions';
 import { SlowDown } from '../../../leaderboard/slow-down';
 import { ViewerBar } from '../viewer-bar';
 import { TtsForm } from './tts-form';
@@ -96,11 +99,45 @@ export async function TtsPage({ route, searchParams }: { route: ChannelRoute; se
     userCooldown: tts.userCooldown,
     now,
   });
+  const signin = searchParams.signin;
+  const notice = signInNotice(Array.isArray(signin) ? signin[0] : signin);
+  const signInHref = viewerLoginHref(guildId, 'tts');
+  // Only for the people who can use it (kept roles: it's just a link).
+  const queueHref =
+    tts.requireApproval && (roles.broadcaster || roles.moderator)
+      ? viewerSitePath(channel, 'ttsqueue')
+      : null;
+  const refresh = <TtsRefresh active={rows.some((row) => !ttsHistoryStatus(row).final)} />;
+
+  if (publicTheme(channel) === 'froggo') {
+    return (
+      <>
+        {refresh}
+        <SpeakPage
+          site={await pondSite({ page: 'tts', guild, channel, config, home: homepageChannel() })}
+          guildId={guildId}
+          config={config}
+          viewer={viewer ? { name: viewer.name, balance } : null}
+          notice={notice}
+          ignored={ignored}
+          state={state}
+          price={price}
+          live={stream.live}
+          messages={rows}
+          now={now}
+          signInHref={signInHref}
+          rewardsHref={viewerSiteOpen(config) ? viewerSitePath(channel) : null}
+          queueHref={queueHref}
+          send={sendTtsAction}
+        />
+      </>
+    );
+  }
+
   const history = rows.map((row) => ({
     ...row,
     voiceLabel: ttsHistoryVoice(row),
   }));
-  const signin = searchParams.signin;
   const perks = rewardPerks(config.rewards.pricing);
 
   return (
@@ -117,7 +154,7 @@ export async function TtsPage({ route, searchParams }: { route: ChannelRoute; se
         </>
       }
     >
-      <TtsRefresh active={history.some((row) => !ttsHistoryStatus(row).final)} />
+      {refresh}
       <ViewerBar
         guildId={guildId}
         channel={channel}
@@ -125,7 +162,7 @@ export async function TtsPage({ route, searchParams }: { route: ChannelRoute; se
         viewer={viewer ? { name: viewer.name, login: viewer.login } : null}
         balance={balance}
         currency={currency}
-        notice={signInNotice(Array.isArray(signin) ? signin[0] : signin)}
+        notice={notice}
         ignored={ignored}
         rewardsOpen={viewerSiteOpen(config)}
         ttsOpen
@@ -146,9 +183,8 @@ export async function TtsPage({ route, searchParams }: { route: ChannelRoute; se
             .filter(Boolean)
             .join(' · ')}
         </span>
-        {/* Only for the people who can use it (kept roles: it's just a link). */}
-        {tts.requireApproval && (roles.broadcaster || roles.moderator) && (
-          <Link href={viewerSitePath(channel, 'ttsqueue')} prefetch={false} className="trw-link-button">
+        {queueHref && (
+          <Link href={queueHref} prefetch={false} className="trw-link-button">
             <ShieldCheck aria-hidden className="trw-icon" />
             Approve messages
           </Link>
@@ -165,9 +201,8 @@ export async function TtsPage({ route, searchParams }: { route: ChannelRoute; se
         balance={viewer ? balance : null}
         maxChars={tts.maxChars}
         announceName={tts.announceName}
-        signInHref={viewerLoginHref(guildId, 'tts')}
+        signInHref={signInHref}
         serverNow={now}
-        shortVoiceNote={publicTheme(channel) === 'froggo'}
       />
 
       {viewer && <TtsHistory rows={history} currency={currency} now={now} />}

@@ -1,0 +1,807 @@
+/* The leaderboards: only what they add to the kit (components/pond/pond.css). */
+@layer components {
+  /* --tall: the Discord cards say more, so their water is deeper. */
+  :where(.pg-leaderboard) .board {
+    --tall: 0px;
+    position: relative;
+  }
+  :where(.pg-leaderboard) .board[data-board='xp'] {
+    --tall: 56px;
+  }
+  :where(.pg-leaderboard) .pond-top {
+    position: relative;
+    overflow: hidden;
+    border-bottom: 3px solid var(--outline);
+  }
+  :where(.pg-leaderboard) .far {
+    position: absolute;
+    left: 0;
+    bottom: calc(372px + var(--tall));
+    width: 100%;
+    height: 190px;
+  }
+  :where(.pg-leaderboard) .lake {
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(376px + var(--tall));
+    background: var(--water);
+    border-top: 4px solid var(--outline);
+  }
+  :where(.pg-leaderboard) .lake canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  :where(.pg-leaderboard) .bank {
+    position: absolute;
+    bottom: calc(262px + var(--tall));
+    width: 150px;
+  }
+  :where(.pg-leaderboard) .bank .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-leaderboard) .top-say {
+    position: relative;
+    z-index: 8;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 14px 40px;
+    padding-top: 28px;
+  }
+  :where(.pg-leaderboard) .top-title {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+  :where(.pg-leaderboard) .top-title .d-lead {
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-leaderboard) .lb-name {
+    --size: clamp(45px, 7.4vw, 104px);
+  }
+  :where(.pg-leaderboard) .top-say .d-tabs {
+    margin-bottom: 10px;
+  }
+
+  /* The race. A frog's place across the water is its score, measured against the leader's. */
+  :where(.pg-leaderboard) .race {
+    position: relative;
+    height: calc(470px + var(--tall));
+    container-type: inline-size;
+  }
+  :where(.pg-leaderboard) .rope {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(336px + var(--tall));
+    height: 26px;
+  }
+  :where(.pg-leaderboard) .rope::before {
+    content: '';
+    position: absolute;
+    left: -400px;
+    right: -400px;
+    top: 8px;
+    border-top: 3px dashed #86ac6c;
+  }
+  :where(.pg-leaderboard) .buoy {
+    position: absolute;
+    top: 0;
+    translate: -50% 0;
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    font: 700 14px/1 var(--body-day);
+    color: #41532f;
+    transition: left 0.8s var(--out);
+  }
+  :where(.pg-leaderboard) .buoy::before {
+    content: '';
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 3px solid var(--outline);
+    background: linear-gradient(var(--ribbon) 50%, var(--surface) 50%);
+  }
+  :where(.pg-leaderboard) .podium {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  :where(.pg-leaderboard) .racer {
+    position: absolute;
+    bottom: var(--b);
+    width: 0;
+  }
+  :where(.pg-leaderboard) .rk1 {
+    --w: 226px;
+    --b: 24px;
+    z-index: 5;
+  }
+  :where(.pg-leaderboard) .rk2 {
+    --w: 176px;
+    --b: calc(158px + var(--tall) / 2);
+    z-index: 3;
+  }
+  :where(.pg-leaderboard) .rk3 {
+    --w: 170px;
+    --b: 28px;
+    z-index: 6;
+  }
+  :where(.pg-leaderboard) .swim {
+    left: var(--left);
+    z-index: 2;
+  }
+  :where(.pg-leaderboard) .spot {
+    position: absolute;
+    bottom: 0;
+    left: calc(var(--w) / -2);
+    width: var(--w);
+  }
+  :where(.pg-leaderboard) .drift {
+    position: relative;
+  }
+  :where(.pg-leaderboard) .r-pad {
+    display: block;
+  }
+  :where(.pg-leaderboard) .r-pad .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-leaderboard) .r-frog {
+    position: absolute;
+    z-index: 2;
+    left: 14%;
+    width: 72%;
+    bottom: calc(100% - var(--w) * 0.235);
+  }
+  :where(.pg-leaderboard) .r-frog .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-leaderboard) .plate {
+    position: relative;
+    z-index: 3;
+    width: max-content;
+    min-width: 168px;
+    max-width: 260px;
+    margin: -12px 0 0 50%;
+    /* Centred under the pad, but never off the edge of the water. */
+    translate: calc(-50% + clamp(14px + 50%, var(--x) * 1cqw, 100cqw + 6px - 50%) - var(--x) * 1cqw)
+      0;
+    padding: 7px 16px 9px 46px;
+    border: 3px solid var(--outline);
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: 0 4px 0 var(--outline);
+    transition: background-color 0.3s;
+  }
+  :where(.pg-leaderboard) .plate[data-lit='true'] {
+    background: var(--gold);
+  }
+  :where(.pg-leaderboard) .plate-name {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  :where(.pg-leaderboard) img.face {
+    object-fit: cover;
+    width: var(--s, 40px);
+    height: var(--s, 40px);
+    max-width: none;
+  }
+  :where(.pg-leaderboard) .plate .num {
+    display: block;
+    font: 700 23px/1.1 var(--display);
+  }
+  :where(.pg-leaderboard) .plate .num small {
+    font-size: 14.5px;
+    font-weight: 600;
+  }
+  :where(.pg-leaderboard) .plate-c {
+    display: block;
+    font-size: 14px;
+    line-height: 1.3;
+    color: var(--text-2);
+  }
+  :where(.pg-leaderboard) .plate-lane {
+    margin-top: 5px;
+    min-width: 0;
+  }
+  :where(.pg-leaderboard) .medal {
+    position: absolute;
+    left: -14px;
+    top: 50%;
+    width: 52px;
+    height: 52px;
+    margin-top: -26px;
+    display: grid;
+    place-items: center;
+  }
+  :where(.pg-leaderboard) .medal .art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  :where(.pg-leaderboard) .medal b,
+  :where(.pg-leaderboard) .between b {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    font: 700 20px/1 var(--display);
+    background: var(--sage);
+  }
+  :where(.pg-leaderboard) .rk1 .medal b,
+  :where(.pg-leaderboard) .between b[data-r='1'] {
+    background: var(--gold);
+  }
+  :where(.pg-leaderboard) .rk3 .medal b,
+  :where(.pg-leaderboard) .between b[data-r='3'] {
+    background: var(--ribbon);
+  }
+  .day :where(.pg-leaderboard) a.who,
+  :where(.pg-leaderboard) .who {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 30px;
+    margin-block: -4px;
+    color: var(--text);
+    font: 600 17px/1.25 var(--display);
+    text-decoration: none;
+  }
+  .day :where(.pg-leaderboard) a.who:hover {
+    color: var(--sage-ink);
+    text-decoration: underline;
+  }
+  :where(.pg-leaderboard) .who .cut {
+    min-width: 0;
+  }
+  :where(.pg-leaderboard) .who .i {
+    opacity: 0.55;
+  }
+  :where(.pg-leaderboard) .tad.wade {
+    position: relative;
+    width: 64px;
+    margin-left: -32px;
+  }
+  :where(.pg-leaderboard) .tad-n {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% - 3px);
+    translate: -50% 0;
+    min-width: 26px;
+    padding: 3px 7px;
+    border: 2px solid var(--outline);
+    border-radius: 999px;
+    background: var(--surface);
+    font: 700 13px/1.1 var(--body-day);
+    text-align: center;
+  }
+  :where(.pg-leaderboard) .tad[data-lit='true'] .tad-n,
+  :where(.pg-leaderboard) .tad[data-lit='true']::before {
+    background: var(--gold);
+  }
+  :where(.pg-leaderboard) .nap {
+    position: absolute;
+    left: 50%;
+    bottom: 40px;
+    width: 270px;
+    margin-left: -135px;
+  }
+  :where(.pg-leaderboard) .nap .art-pad {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-leaderboard) .nap .art-frog {
+    position: relative;
+    z-index: 2;
+    width: 72%;
+    height: auto;
+    margin: 0 auto -13%;
+  }
+  :where(.pg-leaderboard) .nap .art-zzz {
+    position: absolute;
+    right: 0;
+    top: -20px;
+  }
+
+  /* Everyone else */
+  :where(.pg-leaderboard) .below {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 322px;
+    gap: 40px;
+    align-items: start;
+    padding-top: 40px;
+    padding-bottom: 120px;
+  }
+  :where(.pg-leaderboard) .rest {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  :where(.pg-leaderboard) .below.alone {
+    grid-template-columns: minmax(0, 640px);
+    justify-content: center;
+  }
+  :where(.pg-leaderboard) .note {
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    text-align: center;
+    padding-block: 48px;
+  }
+  :where(.pg-leaderboard) .rest .d-h2 {
+    font-size: 32px;
+  }
+  :where(.pg-leaderboard) .count {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px 20px;
+    margin-bottom: 14px;
+  }
+  :where(.pg-leaderboard) .d-card.list {
+    padding: 20px 12px 10px;
+  }
+  :where(.pg-leaderboard) .list .d-table td {
+    padding: 10px 12px;
+    height: 68px;
+  }
+  :where(.pg-leaderboard) .list .d-table th {
+    padding-inline: 12px;
+    vertical-align: bottom;
+    white-space: nowrap;
+  }
+  :where(.pg-leaderboard) .list .rank {
+    width: 56px;
+    text-align: center;
+  }
+  /* The name takes what the numbers leave, and is cut there. */
+  :where(.pg-leaderboard) .person {
+    width: 100%;
+    max-width: 0;
+  }
+  :where(.pg-leaderboard) .way .lane {
+    min-width: 96px;
+  }
+  :where(.pg-leaderboard) .list tbody tr:first-child td {
+    border-top-color: transparent;
+  }
+  :where(.pg-leaderboard) td.rank {
+    font: 700 21px/1 var(--display);
+    color: var(--text-2);
+  }
+  :where(.pg-leaderboard) .v {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  :where(.pg-leaderboard) .v > .x-grow:not(.lane) {
+    display: grid;
+    justify-items: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :where(.pg-leaderboard) .login {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    line-height: 1.2;
+    color: var(--text-3);
+  }
+  :where(.pg-leaderboard) .lane {
+    position: relative;
+    display: block;
+    height: 12px;
+    min-width: 90px;
+    border: 2px solid var(--outline);
+    border-radius: 12px;
+    background: var(--water);
+  }
+  :where(.pg-leaderboard) .lane i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 10px;
+    background: var(--sage-dark);
+    transition: width 0.8s var(--out);
+  }
+  :where(.pg-leaderboard) .lane.narrow {
+    display: none;
+  }
+  :where(.pg-leaderboard) .big {
+    font: 700 19px/1.1 var(--display);
+    color: var(--sage-deep);
+    white-space: nowrap;
+  }
+  :where(.pg-leaderboard) .small {
+    white-space: nowrap;
+    color: var(--text-2);
+  }
+  :where(.pg-leaderboard) .lv {
+    display: inline-block;
+    padding: 2px 11px;
+    border: 2px solid var(--outline);
+    border-radius: 999px;
+    background: var(--bg-sage);
+    font: 700 14px/1.45 var(--body-day);
+    white-space: nowrap;
+  }
+  :where(.pg-leaderboard) .row[data-lit='true'] td {
+    background: #fbe6a8;
+  }
+  :where(.pg-leaderboard) .row[data-lit='true'] td:first-child {
+    border-radius: 16px 0 0 16px;
+  }
+  :where(.pg-leaderboard) .row[data-lit='true'] td:last-child {
+    border-radius: 0 16px 16px 0;
+  }
+  :where(.pg-leaderboard) .cap {
+    display: none;
+    font-size: 14px;
+    line-height: 1.3;
+    color: var(--text-2);
+  }
+
+  /* Your spot */
+  :where(.pg-leaderboard) .side {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 20px;
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+  }
+  :where(.pg-leaderboard) .alone > .side {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  :where(.pg-leaderboard) .seek {
+    position: relative;
+    margin-top: 74px;
+  }
+  :where(.pg-leaderboard) .side-frog {
+    position: absolute;
+    right: 34px;
+    bottom: calc(100% - 4px);
+    width: 124px;
+  }
+  :where(.pg-leaderboard) .side-frog .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-leaderboard) .d-card.seek-card {
+    display: grid;
+    padding: 22px;
+  }
+  :where(.pg-leaderboard) .find {
+    display: flex;
+    gap: 8px;
+  }
+  :where(.pg-leaderboard) .find .d-input {
+    min-width: 0;
+    min-height: 50px;
+    padding-inline: 14px;
+  }
+  :where(.pg-leaderboard) .find .d-btn {
+    min-height: 50px;
+    padding-inline: 18px;
+  }
+  :where(.pg-leaderboard) .answer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-leaderboard) .answer:not(:empty) {
+    margin-top: 16px;
+  }
+  :where(.pg-leaderboard) .spot-h {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  :where(.pg-leaderboard) .spot-h > div {
+    min-width: 0;
+  }
+  :where(.pg-leaderboard) .spot-h b {
+    display: block;
+    font: 700 24px/1.15 var(--display);
+  }
+  :where(.pg-leaderboard) .between {
+    position: relative;
+    height: 66px;
+    border: 3px solid var(--outline);
+    border-radius: 18px;
+    background: var(--water);
+    overflow: hidden;
+  }
+  :where(.pg-leaderboard) .between::before {
+    content: '';
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    top: 50%;
+    border-top: 3px dashed #86ac6c;
+  }
+  :where(.pg-leaderboard) .between > span {
+    position: absolute;
+    top: 50%;
+    width: 38px;
+    height: 38px;
+    margin: -19px 0 0 -19px;
+    display: grid;
+    place-items: center;
+    transition: left 0.6s var(--out);
+  }
+  :where(.pg-leaderboard) .between > .you-pad {
+    width: 50px;
+    height: 50px;
+    margin: -25px 0 0 -25px;
+    z-index: 2;
+  }
+  :where(.pg-leaderboard) .between .art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  :where(.pg-leaderboard) .between b {
+    width: 21px;
+    height: 21px;
+    font-size: 15px;
+  }
+  :where(.pg-leaderboard) .between .you-pad b {
+    width: 27px;
+    height: 27px;
+    font-size: 19px;
+  }
+  :where(.pg-leaderboard) .says {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+  :where(.pg-leaderboard) .says li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    line-height: 1.35;
+  }
+  :where(.pg-leaderboard) .says .i {
+    margin-top: 2px;
+  }
+
+  @media (min-width: 821px) {
+    :where(.pg-leaderboard) .buoy[data-near='true'] {
+      display: none;
+    }
+  }
+  @media (min-width: 821px) and (max-width: 1100px) {
+    :where(.pg-leaderboard) .rk1 {
+      --w: 190px;
+    }
+    :where(.pg-leaderboard) .rk2 {
+      --w: 146px;
+    }
+    :where(.pg-leaderboard) .rk3 {
+      --w: 142px;
+    }
+    :where(.pg-leaderboard) .plate {
+      min-width: 0;
+      max-width: 240px;
+      padding-right: 12px;
+    }
+    :where(.pg-leaderboard) .plate-c {
+      font-size: 13px;
+    }
+  }
+  /* Beside the box the table is narrow: tighter cells, so the names keep their room. */
+  @media (min-width: 1041px) and (max-width: 1220px) {
+    :where(.pg-leaderboard) .list .d-table td,
+    :where(.pg-leaderboard) .list .d-table th {
+      padding-inline: 7px;
+    }
+    :where(.pg-leaderboard) .list .d-table th {
+      white-space: normal;
+    }
+    :where(.pg-leaderboard) .list .rank {
+      width: 36px;
+    }
+    :where(.pg-leaderboard) .way .v {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+    :where(.pg-leaderboard) .way .v > .lane {
+      flex: none;
+      width: 100%;
+    }
+    :where(.pg-leaderboard) .way .lane {
+      min-width: 72px;
+    }
+  }
+  @media (max-width: 1040px) {
+    :where(.pg-leaderboard) .below,
+    :where(.pg-leaderboard) .below.alone {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :where(.pg-leaderboard) .side {
+      grid-column: 1;
+      position: relative;
+      top: 0;
+      width: min(100%, 460px);
+      justify-self: center;
+    }
+    :where(.pg-leaderboard) .rest {
+      grid-row: 2;
+    }
+    :where(.pg-leaderboard) .alone > .rest {
+      grid-row: 1;
+    }
+    :where(.pg-leaderboard) .alone > .side {
+      grid-row: 2;
+    }
+  }
+  @media (max-width: 820px) {
+    :where(.pg-leaderboard) .board {
+      --short: 0px;
+    }
+    :where(.pg-leaderboard) .board[data-board='xp'] {
+      --tall: 120px;
+    }
+    /* Fewer than three: no water is kept for places nobody holds. */
+    :where(.pg-leaderboard) .board[data-places='2'] {
+      --short: 210px;
+    }
+    :where(.pg-leaderboard) .board[data-places='1'],
+    :where(.pg-leaderboard) .board[data-places='0'] {
+      --tall: 0px;
+      --short: 400px;
+    }
+    :where(.pg-leaderboard) .board[data-board='xp'][data-places='1'] {
+      --tall: 60px;
+    }
+    :where(.pg-leaderboard) .top-say .d-tabs {
+      border-radius: 28px;
+    }
+    :where(.pg-leaderboard) .nap {
+      bottom: 20px;
+      width: 180px;
+      margin-left: -90px;
+    }
+    :where(.pg-leaderboard) .far {
+      bottom: calc(648px + var(--tall) - var(--short));
+      height: 120px;
+    }
+    :where(.pg-leaderboard) .lake {
+      height: calc(652px + var(--tall) - var(--short));
+    }
+    :where(.pg-leaderboard) .bank {
+      display: none;
+    }
+    :where(.pg-leaderboard) .top-say .d-tabs {
+      width: 100%;
+      margin-bottom: 0;
+    }
+    :where(.pg-leaderboard) .top-say .d-tab {
+      flex: 1 1 auto;
+      justify-content: center;
+      padding: 0 10px;
+      font-size: 15px;
+    }
+    :where(.pg-leaderboard) .race {
+      height: calc(684px + var(--tall) - var(--short));
+    }
+    :where(.pg-leaderboard) .rope {
+      bottom: calc(610px + var(--tall) - var(--short));
+    }
+    :where(.pg-leaderboard) .buoy:nth-child(even),
+    :where(.pg-leaderboard) .buoy[data-far='true'] {
+      display: none;
+    }
+    /* A phone has no room across, so the top three stand one above the other. */
+    :where(.pg-leaderboard) .rk1 {
+      --w: 128px;
+      --b: calc(432px + var(--tall) - var(--short));
+      margin-left: -24px;
+    }
+    :where(.pg-leaderboard) .rk2 {
+      --w: 128px;
+      --b: calc(222px + var(--tall) / 2 - var(--short));
+    }
+    :where(.pg-leaderboard) .rk3 {
+      --w: 128px;
+      --b: 12px;
+    }
+    :where(.pg-leaderboard) .rk1 .plate {
+      translate: calc(
+          -50% + clamp(14px + 50%, var(--x) * 1cqw, 100cqw + 28px - 50%) - var(--x) * 1cqw
+        )
+        0;
+    }
+    :where(.pg-leaderboard) .plate {
+      max-width: 250px;
+    }
+    /* The pack queues up beside them, fourth at the top. */
+    :where(.pg-leaderboard) .swim {
+      left: var(--px);
+      bottom: calc(546px + var(--tall) - var(--row) * 56px);
+    }
+    .day :where(.pg-leaderboard) a.who {
+      min-height: 44px;
+      margin-block: -8px;
+    }
+    :where(.pg-leaderboard) .v .who .i {
+      display: none;
+    }
+    :where(.pg-leaderboard) .v .cut {
+      padding-block: 8px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.15;
+    }
+    :where(.pg-leaderboard) .tad.wade {
+      width: 46px;
+      margin-left: -23px;
+    }
+    :where(.pg-leaderboard) .tad-n {
+      font-size: 12px;
+      min-width: 22px;
+      padding: 2px 5px;
+    }
+    :where(.pg-leaderboard) .below {
+      padding-top: 26px;
+      gap: 34px;
+      padding-bottom: 90px;
+    }
+    :where(.pg-leaderboard) .d-card.list {
+      padding: 12px 4px 4px;
+    }
+    :where(.pg-leaderboard) .list .d-table td,
+    :where(.pg-leaderboard) .list .d-table th {
+      padding-inline: 7px;
+    }
+    :where(.pg-leaderboard) .list .rank {
+      width: 36px;
+    }
+    :where(.pg-leaderboard) .list .d-table th {
+      white-space: normal;
+    }
+    :where(.pg-leaderboard) .wide {
+      display: none;
+    }
+    :where(.pg-leaderboard) .cap {
+      display: block;
+    }
+    /* The last cell on a phone is the score. */
+    :where(.pg-leaderboard) .row[data-lit='true'] td.big {
+      border-radius: 0 16px 16px 0;
+    }
+    :where(.pg-leaderboard) .lane.narrow {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      margin-top: 5px;
+    }
+    :where(.pg-leaderboard) .login {
+      display: none;
+    }
+  }
+}

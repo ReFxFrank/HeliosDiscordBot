@@ -12,6 +12,7 @@ import {
   type HomepageDb,
   type HomepageView,
 } from './homepage';
+import { NO_CARDS } from './homepage-cards';
 import { readFileSync } from 'node:fs';
 import {
   HOMEPAGE_APPLE_ICON,
@@ -320,6 +321,8 @@ describe('homepageMetadata', () => {
     clips: [],
     pages: [],
     modsHref: null,
+    currency: null,
+    cards: NO_CARDS,
     now: Date.parse('2026-12-16T17:00:00Z'),
     origin: 'https://thesleepyfroggo.com',
     ...patch,

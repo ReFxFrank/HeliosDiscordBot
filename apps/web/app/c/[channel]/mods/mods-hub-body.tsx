@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight, LayoutDashboard, LayoutGrid, Mic } from 'lucide-react';
-import { Glyph } from '../../../../components/home/art';
+import { BrandIcon } from '../../../../components/pond/brand-icon';
 import {
   MOD_TOOL_TEXT,
   ttsWaitingLabel,
@@ -72,7 +72,7 @@ export function ModsHubBody({
               Mod for twitch.tv/{channel}? Sign in with your Twitch account to open your mod tools.
             </p>
             <a className="trw-btn trw-btn-twitch trw-mods-signin" href={loginHref}>
-              <Glyph name="twitch" className="trw-icon" />
+              <BrandIcon n="twitch" className="trw-icon" />
               Mods: sign in with Twitch
             </a>
           </div>

@@ -1,0 +1,1159 @@
+/*
+ * The rewards shop and My rewards: only what they add to the kit (pond.css).
+ * Both pages' <main> carries pg-rewards.
+ */
+@layer components {
+  :where(.pg-rewards) .shop {
+    position: relative;
+    overflow: hidden;
+    border-bottom: 3px solid var(--outline);
+    padding-bottom: 74px;
+  }
+  :where(.pg-rewards) .shop-hills {
+    position: absolute;
+    left: 0;
+    bottom: 150px;
+    width: 100%;
+    height: 360px;
+  }
+  :where(.pg-rewards) .shop-water {
+    position: absolute;
+    inset: auto 0 0;
+    height: 156px;
+    background: var(--water);
+    border-top: 4px solid var(--outline);
+  }
+  :where(.pg-rewards) .shop-water canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  :where(.pg-rewards) .shop-reed {
+    position: absolute;
+    bottom: 70px;
+    width: 150px;
+  }
+  :where(.pg-rewards) .shop-reed .art,
+  :where(.pg-rewards) .shop-pad .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-rewards) .shop-pad {
+    position: absolute;
+  }
+  :where(.pg-rewards) .shop-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px 40px;
+    padding-top: 24px;
+  }
+  :where(.pg-rewards) .shop-say {
+    flex: 1 1 480px;
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+  }
+  .day :where(.pg-rewards) .shop-say > .d-lead {
+    color: var(--text);
+  }
+  :where(.pg-rewards) .shop-name {
+    --size: clamp(43px, 6.6vw, 88px);
+  }
+  :where(.pg-rewards) .perks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    font-size: 16px;
+  }
+
+  /* The viewer's purse */
+  :where(.pg-rewards) .purse {
+    flex: 0 1 462px;
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 4px 18px;
+    align-items: center;
+    padding: 14px 20px 16px 16px;
+    border-radius: 26px;
+  }
+  :where(.pg-rewards) .purse-pic {
+    width: 96px;
+    height: auto;
+    display: block;
+    overflow: visible;
+  }
+  :where(.pg-rewards) .purse-who {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-rewards) .purse-row {
+    grid-column: 1 / -1;
+  }
+  .day :where(.pg-rewards) .purse-pitch {
+    line-height: 1.4;
+  }
+  :where(.pg-rewards) .purse-n {
+    font: 700 40px/1 var(--display);
+    color: var(--sage-deep);
+  }
+  :where(.pg-rewards) .purse-n small {
+    font: 600 18px/1 var(--display);
+    color: var(--text-2);
+  }
+  .day :where(.pg-rewards) .purse-oops {
+    padding: 9px 14px;
+    border: 3px solid var(--outline);
+    border-radius: 14px;
+    background: #f9e3dc;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  :where(.pg-rewards) .purse-links {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-top: 8px;
+  }
+  .day :where(.pg-rewards) .plink {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 2px solid var(--line);
+    border-radius: 999px;
+    background: none;
+    color: var(--text);
+    font: 600 14.5px/1 var(--display);
+    white-space: nowrap;
+    text-decoration: none;
+    transition:
+      background-color 0.2s,
+      border-color 0.2s;
+  }
+  .day :where(.pg-rewards) .plink:hover {
+    background: var(--bg-sage);
+    border-color: var(--sage);
+    color: var(--text);
+  }
+  :where(.pg-rewards) .purse-note {
+    grid-column: 1 / -1;
+    font-size: 15px;
+    color: var(--text-2);
+  }
+
+  /* The stall */
+  :where(.pg-rewards) .stall {
+    position: relative;
+    margin-top: 12px;
+  }
+  :where(.pg-rewards) .awning {
+    position: relative;
+    z-index: 6;
+    display: block;
+    width: calc(100% + 44px);
+    margin: 0 -22px -58px;
+    height: auto;
+    overflow: visible;
+    filter: drop-shadow(0 5px 0 rgba(74, 44, 36, 0.16));
+  }
+  :where(.pg-rewards) .stall-in {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 372px;
+    border: 5px solid var(--outline);
+    border-bottom: 0;
+    background: #f7e2c8;
+  }
+  :where(.pg-rewards) .shelf {
+    list-style: none;
+    margin: 0;
+    padding: 64px 14px 18px;
+    display: grid;
+    grid-template-columns: repeat(var(--row, 4), minmax(0, 1fr));
+    align-content: start;
+    row-gap: 14px;
+    overflow-x: clip;
+    background: repeating-linear-gradient(90deg, transparent 0 86px, #ecd0af 86px 89px);
+  }
+  :where(.pg-rewards) .slot {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    border-radius: 18px;
+  }
+  :where(.pg-rewards) .slot-pic {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    place-items: end center;
+    height: 118px;
+  }
+  :where(.pg-rewards) .thing {
+    display: block;
+    width: 116px;
+    height: 116px;
+    overflow: visible;
+    transition:
+      translate 0.45s var(--spring),
+      rotate 0.45s var(--spring);
+  }
+  :where(.pg-rewards) .slot:hover .thing {
+    translate: 0 -8px;
+    rotate: -3deg;
+  }
+  :where(.pg-rewards) .slot-pic > .out {
+    opacity: 0;
+  }
+  :where(.pg-rewards) .dust {
+    position: absolute;
+    left: 50%;
+    bottom: 1px;
+    width: 84px;
+    height: 16px;
+    margin-left: -42px;
+    border: 2.5px dashed #b98d68;
+    border-radius: 50%;
+  }
+  :where(.pg-rewards) .plank {
+    position: absolute;
+    z-index: 1;
+    inset: 114px -14px auto;
+    height: 17px;
+    background: #cf9a6b;
+    border-block: 4px solid var(--outline);
+  }
+  :where(.pg-rewards) .shelf > li {
+    position: relative;
+  }
+  :where(.pg-rewards) .shelf > li:last-child .plank {
+    right: -1200px;
+  }
+  :where(.pg-rewards) .hang {
+    position: relative;
+    z-index: 3;
+    display: block;
+    width: min(158px, calc(100% - 12px));
+    margin: 14px auto 0;
+    padding-top: 16px;
+    transform-origin: 50% 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :where(.pg-rewards) .hang {
+      animation: shop-swing 2.4s ease-in-out calc(0.25s + var(--i, 0) * 0.08s) backwards;
+    }
+    :where(.pg-rewards) .hang[data-side='right'] {
+      --way: -1;
+    }
+  }
+  :where(.pg-rewards) .hang::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: -4px;
+    width: 3px;
+    margin-left: -1.5px;
+    height: 34px;
+    background: var(--outline);
+    z-index: 1;
+  }
+  :where(.pg-rewards) .tag {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 5px;
+    min-height: 108px;
+    padding: 23px 8px 10px;
+    border: 3px solid var(--outline);
+    border-radius: 40px 40px 16px 16px;
+    background: var(--surface);
+    box-shadow: 0 4px 0 var(--outline);
+    text-align: center;
+    transition: background-color 0.2s;
+  }
+  :where(.pg-rewards) .tag::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    width: 13px;
+    height: 13px;
+    margin-left: -6.5px;
+    border-radius: 50%;
+    background: #f7e2c8;
+    border: 3px solid var(--outline);
+  }
+  :where(.pg-rewards) .slot[aria-pressed='true'] .tag {
+    background: var(--bg-sage);
+  }
+  :where(.pg-rewards) .slot:hover .tag {
+    background: var(--bg-sage);
+  }
+  :where(.pg-rewards) .tag-n {
+    font: 600 16px/1.12 var(--display);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-rewards) .tag-p {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 6px;
+    font: 700 22px/1 var(--display);
+  }
+  :where(.pg-rewards) .tag-now {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  :where(.pg-rewards) .tag-p s {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-3);
+  }
+  :where(.pg-rewards) .tag-s {
+    font: 700 13.5px/1.2 var(--body-day);
+    color: var(--text-2);
+  }
+  :where(.pg-rewards) .mini {
+    width: 104px;
+    height: 9px;
+    border: 2px solid var(--outline);
+    border-radius: 9px;
+    background: #fff;
+    overflow: hidden;
+  }
+  :where(.pg-rewards) .mini i {
+    display: block;
+    height: 100%;
+    background: var(--gold);
+  }
+  :where(.pg-rewards) .cool {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 112px;
+    height: 112px;
+    margin: 0 auto;
+    border: 3px solid var(--outline);
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: 0 4px 0 var(--outline);
+    text-align: center;
+  }
+  :where(.pg-rewards) .cool svg {
+    position: absolute;
+    inset: 5px;
+    width: calc(100% - 10px);
+    height: calc(100% - 10px);
+    rotate: -90deg;
+  }
+  :where(.pg-rewards) .cool b {
+    font: 700 25px/1 var(--display);
+  }
+  :where(.pg-rewards) .cool b[data-long] {
+    font-size: 16px;
+  }
+  :where(.pg-rewards) .cool small {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    width: 82px;
+    font: 700 13px/1.2 var(--body-day);
+    color: var(--text-2);
+  }
+
+  /* Hopps at the window */
+  :where(.pg-rewards) .till {
+    position: relative;
+    border-left: 5px solid var(--outline);
+    background: #dbe7c9;
+    min-height: 300px;
+    overflow: hidden;
+  }
+  :where(.pg-rewards) .till-hill {
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    height: min(62%, 240px);
+  }
+  :where(.pg-rewards) .hopps {
+    position: absolute;
+    right: 4px;
+    bottom: -50px;
+    width: 216px;
+  }
+  :where(.pg-rewards) .hopps .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-rewards) .says {
+    position: absolute;
+    z-index: 3;
+    left: 16px;
+    bottom: 178px;
+    width: 182px;
+    padding: 10px 14px 11px;
+    border: 3px solid var(--outline);
+    border-radius: 20px;
+    background: #fff;
+    font: 600 16px/1.25 var(--display);
+  }
+  :where(.pg-rewards) .says::after {
+    content: '';
+    position: absolute;
+    right: 20px;
+    bottom: -20px;
+    width: 30px;
+    height: 23px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 23'%3E%3Cpath d='M4 0 C7 11 16 18.5 28 21 C26.5 16 25.5 10 26.5 0' fill='%23fff' stroke='%234a2c24' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E")
+      0 0 / 100% 100% no-repeat;
+  }
+  :where(.pg-rewards) .picked {
+    position: absolute;
+    z-index: 4;
+    right: 224px;
+    bottom: -2px;
+    width: 124px;
+  }
+  :where(.pg-rewards) .picked .thing {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-rewards) .pile {
+    position: absolute;
+    z-index: 8;
+    right: 152px;
+    bottom: 4px;
+    width: 62px;
+    height: 44px;
+    visibility: hidden;
+  }
+  :where(.pg-rewards) .pile span {
+    position: absolute;
+    width: 32px;
+  }
+
+  /* The counter: what is on it, and the sale */
+  :where(.pg-rewards) .counter {
+    position: relative;
+    z-index: 5;
+  }
+  :where(.pg-rewards) .counter-top {
+    height: 26px;
+    margin-inline: -18px;
+    background: #cf9a6b;
+    border: 5px solid var(--outline);
+    border-radius: 12px;
+    box-shadow: inset 0 5px 0 #e3b98e;
+  }
+  :where(.pg-rewards) .counter-front {
+    position: relative;
+    border: 5px solid var(--outline);
+    border-top: 0;
+    border-radius: 0 0 20px 20px;
+    padding: 14px 18px 18px;
+    background: #b97f56;
+    box-shadow: 0 9px 0 var(--outline);
+  }
+  :where(.pg-rewards) .slip {
+    min-height: 200px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+    gap: 18px 40px;
+    align-items: center;
+    padding: 16px 28px 20px;
+    border: 3px solid var(--outline);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+  :where(.pg-rewards) .slip-t {
+    max-width: 100%;
+    font-size: clamp(27px, 3vw, 38px);
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-rewards) .what {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    justify-items: start;
+  }
+  :where(.pg-rewards) .code {
+    display: inline-block;
+    max-width: 100%;
+    padding: 3px 9px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    font: 600 15px/1.4 var(--mono);
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-rewards) .badges {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 3px 0 0;
+    padding: 0;
+  }
+  :where(.pg-rewards) .badges .d-chip {
+    font-size: 14px;
+    min-height: 32px;
+    padding-inline: 12px;
+  }
+  :where(.pg-rewards) .pads {
+    display: inline-flex;
+    gap: 2px;
+    color: var(--sage-ink);
+  }
+  :where(.pg-rewards) .pads > [data-gone] {
+    color: #cdb99b;
+  }
+  :where(.pg-rewards) .pay {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 11px;
+  }
+  :where(.pg-rewards) .pay-row {
+    display: flex;
+    gap: 10px;
+  }
+  :where(.pg-rewards) .pay-row > .x-grow {
+    min-width: 0;
+  }
+  :where(.pg-rewards) .pay-note {
+    font-size: 15px;
+    color: var(--text-2);
+  }
+  :where(.pg-rewards) .pay .d-input {
+    min-height: 50px;
+  }
+  :where(.pg-rewards) .pay-l {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 7px;
+  }
+  :where(.pg-rewards) .pay-l span {
+    font: 600 14px/1.3 var(--body-day);
+    color: var(--text-3);
+  }
+  :where(.pg-rewards) .pay-l b,
+  :where(.pg-rewards) .pay-l small {
+    font: inherit;
+  }
+  :where(.pg-rewards) .pay-l small {
+    color: var(--text-3);
+  }
+  :where(.pg-rewards) .pay-l span[data-over] {
+    color: var(--live);
+  }
+  :where(.pg-rewards) .saving {
+    display: grid;
+    gap: 8px;
+  }
+  :where(.pg-rewards) .track {
+    position: relative;
+    height: 24px;
+    border: 3px solid var(--outline);
+    border-radius: 24px;
+    background: #fff;
+    overflow: hidden;
+  }
+  :where(.pg-rewards) .track > i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--gold);
+    border-right: 3px solid var(--outline);
+  }
+  :where(.pg-rewards) .track-l {
+    display: flex;
+    justify-content: space-between;
+    font: 600 16px/1.2 var(--display);
+  }
+  :where(.pg-rewards) .done {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: 15px;
+    line-height: 1.45;
+    padding: 10px 14px;
+    border: 2.5px dashed var(--sage-ink);
+    border-radius: 14px;
+    background: var(--bg-sage);
+  }
+  :where(.pg-rewards) .done[data-ok='false'] {
+    border-color: var(--berry);
+    background: var(--bg-blush);
+  }
+  :where(.pg-rewards) .done .i {
+    margin-top: 1px;
+  }
+  :where(.pg-rewards) .none {
+    grid-column: 1 / -1;
+    text-align: center;
+    display: grid;
+    gap: 6px;
+    justify-items: center;
+  }
+
+  /* Receipts and the price board */
+  :where(.pg-rewards) .after {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    gap: 40px 64px;
+    align-items: start;
+  }
+  /* Everybody pays the same here: no price board, so the receipts have the middle. */
+  :where(.pg-rewards) .after:not(:has(.board)) {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 740px;
+  }
+  :where(.pg-rewards) .shop-after {
+    padding-bottom: 130px;
+  }
+
+  /* My rewards */
+  :where(.pg-rewards) .mine-top .d-wrap {
+    min-height: 370px;
+  }
+  :where(.pg-rewards) .mine-top .shop-hills {
+    height: 230px;
+  }
+  :where(.pg-rewards) .mine-frog {
+    position: absolute;
+    left: clamp(40px, 22vw, 330px);
+    bottom: -48px;
+    width: 230px;
+  }
+  :where(.pg-rewards) .mine-frog .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-rewards) .mine-frog .art-frog {
+    position: relative;
+    z-index: 2;
+    width: 70%;
+    margin: 0 auto -13%;
+  }
+  :where(.pg-rewards) .mine-roll {
+    max-width: 840px;
+  }
+  .day :where(.pg-rewards) .mine-end {
+    margin-top: 18px;
+    text-align: center;
+  }
+  :where(.pg-rewards) .till-roll {
+    position: relative;
+    margin-top: 34px;
+  }
+  :where(.pg-rewards) .slit {
+    position: relative;
+    z-index: 3;
+    height: 36px;
+    border: 4px solid var(--outline);
+    border-radius: 14px;
+    background: #b97f56;
+    box-shadow: 0 5px 0 var(--outline);
+  }
+  :where(.pg-rewards) .slit::after {
+    content: '';
+    position: absolute;
+    left: 22px;
+    right: 22px;
+    top: 11px;
+    height: 8px;
+    border-radius: 8px;
+    background: var(--outline);
+  }
+  :where(.pg-rewards) .roll {
+    position: relative;
+    z-index: 4;
+    margin: -19px 34px 0;
+    padding: 20px 26px 34px;
+    background: #fff;
+    border-inline: 3px solid var(--outline);
+    overflow: hidden;
+  }
+  :where(.pg-rewards) .zig {
+    position: relative;
+    z-index: 4;
+    display: block;
+    width: calc(100% - 68px);
+    height: 18px;
+    margin: -1px 34px 0;
+  }
+  :where(.pg-rewards) .stats {
+    flex: 1 1 260px;
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    gap: 6px 14px;
+    margin: 0;
+  }
+  :where(.pg-rewards) .stats-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 22px;
+    padding-bottom: 16px;
+    border-bottom: 3px dashed var(--line);
+  }
+  /* The avatar brings its own class from the leaderboard's stylesheet, which isn't in a layer. */
+  .day :where(.pg-rewards) .stats-row > .tlb-avatar {
+    border: 3px solid var(--outline);
+    box-shadow: none;
+    background: var(--bg-sage);
+    color: var(--text);
+  }
+  :where(.pg-rewards) .stats-who {
+    font: 600 20px/1.2 var(--display);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .day :where(.pg-rewards) .roll-note {
+    padding-top: 14px;
+  }
+  .day :where(.pg-rewards) .roll-empty {
+    padding: 22px 0 6px;
+  }
+  :where(.pg-rewards) .roll-out {
+    display: grid;
+    gap: 16px;
+    justify-items: start;
+    margin-top: 18px;
+  }
+  :where(.pg-rewards) .roll-more {
+    margin-top: 26px;
+  }
+  :where(.pg-rewards) .stats dt {
+    font-size: 14px;
+    color: var(--text-3);
+  }
+  :where(.pg-rewards) .stats dd {
+    margin: 0;
+    font: 700 24px/1.15 var(--display);
+  }
+  :where(.pg-rewards) .slips {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  :where(.pg-rewards) .slips > li {
+    padding: 14px 0;
+    border-bottom: 2px dashed var(--line);
+    display: grid;
+    gap: 3px;
+  }
+  :where(.pg-rewards) .slips > li:last-child {
+    border-bottom: 0;
+  }
+  :where(.pg-rewards) .row-h {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font: 600 18px/1.25 var(--display);
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-rewards) .row-text {
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-rewards) .row-m {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    font-size: 15px;
+    color: var(--text-2);
+  }
+  :where(.pg-rewards) .pill {
+    flex: none;
+    padding: 3px 11px;
+    border: 2px solid var(--outline);
+    border-radius: 999px;
+    background: var(--surface);
+    font: 700 14px/1.35 var(--body-day);
+  }
+  :where(.pg-rewards) .pill[data-tone='ok'] {
+    background: var(--sage);
+  }
+  :where(.pg-rewards) .pill[data-tone='wait'] {
+    background: var(--gold);
+  }
+  :where(.pg-rewards) .pill[data-tone='back'] {
+    background: var(--ribbon);
+  }
+  :where(.pg-rewards) .board {
+    position: relative;
+    border: 5px solid var(--outline);
+    border-radius: 22px;
+    background: #cf9a6b;
+    padding: 14px;
+    box-shadow: 0 8px 0 var(--outline);
+  }
+  :where(.pg-rewards) .ropes {
+    display: block;
+    margin: 0 auto -6px;
+    width: 62%;
+    height: 58px;
+  }
+  :where(.pg-rewards) .chalk {
+    border: 4px solid var(--outline);
+    border-radius: 12px;
+    background: #33413a;
+    color: #fffaf0;
+    padding: 24px 26px 18px;
+  }
+  :where(.pg-rewards) .chalk h2 {
+    font-size: 27px;
+  }
+  /* Prices in the millions need more room than a phone has. */
+  :where(.pg-rewards) .chalk-in {
+    overflow-x: auto;
+  }
+  :where(.pg-rewards) .chalk table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 14px;
+  }
+  :where(.pg-rewards) .chalk th {
+    text-align: right;
+    font: 600 16px/1.2 var(--display);
+    color: #d9e6cf;
+    padding: 0 0 10px;
+  }
+  :where(.pg-rewards) .chalk :is(th, td) + :is(th, td) {
+    padding-left: 14px;
+    white-space: nowrap;
+  }
+  :where(.pg-rewards) .chalk th:first-child,
+  :where(.pg-rewards) .chalk td:first-child {
+    text-align: left;
+  }
+  :where(.pg-rewards) .chalk td,
+  :where(.pg-rewards) .chalk tbody th {
+    text-align: right;
+    padding: 12px 0;
+    border-top: 2px dashed #63736a;
+    font: 600 19px/1.2 var(--display);
+    font-variant-numeric: tabular-nums;
+  }
+  :where(.pg-rewards) .chalk tbody th {
+    text-align: left;
+    color: #fffaf0;
+    min-width: 5.4em;
+    overflow-wrap: break-word;
+  }
+  :where(.pg-rewards) .chalk .you {
+    color: var(--gold);
+  }
+
+  /* Earning: the same minute, for everyone and for subs */
+  :where(.pg-rewards) .earn {
+    padding-bottom: 0;
+  }
+  :where(.pg-rewards) .earn-top {
+    text-align: center;
+    padding-bottom: 156px;
+  }
+  .day :where(.pg-rewards) .earn-top > p {
+    margin: 24px auto 0;
+  }
+  .day :where(.pg-rewards) .chalk > p {
+    margin-top: 8px;
+    color: #d9e6cf;
+  }
+  :where(.pg-rewards) .earn-water {
+    position: relative;
+    margin-top: 10px;
+    height: 290px;
+    background: var(--water);
+    border-top: 4px solid var(--outline);
+  }
+  :where(.pg-rewards) .earn-water canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  :where(.pg-rewards) .earners {
+    position: absolute;
+    z-index: 2;
+    inset: -110px 0 auto;
+    display: grid;
+    grid-template-columns: repeat(var(--ways, 3), minmax(0, 1fr));
+    gap: 24px;
+  }
+  :where(.pg-rewards) .earner {
+    text-align: center;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+  }
+  :where(.pg-rewards) .earn-sit {
+    position: relative;
+    width: 226px;
+  }
+  :where(.pg-rewards) .earn-sit > .art-frog {
+    position: relative;
+    z-index: 2;
+    width: 66%;
+    height: auto;
+    margin: 0 auto -13%;
+  }
+  :where(.pg-rewards) .earn-sit > .art-pad {
+    width: 100%;
+    height: auto;
+  }
+  .day :where(.pg-rewards) .earn-say {
+    margin-top: 10px;
+    max-width: 30ch;
+  }
+  :where(.pg-rewards) .earn-say b {
+    display: block;
+    font: 600 22px/1.2 var(--display);
+  }
+  :where(.pg-rewards) .drip {
+    position: absolute;
+    z-index: 1;
+    left: 50%;
+    top: -50px;
+    width: 34px;
+    margin-left: -17px;
+  }
+  :where(.pg-rewards) .drip .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-rewards) .chat-bit {
+    position: absolute;
+    z-index: 3;
+    right: -22px;
+    top: 6px;
+    padding: 7px 13px;
+    border: 3px solid var(--outline);
+    border-radius: 16px 16px 16px 3px;
+    background: #fff;
+    font: 600 16px/1.2 var(--display);
+  }
+
+  @media (max-width: 1100px) {
+    /* The purse drops under the name, so the frog gets water of its own. */
+    :where(.pg-rewards) .mine-top .d-wrap {
+      padding-bottom: 190px;
+    }
+    :where(.pg-rewards) .mine-frog {
+      left: calc(50% - 115px);
+    }
+    :where(.pg-rewards) .stall-in {
+      grid-template-columns: minmax(0, 1fr) 300px;
+    }
+    :where(.pg-rewards) .shelf {
+      grid-template-columns: repeat(var(--half, 2), minmax(0, 1fr));
+    }
+    :where(.pg-rewards) .slip {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :where(.pg-rewards) .after {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :where(.pg-rewards) .hopps {
+      width: 190px;
+    }
+    :where(.pg-rewards) .pile {
+      right: 118px;
+    }
+    :where(.pg-rewards) .picked {
+      width: 104px;
+      right: 178px;
+    }
+  }
+  @media (min-width: 821px) {
+    :where(.pg-rewards) .stats-who {
+      display: none;
+    }
+  }
+  @media (max-width: 820px) {
+    :where(.pg-rewards) .shop {
+      padding-bottom: 60px;
+    }
+    :where(.pg-rewards) .shop-hills {
+      bottom: 100px;
+    }
+    :where(.pg-rewards) .shop-water {
+      height: 104px;
+    }
+    :where(.pg-rewards) .shop-reed {
+      display: none;
+    }
+    :where(.pg-rewards) .shop-top {
+      padding-top: 26px;
+    }
+    :where(.pg-rewards) .purse {
+      flex: 1 1 100%;
+    }
+    :where(.pg-rewards) .stall {
+      margin-inline: -6px;
+    }
+    :where(.pg-rewards) .stall-in {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :where(.pg-rewards) .awning {
+      width: calc(100% + 24px);
+      height: 92px;
+      margin: 0 -12px -44px;
+    }
+    :where(.pg-rewards) .shelf {
+      padding: 58px 8px 22px;
+      row-gap: 22px;
+    }
+    :where(.pg-rewards) .till {
+      border-left: 0;
+      border-top: 5px solid var(--outline);
+      min-height: 262px;
+      scroll-margin-top: 14px;
+    }
+    :where(.pg-rewards) .shelf {
+      scroll-margin-top: 70px;
+    }
+    :where(.pg-rewards) .says {
+      bottom: 150px;
+      width: 160px;
+    }
+    :where(.pg-rewards) .hopps {
+      right: 0;
+      width: 190px;
+    }
+    :where(.pg-rewards) .picked {
+      right: 200px;
+    }
+    :where(.pg-rewards) .pile {
+      right: 142px;
+    }
+    :where(.pg-rewards) .counter-top {
+      margin-inline: -8px;
+    }
+    :where(.pg-rewards) .counter-front {
+      padding: 10px;
+    }
+    :where(.pg-rewards) .slip {
+      padding: 20px 18px;
+    }
+    :where(.pg-rewards) .pay-row {
+      flex-direction: column;
+    }
+    :where(.pg-rewards) .pay-row .d-btn {
+      width: 100%;
+    }
+    :where(.pg-rewards) .roll {
+      margin-inline: 12px;
+      padding-inline: 16px;
+    }
+    :where(.pg-rewards) .zig {
+      width: calc(100% - 24px);
+      margin-inline: 12px;
+    }
+    :where(.pg-rewards) .stats dd {
+      font-size: 20px;
+    }
+    :where(.pg-rewards) .chalk {
+      padding: 18px 14px 10px;
+    }
+    :where(.pg-rewards) .chalk td,
+    :where(.pg-rewards) .chalk tbody th {
+      font-size: 16px;
+    }
+    :where(.pg-rewards) .chalk th {
+      font-size: 14px;
+    }
+    :where(.pg-rewards) .earn-water {
+      height: auto;
+      padding: 0 0 50px;
+    }
+    :where(.pg-rewards) .earn-top {
+      padding-bottom: 34px;
+    }
+    :where(.pg-rewards) .earners {
+      position: relative;
+      inset: auto;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 40px;
+      padding-top: 70px;
+    }
+    :where(.pg-rewards) .earner {
+      grid-template-columns: 130px minmax(0, 1fr);
+      gap: 20px;
+      align-items: center;
+      text-align: left;
+    }
+    :where(.pg-rewards) .earn-sit {
+      width: 130px;
+    }
+    :where(.pg-rewards) .drip {
+      width: 26px;
+      margin-left: -13px;
+      top: -34px;
+    }
+    :where(.pg-rewards) .chat-bit {
+      font-size: 14px;
+      right: -40px;
+      top: -20px;
+    }
+  }
+  @media (max-width: 420px) {
+    :where(.pg-rewards) .board {
+      padding: 8px;
+    }
+    :where(.pg-rewards) .chalk {
+      padding-inline: 12px;
+    }
+    :where(.pg-rewards) .chalk :is(th, td) + :is(th, td) {
+      padding-left: 9px;
+    }
+  }
+}
+
+@keyframes shop-swing {
+  0% {
+    rotate: calc(var(--way, 1) * 20deg);
+  }
+  9% {
+    rotate: calc(var(--way, 1) * -15deg);
+  }
+  18% {
+    rotate: calc(var(--way, 1) * 11deg);
+  }
+  27% {
+    rotate: calc(var(--way, 1) * -8deg);
+  }
+  36% {
+    rotate: calc(var(--way, 1) * 5.5deg);
+  }
+  45% {
+    rotate: calc(var(--way, 1) * -4deg);
+  }
+  54% {
+    rotate: calc(var(--way, 1) * 2.5deg);
+  }
+  63% {
+    rotate: calc(var(--way, 1) * -1.5deg);
+  }
+  72% {
+    rotate: calc(var(--way, 1) * 0.7deg);
+  }
+  100% {
+    rotate: calc(var(--way, 1) * 0deg);
+  }
+}

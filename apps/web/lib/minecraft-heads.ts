@@ -1,6 +1,6 @@
 /**
  * Player UUIDs and mc-heads.net head URLs. No imports on purpose: the head
- * component (components/minecraft/player-head.tsx) is a client island on the
+ * component (components/pond/minecraft/player-head.tsx) is a client island on the
  * public homepage, and importing ./minecraft-feed there would ship zod and
  * the whole feed schema to every visitor. ./minecraft-feed re-exports these.
  */

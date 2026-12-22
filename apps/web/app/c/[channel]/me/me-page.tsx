@@ -5,8 +5,11 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { UserRound } from 'lucide-react';
 import { viewerRedemptions, viewerStanding } from '@refx/database';
 import { rewardRefundLabel, viewerTtsOpen } from '@refx/shared';
+import { PublicShell } from '../../../../components/pond/public-shell';
+import { MyRewards } from '../../../../components/pond/rewards/mine';
+import { pondSite } from '../../../../components/pond/site';
 import { PublicChannelShell } from '../../../../components/twitch/public-channel-shell';
-import { publicThemeViewport } from '../../../../components/twitch/public-theme';
+import { publicTheme, publicThemeViewport } from '../../../../components/twitch/public-theme';
 import { TwitchAvatar } from '../../../../components/twitch/leaderboard/twitch-avatar';
 import { homepageChannel } from '../../../../lib/homepage-env';
 import { publicPageAllowed } from '../../../../lib/public-rate-limit';
@@ -27,10 +30,11 @@ import {
   recentStatus,
   signInNotice,
   standingNote,
+  viewerLoginHref,
   viewerStateKey,
 } from '../../../../lib/viewer-rewards';
 import { readViewer } from '../../../../lib/viewer-session';
-import { viewerSiteByChannel } from '../../../../lib/viewer-site';
+import { viewerSiteByChannel, viewerSitePath } from '../../../../lib/viewer-site';
 import { SlowDown } from '../../../leaderboard/slow-down';
 import { LiveRefresh } from '../live-refresh';
 import { ViewerBar } from '../viewer-bar';
@@ -71,6 +75,21 @@ export async function MePage({ route, searchParams }: { route: ChannelRoute; sea
   const notice = signInNotice(Array.isArray(signin) ? signin[0] : signin);
   const viewer = await readViewer(guildId);
 
+  const froggo = publicTheme(channel) === 'froggo';
+  const pondShell = async (children: ReactNode) => (
+    <PublicShell
+      site={await pondSite({ page: 'me', guild, channel, config, home: homepageChannel() })}
+      className="pg-rewards"
+    >
+      {children}
+    </PublicShell>
+  );
+  const links = {
+    shop: viewerSitePath(channel),
+    tts: viewerTtsOpen(config) ? viewerSitePath(channel, 'tts') : null,
+    signIn: viewerLoginHref(guildId, 'me'),
+  };
+
   const shell = (children: ReactNode) => (
     <PublicChannelShell
       page="me"
@@ -90,6 +109,11 @@ export async function MePage({ route, searchParams }: { route: ChannelRoute; sea
   );
 
   if (!viewer) {
+    if (froggo) {
+      return pondShell(
+        <MyRewards currency={currency} viewer={null} links={links} notice={notice} now={Date.now()} />,
+      );
+    }
     return shell(
       <ViewerBar
         guildId={guildId}
@@ -123,6 +147,27 @@ export async function MePage({ route, searchParams }: { route: ChannelRoute; sea
     },
     'me',
   );
+
+  if (froggo) {
+    return pondShell(
+      <>
+        <LiveRefresh guildId={guildId} view="me" stateKey={stateKey} />
+        <MyRewards
+          currency={currency}
+          viewer={{
+            name: viewer.name,
+            avatar: avatar ? twitchAvatarAtSize(avatar, 150) : null,
+            ignored: loginIgnored(config.points.ignored, viewer.login),
+            standing,
+            history,
+          }}
+          links={links}
+          notice={notice}
+          now={now}
+        />
+      </>,
+    );
+  }
 
   return shell(
     <>

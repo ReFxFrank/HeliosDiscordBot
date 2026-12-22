@@ -1,27 +1,18 @@
 'use client';
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-react';
-import { deckActionNeedsConfirm, type TwitchDeckButton } from '@refx/shared';
+import type { TwitchDeckButton } from '@refx/shared';
 import {
-  DECK_ARM_MS,
-  DECK_RESULT_WAIT_MS,
   deckButtonState,
   deckObsLabel,
-  deckResultFor,
   deckVtsLabel,
   type DeckLive,
   type DeckPressResult,
 } from '../../../lib/frog-deck';
+import { useDeckPresses } from '../../pond/deck-screen/use-deck-presses';
+import { fredoka } from '../../pond/fredoka';
 import { Blossom, Frog } from '../leaderboard/art';
-import { pondFredoka } from '../pond-font';
 import { nunito } from '../public-theme';
 import { DeckFlower, DeckIcon, DeckMushroom, DeckSparkle, DeckVine } from './deck-art';
 import { deckButtonColors } from './deck-form';
@@ -31,22 +22,11 @@ import './deck.css';
  * The Frog Deck panel itself, shared by the dashboard, its full-screen page,
  * the mods' deck and the dev previews: the froggo frame, the connection
  * pills and the buttons with their live state. Pressing goes through
- * `onPress` (a server action, or a local answer in the previews); Go Live and
- * End Stream arm on the first tap and only fire on a second tap within three
- * seconds. Each press gets a short toast, updated with OBS's own answer when
- * the overlay reports it. In edit mode a tap opens the button instead, and
+ * `onPress` (a server action, or a local answer in the previews), with the
+ * second tap for Go Live and End Stream and OBS's own answers looked after by
+ * useDeckPresses. In edit mode a tap opens the button instead, and
  * buttons can be dragged (or moved with the arrow buttons) into place.
  */
-
-type Tone = 'good' | 'warn' | 'bad';
-
-interface Toast {
-  key: number;
-  tone: Tone;
-  text: string;
-}
-
-const TOAST_MS = 4_000;
 
 export interface DeckPanelProps {
   buttons: readonly TwitchDeckButton[];
@@ -90,110 +70,9 @@ export function DeckPanel({
   className,
   pills = { obs: true, vts: true },
 }: DeckPanelProps) {
-  const [armed, setArmed] = useState<string | null>(null);
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const { armed, busy, notes, press } = useDeckPresses(live, onPress);
   const [dragging, setDragging] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
-  const waiting = useRef(new Map<string, { key: number; until: number }>());
-  const nextKey = useRef(1);
-  const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const toastTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
-
-  const dismissLater = useCallback((key: number, ms: number) => {
-    const timers = toastTimers.current;
-    clearTimeout(timers.get(key));
-    timers.set(
-      key,
-      setTimeout(() => {
-        timers.delete(key);
-        setToasts((list) => list.filter((toast) => toast.key !== key));
-      }, ms),
-    );
-  }, []);
-
-  const toast = useCallback(
-    (tone: Tone, text: string): number => {
-      const key = nextKey.current++;
-      setToasts((list) => [...list.slice(-2), { key, tone, text }]);
-      dismissLater(key, tone === 'bad' ? TOAST_MS * 1.5 : TOAST_MS);
-      return key;
-    },
-    [dismissLater],
-  );
-
-  useEffect(() => {
-    const timers = toastTimers.current;
-    return () => {
-      clearTimeout(armTimer.current);
-      for (const timer of timers.values()) clearTimeout(timer);
-    };
-  }, []);
-
-  // OBS's own answer to a press, once the overlay reports it.
-  useEffect(() => {
-    if (!live) return;
-    const now = Date.now();
-    for (const [pressId, entry] of waiting.current) {
-      const result = deckResultFor(live, pressId);
-      if (result) {
-        waiting.current.delete(pressId);
-        setToasts((list) =>
-          list.map((item) =>
-            item.key === entry.key
-              ? { ...item, tone: result.ok ? 'good' : 'bad', text: result.message || item.text }
-              : item,
-          ),
-        );
-        dismissLater(entry.key, result.ok ? TOAST_MS : TOAST_MS * 1.5);
-      } else if (now > entry.until) {
-        waiting.current.delete(pressId);
-      }
-    }
-  }, [live, dismissLater]);
-
-  const arm = (id: string | null) => {
-    clearTimeout(armTimer.current);
-    setArmed(id);
-    if (id) armTimer.current = setTimeout(() => setArmed(null), DECK_ARM_MS);
-  };
-
-  const press = async (button: TwitchDeckButton, index: number) => {
-    if (editing) {
-      onEdit?.(index);
-      return;
-    }
-    if (!onPress || busy.has(button.id)) return;
-    const confirmable = deckActionNeedsConfirm(button.action);
-    if (confirmable && armed !== button.id) {
-      arm(button.id);
-      return;
-    }
-    arm(null);
-    setBusy((set) => new Set(set).add(button.id));
-    let result: DeckPressResult;
-    try {
-      result = await onPress(button, confirmable);
-    } catch {
-      result = { ok: false, message: 'Couldn’t reach the dashboard. Check your connection.' };
-    } finally {
-      setBusy((set) => {
-        const next = new Set(set);
-        next.delete(button.id);
-        return next;
-      });
-    }
-    if (result.reason === 'confirm') {
-      arm(button.id);
-      return;
-    }
-    const key = toast(!result.ok ? 'bad' : result.warn ? 'warn' : 'good', result.message);
-    if (result.ok && result.pressId) {
-      waiting.current.set(result.pressId, { key, until: Date.now() + DECK_RESULT_WAIT_MS });
-      // Keep it up while OBS answers.
-      dismissLater(key, DECK_RESULT_WAIT_MS);
-    }
-  };
 
   const obsPill = live ? deckObsLabel(live) : { tone: 'warn' as const, text: 'Checking…' };
   const vtsPill = live ? deckVtsLabel(live) : null;
@@ -201,7 +80,7 @@ export function DeckPanel({
 
   return (
     <section
-      className={`fd ${pondFredoka.variable} ${nunito.variable} ${className ?? ''}`}
+      className={`fd ${fredoka.variable} ${nunito.variable} ${className ?? ''}`}
       aria-label="Frog Deck"
     >
       <div className="fd-panel">
@@ -320,7 +199,10 @@ export function DeckPanel({
                         '--fd-ink': colors.ink,
                       } as CSSProperties
                     }
-                    onClick={() => void press(button, index)}
+                    onClick={() => {
+                      if (editing) onEdit?.(index);
+                      else void press(button);
+                    }}
                   >
                     <DeckIcon icon={button.icon} className="fd-btn-icon" />
                     <span className="fd-btn-label">{isArmed ? armedText : button.label}</span>
@@ -373,7 +255,7 @@ export function DeckPanel({
         )}
 
         <div className="fd-toasts" role="status" aria-live="polite">
-          {toasts.map((item) => (
+          {notes.map((item) => (
             <p key={item.key} className="fd-toast" data-tone={item.tone}>
               {item.text}
             </p>

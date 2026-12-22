@@ -1,0 +1,228 @@
+/* Trouble: only what this scene adds to the kit (components/pond/pond.css). <main> carries "pg-trouble". */
+@layer components {
+  :where(.pg-trouble) .tr {
+    position: relative;
+    min-height: 819px;
+    overflow: clip;
+    border-bottom: 3px solid var(--outline);
+  }
+  /* Without the top bar and footer it is the whole screen. */
+  :where(.pg-trouble.tr-alone) .tr {
+    min-height: max(700px, 100svh);
+    border-bottom: 0;
+  }
+  :where(.pg-trouble) .tr-hills {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 330px;
+    width: 100%;
+    height: 210px;
+  }
+  :where(.pg-trouble) .tr-water {
+    position: absolute;
+    inset: auto 0 0;
+    height: 334px;
+    background: var(--water);
+    border-top: 4px solid var(--outline);
+  }
+  :where(.pg-trouble) .tr-water canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  :where(.pg-trouble) .tr-reed {
+    position: absolute;
+    bottom: 250px;
+    z-index: 1;
+  }
+  :where(.pg-trouble) .tr-reed-l {
+    left: -26px;
+  }
+  :where(.pg-trouble) .tr-reed-r {
+    right: -30px;
+  }
+  :where(.pg-trouble) .tr-reed-r > span {
+    display: block;
+    scale: -1 1;
+  }
+  /* The room kept under the words is the picture's: long words make the page taller, not crowded. */
+  :where(.pg-trouble) .tr-say {
+    position: relative;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 18px;
+    width: min(860px, 100% - 36px);
+    margin: 0 auto;
+    padding: 62px 0 300px;
+    text-align: center;
+  }
+  :where(.pg-trouble) .tr-say h1 {
+    --size: clamp(24px, 8.2vw, 84px);
+  }
+  .day :where(.pg-trouble) .tr-say p {
+    max-width: 46ch;
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-trouble) .tr-acts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px;
+  }
+  :where(.pg-trouble) .tr-go {
+    min-width: 188px;
+  }
+
+  :where(.pg-trouble) .tr-jam {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 1240px;
+    height: 320px;
+    margin-left: -620px;
+    z-index: 2;
+  }
+  :where(.pg-trouble) .boat {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--w);
+    margin-left: calc(var(--w) / -2);
+  }
+  :where(.pg-trouble) .boat .push,
+  :where(.pg-trouble) .boat .bob {
+    display: block;
+    position: relative;
+  }
+  :where(.pg-trouble) .boat .art-pad {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-trouble) .boat .rider {
+    position: absolute;
+    left: 50%;
+    bottom: 40%;
+    width: 64%;
+    margin-left: -32%;
+  }
+  :where(.pg-trouble) .boat .rider .art {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-trouble) .boat .zz {
+    position: absolute;
+    left: 74%;
+    bottom: 128%;
+    width: 26%;
+  }
+  :where(.pg-trouble) .boat .zz .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-trouble) .tr-snail {
+    position: absolute;
+    left: 372px;
+    top: 18px;
+    width: 520px;
+  }
+  :where(.pg-trouble) .tr-snail svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  :where(.pg-trouble) .tr-lost {
+    position: absolute;
+    left: 50%;
+    top: 22px;
+    width: 400px;
+    margin-left: -200px;
+  }
+  :where(.pg-trouble) .tr-lost .art-pad {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-trouble) .tr-lost .post {
+    position: absolute;
+    left: 50%;
+    bottom: 46%;
+    width: 168px;
+    margin-left: -84px;
+  }
+  :where(.pg-trouble) .tr-peek {
+    position: absolute;
+    left: 800px;
+    top: 150px;
+    width: 128px;
+  }
+  :where(.pg-trouble) .tr-peek .art {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-trouble) .tr-rings {
+    position: absolute;
+    left: -26%;
+    top: calc(100% - 9px);
+    width: 152%;
+    height: auto;
+  }
+
+  @media (max-width: 1100px) {
+    :where(.pg-trouble) .tr-jam {
+      scale: 0.78;
+      transform-origin: 50% 100%;
+    }
+    :where(.pg-trouble) .tr-reed {
+      bottom: 280px;
+    }
+  }
+  @media (max-width: 700px) {
+    :where(.pg-trouble) .tr {
+      min-height: 700px;
+    }
+    :where(.pg-trouble.tr-alone) .tr {
+      min-height: max(640px, 100svh);
+    }
+    :where(.pg-trouble) .tr-say {
+      padding-bottom: 260px;
+    }
+    :where(.pg-trouble) .tr-water {
+      height: 260px;
+    }
+    :where(.pg-trouble) .tr-hills {
+      bottom: 256px;
+      height: 130px;
+    }
+    :where(.pg-trouble) .tr-jam {
+      scale: 0.5;
+      bottom: 40px;
+    }
+    /* The frog watching the snail moves in from where a narrow screen cuts it off. */
+    :where(.pg-trouble) .tr-snail {
+      left: 290px;
+    }
+    :where(.pg-trouble) .boat.watcher {
+      left: 878px;
+      width: 190px;
+      margin-left: -95px;
+    }
+    :where(.pg-trouble) .tr-reed {
+      bottom: 228px;
+      scale: 0.6;
+    }
+    :where(.pg-trouble) .tr-reed-l {
+      transform-origin: 0 100%;
+    }
+    :where(.pg-trouble) .tr-reed-r {
+      transform-origin: 100% 100%;
+    }
+  }
+}

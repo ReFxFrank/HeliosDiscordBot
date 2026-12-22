@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* The site's look: the pond by day (public pages), by night (dashboard) and on stream. */
+@import '../components/pond/pond.css' layer(components);
 
 /*
  * Dashboard design system: clean and modern. Neutral dark greys, flat
@@ -104,25 +106,27 @@
   --color-base-elevated: #131416; /* sidebar, popovers, dropdown menus */
 }
 
-html,
-body {
-  min-height: 100%;
-}
+@layer base {
+  html,
+  body {
+    min-height: 100%;
+  }
 
-body {
-  background: var(--color-base);
-  color: var(--color-fg);
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm--line-height);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
+  body {
+    background: var(--color-base);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
 
-::selection {
-  background: color-mix(in srgb, var(--color-accent) 35%, transparent);
-  color: #fff;
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+    color: #fff;
+  }
 }
 
 @layer base {
@@ -138,19 +142,51 @@ body {
   }
 }
 
-/*
- * Native <select> dropdowns. `color-scheme: dark` makes Chromium render the
- * popup on a dark surface (instead of the default white box that left our white
- * option text invisible); the explicit option colors are the belt-and-suspenders
- * fallback for browsers that don't fully honor color-scheme on the listbox.
- */
-select {
-  color-scheme: dark;
-}
-select option,
-select optgroup {
-  background-color: var(--color-base-elevated);
-  color: var(--color-fg);
+@layer base {
+  /*
+   * Native <select> dropdowns. `color-scheme: dark` makes Chromium render the
+   * popup on a dark surface (instead of the default white box that left our white
+   * option text invisible); the explicit option colors are the belt-and-suspenders
+   * fallback for browsers that don't fully honor color-scheme on the listbox.
+   */
+  select {
+    color-scheme: dark;
+  }
+  select option,
+  select optgroup {
+    background-color: var(--color-base-elevated);
+    color: var(--color-fg);
+  }
+
+  /*
+   * Pages built on the pond (a pg- class on their root) keep the browser's own
+   * heading sizes and link underlines, which Tailwind's reset takes away.
+   */
+  [class*='pg-'] :where(h1) {
+    font-size: 2em;
+  }
+  [class*='pg-'] :where(h2) {
+    font-size: 1.5em;
+  }
+  [class*='pg-'] :where(h3) {
+    font-size: 1.17em;
+  }
+  [class*='pg-'] :where(a[href]) {
+    text-decoration-line: underline;
+  }
+
+  /* The public pages are light, form controls and scrollbars included. */
+  .day :where(select) {
+    color-scheme: light;
+  }
+  .day :where(option, optgroup) {
+    background-color: #fffaf0;
+    color: #2b1a15;
+  }
+  html:has(.day),
+  .day :where(*) {
+    scrollbar-color: #b79c82 transparent;
+  }
 }
 
 @layer components {

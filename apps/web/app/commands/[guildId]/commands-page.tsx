@@ -15,7 +15,10 @@ import {
   type SearchParams,
 } from '../../../lib/public-pages';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
-import { publicThemeViewport } from '../../../components/twitch/public-theme';
+import { publicTheme, publicThemeViewport } from '../../../components/twitch/public-theme';
+import { CommandsView } from '../../../components/pond/commands/commands-view';
+import { PublicShell } from '../../../components/pond/public-shell';
+import { pondSite } from '../../../components/pond/site';
 import { CommandsBrowser } from './commands-browser';
 import { SlowDown } from '../../leaderboard/slow-down';
 
@@ -43,7 +46,9 @@ export async function commandsMetadata(route: GuildRoute): Promise<Metadata> {
     title: `${channel} chat commands`,
     description: `Every chat command in twitch.tv/${channel}, and what it does. Powered by ${BRAND.name}.`,
     ...(data
-      ? publicCanonical(publicPagePath('commands', data.guild.id, data.channel, await linkHome(data.guild.id)))
+      ? publicCanonical(
+          publicPagePath('commands', data.guild.id, data.channel, await linkHome(data.guild.id)),
+        )
       : {}),
   };
 }
@@ -59,9 +64,32 @@ export async function CommandsPage({
   if (!(await publicPageAllowed('commands'))) return <SlowDown />;
   const resolved = await resolveGuildRoute(route, loadPublicChannel);
   if (!resolved) notFound();
-  if (resolved.action === 'redirect') permanentRedirect(shortPathWithQuery('commands', searchParams));
+  if (resolved.action === 'redirect')
+    permanentRedirect(shortPathWithQuery('commands', searchParams));
   const { data } = resolved;
   const sections = buildSections(data.config);
+
+  if (publicTheme(data.channel) === 'froggo') {
+    const site = await pondSite({
+      page: 'commands',
+      guild: data.guild,
+      channel: data.channel,
+      config: data.config,
+      home: await linkHome(data.guild.id),
+    });
+    const open = (key: string) => site.tabs.find((tab) => tab.key === key)?.href ?? null;
+    return (
+      <PublicShell site={site} className="pg-commands">
+        <CommandsView
+          channel={data.channel}
+          currency={data.config.points.name.trim() || 'points'}
+          sections={sections}
+          shopHref={open('rewards')}
+          ttsHref={open('tts')}
+        />
+      </PublicShell>
+    );
+  }
 
   return (
     <PublicChannelShell

@@ -7,16 +7,14 @@ import { formatWatchTime } from '../../../../lib/twitch-points';
 import { twitchAvatarAtSize } from '../../../../lib/twitch-avatars';
 import { BrandMark } from '../../../../components/ui/brand-mark';
 import { TwitchAvatar } from '../../../../components/twitch/leaderboard/twitch-avatar';
-import { PondShell } from '../../../../components/twitch/pond-shell';
-import { channelTabs, pondHomeHref, pondModsHref } from '../../../../components/twitch/channel-tabs';
 import { nunito, publicTheme } from '../../../../components/twitch/public-theme';
 
 /**
  * The public Twitch leaderboard as rendered (page.tsx only loads the rows):
- * the board (sort tabs, podium, ranked list) in the channel's frame, the
- * dark .tlb one on the brand theme or the homepage's cream PondShell (the
- * shell's nav, hero and footer) on the froggo theme. Kept out of page.tsx so
- * the dev preview can render it with mock rows. Needs leaderboard.css.
+ * the board (sort tabs, podium, ranked list) in the dark .tlb frame. The
+ * froggo theme has its own (components/pond/leaderboard), fed by the same
+ * toView rows. Kept out of page.tsx so the dev preview can render it with mock
+ * rows. Needs leaderboard.css.
  */
 
 /** Twitch logins are 1–25 letters, digits or underscores. */
@@ -238,14 +236,13 @@ export function LeaderboardBody({
   );
 }
 
-/** The whole page: the board in the brand (.tlb) or froggo (PondShell) frame. */
+/** The whole page: the board in the brand (.tlb) frame. */
 export function TwitchLeaderboard({
   guild,
   channel,
   config,
   sort,
   viewers,
-  chatOn,
   home,
 }: {
   guild: { id: string; name: string | null; icon: string | null };
@@ -253,8 +250,6 @@ export function TwitchLeaderboard({
   config: TwitchChatConfig;
   sort: Sort;
   viewers: ViewerView[];
-  /** Whether the Twitch chat module is on (its other public pages 404 while it is off). */
-  chatOn: boolean;
   /** The homepage channel when this server owns it (linkHome): links use the short addresses. */
   home: string | null;
 }) {
@@ -267,50 +262,6 @@ export function TwitchLeaderboard({
   };
   const guildName = guild.name ?? 'Server';
   const body = <LeaderboardBody viewers={viewers} sort={sort} currency={currency} sortHrefs={sortHrefs} />;
-
-  if (theme === 'froggo') {
-    // The hub 404s while Twitch chat is off, like every page but this one.
-    const modsHref = chatOn ? pondModsHref(channel, config) : null;
-    return (
-      <PondShell
-        channel={channel}
-        community={guildName}
-        homeHref={pondHomeHref(channel)}
-        tabs={channelTabs('leaderboard', guild.id, channel, config, chatOn, home)}
-        mods={modsHref ? { href: modsHref } : null}
-        hero={{
-          eyebrow: (
-            <>
-              <Trophy aria-hidden className="h-3.5 w-3.5" />
-              Twitch leaderboard
-            </>
-          ),
-          title: (
-            <>
-              {guildName}
-              <span className="sr-only"> Twitch leaderboard</span>
-            </>
-          ),
-          iconUrl,
-          sub: (
-            <>
-              Ranked by {sort === 'watch' ? 'watch time' : currency} · top 100 viewers of{' '}
-              <a
-                href={`https://twitch.tv/${encodeURIComponent(channel)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                twitch.tv/{channel}
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            </>
-          ),
-        }}
-      >
-        {body}
-      </PondShell>
-    );
-  }
 
   return (
     <div className={`tlb ${nunito.variable}`} data-theme={theme}>

@@ -1,4 +1,6 @@
 import {
+  TWITCH_DECK_BUTTONS_MAX,
+  TWITCH_DECK_LABEL_MAX,
   emptyDeckObsStatus,
   twitchChatConfigSchema,
   type DeckApp,
@@ -192,6 +194,18 @@ const deck = {
     },
   ],
 };
+
+/** As many buttons as a deck holds, with labels as long as they get. */
+export function manyButtons(
+  buttons: TwitchChatConfig['deck']['buttons'],
+): TwitchChatConfig['deck']['buttons'] {
+  return Array.from({ length: TWITCH_DECK_BUTTONS_MAX }, (_, i) => {
+    const button = buttons[i % buttons.length]!;
+    const label =
+      i % 3 === 1 ? 'Supercalifragilistic Froggo'.slice(0, TWITCH_DECK_LABEL_MAX) : button.label;
+    return { ...button, id: `many-${i}`, label };
+  });
+}
 
 export function previewConfig(
   options: { empty?: boolean; modsEnabled?: boolean } = {},

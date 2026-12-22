@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { redirect } from 'next/navigation';
-import { Homepage } from '../components/home/homepage';
+import { HomePage as PondHomePage } from '../components/pond/home/home-page';
 import { homepageMetadata } from '../lib/homepage-metadata';
 import { homepageChannel, loadHomepageView } from '../lib/homepage';
 import { loadMinecraftCard, type MinecraftCardView } from '../lib/minecraft-stats';
@@ -41,5 +41,5 @@ export default async function HomePage() {
       : Promise.resolve(null),
   ]);
   if (!view) redirect('/servers');
-  return <Homepage view={view} minecraft={minecraft} />;
+  return <PondHomePage view={view} minecraft={minecraft} />;
 }

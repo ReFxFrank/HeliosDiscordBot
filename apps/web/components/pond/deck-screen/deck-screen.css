@@ -1,0 +1,384 @@
+/* The Frog Deck alone on a tablet, a phone or a dock (the keys: deck-key.css). */
+@layer components {
+  html:has(.pg-deck-screen) {
+    background: #a9cf8f;
+  }
+  /* A pixel short of the screen: Next's own announcer sits under the page and would make it scroll. */
+  .day.pg-deck-screen {
+    min-height: calc(100dvh - 1px);
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+    background: #a9cf8f;
+    color-scheme: light;
+    overflow: clip;
+  }
+  .pg-deck-screen .dk-top {
+    position: relative;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: auto 160px minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0 24px;
+    padding: 14px 30px 0;
+  }
+  .pg-deck-screen .dk-id {
+    align-self: center;
+    min-width: 292px;
+    padding-bottom: 6px;
+  }
+  .day.pg-deck-screen .dk-id h1 {
+    font: 700 36px/1.05 var(--display);
+    margin-bottom: 9px;
+  }
+  .pg-deck-screen .dk-lamps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .pg-deck-screen .pill {
+    min-height: 31px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 14px;
+  }
+  .pg-deck-screen .lamp {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #4f9a3d;
+  }
+  .pg-deck-screen .lamp[data-tone='warn'] {
+    background: #d98a1f;
+  }
+  .pg-deck-screen .lamp[data-tone='bad'] {
+    background: #c0392b;
+  }
+  /* It holds on to the edge of the deck, one line of which it covers. */
+  .pg-deck-screen .dk-frog {
+    overflow: hidden;
+    height: 104px;
+    display: flex;
+    align-items: flex-end;
+    margin-bottom: -5px;
+  }
+  .pg-deck-screen .dk-frog > span {
+    display: block;
+    width: 100%;
+  }
+  .pg-deck-screen .dk-frog .art-peek {
+    width: 100%;
+    height: auto;
+  }
+  .pg-deck-screen .dk-says {
+    align-self: center;
+    height: 84px;
+    display: flex;
+    align-items: center;
+  }
+  .day.pg-deck-screen .say {
+    position: relative;
+    max-width: 520px;
+    padding: 12px 18px 13px;
+    border: 4px solid #4a2c24;
+    border-radius: 20px;
+    background: #fffaf0;
+    font: 600 18px/1.25 var(--display);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    transform-origin: -10px 70%;
+  }
+  .pg-deck-screen .say::before {
+    content: '';
+    position: absolute;
+    left: -12px;
+    top: 50%;
+    width: 17px;
+    height: 17px;
+    margin-top: -10px;
+    border: solid #4a2c24;
+    border-width: 0 0 4px 4px;
+    border-radius: 0 0 0 5px;
+    background: inherit;
+    rotate: 45deg;
+  }
+  .day.pg-deck-screen .say[data-long] {
+    padding: 8px 16px 9px;
+    font-size: 16px;
+  }
+  .day.pg-deck-screen .say[data-tone='warn'] {
+    background: #f3c969;
+  }
+  .day.pg-deck-screen .say[data-tone='bad'] {
+    background: #c0392b;
+    color: #fff;
+  }
+  .pg-deck-screen .dk-tools {
+    display: flex;
+    gap: 10px;
+    align-self: center;
+  }
+  .pg-deck-screen .tool,
+  .day.pg-deck-screen a.tool {
+    min-height: 46px;
+    padding: 0 16px 3px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 3px solid #4a2c24;
+    border-radius: 16px;
+    background: #fffaf0;
+    color: #2b1a15;
+    font: 600 16px/1 var(--display);
+    box-shadow: 0 4px 0 #4a2c24;
+    text-decoration: none;
+    transition:
+      translate 0.3s var(--spring),
+      box-shadow 0.3s var(--spring);
+  }
+  .day.pg-deck-screen .tool:hover {
+    translate: 0 -2px;
+    box-shadow: 0 6px 0 #4a2c24;
+  }
+  .day.pg-deck-screen .tool:active {
+    translate: 0 3px;
+    box-shadow: 0 1px 0 #4a2c24;
+  }
+
+  .pg-deck-screen .cream {
+    position: relative;
+    z-index: 2;
+    margin: 0 20px 20px;
+    padding: 22px 22px 24px;
+    border: 5px solid #4a2c24;
+    border-radius: 34px;
+    background: #fbf3e2;
+    display: grid;
+  }
+  .pg-deck-screen .keys {
+    --ki-size: clamp(30px, 26cqi, 64px);
+    grid-auto-rows: 1fr;
+    gap: 20px 17px;
+  }
+  .pg-deck-screen .key {
+    --key-h: 118px;
+    border-width: 4px;
+    border-radius: 28px;
+    gap: 10px;
+    padding: 14px 10px 24px;
+    font-size: clamp(14px, 12cqi, 25px);
+    box-shadow:
+      inset 0 -9px 0 var(--k2),
+      0 6px 0 #4a2c24;
+  }
+  .pg-deck-screen .key:hover {
+    box-shadow:
+      inset 0 -9px 0 var(--k2),
+      0 8px 0 #4a2c24;
+  }
+  .pg-deck-screen .key:active {
+    box-shadow:
+      inset 0 -3px 0 var(--k2),
+      0 1px 0 #4a2c24;
+  }
+  .pg-deck-screen .fl {
+    right: 13px;
+    top: 13px;
+    padding: 4px 13px;
+    border-width: 3px;
+    font-size: 15.5px;
+  }
+  .pg-deck-screen .mark {
+    left: 13px;
+    top: 13px;
+    width: 34px;
+    height: 34px;
+    border-width: 3px;
+  }
+  .pg-deck-screen .mark svg {
+    width: 18px;
+    height: 18px;
+  }
+  .pg-deck-screen .wave {
+    left: 18px;
+    top: 17px;
+    height: 28px;
+  }
+
+  .pg-deck-screen .none {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    text-align: center;
+    padding: 30px 16px;
+  }
+  .pg-deck-screen .sit {
+    position: relative;
+    padding-top: 118px;
+    margin-bottom: 6px;
+  }
+  .pg-deck-screen .sit .art-pad {
+    width: min(300px, 70vw);
+    height: auto;
+  }
+  .pg-deck-screen .sit .art-frog {
+    position: absolute;
+    left: 50%;
+    bottom: 42%;
+    width: 172px;
+    height: auto;
+    margin-left: -86px;
+  }
+  .day.pg-deck-screen .none h2 {
+    font: 700 34px/1.1 var(--display);
+  }
+  .day.pg-deck-screen .none p {
+    max-width: 38ch;
+    color: #5a3b31;
+  }
+
+  @media (max-width: 1080px) {
+    .pg-deck-screen .dk-top {
+      grid-template-columns: auto 130px minmax(0, 1fr) auto;
+      gap: 0 16px;
+      padding-inline: 22px;
+    }
+    .pg-deck-screen .dk-frog {
+      height: 86px;
+    }
+    .day.pg-deck-screen .say {
+      font-size: 16px;
+    }
+    .day.pg-deck-screen .say[data-long] {
+      font-size: 14.5px;
+    }
+    .pg-deck-screen .tool .word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .day.pg-deck-screen .tool {
+      width: 46px;
+      padding: 0 0 3px;
+      justify-content: center;
+    }
+    .pg-deck-screen .key {
+      padding-top: 32px;
+    }
+    .pg-deck-screen .fl {
+      right: 8px;
+      top: 8px;
+      padding: 2px 9px;
+      border-width: 2px;
+      font-size: 13px;
+    }
+    .pg-deck-screen .mark {
+      left: 8px;
+      top: 8px;
+      width: 26px;
+      height: 26px;
+      border-width: 2px;
+    }
+    .pg-deck-screen .wave {
+      left: 12px;
+      top: 11px;
+      height: 20px;
+    }
+  }
+  @media (max-width: 760px) {
+    .pg-deck-screen .dk-top {
+      grid-template-columns: 116px minmax(0, 1fr) auto;
+      gap: 0 12px;
+      padding: 12px 16px 0;
+    }
+    .pg-deck-screen .dk-id {
+      grid-column: 1 / 3;
+      min-width: 0;
+      padding-bottom: 0;
+    }
+    .day.pg-deck-screen .dk-id h1 {
+      font-size: 26px;
+      margin-bottom: 7px;
+    }
+    .pg-deck-screen .pill {
+      min-height: 27px;
+      padding: 0 9px;
+      font-size: 13px;
+    }
+    .pg-deck-screen .dk-tools {
+      grid-column: 3;
+      grid-row: 1;
+      align-self: start;
+    }
+    .pg-deck-screen .dk-frog {
+      grid-column: 1;
+      grid-row: 2;
+      height: 78px;
+      margin-top: 4px;
+    }
+    /* A long answer grows up over the lamps, so the keys never move under a finger. */
+    .pg-deck-screen .dk-says {
+      grid-column: 2 / 4;
+      grid-row: 2;
+      height: 70px;
+      align-items: flex-end;
+    }
+    .day.pg-deck-screen .say {
+      padding: 8px 13px 9px;
+      border-width: 3px;
+      font-size: 15px;
+    }
+    .pg-deck-screen .say::before {
+      border-width: 0 0 3px 3px;
+      left: -10px;
+      top: auto;
+      bottom: 14px;
+      width: 14px;
+      height: 14px;
+    }
+    .pg-deck-screen .cream {
+      margin: 0 9px 10px;
+      padding: 13px 11px 16px;
+      border-radius: 26px;
+    }
+    .pg-deck-screen .keys {
+      gap: 14px 10px;
+    }
+    .pg-deck-screen .key {
+      --key-h: 108px;
+      font-size: clamp(13px, 15cqi, 17px);
+      border-width: 3px;
+      border-radius: 20px;
+      gap: 6px;
+      padding: 26px 4px 18px;
+      box-shadow:
+        inset 0 -7px 0 var(--k2),
+        0 5px 0 #4a2c24;
+    }
+    .pg-deck-screen .fl {
+      right: 5px;
+      top: 5px;
+      padding: 1px 7px;
+      font-size: 12px;
+    }
+    .pg-deck-screen .mark {
+      left: 5px;
+      top: 5px;
+      width: 22px;
+      height: 22px;
+    }
+    .pg-deck-screen .mark svg {
+      width: 13px;
+      height: 13px;
+    }
+    .pg-deck-screen .wave {
+      left: 9px;
+      top: 9px;
+      height: 16px;
+    }
+  }
+}

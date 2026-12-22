@@ -4,7 +4,10 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { LayoutGrid } from 'lucide-react';
 import { viewerSiteOpen, viewerTtsOpen } from '@refx/shared';
 import { PublicChannelShell } from '../../../../components/twitch/public-channel-shell';
-import { publicThemeViewport } from '../../../../components/twitch/public-theme';
+import { publicTheme, publicThemeViewport } from '../../../../components/twitch/public-theme';
+import { ModDeckPage } from '../../../../components/pond/mod-deck/mod-deck-page';
+import { PublicShell } from '../../../../components/pond/public-shell';
+import { pondSite } from '../../../../components/pond/site';
 import { DECK_LIVE_NONE, deckLive } from '../../../../lib/frog-deck';
 import { prismaDeckDeps } from '../../../../lib/frog-deck-press';
 import { homepageChannel } from '../../../../lib/homepage-env';
@@ -16,7 +19,11 @@ import {
   type ChannelRoute,
   type SearchParams,
 } from '../../../../lib/public-pages';
-import { TTS_QUEUE_RECHECK_MS, isTtsQueueStaff } from '../../../../lib/tts-queue';
+import {
+  TTS_QUEUE_RECHECK_MS,
+  isTtsQueueStaff,
+  ttsQueueRecheckMs,
+} from '../../../../lib/tts-queue';
 import { signInNotice } from '../../../../lib/viewer-rewards';
 import { readViewer } from '../../../../lib/viewer-session';
 import { viewerSiteByChannel } from '../../../../lib/viewer-site';
@@ -86,6 +93,28 @@ export async function DeckPage({
     ? deckLive(await prismaDeckDeps.readStatus(guildId).catch(() => null), buttons, [])
     : DECK_LIVE_NONE;
   const signin = searchParams.signin;
+  const notice = signInNotice(Array.isArray(signin) ? signin[0] : signin);
+
+  if (publicTheme(channel) === 'froggo') {
+    const recheckMs = ttsQueueRecheckMs(access);
+    const site = await pondSite({ page: 'deck', guild, channel, config, home: homepageChannel() });
+    return (
+      <PublicShell site={site} className="pg-mod-deck">
+        <ModDeckPage
+          guildId={guildId}
+          channel={channel}
+          access={access}
+          viewer={viewer ? { name: viewer.name } : null}
+          notice={notice}
+          rewardsOpen={viewerSiteOpen(config)}
+          buttons={buttons}
+          columns={config.deck.columns}
+          live={live}
+          recheck={recheckMs !== null && <TtsQueueRefresher intervalMs={recheckMs} />}
+        />
+      </PublicShell>
+    );
+  }
 
   return (
     <PublicChannelShell
@@ -108,7 +137,7 @@ export async function DeckPage({
         viewer={viewer ? { name: viewer.name, login: viewer.login } : null}
         balance={0}
         currency={config.points.name}
-        notice={signInNotice(Array.isArray(signin) ? signin[0] : signin)}
+        notice={notice}
         rewardsOpen={viewerSiteOpen(config)}
         ttsOpen={viewerTtsOpen(config)}
       />

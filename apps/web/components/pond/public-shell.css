@@ -1,0 +1,366 @@
+/*
+ * The frame of the public pages (public-shell.tsx, public-nav.tsx): the top
+ * bar (pn-) and the footer where the frog naps (pf-).
+ */
+@layer components {
+  .pond-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+  }
+  .pond-page > main {
+    flex: 1 0 auto;
+  }
+
+  /* ── Top bar ── */
+  .pn {
+    position: relative;
+    z-index: 50;
+    background: var(--surface);
+    border-bottom: 3px solid var(--outline);
+  }
+  .pn-in {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 78px;
+  }
+  .day .pn-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text);
+    text-decoration: none;
+    font: 700 21px/1 var(--display);
+    min-height: 48px;
+    margin-right: auto;
+  }
+  .day a.pn-brand:hover {
+    color: var(--sage-deep);
+  }
+  .pn-brand .art {
+    translate: 0 2px;
+  }
+  .pn-links {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .day .pn-links > a {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    min-height: 46px;
+    padding: 0 13px;
+    border-radius: 999px;
+    color: var(--text-2);
+    font: 600 16.5px/1 var(--display);
+    text-decoration: none;
+  }
+  .day .pn-links > a:hover,
+  .day .pn-links > a[aria-current='page'] {
+    color: var(--text);
+  }
+  .pn-links > a[aria-current='page'] {
+    background: var(--bg-sage);
+  }
+  .pn-links.has-marker > a {
+    background: none;
+  }
+  .pn-links > .marker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 999px;
+    background: var(--bg-sage);
+    pointer-events: none;
+  }
+  .pn-frog {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% - 9px);
+    width: 40px;
+    margin-left: -20px;
+  }
+  .pn-frog .art {
+    width: 40px;
+    height: auto;
+  }
+  .pn-end {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: 10px;
+  }
+  .pn-menu {
+    display: none;
+    flex: none;
+  }
+  .pn-sheet {
+    position: absolute;
+    z-index: 60;
+    inset: 100% 0 auto;
+    background: var(--bg-sage);
+    border-bottom: 3px solid var(--outline);
+    padding: 18px 18px 26px;
+    display: grid;
+    gap: 10px;
+  }
+  .day .pn-sheet a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 0 18px;
+    border: 3px solid var(--outline);
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: 0 4px 0 var(--outline);
+    color: var(--text);
+    font: 600 19px/1 var(--display);
+    text-decoration: none;
+  }
+  .pn-sheet a[aria-current='page'] {
+    background: var(--sage);
+  }
+  /* Turned to landscape with the menu open: the bar has room for every page again. */
+  @media (min-width: 1161px) {
+    .pn-sheet {
+      display: none;
+    }
+  }
+  @media (max-width: 1160px) {
+    .pn-links,
+    .pn-mods {
+      display: none !important;
+    }
+    .pn-menu {
+      display: inline-flex;
+    }
+  }
+  @media (max-width: 460px) {
+    .pn-brand {
+      font-size: 18px !important;
+      gap: 6px !important;
+    }
+    .pn-in {
+      gap: 8px;
+    }
+    .pn-end {
+      gap: 8px;
+      margin-left: 0;
+    }
+    .pn-end .d-btn {
+      padding-inline: 14px;
+    }
+  }
+  @media (max-width: 410px) {
+    .day .pn-brand {
+      gap: 5px !important;
+      font-size: 16.5px !important;
+    }
+    .pn-brand .art {
+      width: 42px;
+      height: auto;
+    }
+    .pn-end {
+      gap: 6px;
+    }
+    .pn-end .d-btn {
+      padding-inline: 11px;
+    }
+  }
+  @media (max-width: 380px) {
+    .day .pn-brand {
+      min-width: 48px;
+      justify-content: center;
+    }
+    .pn-name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
+  /* ── Footer ── */
+  .pf {
+    position: relative;
+    background: var(--text);
+    color: #f6ecd9;
+    padding-top: 96px;
+  }
+  .pf-trim {
+    position: absolute;
+    inset: -14px 0 auto;
+    height: 28px;
+    border-block: 3px solid var(--outline);
+  }
+  .pf-in {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 40px 72px;
+    align-items: flex-start;
+    padding-bottom: 56px;
+  }
+  .pf-me {
+    position: relative;
+    flex: 1 1 320px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .pf-me b {
+    display: block;
+    font: 700 27px/1.15 var(--display);
+  }
+  .pf-nap {
+    position: relative;
+  }
+  .pf-nap .art-zzz {
+    position: absolute;
+    right: -26px;
+    top: -30px;
+  }
+  .pf-nap .art-zzz path {
+    stroke: #f6ecd9;
+  }
+  .pf-col {
+    flex: 0 1 auto;
+    display: grid;
+    gap: 2px;
+    align-content: start;
+  }
+  .pf-col h2 {
+    font-size: 18px;
+    margin-bottom: 8px;
+  }
+  .day .pf-col a {
+    color: #cfe3bf;
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    text-decoration: none;
+  }
+  .day .pf-col a:hover {
+    color: #fff;
+    text-decoration: underline;
+  }
+  .pf-col p {
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    color: #e4d3b8;
+  }
+  .pf-end {
+    border-top: 2px solid #5a3b31;
+    padding-block: 20px 28px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 24px;
+    justify-content: space-between;
+    font-size: 15px;
+    color: #e4d3b8;
+  }
+  .day .pf-end a {
+    color: #f6ecd9;
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
+  @media (max-width: 760px) {
+    .pf-in {
+      gap: 34px 24px;
+    }
+    .pf-col {
+      flex: 1 1 150px;
+    }
+    .day .pf-col a,
+    .day .pf-end a {
+      min-height: 44px;
+    }
+    .day .pf-end a {
+      display: inline-flex;
+      align-items: center;
+    }
+  }
+  .pf-bubbles {
+    position: absolute;
+    left: 380px;
+    right: 0;
+    top: -70px;
+    height: 330px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .pf-bubbles span {
+    position: absolute;
+    bottom: -26px;
+    border: 2px solid #8a675a;
+    border-radius: 50%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pf-bubbles span {
+      animation:
+        pf-rise 9s linear infinite,
+        pf-sway 1.4s ease-in-out infinite alternate;
+    }
+    .pf-bubbles span:nth-child(2) {
+      animation-duration: 10s, 1.6s;
+      animation-delay: -4s;
+    }
+    .pf-bubbles span:nth-child(3) {
+      animation-duration: 8s, 1.2s;
+      animation-delay: -6.5s;
+    }
+  }
+  @keyframes pf-rise {
+    from {
+      translate: 0 0;
+      opacity: 0.9;
+    }
+    to {
+      translate: 0 -340px;
+      opacity: 0;
+    }
+  }
+  @keyframes pf-sway {
+    from {
+      transform: translateX(-8px);
+    }
+    to {
+      transform: translateX(8px);
+    }
+  }
+  .pf-bubbles span::after {
+    content: '';
+    position: absolute;
+    left: 20%;
+    top: 18%;
+    width: 26%;
+    height: 26%;
+    border-radius: 50%;
+    background: #c9a899;
+  }
+  @media (max-width: 760px) {
+    .pf-bubbles {
+      display: none;
+    }
+  }
+  @media (max-width: 380px) {
+    .pf-me {
+      gap: 14px;
+    }
+    .pf-me b {
+      font-size: 24px;
+    }
+    .pf-nap > .art-frog {
+      width: 112px;
+      height: auto;
+    }
+  }
+}

@@ -1,0 +1,661 @@
+/* The mods' Frog Deck page: a big frog in the garden with the deck in its mouth.
+   The keys themselves: deck-screen/deck-key.css. */
+@layer components {
+  :where(.pg-mod-deck) .garden {
+    position: relative;
+    background: var(--bg-blush);
+    border-bottom: 4px solid var(--outline);
+    overflow: clip;
+  }
+  :where(.pg-mod-deck) .hills {
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    height: 470px;
+  }
+  :where(.pg-mod-deck) .gd {
+    position: absolute;
+    pointer-events: none;
+  }
+  :where(.pg-mod-deck) :is(.gd, .bud) .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-mod-deck) .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 26px;
+    padding-top: 18px;
+    z-index: 6;
+  }
+  :where(.pg-mod-deck) .top .d-name {
+    --size: clamp(38px, 5.2vw, 70px);
+    margin-right: auto;
+  }
+  :where(.pg-mod-deck) .me {
+    max-width: 460px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  :where(.pg-mod-deck) .who {
+    flex: 1 1 calc(100% - 110px);
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-mod-deck) .plain {
+    min-height: 44px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    font: 700 16px/1 var(--body-day);
+    color: var(--sage-deep);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+  :where(.pg-mod-deck) .plain:hover {
+    color: var(--berry);
+  }
+  :where(.pg-mod-deck) .notice {
+    flex: 1 1 100%;
+    padding: 12px 20px;
+    border: 3px solid var(--outline);
+    border-radius: 18px;
+    background: var(--gold);
+  }
+  :where(.pg-mod-deck) .stage-row {
+    display: grid;
+    justify-items: center;
+    padding-block: 92px 74px;
+  }
+  /* More columns, a wider frog: the keys keep their size. */
+  :where(.pg-mod-deck) .stand {
+    width: min(100%, 720px);
+  }
+  :where(.pg-mod-deck) .stand[data-cols='5'] {
+    width: min(100%, 850px);
+  }
+  :where(.pg-mod-deck) .stand[data-cols='6'] {
+    width: min(100%, 980px);
+  }
+
+  /* The frog */
+  :where(.pg-mod-deck) .frog {
+    position: relative;
+    min-width: 0;
+  }
+  :where(.pg-mod-deck) .frog-pad {
+    position: absolute;
+    left: -5%;
+    right: -5%;
+    bottom: -44px;
+    height: 128px;
+    border: 5px solid var(--outline);
+    border-radius: 50%;
+    background: var(--sage-dark);
+    box-shadow:
+      0 9px 0 #4f7f41,
+      0 14px 0 var(--outline);
+  }
+  :where(.pg-mod-deck) .shape {
+    position: absolute;
+    background: var(--sage);
+  }
+  :where(.pg-mod-deck) .s-body {
+    inset: 0;
+    border-radius: 74px 74px 96px 96px;
+  }
+  :where(.pg-mod-deck) :is(.s-l, .s-r) {
+    top: -74px;
+    width: 164px;
+    height: 190px;
+    border-radius: 82px;
+  }
+  :where(.pg-mod-deck) .s-l {
+    left: 74px;
+  }
+  :where(.pg-mod-deck) .s-r {
+    right: 74px;
+  }
+  :where(.pg-mod-deck) .shape.line {
+    box-shadow: 0 0 0 5px var(--outline);
+  }
+  :where(.pg-mod-deck) .s-body.line {
+    box-shadow:
+      0 0 0 5px var(--outline),
+      0 12px 0 5px var(--outline);
+  }
+  :where(.pg-mod-deck) .shine {
+    position: absolute;
+    left: 14px;
+    top: 96px;
+    width: 15px;
+    height: 46px;
+    background: #b2d69c;
+    border-radius: 50%;
+    rotate: 6deg;
+  }
+  :where(.pg-mod-deck) .eye {
+    position: absolute;
+    z-index: 4;
+    top: -58px;
+    width: 124px;
+    height: 124px;
+    border-radius: 50%;
+    border: 5px solid var(--outline);
+    background: #fff;
+    overflow: hidden;
+  }
+  :where(.pg-mod-deck) .eye-l {
+    left: 94px;
+  }
+  :where(.pg-mod-deck) .eye-r {
+    right: 94px;
+  }
+  :where(.pg-mod-deck) .pupil {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 54%;
+    height: 54%;
+    margin: -29% 0 0 -27%;
+    border-radius: 50%;
+    background: var(--text);
+  }
+  :where(.pg-mod-deck) .pupil::before {
+    content: '';
+    position: absolute;
+    left: 16%;
+    top: 15%;
+    width: 32%;
+    height: 32%;
+    border-radius: 50%;
+    background: #fff;
+  }
+  :where(.pg-mod-deck) .lid {
+    position: absolute;
+    inset: -50% -18% -4%;
+    background: var(--sage);
+    border-bottom: 6px solid var(--outline);
+    translate: 0 -104%;
+    transition:
+      translate 0.28s var(--out),
+      rotate 0.28s var(--out);
+  }
+  :where(.pg-mod-deck) .frog[data-sleep] .lid {
+    translate: 0 -24%;
+  }
+  /* It feels what was pressed: heart eyes, tears, a cross look. */
+  :where(.pg-mod-deck) .hrt {
+    position: absolute;
+    left: 17%;
+    top: 20%;
+    width: 66%;
+    height: auto;
+    opacity: 0;
+    scale: 0.2;
+    transition: scale 0.45s var(--spring);
+  }
+  :where(.pg-mod-deck) .frog[data-face='love'] .hrt {
+    opacity: 1;
+    scale: 1;
+  }
+  :where(.pg-mod-deck) .frog[data-face='love'] .pupil {
+    opacity: 0;
+  }
+  :where(.pg-mod-deck) .frog[data-face='angry'] .lid {
+    translate: 0 -40%;
+  }
+  :where(.pg-mod-deck) .frog[data-face='angry'] .eye-l .lid {
+    rotate: 15deg;
+  }
+  :where(.pg-mod-deck) .frog[data-face='angry'] .eye-r .lid {
+    rotate: -15deg;
+  }
+  :where(.pg-mod-deck) .frog[data-face='cry'] .lid {
+    translate: 0 -44%;
+  }
+  :where(.pg-mod-deck) .frog[data-face='cry'] .eye-l .lid {
+    rotate: -13deg;
+  }
+  :where(.pg-mod-deck) .frog[data-face='cry'] .eye-r .lid {
+    rotate: 13deg;
+  }
+  :where(.pg-mod-deck) .drip {
+    position: absolute;
+    z-index: 5;
+    top: 46px;
+    width: 30px;
+    height: auto;
+    opacity: 0;
+    pointer-events: none;
+  }
+  :where(.pg-mod-deck) .drip-l {
+    left: 116px;
+  }
+  :where(.pg-mod-deck) .drip-r {
+    right: 116px;
+  }
+  :where(.pg-mod-deck) .frog[data-face='cry'] .drip {
+    opacity: 1;
+  }
+  :where(.pg-mod-deck) .foot {
+    position: absolute;
+    bottom: -34px;
+    width: 116px;
+    height: 46px;
+    z-index: 5;
+  }
+  :where(.pg-mod-deck) .plate {
+    position: relative;
+    z-index: 3;
+    margin: 0 30px;
+    padding: 84px 0 76px;
+  }
+  :where(.pg-mod-deck) .panel {
+    border: 5px solid var(--outline);
+    border-radius: 44px;
+    background: var(--surface);
+    padding: 20px 24px 22px;
+    box-shadow:
+      inset 0 0 0 7px var(--surface),
+      inset 0 0 0 9px #cfe0bd;
+  }
+  :where(.pg-mod-deck) .cheek {
+    position: absolute;
+    bottom: 24px;
+    width: 72px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--ribbon);
+    z-index: 3;
+  }
+  :where(.pg-mod-deck) .cheek-l {
+    left: 12%;
+  }
+  :where(.pg-mod-deck) .cheek-r {
+    right: 12%;
+  }
+  :where(.pg-mod-deck) .smile {
+    position: absolute;
+    left: 50%;
+    bottom: 20px;
+    width: 92px;
+    margin-left: -46px;
+    z-index: 3;
+  }
+  :where(.pg-mod-deck) .smile > g {
+    opacity: 0;
+  }
+  :where(.pg-mod-deck) .frog:not([data-talk], [data-face='cry'], [data-face='angry']) .m-smile,
+  :where(.pg-mod-deck) .frog[data-face='cry']:not([data-talk]) .m-sad,
+  :where(.pg-mod-deck) .frog[data-face='angry']:not([data-talk]) .m-cross,
+  :where(.pg-mod-deck) .frog[data-talk] .m-open {
+    opacity: 1;
+  }
+
+  /* What grows on it */
+  :where(.pg-mod-deck) .stems {
+    position: absolute;
+    z-index: 2;
+    inset: -10px -14px 40px;
+    width: calc(100% + 28px);
+    height: calc(100% - 30px);
+    pointer-events: none;
+    overflow: visible;
+    animation: mod-deck-climb 1.3s cubic-bezier(0.45, 0, 0.55, 1) 0.2s backwards;
+  }
+  @keyframes mod-deck-climb {
+    from {
+      clip-path: inset(110% -10% -10%);
+    }
+    to {
+      clip-path: inset(-10%);
+    }
+  }
+  :where(.pg-mod-deck) .bud {
+    position: absolute;
+    z-index: 7;
+    width: 38px;
+    margin: -20px 0 0 -19px;
+    pointer-events: none;
+  }
+  :where(.pg-mod-deck) .bud > span {
+    display: block;
+  }
+
+  /* The panel's own top line */
+  :where(.pg-mod-deck) .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    min-height: 48px;
+    margin-bottom: 14px;
+  }
+  :where(.pg-mod-deck) .bar h2 {
+    font-size: 25px;
+    margin-right: auto;
+  }
+  :where(.pg-mod-deck) .bar small {
+    display: block;
+    font: 700 14.5px/1.2 var(--body-day);
+    color: var(--text-3);
+  }
+  :where(.pg-mod-deck) .pill {
+    min-height: 32px;
+    padding: 2px 12px;
+    font-size: 14px;
+  }
+  :where(.pg-mod-deck) .full {
+    padding: 0 13px;
+  }
+  :where(.pg-mod-deck) .lamp {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #4f9a3d;
+    flex: none;
+  }
+  :where(.pg-mod-deck) .lamp[data-tone='warn'] {
+    background: #d98a1f;
+  }
+  :where(.pg-mod-deck) .lamp[data-tone='bad'] {
+    background: #c0392b;
+  }
+
+  :where(.pg-mod-deck) .keys {
+    --ki-size: 34px;
+    gap: 17px 13px;
+  }
+  :where(.pg-mod-deck) .key {
+    --key-h: 112px;
+    font-size: clamp(14px, 13cqi, 17px);
+    gap: 5px;
+    align-content: end;
+    padding-block: 32px 18px;
+  }
+
+  /* How the press went, in the frog's words, where the row of keys ends. */
+  :where(.pg-mod-deck) .lastly {
+    display: grid;
+    align-items: center;
+    min-height: 76px;
+    padding: 0 4px 6px 12px;
+  }
+  :where(.pg-mod-deck) .lastly > * {
+    grid-area: 1 / 1;
+  }
+  /* A long deck: the answer stays in sight at the bottom of the screen. */
+  :where(.pg-mod-deck) .lastly:has(.say) {
+    position: sticky;
+    bottom: 14px;
+    z-index: 8;
+    pointer-events: none;
+  }
+  :where(.pg-mod-deck) .lastly > p {
+    font-size: 16.5px;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+  :where(.pg-mod-deck) .lastly > p[data-off] {
+    visibility: hidden;
+  }
+  :where(.pg-mod-deck) .say {
+    position: relative;
+    padding: 12px 20px;
+    border: 3px solid var(--outline);
+    border-radius: 22px;
+    background: var(--sage-ink);
+    color: #fffaf0;
+    font: 600 17px/1.28 var(--display);
+    text-align: center;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    transform-origin: 14px 100%;
+  }
+  :where(.pg-mod-deck) .say::after {
+    content: '';
+    position: absolute;
+    left: 24px;
+    bottom: -10px;
+    width: 15px;
+    height: 15px;
+    border: solid var(--outline);
+    border-width: 0 3px 3px 0;
+    border-radius: 0 0 4px;
+    background: inherit;
+    rotate: 56deg;
+  }
+  :where(.pg-mod-deck) .say[data-tone='warn'] {
+    background: var(--gold);
+    color: var(--text);
+  }
+  :where(.pg-mod-deck) .say[data-tone='bad'] {
+    background: var(--live);
+  }
+
+  /* No buttons for this visitor, and why. */
+  :where(.pg-mod-deck) .inset {
+    min-height: 360px;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    text-align: center;
+    gap: 12px;
+    padding: 10px 24px;
+  }
+  :where(.pg-mod-deck) .inset :is(h2, h3) {
+    font-size: 28px;
+  }
+  :where(.pg-mod-deck) .inset p {
+    max-width: 46ch;
+    text-wrap: balance;
+  }
+  :where(.pg-mod-deck) .inset .d-btn {
+    margin-top: 8px;
+  }
+
+  /* When something looks off */
+  :where(.pg-mod-deck) .d-sec {
+    padding-block: 56px 90px;
+  }
+  :where(.pg-mod-deck) .d-h2 {
+    font-size: clamp(28px, 2.6vw, 36px);
+  }
+  :where(.pg-mod-deck) .offs {
+    list-style: none;
+    margin: 22px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-block: 3px solid var(--outline);
+  }
+  :where(.pg-mod-deck) .offs li {
+    padding: 24px 26px 28px;
+    display: grid;
+    align-content: start;
+    gap: 8px;
+  }
+  :where(.pg-mod-deck) .offs li + li {
+    border-left: 2px solid var(--line);
+  }
+  :where(.pg-mod-deck) .offs h3 {
+    font-size: 20px;
+  }
+
+  /* The whole screen: only the frog, as big as it goes. */
+  :where(.pg-mod-deck) .garden:fullscreen {
+    display: grid;
+    align-content: safe center;
+    overflow: auto;
+    border: 0;
+  }
+  :where(.pg-mod-deck) .garden:fullscreen .hills {
+    position: fixed;
+  }
+  :where(.pg-mod-deck) .garden:fullscreen :is(.top, .gd) {
+    display: none;
+  }
+  :where(.pg-mod-deck) .garden:fullscreen .stage-row {
+    max-width: none;
+    padding-block: 84px 56px;
+  }
+  :where(.pg-mod-deck) .garden:fullscreen .stand {
+    width: min(100%, 1180px);
+  }
+  @media (min-width: 1081px) and (min-height: 1000px) {
+    :where(.pg-mod-deck) .garden:fullscreen .keys {
+      --ki-size: 48px;
+    }
+    :where(.pg-mod-deck) .garden:fullscreen .key {
+      --key-h: 150px;
+      font-size: clamp(16px, 13cqi, 23px);
+    }
+  }
+
+  @media (max-width: 1080px) {
+    :where(.pg-mod-deck) .gd {
+      display: none;
+    }
+  }
+  /* The name has a line of its own; everything about the visitor goes under it. */
+  @media (max-width: 900px) {
+    :where(.pg-mod-deck) .me {
+      flex: 1 1 100%;
+      max-width: none;
+      justify-content: flex-start;
+    }
+    :where(.pg-mod-deck) .who {
+      flex: 0 1 auto;
+      text-align: left;
+    }
+  }
+  @media (max-width: 760px) {
+    :where(.pg-mod-deck) .stage-row {
+      padding-block: 70px 74px;
+    }
+    :where(.pg-mod-deck) .foot {
+      width: 84px;
+      height: 34px;
+      bottom: -28px;
+    }
+    :where(.pg-mod-deck) :is(.s-l, .s-r) {
+      width: 108px;
+      height: 130px;
+      top: -50px;
+    }
+    :where(.pg-mod-deck) .s-l {
+      left: 34px;
+    }
+    :where(.pg-mod-deck) .s-r {
+      right: 34px;
+    }
+    :where(.pg-mod-deck) .eye {
+      width: 80px;
+      height: 80px;
+      top: -38px;
+    }
+    :where(.pg-mod-deck) .eye-l {
+      left: 48px;
+    }
+    :where(.pg-mod-deck) .eye-r {
+      right: 48px;
+    }
+    :where(.pg-mod-deck) .drip {
+      width: 21px;
+      top: 30px;
+    }
+    :where(.pg-mod-deck) .drip-l {
+      left: 62px;
+    }
+    :where(.pg-mod-deck) .drip-r {
+      right: 62px;
+    }
+    :where(.pg-mod-deck) .shine {
+      display: none;
+    }
+    :where(.pg-mod-deck) .s-body {
+      border-radius: 52px 52px 66px 66px;
+    }
+    :where(.pg-mod-deck) .plate {
+      margin: 0 11px;
+      padding: 56px 0 64px;
+    }
+    :where(.pg-mod-deck) .panel {
+      padding: 16px 13px 15px;
+      border-radius: 34px;
+      box-shadow: none;
+    }
+    :where(.pg-mod-deck) .bar h2 {
+      margin-right: 0;
+      flex: 1 1 auto;
+    }
+    /* The name and the full screen button share a line, the lamps have the next one. */
+    :where(.pg-mod-deck) .bar::after {
+      content: '';
+      order: 1;
+      flex: 0 0 100%;
+      margin-top: -8px;
+    }
+    :where(.pg-mod-deck) .bar > .pill {
+      order: 2;
+      padding-inline: 10px;
+      font-size: 13.5px;
+      gap: 7px;
+    }
+    :where(.pg-mod-deck) .keys {
+      --ki-size: 30px;
+      gap: 15px 10px;
+    }
+    :where(.pg-mod-deck) .key {
+      --key-h: 106px;
+      font-size: clamp(13px, 15cqi, 16px);
+      border-radius: 19px;
+      padding-inline: 3px;
+    }
+    :where(.pg-mod-deck) .lastly {
+      padding: 0 0 4px 8px;
+    }
+    :where(.pg-mod-deck) .lastly > p {
+      font-size: 15px;
+      line-height: 1.35;
+    }
+    :where(.pg-mod-deck) .say {
+      padding: 10px 13px;
+      border-radius: 18px;
+      font-size: 15px;
+    }
+    :where(.pg-mod-deck) .cheek {
+      width: 52px;
+      height: 28px;
+    }
+    :where(.pg-mod-deck) .smile {
+      width: 70px;
+      margin-left: -35px;
+      bottom: 16px;
+    }
+    :where(.pg-mod-deck) .offs {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :where(.pg-mod-deck) .offs li + li {
+      border-left: 0;
+      border-top: 2px solid var(--line);
+    }
+    :where(.pg-mod-deck) .bud {
+      width: 30px;
+    }
+    :where(.pg-mod-deck) .inset {
+      min-height: 300px;
+      padding-inline: 8px;
+    }
+    :where(.pg-mod-deck) .inset :is(h2, h3) {
+      font-size: 24px;
+    }
+  }
+}

@@ -3,8 +3,11 @@ import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
 import { viewerSiteOpen, viewerTtsOpen } from '@refx/shared';
+import { QueueView } from '../../../../../components/pond/mod-queue/queue-view';
+import { PublicShell } from '../../../../../components/pond/public-shell';
+import { pondSite } from '../../../../../components/pond/site';
 import { PublicChannelShell } from '../../../../../components/twitch/public-channel-shell';
-import { publicThemeViewport } from '../../../../../components/twitch/public-theme';
+import { publicTheme, publicThemeViewport } from '../../../../../components/twitch/public-theme';
 import { homepageChannel } from '../../../../../lib/homepage-env';
 import { publicPageAllowed } from '../../../../../lib/public-rate-limit';
 import {
@@ -15,9 +18,9 @@ import {
   type SearchParams,
 } from '../../../../../lib/public-pages';
 import { TTS_QUEUE_RECHECK_MS, isTtsQueueStaff } from '../../../../../lib/tts-queue';
-import { signInNotice } from '../../../../../lib/viewer-rewards';
+import { signInNotice, viewerLoginHref } from '../../../../../lib/viewer-rewards';
 import { readViewer } from '../../../../../lib/viewer-session';
-import { viewerSiteByChannel } from '../../../../../lib/viewer-site';
+import { viewerSiteByChannel, viewerSitePath } from '../../../../../lib/viewer-site';
 import { loadTtsQueue, loadTtsQueueAccess } from '../../../../../lib/viewer-tts-queue';
 import { SlowDown } from '../../../../leaderboard/slow-down';
 import { ViewerBar } from '../../viewer-bar';
@@ -77,6 +80,35 @@ export async function TtsQueuePage({ route, searchParams }: { route: ChannelRout
   const now = Date.now();
   const queue = isTtsQueueStaff(access) ? await loadTtsQueue(guildId, config.tts.maxAgeMinutes, now) : null;
   const signin = searchParams.signin;
+  const notice = signInNotice(Array.isArray(signin) ? signin[0] : signin);
+  const home = homepageChannel();
+
+  if (publicTheme(channel) === 'froggo') {
+    const site = await pondSite({ page: 'ttsqueue', guild, channel, config, home });
+    return (
+      <PublicShell site={site} className="pg-mod-queue">
+        <QueueView
+          guildId={guildId}
+          channel={channel}
+          access={access}
+          viewer={viewer ? { name: viewer.name } : null}
+          notice={notice}
+          loginHref={viewerLoginHref(guildId, 'ttsqueue')}
+          links={{
+            // The hub opens whenever this page does (same channel and site switch).
+            mods: viewerSitePath(channel, 'mods', home),
+            rewards: viewerSiteOpen(config) ? viewerSitePath(channel, 'rewards', home) : null,
+            tts: viewerTtsOpen(config) ? viewerSitePath(channel, 'tts', home) : null,
+          }}
+          currency={config.points.name}
+          approval={config.tts.requireApproval}
+          pending={queue?.pending ?? []}
+          upNext={queue?.upNext ?? []}
+          maxAgeMinutes={config.tts.maxAgeMinutes}
+        />
+      </PublicShell>
+    );
+  }
 
   return (
     <PublicChannelShell
@@ -84,7 +116,7 @@ export async function TtsQueuePage({ route, searchParams }: { route: ChannelRout
       guild={guild}
       channel={channel}
       config={config}
-      home={homepageChannel()}
+      home={home}
       eyebrow={
         <>
           <ShieldCheck aria-hidden className="h-3.5 w-3.5" />
@@ -99,7 +131,7 @@ export async function TtsQueuePage({ route, searchParams }: { route: ChannelRout
         viewer={viewer ? { name: viewer.name, login: viewer.login } : null}
         balance={0}
         currency={config.points.name}
-        notice={signInNotice(Array.isArray(signin) ? signin[0] : signin)}
+        notice={notice}
         rewardsOpen={viewerSiteOpen(config)}
         ttsOpen={viewerTtsOpen(config)}
       />

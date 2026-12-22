@@ -5,7 +5,7 @@ import { ArrowLeft, Maximize2, Minimize2 } from 'lucide-react';
 import type { TwitchBonkOverlayStatus, TwitchDeckButton, TwitchDeckConfig } from '@refx/shared';
 import { deckPress } from '../../../lib/frog-deck-actions';
 import { deckLive, type DeckPressResult } from '../../../lib/frog-deck';
-import { demoPress, useDeckStatus } from './deck-editor';
+import { demoPress, useDeckStatus } from './deck-status';
 import { DeckPanel } from './deck-panel';
 
 /**

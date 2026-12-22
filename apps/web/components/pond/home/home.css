@@ -1,0 +1,1339 @@
+/* The homepage: only what it adds to pond.css. Its <main> carries class "pg-home". */
+@layer components {
+  :where(.pg-home) .mid {
+    text-align: center;
+  }
+  :where(.pg-home) .mid .d-lead {
+    margin: 14px auto 0;
+  }
+  :where(.pg-home) .block {
+    display: block;
+  }
+  :where(.pg-home) ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* ── The pond at the top ─────────────────────────────────────────────── */
+  :where(.pg-home) .hero {
+    position: relative;
+    overflow: hidden;
+    border-bottom: 3px solid var(--outline);
+  }
+  :where(.pg-home) .hero-hills {
+    position: absolute;
+    inset: auto 0 252px;
+    width: 100%;
+    height: 230px;
+  }
+  :where(.pg-home) .hero-water {
+    position: absolute;
+    inset: auto 0 0;
+    height: 256px;
+    background: var(--water);
+    border-top: 4px solid var(--outline);
+  }
+  :where(.pg-home) .hero-water canvas,
+  :where(.pg-home) .week-water canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  /* The words lie over the water, but only they catch a press, so the water rings everywhere else. */
+  :where(.pg-home) .hero-in {
+    position: relative;
+    z-index: 5;
+    padding-top: 40px;
+    min-height: 836px;
+    pointer-events: none;
+  }
+  :where(.pg-home) .hero-in > *,
+  :where(.pg-home) .hero-in a {
+    pointer-events: auto;
+  }
+  :where(.pg-home) .hero-row {
+    pointer-events: none;
+  }
+  :where(.pg-home) .name {
+    /* --len is how many average letters the name takes: any name fits its line */
+    --size: min(143.25vw / var(--len), 2055px / var(--len), 150px);
+    margin-top: 14px;
+  }
+  :where(.pg-home) .hero-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 34px 60px;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-top: 26px;
+  }
+  :where(.pg-home) .hero-say {
+    flex: 1 1 380px;
+    max-width: 470px;
+    display: grid;
+    gap: 20px;
+    justify-items: start;
+  }
+  :where(.pg-home) .hero-say .d-lead {
+    color: var(--text);
+  }
+  :where(.pg-home) .hero-live {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  :where(.pg-home) .hero-cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  :where(.pg-home) .on-water {
+    position: absolute;
+    z-index: 4;
+    pointer-events: none;
+  }
+  :where(.pg-home) .on-water .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-home) .reed-l {
+    left: -26px;
+    bottom: 176px;
+    width: 150px;
+  }
+  :where(.pg-home) .reed-r {
+    right: -30px;
+    bottom: 170px;
+    width: 168px;
+  }
+  /* on the tip of the left reeds */
+  :where(.pg-home) .fly-by {
+    left: 68px;
+    bottom: 368px;
+    width: 58px;
+  }
+  :where(.pg-home) .t-a {
+    left: 14.5%;
+    bottom: 96px;
+    width: 88px;
+  }
+  :where(.pg-home) .t-b {
+    left: 46%;
+    bottom: 74px;
+    width: 76px;
+  }
+  :where(.pg-home) .t-c {
+    left: 55%;
+    bottom: 22px;
+    width: 84px;
+  }
+  :where(.pg-home) .t-d {
+    left: 81%;
+    bottom: 24px;
+    width: 92px;
+  }
+  :where(.pg-home) .star-pad {
+    z-index: 6;
+    left: 24.5%;
+    bottom: 26px;
+    width: 250px;
+  }
+  :where(.pg-home) .star-frog > * {
+    pointer-events: auto;
+  }
+  :where(.pg-home) .near-l {
+    z-index: 6;
+    left: -50px;
+    bottom: -30px;
+    width: 210px;
+  }
+  :where(.pg-home) .near-r {
+    z-index: 6;
+    right: 3%;
+    bottom: -34px;
+    width: 150px;
+  }
+  :where(.pg-home) .sit {
+    display: block;
+    position: relative;
+  }
+  :where(.pg-home) .sit > .art-frog {
+    position: relative;
+    z-index: 2;
+    margin: 0 auto -13%;
+    width: 74%;
+    height: auto;
+  }
+  :where(.pg-home) .star-zzz {
+    position: absolute;
+    right: 2%;
+    top: -14%;
+    width: 58px;
+  }
+
+  /* ── The television ──────────────────────────────────────────────────── */
+  :where(.pg-home) .hero-tv {
+    flex: 0 1 560px;
+    position: relative;
+    margin-top: 20px;
+  }
+  .day :where(.pg-home) a.tv {
+    display: block;
+    position: relative;
+    z-index: 2;
+    color: var(--text);
+    text-decoration: none;
+    border: 5px solid var(--outline);
+    border-radius: 34px;
+    background: var(--ribbon);
+    padding: 14px;
+    box-shadow: 0 9px 0 var(--outline);
+    transition: translate 0.45s var(--spring);
+  }
+  .day :where(.pg-home) a.tv:hover {
+    translate: 0 -4px;
+  }
+  :where(.pg-home) .tv-screen {
+    position: relative;
+    display: block;
+    container-type: inline-size;
+    aspect-ratio: 16 / 9;
+    border: 4px solid var(--outline);
+    border-radius: 22px;
+    overflow: hidden;
+    background: #2b1a15;
+  }
+  :where(.pg-home) .tv-pic {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  :where(.pg-home) .tv-host {
+    position: absolute;
+    right: 3%;
+    bottom: -13%;
+    width: 31%;
+  }
+  :where(.pg-home) .tv-host .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-home) .tv-tag {
+    position: absolute;
+    left: 14px;
+    top: 14px;
+  }
+  :where(.pg-home) .tv-play {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 74px;
+    height: 74px;
+    margin: -37px 0 0 -37px;
+    border-radius: 50%;
+    border: 4px solid var(--outline);
+    background: var(--surface);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 5px 0 var(--outline);
+    transition: scale 0.45s var(--spring);
+  }
+  :where(.pg-home) .tv:hover .tv-play {
+    scale: 1.12;
+  }
+  :where(.pg-home) .tv-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 8px 2px;
+    font: 600 17px/1.3 var(--display);
+  }
+  :where(.pg-home) .tv-title {
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  :where(.pg-home) .tv-knobs {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+    flex: none;
+  }
+  :where(.pg-home) .tv-knobs i {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 3px solid var(--outline);
+    background: var(--gold);
+  }
+  :where(.pg-home) .tv-knobs i + i {
+    background: var(--sage);
+  }
+  :where(.pg-home) .tv-ant {
+    overflow: visible;
+    position: absolute;
+    right: 14px;
+    bottom: calc(100% - 4px);
+    width: 112px;
+  }
+  :where(.pg-home) .tv-pad {
+    position: absolute;
+    z-index: 1;
+    left: -7%;
+    right: -7%;
+    bottom: -58px;
+    height: 168px;
+    border: 5px solid var(--outline);
+    border-radius: 50%;
+    background: var(--sage-dark);
+    box-shadow:
+      0 9px 0 #4f7f41,
+      0 14px 0 var(--outline);
+  }
+  /* Asleep: her bedroom, and when she is back. */
+  :where(.pg-home) .tv-off {
+    position: absolute;
+    inset: 0;
+    color: #f6ecd9;
+  }
+  :where(.pg-home) .room {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  :where(.pg-home) .tv-bed {
+    position: absolute;
+    right: 2%;
+    bottom: 0;
+    width: 50%;
+    aspect-ratio: 320 / 214;
+  }
+  :where(.pg-home) .tv-bed > .art-frog {
+    position: absolute;
+    left: 25%;
+    bottom: 9%;
+    width: 52%;
+    height: auto;
+  }
+  :where(.pg-home) .tv-bed > .quilt {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 58%;
+  }
+  :where(.pg-home) .tv-bed > .art-zzz {
+    position: absolute;
+    left: 14%;
+    top: -13%;
+    width: 17%;
+    height: auto;
+  }
+  :where(.pg-home) .tv-bed > .art-zzz path {
+    stroke: #f6ecd9;
+  }
+  :where(.pg-home) .tv-say {
+    position: absolute;
+    left: 5.5%;
+    top: 50%;
+    translate: 0 -50%;
+    max-width: 52%;
+    display: grid;
+    gap: clamp(4px, 1.6cqw, 10px);
+    font: 600 clamp(14px, 3.7cqw, 20px) / 1.25 var(--display);
+  }
+  :where(.pg-home) .clock {
+    display: flex;
+    gap: clamp(10px, 3.4cqw, 20px);
+  }
+  :where(.pg-home) .clock > span {
+    font: 700 clamp(13px, 3cqw, 16px) / 1.2 var(--body-day);
+    color: #ecdcc4;
+  }
+  :where(.pg-home) .clock b {
+    display: block;
+    font: 700 clamp(44px, 13.4cqw, 74px) / 0.95 var(--display);
+    color: #fffaf0;
+  }
+
+  /* ── The week, on lily pads ──────────────────────────────────────────── */
+  :where(.pg-home) .schedule {
+    padding-bottom: 0;
+  }
+  :where(.pg-home) .week-water {
+    position: relative;
+    background: var(--water);
+    border-block: 4px solid var(--outline);
+    padding-block: 116px 44px;
+    margin-top: 40px;
+    overflow-x: clip;
+  }
+  :where(.pg-home) .week {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+  }
+  :where(.pg-home) .week > li:nth-child(even) {
+    padding-top: 34px;
+  }
+  :where(.pg-home) .wk {
+    position: relative;
+    background: none;
+    border: 0;
+    padding: 0;
+    width: 100%;
+    color: var(--text);
+    text-align: center;
+    display: block;
+    font: inherit;
+    border-radius: 20px;
+  }
+  /* The frog's own pad lies over its neighbours', so it hops across in front of them. */
+  :where(.pg-home) .wk[aria-pressed='true'] {
+    z-index: 1;
+  }
+  :where(.pg-home) .wk-pad {
+    position: relative;
+    display: block;
+    transition: translate 0.45s var(--spring);
+  }
+  :where(.pg-home) .wk:hover .wk-pad {
+    translate: 0 -5px;
+  }
+  :where(.pg-home) .wk-pad .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-home) .wk-lotus {
+    position: absolute;
+    left: 27%;
+    bottom: 46%;
+    width: 46%;
+  }
+  :where(.pg-home) .week-frog {
+    position: absolute;
+    left: calc(50% - 46px);
+    bottom: 40%;
+    width: 92px;
+    pointer-events: none;
+  }
+  :where(.pg-home) .wk-day {
+    display: block;
+    font: 600 19px/1.2 var(--display);
+    margin-top: 14px;
+  }
+  :where(.pg-home) .wk-time {
+    display: block;
+    font: 700 25px/1.2 var(--display);
+    white-space: nowrap;
+  }
+  :where(.pg-home) .wk-time small {
+    font-size: 0.68em;
+    color: var(--text-2);
+  }
+  :where(.pg-home) .wk-rest .wk-time {
+    font-size: 21px;
+    color: var(--text-2);
+    line-height: 30px;
+  }
+  :where(.pg-home) .wk-note {
+    display: block;
+    font-size: 15px;
+    line-height: 1.3;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-home) .wk-tag {
+    display: flex;
+    justify-content: center;
+    min-height: 34px;
+    margin-top: 8px;
+  }
+  :where(.pg-home) .week-say {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 14px 24px;
+    min-height: 60px;
+    margin-top: 26px;
+    text-align: center;
+    font-size: 18px;
+  }
+  :where(.pg-home) .ping {
+    margin-top: 8px;
+  }
+
+  /* ── Around the pond ─────────────────────────────────────────────────── */
+  :where(.pg-home) .bento {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 24px;
+    margin-top: 44px;
+  }
+  .day :where(.pg-home) .bento > a {
+    grid-column: span var(--cols, 6);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 250px;
+  }
+  .day :where(.pg-home) .bento > .b-leaderboard,
+  .day :where(.pg-home) .bento > .b-rewards,
+  .day :where(.pg-home) .bento > .b-tts {
+    min-height: 338px;
+  }
+  .day :where(.pg-home) .b-tts {
+    background: var(--ribbon);
+  }
+  .day :where(.pg-home) .b-commands {
+    background: var(--bg-blush);
+  }
+  .day :where(.pg-home) .b-emotes {
+    background: var(--bg-sage);
+  }
+  :where(.pg-home) .b-go {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  :where(.pg-home) .b-go .i {
+    transition: translate 0.4s var(--spring);
+  }
+  :where(.pg-home) .bento > a:hover .b-go .i {
+    translate: 6px 0;
+  }
+  :where(.pg-home) .b-note {
+    font-size: 15px;
+    line-height: 1.45;
+    color: var(--text-2);
+  }
+  :where(.pg-home) .b-tts .b-note {
+    color: var(--text);
+  }
+  :where(.pg-home) .b-show {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    margin-top: 14px;
+  }
+  :where(.pg-home) .podium {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+    gap: 10px;
+    /* the steps stand on the card's own edge */
+    margin-bottom: calc(-1 * clamp(20px, 2.4vw, 32px));
+  }
+  :where(.pg-home) .podium > span {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    text-align: center;
+    font: 700 14px/1.25 var(--body-day);
+    color: var(--text);
+  }
+  :where(.pg-home) .podium .face {
+    --s: 40px;
+    object-fit: cover;
+  }
+  :where(.pg-home) .podium > :nth-child(1) {
+    --f: var(--bg-blush);
+  }
+  :where(.pg-home) .podium > :nth-child(2) .face {
+    --s: 52px;
+    --f: var(--gold);
+  }
+  :where(.pg-home) .podium-name {
+    max-width: 100%;
+  }
+  :where(.pg-home) .podium i {
+    display: block;
+    width: 100%;
+    border: 3px solid var(--outline);
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+    font: 700 26px/1 var(--display);
+    padding-top: 12px;
+  }
+  :where(.pg-home) .step-1 {
+    height: 112px;
+    background: var(--sage);
+  }
+  :where(.pg-home) .step-2 {
+    height: 74px;
+    background: var(--bg-sage);
+  }
+  :where(.pg-home) .step-3 {
+    height: 54px;
+    background: var(--bg-blush);
+  }
+  :where(.pg-home) .tickets {
+    display: grid;
+    gap: 9px;
+    padding: 4px 0 6px;
+  }
+  :where(.pg-home) .ticket {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border: 3px solid var(--outline);
+    border-radius: 18px;
+    font: 600 17px/1.2 var(--display);
+    transition:
+      translate 0.5s var(--spring),
+      rotate 0.5s var(--spring);
+  }
+  :where(.pg-home) .ticket:nth-child(1) {
+    background: var(--bg-blush);
+    margin-right: 6%;
+    rotate: -2deg;
+  }
+  :where(.pg-home) .ticket:nth-child(2) {
+    background: var(--bg-sage);
+    margin: 0 1% 0 5%;
+  }
+  :where(.pg-home) .ticket:nth-child(3) {
+    background: var(--surface);
+    margin-right: 6%;
+    rotate: 2deg;
+  }
+  :where(.pg-home) .ticket > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-home) .ticket b {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  :where(.pg-home) .b-rewards:hover .ticket:nth-child(1) {
+    rotate: -4deg;
+    translate: -4px -6px;
+  }
+  :where(.pg-home) .b-rewards:hover .ticket:nth-child(3) {
+    rotate: 4deg;
+    translate: 6px 6px;
+  }
+  :where(.pg-home) .bubble {
+    position: relative;
+    display: grid;
+    gap: 10px;
+    margin-bottom: 34px;
+    border: 3px solid var(--outline);
+    border-radius: 26px;
+    background: #fff;
+    padding: 18px 20px;
+  }
+  :where(.pg-home) .bubble .wave {
+    color: var(--sage-ink);
+  }
+  :where(.pg-home) .bubble::after {
+    content: '';
+    position: absolute;
+    left: 28px;
+    bottom: -24px;
+    width: 36px;
+    height: 27px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 27'%3E%3Cpath d='M4 0 C5 12 3 19 1.5 25 C16 22 27 13 31 0' fill='%23fff' stroke='%234a2c24' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E")
+      0 0 / 100% 100% no-repeat;
+  }
+  :where(.pg-home) .cmds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-content: flex-start;
+    flex: 1;
+  }
+  :where(.pg-home) .cmds > span {
+    padding: 9px 15px;
+    border: 2.5px solid var(--outline);
+    border-radius: 14px;
+    background: var(--bg-sage);
+    font: 600 17px/1 var(--display);
+  }
+  :where(.pg-home) .cmds > :nth-child(3n + 2) {
+    background: var(--surface);
+  }
+  :where(.pg-home) .cmds > :nth-child(4n + 3) {
+    background: var(--ribbon);
+  }
+  :where(.pg-home) .emo {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    flex: 1;
+    gap: 8px;
+  }
+  :where(.pg-home) .emo > span {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    min-width: 0;
+    font: 700 14px/1.2 var(--body-day);
+  }
+  :where(.pg-home) .emo > span > .cut {
+    max-width: 100%;
+  }
+  :where(.pg-home) .emo img {
+    width: 84px;
+    height: 84px;
+    max-width: 100%;
+    object-fit: contain;
+    transition:
+      rotate 0.5s var(--spring),
+      scale 0.5s var(--spring);
+  }
+  :where(.pg-home) .b-emotes:hover .emo > :nth-child(odd) img {
+    rotate: -7deg;
+    scale: 1.06;
+  }
+  :where(.pg-home) .b-emotes:hover .emo > :nth-child(even) img {
+    rotate: 7deg;
+    scale: 1.06;
+  }
+
+  /* ── Minecraft Mondays ───────────────────────────────────────────────── */
+  :where(.pg-home) .mc {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 40px 56px;
+  }
+  :where(.pg-home) .mc-say {
+    flex: 1 1 440px;
+    min-width: 0;
+    display: grid;
+    gap: 18px;
+    justify-items: start;
+  }
+  :where(.pg-home) .who {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  :where(.pg-home) .who .d-chip-quiet {
+    border-color: #9fb98a;
+  }
+  :where(.pg-home) .chip-on {
+    background: var(--sage);
+  }
+  :where(.pg-home) .chip-on .d-dot {
+    color: #20431b;
+  }
+  :where(.pg-home) .mc-head {
+    border: 2px solid var(--outline);
+    border-radius: 6px;
+    image-rendering: pixelated;
+  }
+  :where(.pg-home) .addr-box {
+    max-width: 100%;
+  }
+  :where(.pg-home) .addr {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 6px 6px 6px 20px;
+    border: 3px dashed var(--outline);
+    border-radius: 18px;
+    background: #fff;
+    font: 600 19px/1.2 var(--mono);
+    max-width: 100%;
+  }
+  :where(.pg-home) .addr .d-btn {
+    flex: none;
+    margin-left: auto;
+    min-width: 92px;
+  }
+  :where(.pg-home) .mc-isle {
+    flex: 1 1 360px;
+    position: relative;
+    max-width: 460px;
+    margin-inline: auto;
+  }
+  :where(.pg-home) .isle {
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow: visible;
+  }
+  :where(.pg-home) .isle-frog {
+    position: absolute;
+    left: 36.5%;
+    top: 2%;
+    width: 27%;
+    height: auto;
+  }
+
+  /* ── About her ───────────────────────────────────────────────────────── */
+  :where(.pg-home) .about {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 52px 64px;
+    align-items: center;
+  }
+  :where(.pg-home) .about > div {
+    flex: 1 1 400px;
+    min-width: 0;
+  }
+  :where(.pg-home) .about-say {
+    position: relative;
+  }
+  :where(.pg-home) .about-say > .d-card {
+    display: grid;
+    gap: 16px;
+  }
+  :where(.pg-home) .about-say p {
+    font-size: 20px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-home) .tads {
+    position: absolute;
+    right: 36px;
+    bottom: calc(100% - 3px);
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  :where(.pg-home) .tad {
+    display: block;
+    width: 62px;
+  }
+  :where(.pg-home) .tad:nth-child(2) {
+    width: 74px;
+  }
+  :where(.pg-home) .tad:nth-child(3) {
+    width: 98px;
+  }
+  :where(.pg-home) .tad svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  :where(.pg-home) .tad-tail {
+    transform-box: fill-box;
+    transform-origin: 100% 60%;
+  }
+  .day :where(.pg-home) .facts-title {
+    margin-bottom: 18px;
+  }
+  :where(.pg-home) .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+  }
+  :where(.pg-home) .fact {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 22px 14px 16px;
+    border: 3px solid var(--outline);
+    border-radius: 20px;
+    font: 600 19px/1.2 var(--display);
+    box-shadow: 0 5px 0 var(--outline);
+    rotate: var(--r);
+    transition:
+      rotate 0.5s var(--spring),
+      translate 0.5s var(--spring);
+  }
+  :where(.pg-home) .fact:hover {
+    rotate: 0deg;
+    translate: 0 -4px;
+  }
+
+  /* ── The community ───────────────────────────────────────────────────── */
+  :where(.pg-home) .commune {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+    gap: 32px;
+    margin-top: 44px;
+  }
+  :where(.pg-home) .commune h3 {
+    font-size: 28px;
+  }
+  :where(.pg-home) .retreat {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  :where(.pg-home) .retreat-top {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  :where(.pg-home) .retreat-mark {
+    flex: none;
+    width: 62px;
+    height: 62px;
+    border-radius: 20px;
+    border: 3px solid var(--outline);
+    background: var(--discord);
+    color: #fff;
+    display: grid;
+    place-items: center;
+  }
+  :where(.pg-home) .perks {
+    display: grid;
+    gap: 12px;
+  }
+  :where(.pg-home) .perks li {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  /* The server as a place: three regulars on their pads. */
+  :where(.pg-home) .lounge {
+    flex: 1;
+    position: relative;
+    min-height: 168px;
+    border: 3px solid var(--outline);
+    border-radius: 22px;
+    overflow: hidden;
+    background: linear-gradient(#dbe7c9 0 34%, var(--water) 34%);
+  }
+  :where(.pg-home) .lounge::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 34%;
+    bottom: 0;
+    border-top: 3px solid var(--outline);
+  }
+  :where(.pg-home) .lounge canvas {
+    position: absolute;
+    left: 0;
+    top: 34%;
+    width: 100%;
+    height: 66%;
+  }
+  :where(.pg-home) .lounge-sign {
+    position: absolute;
+    left: 50%;
+    top: 9px;
+    translate: -50% 0;
+    padding: 5px 16px 7px;
+    border: 3px solid var(--outline);
+    border-radius: 12px;
+    background: #c98f63;
+    font: 700 17px/1.2 var(--display);
+    white-space: nowrap;
+    z-index: 1;
+  }
+  :where(.pg-home) .lounge-sign::before,
+  :where(.pg-home) .lounge-sign::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    width: 7px;
+    height: 34px;
+    background: var(--outline);
+  }
+  :where(.pg-home) .lounge-sign::before {
+    left: 16px;
+  }
+  :where(.pg-home) .lounge-sign::after {
+    right: 16px;
+  }
+  :where(.pg-home) .pal {
+    position: absolute;
+  }
+  :where(.pg-home) .pal .art {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-home) .pal .art-frog {
+    position: relative;
+    z-index: 2;
+    width: 70%;
+    margin: 0 auto -13%;
+  }
+  :where(.pg-home) .pal-1 {
+    left: 5%;
+    bottom: 5%;
+    width: min(25%, 112px);
+  }
+  :where(.pg-home) .pal-2 {
+    left: 51%;
+    bottom: -3%;
+    width: min(26%, 116px);
+    translate: -50% 0;
+  }
+  :where(.pg-home) .pal-3 {
+    right: 4%;
+    bottom: 7%;
+    width: min(24%, 108px);
+  }
+  :where(.pg-home) .pond-rules {
+    display: grid;
+    align-content: start;
+    gap: 14px;
+  }
+  :where(.pg-home) .rules {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+    counter-reset: r;
+  }
+  :where(.pg-home) .rules li {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    min-height: 44px;
+    line-height: 1.4;
+    counter-increment: r;
+  }
+  :where(.pg-home) .rules li::before {
+    content: counter(r);
+    flex: none;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 2.5px solid var(--outline);
+    background: var(--sage);
+    font: 700 17px/1 var(--display);
+  }
+  :where(.pg-home) .rules-note {
+    border: 2.5px dashed var(--outline);
+    border-radius: 16px;
+    padding: 12px 18px;
+    background: var(--surface-2);
+    font: 600 17px/1.4 var(--display);
+    text-align: center;
+  }
+
+  /* ── Clips ───────────────────────────────────────────────────────────── */
+  :where(.pg-home) .clips {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+    gap: 28px;
+    margin-top: 44px;
+  }
+  .day :where(.pg-home) a.clip {
+    height: 100%;
+    padding: 10px 10px 18px;
+    border-radius: 24px;
+    transition:
+      rotate 0.5s var(--spring),
+      translate 0.45s var(--spring),
+      box-shadow 0.45s var(--spring);
+  }
+  .day :where(.pg-home) li:nth-child(3n + 1) > .clip {
+    rotate: -1.2deg;
+  }
+  .day :where(.pg-home) li:nth-child(3n + 2) > .clip {
+    rotate: 0.9deg;
+  }
+  .day :where(.pg-home) li:nth-child(3n) > .clip {
+    rotate: -0.7deg;
+  }
+  .day :where(.pg-home) li > .clip:hover {
+    rotate: 0deg;
+  }
+  :where(.pg-home) .clip-pic {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 9;
+    border: 3px solid var(--outline);
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--bg-blush);
+  }
+  :where(.pg-home) .clip-pic > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  :where(.pg-home) .clip-frog {
+    position: absolute;
+    left: 31%;
+    bottom: -12%;
+    width: 38%;
+    height: auto;
+  }
+  :where(.pg-home) .clip-go {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 58px;
+    height: 58px;
+    margin: -29px 0 0 -29px;
+    border-radius: 50%;
+    border: 3px solid var(--outline);
+    background: var(--surface);
+    display: grid;
+    place-items: center;
+    scale: 0;
+    transition: scale 0.45s var(--spring);
+  }
+  :where(.pg-home) .clip:hover .clip-go,
+  :where(.pg-home) .clip:focus-visible .clip-go {
+    scale: 1;
+  }
+  :where(.pg-home) .clip-len {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    padding: 3px 9px;
+    border-radius: 8px;
+    background: #2b1a15;
+    color: #fffaf0;
+    font: 700 14px/1.3 var(--body-day);
+  }
+  :where(.pg-home) .clip-title {
+    text-wrap-style: balance;
+    display: block;
+    padding: 14px 10px 2px;
+    font: 600 19px/1.25 var(--display);
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-home) .clip-views {
+    display: block;
+    padding: 0 10px;
+  }
+  :where(.pg-home) .clips-more {
+    margin-top: 40px;
+  }
+  :where(.pg-home) .links {
+    padding-bottom: 130px;
+  }
+  :where(.pg-home) .social {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 34px;
+  }
+
+  /* ── Smaller screens ─────────────────────────────────────────────────── */
+  @media (max-width: 1100px) {
+    .day :where(.pg-home) .bento > a {
+      grid-column: span 6;
+    }
+    .day :where(.pg-home) .bento > a:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+    :where(.pg-home) .wk-time {
+      font-size: clamp(17px, 2.2vw, 25px);
+    }
+  }
+  @media (min-width: 821px) and (max-width: 1100px) {
+    :where(.pg-home) .hero-row {
+      flex-wrap: nowrap;
+      gap: 34px;
+    }
+    :where(.pg-home) .hero-say {
+      flex: 1 1 300px;
+      min-width: 300px;
+    }
+    :where(.pg-home) .hero-tv {
+      flex: 0 1 50%;
+    }
+    :where(.pg-home) .hero-in {
+      min-height: 790px;
+    }
+    :where(.pg-home) .star-pad {
+      left: 11%;
+      width: 200px;
+    }
+    :where(.pg-home) .t-a {
+      left: 3%;
+    }
+  }
+  @media (max-width: 820px) {
+    :where(.pg-home) .name {
+      --size: min((100vw - 40px) / (var(--len) * 0.5), 92px);
+    }
+    :where(.pg-home) .hero-in {
+      min-height: 0;
+      padding-top: 30px;
+      padding-bottom: 330px;
+    }
+    :where(.pg-home) .hero-row {
+      margin-top: 18px;
+    }
+    :where(.pg-home) .hero-tv {
+      margin: 0 auto;
+    }
+    :where(.pg-home) .hero-hills {
+      bottom: 236px;
+      height: 180px;
+    }
+    :where(.pg-home) .hero-water {
+      height: 240px;
+    }
+    :where(.pg-home) .star-pad {
+      left: calc(50% - 92px);
+      width: 184px;
+      bottom: 74px;
+    }
+    :where(.pg-home) .reed-r,
+    :where(.pg-home) .near-l,
+    :where(.pg-home) .near-r,
+    :where(.pg-home) .t-b,
+    :where(.pg-home) .t-c,
+    :where(.pg-home) .tv-pad {
+      display: none;
+    }
+    :where(.pg-home) .t-a {
+      left: 5%;
+      width: 62px;
+    }
+    :where(.pg-home) .t-d {
+      right: 5%;
+      left: auto;
+      width: 66px;
+    }
+
+    :where(.pg-home) .week-water {
+      padding-block: 26px 30px;
+    }
+    :where(.pg-home) .week {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+    :where(.pg-home) .week > li:nth-child(even) {
+      padding: 0 0 0 26px;
+    }
+    :where(.pg-home) .wk {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      text-align: left;
+      min-height: 70px;
+    }
+    :where(.pg-home) .wk-pad {
+      flex: none;
+      width: 104px;
+    }
+    :where(.pg-home) .week-frog {
+      left: calc(50% - 31px);
+      width: 62px;
+    }
+    :where(.pg-home) .wk-words {
+      flex: 1;
+      min-width: 0;
+    }
+    :where(.pg-home) .wk-day {
+      margin: 0;
+      font-size: 16px;
+      color: var(--text-2);
+    }
+    :where(.pg-home) .wk-time {
+      font-size: 22px;
+    }
+    :where(.pg-home) .wk-tag {
+      margin: 0;
+      min-height: 0;
+    }
+
+    :where(.pg-home) .bento {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 18px;
+      margin-top: 32px;
+    }
+    .day :where(.pg-home) .bento > a,
+    .day :where(.pg-home) .bento > a:last-child:nth-child(odd) {
+      grid-column: auto;
+      min-height: 0;
+    }
+    :where(.pg-home) .podium {
+      margin-top: 8px;
+    }
+    :where(.pg-home) .emo > span:nth-child(n + 5) {
+      display: none;
+    }
+    :where(.pg-home) .emo img {
+      width: 64px;
+      height: 64px;
+    }
+    :where(.pg-home) .mc-isle {
+      max-width: 290px;
+    }
+    :where(.pg-home) .addr {
+      font-size: 15px;
+      padding-left: 14px;
+    }
+    :where(.pg-home) .facts {
+      gap: 12px;
+    }
+    :where(.pg-home) .fact {
+      padding: 11px 18px 11px 14px;
+      font-size: 18px;
+    }
+    :where(.pg-home) .commune {
+      gap: 24px;
+      margin-top: 32px;
+    }
+    :where(.pg-home) .rules {
+      gap: 10px;
+    }
+    :where(.pg-home) .rules li {
+      min-height: 34px;
+    }
+    /* Clips go in a row that is swiped sideways. */
+    :where(.pg-home) .clips {
+      display: flex;
+      gap: 18px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+      margin: 30px calc(-1 * clamp(18px, 4vw, 40px)) 0;
+      padding: 6px clamp(18px, 4vw, 40px) 16px;
+    }
+    :where(.pg-home) .clips > li {
+      flex: 0 0 min(300px, 80%);
+      scroll-snap-align: center;
+    }
+    .day :where(.pg-home) .clips > li > .clip {
+      rotate: 0deg;
+    }
+  }
+
+  /* Beside the pad there is only room for the words: what is on goes under them. */
+  @media (max-width: 480px) {
+    :where(.pg-home) .wk {
+      display: grid;
+      grid-template-columns: 96px minmax(0, 1fr);
+      gap: 0 16px;
+      padding-block: 4px;
+    }
+    :where(.pg-home) .wk-pad {
+      grid-row: span 2;
+      width: auto;
+    }
+    :where(.pg-home) .wk-words {
+      grid-row: span 2;
+    }
+    :where(.pg-home) .wk-tag {
+      grid-column: 2;
+      justify-content: flex-start;
+    }
+    :where(.pg-home) .wk-tag:not(:empty) {
+      margin-top: 6px;
+    }
+  }
+}

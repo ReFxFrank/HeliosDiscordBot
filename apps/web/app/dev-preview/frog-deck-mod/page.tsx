@@ -4,10 +4,14 @@ import { LayoutGrid } from 'lucide-react';
 import { homepageChannel } from '../../../lib/homepage-env';
 import { deckLive } from '../../../lib/frog-deck';
 import type { TtsQueueAccess } from '../../../lib/tts-queue';
+import { signInNotice } from '../../../lib/viewer-rewards';
+import { ModDeckPage } from '../../../components/pond/mod-deck/mod-deck-page';
+import { PublicShell } from '../../../components/pond/public-shell';
+import { pondSite } from '../../../components/pond/site';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
 import { DeckBody } from '../../c/[channel]/deck/deck-body';
 import { ViewerBar } from '../../c/[channel]/viewer-bar';
-import { PREVIEW_GUILD_ID, previewConfig, previewStatus } from '../frog-deck/fixtures';
+import { PREVIEW_GUILD_ID, manyButtons, previewConfig, previewStatus } from '../frog-deck/fixtures';
 import '../../leaderboard/[guildId]/twitch/leaderboard.css';
 import '../../c/[channel]/rewards.css';
 
@@ -17,9 +21,12 @@ import '../../c/[channel]/rewards.css';
  * Redis or Twitch. The same gate as /dev-preview. Presses answer locally.
  * Options: ?state=signedout, ?state=denied (signed in, not a mod),
  * ?state=unchecked (Twitch didn't answer), ?state=reconnect|missing (mods
- * can't be checked), ?state=empty (no buttons for mods),
- * ?state=disconnected (the overlay can't reach OBS), ?app=streamlabs (the
- * overlay talks to Streamlabs Desktop instead).
+ * can't be checked), ?state=empty (no buttons for mods), ?state=one,
+ * ?state=many (32 buttons, long names), ?state=disconnected (the overlay
+ * can't reach OBS), ?state=closed (the overlay isn't open), ?app=streamlabs
+ * (the overlay talks to Streamlabs Desktop instead), ?cols=3 to 6,
+ * ?press=warn|fail (how presses are answered), ?signin=expired|cancelled|failed,
+ * ?channel=other (a channel without the froggo theme).
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Mods’ Frog Deck preview', robots: { index: false } };
@@ -44,23 +51,58 @@ export default async function FrogDeckModPreview({
           : state === 'reconnect' || state === 'missing'
             ? { kind: 'no-mod-check', check: state }
             : { kind: 'staff', role: 'moderator' };
-  const buttons = config.deck.buttons.filter((button) => button.mods);
+  const forMods = config.deck.buttons.filter((button) => button.mods);
+  const buttons =
+    access.kind !== 'staff'
+      ? []
+      : state === 'one'
+        ? forMods.slice(0, 1)
+        : state === 'many'
+          ? manyButtons(forMods)
+          : forMods;
+  const columns = Number(query.cols) || config.deck.columns;
   const live = deckLive(
-    previewStatus(
-      state === 'disconnected' ? 'unreachable' : 'connected',
-      query.app === 'streamlabs' ? 'streamlabs' : 'obs',
-    ),
+    state === 'closed'
+      ? null
+      : previewStatus(
+          state === 'disconnected' ? 'unreachable' : 'connected',
+          query.app === 'streamlabs' ? 'streamlabs' : 'obs',
+        ),
     buttons,
     [],
   );
+  const guild = { id: PREVIEW_GUILD_ID, name: 'Ribbit Retreat', icon: null };
+  const viewer = state === 'signedout' ? null : { name: 'FrogFan', login: 'frogfan' };
+  const notice = signInNotice(query.signin);
+
+  if (query.channel !== 'other') {
+    const channel = 'thesleepyfroggo';
+    const site = await pondSite({ page: 'deck', guild, channel, config, home: homepageChannel() });
+    return (
+      <PublicShell site={site} className="pg-mod-deck">
+        <ModDeckPage
+          guildId={PREVIEW_GUILD_ID}
+          channel={channel}
+          access={access}
+          viewer={viewer}
+          notice={notice}
+          rewardsOpen
+          buttons={buttons}
+          columns={columns}
+          live={live}
+          demo={query.press === 'warn' || query.press === 'fail' ? query.press : true}
+        />
+      </PublicShell>
+    );
+  }
 
   return (
     <PublicChannelShell
       page="deck"
-      guild={{ id: PREVIEW_GUILD_ID, name: 'Ribbit Retreat', icon: null }}
-      channel="thesleepyfroggo"
+      guild={guild}
+      channel="otherstreamer"
       config={config}
-      home={homepageChannel()}
+      home={null}
       eyebrow={
         <>
           <LayoutGrid aria-hidden className="h-3.5 w-3.5" />
@@ -70,19 +112,19 @@ export default async function FrogDeckModPreview({
     >
       <ViewerBar
         guildId={PREVIEW_GUILD_ID}
-        channel="thesleepyfroggo"
+        channel="otherstreamer"
         page="deck"
-        viewer={state === 'signedout' ? null : { name: 'FrogFan', login: 'frogfan' }}
+        viewer={viewer}
         balance={0}
         currency="Ribbits"
-        notice={null}
+        notice={notice}
       />
       <DeckBody
         guildId={PREVIEW_GUILD_ID}
-        channel="thesleepyfroggo"
+        channel="otherstreamer"
         access={access}
         buttons={buttons}
-        columns={config.deck.columns}
+        columns={columns}
         live={live}
         demo
       />

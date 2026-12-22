@@ -18,13 +18,8 @@ import {
   type TwitchDeckButton,
   type TwitchDeckConfig,
 } from '@refx/shared';
-import { deckPress, deckStatus, deckTest } from '../../../lib/frog-deck-actions';
-import {
-  DECK_STATUS_POLL_MS,
-  deckLive,
-  deckObsCommand,
-  type DeckPressResult,
-} from '../../../lib/frog-deck';
+import { deckPress, deckTest } from '../../../lib/frog-deck-actions';
+import { deckLive, type DeckPressResult } from '../../../lib/frog-deck';
 import type { TtsModCheck } from '../../../lib/tts-queue';
 import { saveTwitchSection } from '../../../lib/twitch-chat-actions';
 import { buttonClass } from '../../ui/button';
@@ -41,6 +36,7 @@ import {
   starterDeckButtons,
 } from './deck-form';
 import { DeckPanel } from './deck-panel';
+import { demoPress, useDeckStatus } from './deck-status';
 
 /**
  * The dashboard's Frog Deck page: the deck itself (press a button and it
@@ -48,44 +44,6 @@ import { DeckPanel } from './deck-panel';
  * buttons, connecting OBS or Streamlabs, and the mods' deck. `demo` (dev preview): presses
  * and saves answer locally and nothing is polled.
  */
-
-/** Polls the overlay's status every two seconds while the tab is visible. */
-export function useDeckStatus(
-  guildId: string,
-  initial: TwitchBonkOverlayStatus | null,
-  enabled: boolean,
-): TwitchBonkOverlayStatus | null {
-  const [status, setStatus] = useState(initial);
-  useEffect(() => {
-    if (!enabled) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = async () => {
-      if (document.visibilityState === 'visible') {
-        try {
-          const next = await deckStatus(guildId);
-          if (!stopped) setStatus(next.status);
-        } catch {
-          // Signed out or offline: keep what's shown, try again.
-        }
-      }
-      if (!stopped) timer = setTimeout(tick, DECK_STATUS_POLL_MS);
-    };
-    timer = setTimeout(tick, DECK_STATUS_POLL_MS);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [guildId, enabled]);
-  return status;
-}
-
-/** What a preview press answers (no server). */
-export function demoPress(button: Pick<TwitchDeckButton, 'action'>): DeckPressResult {
-  if (deckObsCommand(button.action)) return { ok: true, message: 'Sent to OBS. (preview)' };
-  if (button.action.type === 'say') return { ok: true, message: 'Sent to chat. (preview)' };
-  return { ok: true, message: 'Sent to VTube Studio. (preview)' };
-}
 
 const deckJson = (deck: TwitchDeckConfig) => JSON.stringify(deck);
 

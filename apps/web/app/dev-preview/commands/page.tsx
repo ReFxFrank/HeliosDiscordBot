@@ -6,6 +6,10 @@ import { homepageChannel } from '../../../lib/homepage-env';
 import { buildSections } from '../../../lib/twitch-public-commands';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
 import { CommandsBrowser } from '../../commands/[guildId]/commands-browser';
+import { CommandsView } from '../../../components/pond/commands/commands-view';
+import { PublicShell } from '../../../components/pond/public-shell';
+import { pondSite } from '../../../components/pond/site';
+import { publicTheme } from '../../../components/twitch/public-theme';
 import '../../leaderboard/[guildId]/twitch/leaderboard.css';
 import '../../commands/[guildId]/commands.css';
 
@@ -13,7 +17,8 @@ import '../../commands/[guildId]/commands.css';
  * DEV ONLY: the public chat commands page (/commands/<guild>) with static
  * mock data, so its look can be checked without a database. The same gate as
  * /dev-preview. Options: ?brand=1 (another channel, the brand theme),
- * ?empty=1 (no commands).
+ * ?empty=1 (no commands), ?one=1 (a single command), ?long=1 (very long names
+ * and texts), ?many=1 (150 channel commands), ?closed=1 (no shop or TTS).
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Commands preview' };
@@ -78,6 +83,60 @@ const CONFIG = twitchChatConfigSchema.parse({
   ],
 });
 
+/** The config with the asked-for channel commands. */
+function configFor(query: Record<string, string | string[] | undefined>) {
+  if (query.empty === '1' || query.one === '1') {
+    return twitchChatConfigSchema.parse({
+      channel: 'thesleepyfroggo',
+      commands: query.one === '1' ? [{ id: 'lurk', name: 'lurk', response: 'Lurking!' }] : [],
+    });
+  }
+  if (query.long === '1') {
+    return twitchChatConfigSchema.parse({
+      ...CONFIG,
+      points: { enabled: true, name: 'Sleepy Lilypad Token', publicLeaderboard: true },
+      rewards: {
+        ...CONFIG.rewards,
+        rewards: [
+          {
+            id: 'big',
+            title: 'Big',
+            command: 'thelongestrewardnameever',
+            cost: 999999999,
+            input: 'required',
+            inputHint: 'a very long hint about what to type',
+            description: 'x'.repeat(120),
+            cooldown: 86000,
+            perStream: 1000,
+          },
+        ],
+      },
+      commands: [
+        {
+          id: 'long',
+          name: 'supercalifragilisticexpiali',
+          aliases: ['anotherverylongaliasname', 'yetanotherlongalias'],
+          response:
+            'A very long answer with a link https://example.com/a/very/long/path/that/never/ends/at/all/really and $(user) and ' +
+            'w'.repeat(200),
+          permission: 'subscriber',
+        },
+      ],
+    });
+  }
+  if (query.many === '1') {
+    return twitchChatConfigSchema.parse({
+      ...CONFIG,
+      commands: Array.from({ length: 150 }, (_, i) => ({
+        id: `c${i}`,
+        name: `frog${i}`,
+        response: `Frog number ${i} says ribbit.`,
+      })),
+    });
+  }
+  return CONFIG;
+}
+
 export default async function CommandsPreviewPage({
   searchParams,
 }: {
@@ -86,14 +145,41 @@ export default async function CommandsPreviewPage({
   if (process.env.DASHBOARD_PREVIEW !== '1' || process.env.NODE_ENV === 'production') notFound();
   const query = await searchParams;
   const channel = query.brand === '1' ? 'ribbitretreat' : 'thesleepyfroggo';
-  const sections = query.empty === '1' ? [] : buildSections(CONFIG, NOW);
+  const config = configFor(query);
+  // An empty channel: every built-in switched off too.
+  const sections = query.empty === '1' ? [] : buildSections(config, NOW);
+  const shown = query.one === '1' ? sections.slice(0, 1) : sections;
+  const guild = { id: GUILD_ID, name: 'Ribbit Retreat', icon: null };
+
+  if (publicTheme(channel) === 'froggo') {
+    const site = await pondSite({
+      page: 'commands',
+      guild,
+      channel,
+      config,
+      home: homepageChannel(),
+    });
+    const open = (key: string) =>
+      query.closed === '1' ? null : (site.tabs.find((tab) => tab.key === key)?.href ?? null);
+    return (
+      <PublicShell site={site} className="pg-commands">
+        <CommandsView
+          channel={channel}
+          currency={config.points.name.trim() || 'points'}
+          sections={shown}
+          shopHref={open('rewards')}
+          ttsHref={open('tts')}
+        />
+      </PublicShell>
+    );
+  }
 
   return (
     <PublicChannelShell
       page="commands"
-      guild={{ id: GUILD_ID, name: 'Ribbit Retreat', icon: null }}
+      guild={guild}
       channel={channel}
-      config={CONFIG}
+      config={config}
       home={homepageChannel()}
       eyebrow={
         <>
@@ -102,10 +188,10 @@ export default async function CommandsPreviewPage({
         </>
       }
     >
-      {sections.length === 0 ? (
+      {shown.length === 0 ? (
         <div className="tlb-panel tlb-empty">No chat commands here yet.</div>
       ) : (
-        <CommandsBrowser sections={sections} />
+        <CommandsBrowser sections={shown} />
       )}
     </PublicChannelShell>
   );

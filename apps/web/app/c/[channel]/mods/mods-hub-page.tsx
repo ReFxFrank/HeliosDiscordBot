@@ -2,8 +2,11 @@ import type { Metadata, Viewport } from 'next';
 import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
+import { ModsHub } from '../../../../components/pond/mods/mods-hub';
+import { PublicShell } from '../../../../components/pond/public-shell';
+import { pondSite } from '../../../../components/pond/site';
 import { PublicChannelShell } from '../../../../components/twitch/public-channel-shell';
-import { publicThemeViewport } from '../../../../components/twitch/public-theme';
+import { publicTheme, publicThemeViewport } from '../../../../components/twitch/public-theme';
 import { homepageChannel } from '../../../../lib/homepage-env';
 import { dashboardHref } from '../../../../lib/dashboard-paths';
 import { modsHubTools, modsHubView, modsHubWaitingCount } from '../../../../lib/mods-hub';
@@ -74,6 +77,29 @@ export async function ModsHubPage({ route, searchParams }: { route: ChannelRoute
   const waiting = await modsHubWaitingCount(view, () => countPendingTts(guildId));
   const home = homepageChannel();
   const signin = searchParams.signin;
+  // What the page shows, whichever look the channel has.
+  const body = {
+    channel,
+    view,
+    viewer: viewer ? { name: viewer.name, login: viewer.login } : null,
+    notice: signInNotice(Array.isArray(signin) ? signin[0] : signin),
+    loginHref: viewerLoginHref(guildId, 'mods'),
+    toolHrefs: {
+      deck: viewerSitePath(channel, 'deck', home),
+      ttsqueue: viewerSitePath(channel, 'ttsqueue', home),
+    },
+    waiting,
+    dashboardHref: dashboardHref(guildId, '/twitch'),
+  };
+
+  if (publicTheme(channel) === 'froggo') {
+    const site = await pondSite({ page: 'mods', guild, channel, config, home });
+    return (
+      <PublicShell site={site} className="pg-mods">
+        <ModsHub {...body} />
+      </PublicShell>
+    );
+  }
 
   return (
     <PublicChannelShell
@@ -89,19 +115,7 @@ export async function ModsHubPage({ route, searchParams }: { route: ChannelRoute
         </>
       }
     >
-      <ModsHubBody
-        channel={channel}
-        view={view}
-        viewer={viewer ? { name: viewer.name, login: viewer.login } : null}
-        notice={signInNotice(Array.isArray(signin) ? signin[0] : signin)}
-        loginHref={viewerLoginHref(guildId, 'mods')}
-        toolHrefs={{
-          deck: viewerSitePath(channel, 'deck', home),
-          ttsqueue: viewerSitePath(channel, 'ttsqueue', home),
-        }}
-        waiting={waiting}
-        dashboardHref={dashboardHref(guildId, '/twitch')}
-      />
+      <ModsHubBody {...body} />
     </PublicChannelShell>
   );
 }

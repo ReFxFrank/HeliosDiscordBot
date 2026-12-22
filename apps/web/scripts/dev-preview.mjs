@@ -32,6 +32,9 @@ const env = {
   NEXT_PUBLIC_BRAND_FOOTER: 'Ribbit Retreat',
   NEXT_PUBLIC_BRAND_LOGO: '/hopps-icon.png',
   NEXT_PUBLIC_FEATURE_FIVEM: 'false',
+  // Her channel's pages as on thesleepyfroggo.com: Home, Minecraft and Mods in the top bar.
+  HOMEPAGE_CHANNEL: 'thesleepyfroggo',
+  VIEWER_SITE_ENABLED: '1',
   // Dummies so anything that reads them at import time is satisfied.
   AUTH_SECRET: 'dev-preview-not-a-secret',
   AUTH_URL: `http://localhost:${port}`,

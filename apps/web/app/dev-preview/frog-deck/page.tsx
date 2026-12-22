@@ -5,9 +5,15 @@ import { DECK_DEVICE_FIRMWARE_MANIFEST } from '@refx/shared';
 import { DeckDeviceInstaller } from '../../../components/twitch/deck/deck-device-installer';
 import { DeckDevicesCard } from '../../../components/twitch/deck/deck-devices';
 import { DeckEditor } from '../../../components/twitch/deck/deck-editor';
-import { DeckScreen } from '../../../components/twitch/deck/deck-screen';
+import { DeckScreen } from '../../../components/pond/deck-screen/deck-screen';
 import { PageHeader } from '../../../components/twitch/ui';
-import { PREVIEW_GUILD_ID, previewConfig, previewDevices, previewStatus } from './fixtures';
+import {
+  PREVIEW_GUILD_ID,
+  manyButtons,
+  previewConfig,
+  previewDevices,
+  previewStatus,
+} from './fixtures';
 
 /**
  * DEV ONLY: the dashboard's Frog Deck with made-up buttons and a made-up
@@ -17,8 +23,9 @@ import { PREVIEW_GUILD_ID, previewConfig, previewDevices, previewStatus } from '
  * Studio. The same gate as /dev-preview. Presses, Test and Save answer
  * locally. Options: ?state=empty (no buttons: the starter offer),
  * ?state=disconnected (the overlay can't reach OBS), ?state=nooverlay (the
- * overlay isn't open), ?edit=1 (opens in edit mode), ?screen=1 (the
- * full-screen page), ?mods=off (mods' deck switched off),
+ * overlay isn't open), ?state=many (32 buttons with long names), ?cols=3 to 6,
+ * ?edit=1 (opens in edit mode), ?screen=1 (the full-screen page; there also
+ * ?press=warn|fail, how presses are answered), ?mods=off (mods' deck switched off),
  * ?modcheck=reconnect|missing, ?app=streamlabs (the overlay talks to
  * Streamlabs Desktop instead of OBS: Streamlabs pills, no media, and the
  * Connect your streaming app card on its Streamlabs steps), ?devices=none (the
@@ -38,6 +45,8 @@ export default async function FrogDeckPreview({
   const query = await searchParams;
   const state = typeof query.state === 'string' ? query.state : '';
   const config = previewConfig({ empty: state === 'empty', modsEnabled: query.mods !== 'off' });
+  if (state === 'many') config.deck.buttons = manyButtons(config.deck.buttons);
+  if (Number(query.cols)) config.deck.columns = Number(query.cols);
   const status =
     state === 'nooverlay'
       ? null
@@ -55,7 +64,7 @@ export default async function FrogDeckPreview({
         deck={config.deck}
         initialStatus={status}
         backHref="/dev-preview/frog-deck"
-        demo
+        demo={query.press === 'warn' || query.press === 'fail' ? query.press : true}
       />
     );
   }

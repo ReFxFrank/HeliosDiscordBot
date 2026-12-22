@@ -15,6 +15,7 @@ import {
   type ClipCard,
   type LiveState,
 } from './twitch-channel-info';
+import { cardSettings, loadPondCards, type CardSettings, type PondCards } from './homepage-cards';
 import { homepageChannel, siteOrigin, viewerSiteEnabled } from './homepage-env';
 import { modsHubOpen } from './mods-hub';
 
@@ -55,6 +56,10 @@ export interface HomepageSource {
    * doesn't open (no viewer site, Twitch off, or the settings unreadable).
    */
   modsHref: string | null;
+  /** What viewers earn ("Ribbits"), or null while Points are off. */
+  currency: string | null;
+  /** For the cards about those pages (homepage-cards.ts); null while they are closed. */
+  cards: CardSettings | null;
 }
 
 /**
@@ -131,6 +136,9 @@ const prismaDb: HomepageDb = {
   },
 };
 
+/** Only the homepage itself is open: Twitch is off for the server, or its settings can't be read. */
+const CLOSED = { pages: [], modsHref: null, currency: null, cards: null };
+
 /** `promise`, or a rejection once `ms` passes (the work itself isn't cancelled). */
 function within<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -172,7 +180,7 @@ export async function resolveHomepage(
     if (!found) return null;
     const { guildId, row } = found;
     if (!row) {
-      return { channel, guildId, homepage: twitchHomepageSchema.parse(undefined), pages: [], modsHref: null };
+      return { ...CLOSED, channel, guildId, homepage: twitchHomepageSchema.parse(undefined) };
     }
     const parsed = twitchChatConfigSchema.safeParse(row.config ?? {});
     // A settings blob that no longer parses as a whole (an old clash between
@@ -185,23 +193,24 @@ export async function resolveHomepage(
       ? config.homepage
       : (twitchHomepageSchema.safeParse((row.config as { homepage?: unknown }).homepage).data ??
         twitchHomepageSchema.parse(undefined));
+    if (!config || !row.enabled) return { ...CLOSED, channel, guildId, homepage };
     return {
       channel,
       guildId,
       homepage,
-      pages: config && row.enabled ? pondPages(guildId, channel, config, viewerSite) : [],
+      pages: pondPages(guildId, channel, config, viewerSite),
       // The hub's own gate (not VIEWER_SITE_ENABLED, which only adds the
       // homepage's rewards and TTS cards): the button shows exactly when /mods opens.
-      modsHref:
-        config && row.enabled && modsHubOpen(config) ? publicPagePath('mods', guildId, channel, channel) : null,
+      modsHref: modsHubOpen(config) ? publicPagePath('mods', guildId, channel, channel) : null,
+      currency: config.points.enabled ? config.points.name || 'points' : null,
+      cards: cardSettings(config),
     };
   } catch {
     return {
+      ...CLOSED,
       channel,
       guildId: null,
       homepage: twitchHomepageSchema.parse(undefined),
-      pages: [],
-      modsHref: null,
     };
   }
 }
@@ -240,6 +249,10 @@ export interface HomepageView {
   pages: PondPage[];
   /** The top bar's Mods button, when the mods' hub opens (HomepageSource.modsHref). */
   modsHref: string | null;
+  /** What viewers earn ("Ribbits"), or null while Points are off. */
+  currency: string | null;
+  /** A look inside the pages above: top viewers, rewards, commands, emotes. */
+  cards: PondCards;
   /** Epoch ms the page was rendered at (client islands start from it). */
   now: number;
   /** Canonical origin, when known. */
@@ -278,12 +291,17 @@ export const loadHomepageView = cache(async (): Promise<HomepageView | null> => 
   const now = Date.now();
   const source = await loadHomepageSource(now);
   if (!source) return null;
-  const extras = await channelExtras(source.channel, source.homepage.showClips, now);
+  const [extras, cards] = await Promise.all([
+    channelExtras(source.channel, source.homepage.showClips, now),
+    loadPondCards(source, now),
+  ]);
   return {
     channel: source.channel,
     homepage: source.homepage,
     pages: source.pages,
     modsHref: source.modsHref,
+    currency: source.currency,
+    cards,
     now,
     origin: siteOrigin(),
     ...extras,

@@ -1,0 +1,876 @@
+/*
+ * The text to speech page (speak-page.tsx), on top of pond.css. The scene is
+ * drawn up from its bottom edge: every row of voices past the
+ * first (--more of them) lifts the water, the hills and the frog by --row.
+ */
+@layer components {
+  .pg-speak {
+    --row: 205px;
+  }
+  .sp-scene {
+    position: relative;
+    overflow: hidden;
+    border-bottom: 3px solid var(--outline);
+  }
+  .sp-scene {
+    --lift: calc(var(--more, 0) * var(--row));
+  }
+  .sp-hills,
+  .sp-reed {
+    position: absolute;
+    translate: 0 calc(-1 * var(--lift));
+  }
+  .sp-hills {
+    inset: auto 0 358px;
+    width: 100%;
+    height: 190px;
+  }
+  .sp-water {
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(362px + var(--lift));
+    background: var(--water);
+    border-top: 4px solid var(--outline);
+  }
+  .sp-water canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .sp-reed {
+    height: auto;
+  }
+  .sp-reed.is-left {
+    left: -34px;
+    bottom: 276px;
+    width: 132px;
+  }
+  .sp-reed.is-right {
+    right: -28px;
+    bottom: 268px;
+    width: 142px;
+  }
+  .sp-cloud {
+    position: absolute;
+    left: 17%;
+    top: 238px;
+    width: 168px;
+  }
+  .sp-cloud .art {
+    width: 100%;
+    height: auto;
+  }
+  .sp-in {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-areas: 'say say' 'frog bub' 'frog pads';
+    grid-template-rows: auto auto 1fr;
+    column-gap: 46px;
+    padding-top: 34px;
+    padding-bottom: 86px;
+  }
+
+  /* ── Top: the name, and who is signed in ── */
+  .sp-say {
+    grid-area: say;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px 30px;
+    margin-bottom: 22px;
+  }
+  .sp-say > div:first-child {
+    display: grid;
+    gap: 24px;
+    min-width: 0;
+  }
+  .sp-say .d-name {
+    --size: clamp(42px, 6.4vw, 90px);
+  }
+  .sp-say .d-lead {
+    color: var(--text);
+    max-width: 34em;
+  }
+  .sp-me {
+    flex: none;
+    max-width: 340px;
+    display: grid;
+    gap: 12px;
+    justify-items: end;
+    padding-top: 14px;
+  }
+  .sp-purse {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 8px 20px 8px 10px;
+    border: 3px solid var(--outline);
+    border-radius: 22px;
+    background: var(--surface);
+    box-shadow: 0 5px 0 var(--outline);
+  }
+  .sp-purse p {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .sp-purse b {
+    display: block;
+    font: 700 25px/1.1 var(--display);
+  }
+  .sp-purse small {
+    display: block;
+    font-size: 14.5px;
+    line-height: 1.3;
+    color: var(--text-2);
+  }
+  .sp-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 18px;
+    font: 600 16px/1.2 var(--display);
+  }
+  .sp-links > * {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
+  .sp-out {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--sage-deep);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    font: inherit;
+  }
+  .sp-out:hover {
+    color: var(--berry);
+  }
+  .sp-oops {
+    max-width: 34ch;
+    padding: 9px 14px;
+    border: 3px solid var(--outline);
+    border-radius: 14px;
+    background: var(--bg-blush);
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  /* ── The bubble you write in ── */
+  .sp-bub {
+    grid-area: bub;
+    position: relative;
+    z-index: 5;
+    min-width: 0;
+  }
+  .sp-paper {
+    position: relative;
+    border: 5px solid var(--outline);
+    border-radius: 46px;
+    background: #fffefb;
+    padding: 22px 30px 24px;
+    box-shadow: 0 9px 0 var(--outline);
+    display: flex;
+    flex-direction: column;
+    min-height: 318px;
+  }
+  .sp-paper:has(.sp-area:focus-visible) {
+    box-shadow:
+      0 9px 0 var(--outline),
+      0 0 0 5px var(--sage);
+  }
+  .sp-tail {
+    position: absolute;
+    left: -71px;
+    bottom: 26px;
+    width: 84px;
+    height: 76px;
+    overflow: visible;
+  }
+  .sp-who {
+    min-height: 34px;
+    font: 600 18px/1.9 var(--display);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .sp-area {
+    flex: 1;
+    width: 100%;
+    min-height: 132px;
+    max-height: 340px;
+    margin-top: 4px;
+    border: 0;
+    padding: 4px 0;
+    background: none;
+    resize: none;
+    field-sizing: content;
+    font: 600 var(--fs, 36px) / 1.24 var(--display);
+    letter-spacing: -0.005em;
+    color: var(--text);
+  }
+  /* The whole bubble shows it instead. */
+  .day .sp-area:focus-visible {
+    outline: none;
+  }
+  .sp-area::placeholder {
+    color: var(--text-3);
+    opacity: 1;
+  }
+  .sp-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+    padding-top: 16px;
+    border-top: 3px dotted var(--line);
+  }
+  .sp-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font: 700 16px/1.2 var(--body-day);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+    margin-right: auto;
+  }
+  .sp-count svg {
+    width: 36px;
+    height: 36px;
+    rotate: -90deg;
+    flex: none;
+  }
+  .sp-count[data-over] {
+    color: var(--live);
+  }
+  .sp-ring {
+    transition:
+      stroke-dashoffset 0.3s var(--out),
+      stroke 0.2s;
+  }
+  .sp-send:not([aria-disabled]) s {
+    opacity: 0.85;
+  }
+  .sp-send s {
+    font-weight: 500;
+  }
+  .sp-under {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 18px;
+    margin-top: 14px;
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  .sp-gauge {
+    position: relative;
+    flex: 0 0 210px;
+    height: 20px;
+    border: 3px solid var(--outline);
+    border-radius: 999px;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .sp-gauge i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--gold);
+    border-right: 3px solid var(--outline);
+  }
+  .sp-result {
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  .day .sp-result[data-ok] {
+    margin-top: 12px;
+    padding: 9px 14px;
+    border: 2px solid var(--outline);
+    border-radius: 14px;
+    background: var(--bg-sage);
+  }
+  .day .sp-result[data-ok='false'] {
+    background: var(--bg-blush);
+  }
+
+  /* ── Whoever is on the mic ── */
+  .sp-mic {
+    grid-area: frog;
+    position: relative;
+    z-index: 4;
+    align-self: end;
+    height: 420px;
+    margin-bottom: var(--lift);
+  }
+  .sp-seat {
+    position: absolute;
+    left: -26px;
+    bottom: -4px;
+    width: 344px;
+  }
+  .sp-seat .art {
+    width: 100%;
+    height: auto;
+  }
+  .sp-star {
+    position: absolute;
+    left: 13px;
+    bottom: 74px;
+    width: 266px;
+  }
+  .sp-size {
+    position: relative;
+    display: block;
+    transform-origin: 50% 100%;
+    transition: scale 0.4s var(--spring);
+  }
+  .sp-star[data-small] .sp-size {
+    scale: 0.8;
+  }
+  .sp-size > svg,
+  .sp-mini > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .sp-size > .sp-hat,
+  .sp-mini > .sp-hat {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+  }
+  .sp-reedmic {
+    position: absolute;
+    z-index: 3;
+    left: 226px;
+    bottom: 34px;
+    width: 66px;
+    height: auto;
+    overflow: visible;
+  }
+  .sp-prop {
+    transform-box: view-box;
+    transform-origin: 120px -26px;
+    animation: sp-spin 0.22s ease-in-out infinite alternate;
+  }
+  @keyframes sp-spin {
+    to {
+      transform: scaleX(-1);
+    }
+  }
+
+  /* A frog per voice: --skin and --skin-2 take the place of the drawing's sage. */
+  .pg-speak [data-tone] {
+    --skin: #8dbb73;
+    --skin-2: #6f9e5d;
+  }
+  .pg-speak [data-tone='gold'] {
+    --skin: #e6c364;
+    --skin-2: #c99a3a;
+  }
+  .pg-speak [data-tone='blush'] {
+    --skin: #eeb0a3;
+    --skin-2: #d38473;
+  }
+  .pg-speak [data-tone='lilac'] {
+    --skin: #bfa9ea;
+    --skin-2: #9680c4;
+  }
+  .pg-speak [data-tone='mint'] {
+    --skin: #8fd0b6;
+    --skin-2: #62a98d;
+  }
+  .pg-speak [data-tone='sky'] {
+    --skin: #a3c8e4;
+    --skin-2: #769fc0;
+  }
+  .pg-speak [data-tone='peach'] {
+    --skin: #efb585;
+    --skin-2: #cf8c58;
+  }
+  [data-tone] > .art-frog [fill='#8dbb73'],
+  [data-tone] :is(.sp-size, .sp-mini) .art-frog [fill='#8dbb73'],
+  .sp-fill {
+    fill: var(--skin);
+  }
+  [data-tone] > .art-frog [stroke='#8dbb73'],
+  [data-tone] :is(.sp-size, .sp-mini) .art-frog [stroke='#8dbb73'] {
+    stroke: var(--skin);
+  }
+  [data-tone] > .art-frog [fill='#6f9e5d'],
+  [data-tone] :is(.sp-size, .sp-mini) .art-frog [fill='#6f9e5d'] {
+    fill: var(--skin-2);
+  }
+  [data-tone] > .art-frog [stroke='#6f9e5d'],
+  [data-tone] :is(.sp-size, .sp-mini) .art-frog [stroke='#6f9e5d'] {
+    stroke: var(--skin-2);
+  }
+  .pg-speak [data-tone='blush'] .f-cheeks {
+    fill: #d9715f;
+    opacity: 0.6;
+  }
+
+  /* ── The others wait on their pads ── */
+  .sp-voices {
+    grid-area: pads;
+    position: relative;
+    z-index: 3;
+    margin-top: 36px;
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)) 236px;
+    gap: 10px;
+    align-items: start;
+    align-content: start;
+    min-width: 0;
+  }
+  .sp-voice {
+    position: relative;
+    display: block;
+    text-align: center;
+    cursor: pointer;
+    border-radius: 24px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .sp-voice:has(:focus-visible) {
+    outline: 4px solid var(--sage-ink);
+    outline-offset: 1px;
+  }
+  .sp-lily {
+    position: relative;
+    display: block;
+    width: min(134px, 100%);
+    margin: 0 auto;
+    padding-top: 72px;
+    transition: translate 0.45s var(--spring);
+  }
+  .sp-voice:hover .sp-lily {
+    translate: 0 -4px;
+  }
+  .sp-lily > .art-pad {
+    width: 100%;
+    height: auto;
+  }
+  .sp-mini {
+    position: absolute;
+    z-index: 2;
+    left: 19%;
+    bottom: 31%;
+    width: 62%;
+  }
+  .sp-voice[data-small] .sp-mini {
+    width: 50%;
+    left: 25%;
+  }
+  .sp-on {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    bottom: 34%;
+    translate: -50% 0;
+    padding: 4px 12px;
+    border: 2px solid var(--outline);
+    border-radius: 999px;
+    background: var(--gold);
+    font: 600 14.5px/1.2 var(--display);
+    white-space: nowrap;
+  }
+  .sp-name {
+    display: block;
+    margin-top: 8px;
+    font: 600 19px/1.15 var(--display);
+  }
+  .sp-kind {
+    display: block;
+    min-height: 2.7em;
+    font-size: 14.5px;
+    line-height: 1.35;
+  }
+  .sp-main {
+    display: block;
+  }
+  .sp-dock {
+    grid-area: 1 / -2;
+    position: relative;
+    padding-top: 82px;
+    align-self: end;
+  }
+  .sp-mod {
+    position: absolute;
+    z-index: 3;
+    left: 50%;
+    bottom: calc(100% - 95px);
+    width: 98px;
+    margin-left: -49px;
+  }
+  .sp-mod .art {
+    width: 100%;
+    height: auto;
+  }
+  .sp-sign {
+    position: relative;
+    z-index: 2;
+    padding: 11px 14px 12px;
+    border: 4px solid var(--outline);
+    border-radius: 16px;
+    background: #c98f63;
+    box-shadow: 0 6px 0 var(--outline);
+    font: 600 17px/1.28 var(--display);
+    text-align: center;
+    text-wrap-style: balance;
+  }
+  .sp-post {
+    display: flex;
+    justify-content: space-around;
+    height: 30px;
+    padding: 6px 34px 0;
+  }
+  .sp-post i {
+    width: 15px;
+    border: 4px solid var(--outline);
+    border-top: 0;
+    background: #a87048;
+  }
+  .sp-boat {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    top: 0;
+    width: 118px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .sp-boat svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  /* ── What you've sent, and what happens to it ── */
+  .sp-below {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 330px;
+    gap: 30px 72px;
+    align-items: start;
+  }
+  .day .sp-none {
+    margin-top: 16px;
+  }
+  .sp-list,
+  .sp-steps {
+    list-style: none;
+    margin: 22px 0 0;
+    padding: 0;
+  }
+  .sp-row {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 18px;
+    padding: 17px 0;
+    border-top: 2px solid var(--line);
+  }
+  .sp-row:first-child {
+    border-top: 3px solid var(--outline);
+  }
+  .sp-face {
+    position: relative;
+    width: 54px;
+    height: 54px;
+    border: 3px solid var(--outline);
+    border-radius: 50%;
+    overflow: hidden;
+    background: #fff8ec;
+  }
+  .sp-face > svg {
+    position: absolute;
+    left: 50%;
+    top: 3px;
+    width: 72px;
+    height: auto;
+    translate: -50% 0;
+  }
+  .sp-q {
+    font: 600 20px/1.3 var(--display);
+    overflow-wrap: anywhere;
+  }
+  .sp-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--text-3);
+  }
+  .sp-meta > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .sp-s-wait {
+    background: var(--surface-2);
+  }
+  .sp-s-play {
+    background: var(--sage);
+  }
+  .sp-s-done {
+    background: var(--bg-sage);
+  }
+  .sp-s-back {
+    background: #f8e2b0;
+  }
+  .sp-wave {
+    height: 16px;
+  }
+  .sp-wave > i:nth-child(1) {
+    --h: 0.6;
+    --n: 1;
+  }
+  .sp-wave > i:nth-child(2) {
+    --h: 1;
+    --n: 4;
+  }
+  .sp-wave > i:nth-child(3) {
+    --h: 0.75;
+    --n: 2;
+  }
+  .sp-steps li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr);
+    gap: 18px;
+    padding-bottom: 26px;
+  }
+  .sp-steps li > .art {
+    position: relative;
+    z-index: 1;
+  }
+  .sp-steps li:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 25px;
+    top: 46px;
+    bottom: -6px;
+    border-left: 4px dotted var(--sage-dark);
+  }
+  .sp-steps b {
+    display: block;
+    font: 600 19px/1.25 var(--display);
+  }
+  .sp-steps p {
+    font-size: 16px;
+    line-height: 1.45;
+    color: var(--text-2);
+  }
+  .sp-rules {
+    padding-top: 6px;
+    font-size: 16px;
+    color: var(--text-2);
+  }
+  .sp-rules b {
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  /* ── Narrower: the bubble on top, its frog below, then the pads ── */
+  @media (max-width: 1080px) {
+    .sp-in {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: 'say' 'bub' 'frog' 'pads';
+      grid-template-rows: none;
+      padding-top: 30px;
+    }
+    .sp-say {
+      margin-bottom: 24px;
+    }
+    .sp-me {
+      width: 100%;
+      max-width: none;
+      grid-template-columns: minmax(0, 1fr) auto;
+      justify-items: start;
+      align-items: center;
+      padding-top: 0;
+    }
+    .sp-me > .sp-oops {
+      grid-column: 1 / -1;
+    }
+    .sp-links {
+      flex-flow: column;
+      gap: 0;
+    }
+    .sp-links > * {
+      min-height: 44px;
+    }
+    .sp-water {
+      height: calc(622px + var(--lift));
+    }
+    .sp-hills {
+      bottom: 618px;
+    }
+    .sp-tail {
+      left: 74px;
+      bottom: -66px;
+      rotate: -90deg;
+    }
+    .sp-mic {
+      height: 330px;
+      width: 300px;
+      margin: 66px 0 0 -6px;
+    }
+    .sp-scene > :is(.sp-reed, .sp-cloud) {
+      display: none;
+    }
+    .sp-voices {
+      grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 30px;
+    }
+    .sp-dock {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + 46px);
+      width: 176px;
+    }
+    .sp-mod {
+      width: 84px;
+      margin-left: -42px;
+      bottom: calc(100% - 94px);
+    }
+    .sp-sign {
+      font-size: 15px;
+    }
+    .sp-below {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 56px;
+    }
+    .sp-below > :last-child {
+      order: -1;
+    }
+  }
+  @media (max-width: 640px) {
+    .pg-speak {
+      --row: 155px;
+    }
+    .sp-paper {
+      padding: 18px 20px 20px;
+      border-radius: 36px;
+      min-height: 330px;
+    }
+    .sp-area {
+      font-size: max(16px, calc(var(--fs, 36px) * 0.76));
+    }
+    .sp-foot {
+      gap: 12px;
+    }
+    .sp-count {
+      width: 100%;
+    }
+    /* Three links don't fit beside the balance. */
+    .sp-links:has(> :nth-child(3)) {
+      grid-column: 1 / -1;
+      flex-flow: wrap;
+      gap: 0 18px;
+    }
+    .sp-foot .d-btn {
+      flex: 1 1 auto;
+      padding: 0 14px;
+    }
+    .sp-star {
+      width: 196px;
+      left: 0;
+      bottom: 60px;
+    }
+    .sp-seat {
+      width: 236px;
+      left: -20px;
+      bottom: 4px;
+    }
+    .sp-reedmic {
+      left: 160px;
+      width: 52px;
+      bottom: 36px;
+    }
+    .sp-mic {
+      height: 270px;
+      width: 220px;
+      margin-top: 60px;
+    }
+    .sp-tail {
+      left: 52px;
+    }
+    .sp-dock {
+      width: 164px;
+      right: -8px;
+      bottom: calc(100% + 40px);
+    }
+    .sp-sign {
+      padding-inline: 8px;
+    }
+    .sp-boat {
+      width: 98px;
+    }
+    .sp-lily {
+      padding-top: 50px;
+    }
+    .sp-name {
+      font-size: 17px;
+    }
+    .sp-kind {
+      font-size: 13px;
+    }
+    .sp-on {
+      font-size: 12.5px;
+      padding: 3px 8px;
+    }
+    .sp-gauge {
+      flex-basis: 100%;
+    }
+    .sp-row {
+      grid-template-columns: 46px minmax(0, 1fr);
+      gap: 4px 12px;
+    }
+    .sp-face {
+      width: 46px;
+      height: 46px;
+      align-self: start;
+    }
+    .sp-face > svg {
+      width: 61px;
+    }
+    .sp-row > .d-chip {
+      grid-column: 2;
+      justify-self: start;
+      margin-top: 6px;
+    }
+  }
+  @media (max-width: 380px) {
+    .sp-star {
+      width: 166px;
+      left: 2px;
+      bottom: 54px;
+    }
+    .sp-seat {
+      width: 200px;
+      left: -14px;
+    }
+    .sp-reedmic {
+      left: 138px;
+      width: 45px;
+      bottom: 32px;
+    }
+    .sp-mic {
+      width: 190px;
+    }
+    .sp-dock {
+      width: 146px;
+    }
+    .sp-sign {
+      font-size: 14px;
+      padding-inline: 6px;
+    }
+  }
+}

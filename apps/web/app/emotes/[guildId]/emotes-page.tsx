@@ -15,7 +15,10 @@ import {
   type SearchParams,
 } from '../../../lib/public-pages';
 import { PublicChannelShell } from '../../../components/twitch/public-channel-shell';
-import { publicThemeViewport } from '../../../components/twitch/public-theme';
+import { publicTheme, publicThemeViewport } from '../../../components/twitch/public-theme';
+import { EmotesView } from '../../../components/pond/emotes/emotes-view';
+import { PublicShell } from '../../../components/pond/public-shell';
+import { pondSite } from '../../../components/pond/site';
 import { EmotesBrowser } from './emotes-browser';
 import { SlowDown } from '../../leaderboard/slow-down';
 
@@ -42,19 +45,42 @@ export async function emotesMetadata(route: GuildRoute): Promise<Metadata> {
     title: `${channel} emotes`,
     description: `The emotes of twitch.tv/${channel}: Twitch, 7TV, BTTV and FFZ. Powered by ${BRAND.name}.`,
     ...(data?.config.defaults.emotes.enabled
-      ? publicCanonical(publicPagePath('emotes', data.guild.id, data.channel, await linkHome(data.guild.id)))
+      ? publicCanonical(
+          publicPagePath('emotes', data.guild.id, data.channel, await linkHome(data.guild.id)),
+        )
       : {}),
   };
 }
 
 /** Public gallery of a channel's emotes (what !emotes links to). */
-export async function EmotesPage({ route, searchParams }: { route: GuildRoute; searchParams: SearchParams }) {
+export async function EmotesPage({
+  route,
+  searchParams,
+}: {
+  route: GuildRoute;
+  searchParams: SearchParams;
+}) {
   if (!(await publicPageAllowed('emotes'))) return <SlowDown />;
   const resolved = await resolveGuildRoute(route, loadPublicChannel);
   if (!resolved || !resolved.data.config.defaults.emotes.enabled) notFound();
   if (resolved.action === 'redirect') permanentRedirect(shortPathWithQuery('emotes', searchParams));
   const { data } = resolved;
   const groups = await getChannelEmotes(data.channel);
+
+  if (publicTheme(data.channel) === 'froggo') {
+    const site = await pondSite({
+      page: 'emotes',
+      guild: data.guild,
+      channel: data.channel,
+      config: data.config,
+      home: await linkHome(data.guild.id),
+    });
+    return (
+      <PublicShell site={site} className="pg-emotes">
+        <EmotesView channel={data.channel} groups={groups} />
+      </PublicShell>
+    );
+  }
 
   return (
     <PublicChannelShell

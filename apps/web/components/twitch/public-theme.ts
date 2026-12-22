@@ -1,17 +1,10 @@
-import { Nunito } from 'next/font/google';
-
 /**
  * Shared look of the public Twitch pages (leaderboard, commands). Both use
  * the .tlb shell from the leaderboard's stylesheet.
  */
 
-/** Rounded type for the cosy themes; self-hosted by Next at build time. */
-export const nunito = Nunito({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-nunito',
-  display: 'swap',
-});
+/** Rounded type for the cosy themes. */
+export { nunito } from '../pond/day-fonts';
 
 export type PublicTheme = 'brand' | 'froggo';
 

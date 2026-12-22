@@ -1,7 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { BRAND, publicPagePath, twitchChatConfigSchema } from '@refx/shared';
+import {
+  BRAND,
+  levelingConfigSchema,
+  publicPagePath,
+  twitchChatConfigSchema,
+  viewerSiteOpen,
+} from '@refx/shared';
 import { prisma } from '@refx/database';
 import { withoutDeckDevices } from '../../../../lib/deck-device-config';
 import { getTwitchAvatars } from '../../../../lib/twitch-avatars';
@@ -15,7 +21,13 @@ import {
   type SearchParams,
 } from '../../../../lib/public-pages';
 import { SlowDown } from '../../slow-down';
-import { publicThemeViewport } from '../../../../components/twitch/public-theme';
+import { publicTheme, publicThemeViewport } from '../../../../components/twitch/public-theme';
+import { twitchBoard } from '../../../../components/pond/leaderboard/model';
+import {
+  boardTabs,
+  PondLeaderboard,
+} from '../../../../components/pond/leaderboard/pond-leaderboard';
+import { pondSite } from '../../../../components/pond/site';
 import { TwitchLeaderboard, toView, type Sort, type ViewerRow } from './leaderboard-view';
 
 /**
@@ -84,7 +96,8 @@ export async function LeaderboardPage({
   if (!(await publicPageAllowed('leaderboard'))) return <SlowDown />;
   const resolved = await resolveGuildRoute(route, loadPublicBoard);
   if (!resolved) notFound();
-  if (resolved.action === 'redirect') permanentRedirect(shortPathWithQuery('leaderboard', searchParams));
+  if (resolved.action === 'redirect')
+    permanentRedirect(shortPathWithQuery('leaderboard', searchParams));
   const { guild, config, channel, chatOn } = resolved.data;
   const guildId = guild.id;
   const currency = config.points.name;
@@ -113,6 +126,51 @@ export async function LeaderboardPage({
   const viewers = rows.map((row, index) =>
     toView(row, index, sort, currency, avatars.get(row.userId)),
   );
+  const home = await linkHome(guildId);
+
+  if (publicTheme(channel) === 'froggo') {
+    const path = (query?: { sort: Sort }) =>
+      publicPagePath('leaderboard', guildId, channel, home, query);
+    const [site, discord] = await Promise.all([
+      pondSite({ page: 'leaderboard', guild, channel, config, home, chatOn }),
+      discordBoardPublic(guildId),
+    ]);
+    return (
+      <PondLeaderboard
+        site={site}
+        board={twitchBoard(viewers, rows, sort, currency)}
+        tabs={boardTabs(
+          sort,
+          currency,
+          { points: path(), watch: path({ sort: 'watch' }) },
+          discord ? `/leaderboard/${guildId}` : null,
+        )}
+        lead={
+          <>
+            Ranked by {sort === 'watch' ? 'watch time' : currency}. The top 100 viewers of{' '}
+            <a
+              href={`https://twitch.tv/${encodeURIComponent(channel)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              twitch.tv/{channel}
+              <span className="sr"> (opens in a new tab)</span>
+            </a>
+          </>
+        }
+        // The shop closes with the chat module; the leaderboard stays up without it.
+        shop={
+          chatOn && viewerSiteOpen(config)
+            ? {
+                href: publicPagePath('rewards', guildId, channel, home),
+                label: `Spend your ${currency}`,
+              }
+            : null
+        }
+      />
+    );
+  }
+
   return (
     <TwitchLeaderboard
       guild={guild}
@@ -120,8 +178,17 @@ export async function LeaderboardPage({
       config={config}
       sort={sort}
       viewers={viewers}
-      chatOn={chatOn}
-      home={await linkHome(guildId)}
+      home={home}
     />
   );
+}
+
+/** Whether the server's Discord XP leaderboard is public, so there is a board to link to. */
+async function discordBoardPublic(guildId: string): Promise<boolean> {
+  const row = await prisma.guildModuleConfig.findUnique({
+    where: { guildId_module: { guildId, module: 'LEVELING' } },
+    select: { config: true },
+  });
+  const parsed = levelingConfigSchema.safeParse(row?.config ?? {});
+  return parsed.success && parsed.data.publicLeaderboard;
 }

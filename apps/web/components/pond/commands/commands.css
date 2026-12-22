@@ -1,0 +1,731 @@
+/* Commands: only what this page adds to the kit (../pond.css). <main> carries class "pg-commands". */
+@layer components {
+  :where(.pg-commands) .cm {
+    position: relative;
+    padding-bottom: 120px;
+  }
+  :where(.pg-commands) .cm-top {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 372px;
+    overflow: hidden;
+    border-bottom: 3px solid var(--outline);
+  }
+  :where(.pg-commands) .cm-hills {
+    position: absolute;
+    inset: auto 0 100px;
+    width: 100%;
+    height: 96px;
+  }
+  :where(.pg-commands) .cm-top .d-top-water {
+    height: 104px;
+  }
+  :where(.pg-commands) .cm-bit {
+    position: absolute;
+  }
+  :where(.pg-commands) .cm-bit .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-commands) .cm-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 436px;
+    grid-template-rows: 372px auto;
+    grid-template-areas: 'say chat' 'list chat';
+    column-gap: 44px;
+  }
+  :where(.pg-commands) .cm-say {
+    grid-area: say;
+    padding-top: 48px;
+    display: grid;
+    gap: 18px;
+    align-content: start;
+    justify-items: start;
+    position: relative;
+    z-index: 2;
+  }
+  :where(.pg-commands) .cm-say .d-name {
+    --size: clamp(42px, 6vw, 86px);
+  }
+  :where(.pg-commands) .cm-say .d-lead {
+    max-width: 30em;
+    color: var(--text);
+  }
+  :where(.pg-commands) .cm-list {
+    grid-area: list;
+    padding-top: 34px;
+    min-width: 0;
+  }
+  :where(.pg-commands) .cm-side {
+    grid-area: chat;
+    min-width: 0;
+    position: relative;
+    z-index: 4;
+    display: grid;
+    grid-template-rows: 1fr auto;
+    gap: 44px;
+  }
+  :where(.pg-commands) .cm-chat {
+    align-self: start;
+    position: sticky;
+    top: 12px;
+    padding-top: 126px;
+    margin-top: 22px;
+  }
+
+  /* The chat window, with Hopps on its roof */
+  :where(.pg-commands) .cm-hopps {
+    position: absolute;
+    z-index: 1;
+    left: 34px;
+    top: 4px;
+    width: 148px;
+  }
+  :where(.pg-commands) .cm-hopps .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-commands) .cm-sky {
+    position: absolute;
+    z-index: 3;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 126px;
+    pointer-events: none;
+  }
+  :where(.pg-commands) .cm-fly,
+  :where(.pg-commands) .cm-coin,
+  :where(.pg-commands) .cm-item {
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: 0;
+  }
+  :where(.pg-commands) .cm-fly {
+    width: 36px;
+  }
+  :where(.pg-commands) .cm-coin {
+    width: 36px;
+  }
+  :where(.pg-commands) .cm-item {
+    width: 66px;
+  }
+  :where(.pg-commands) .cm-sky .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-commands) .cm-win {
+    position: relative;
+    z-index: 2;
+    height: clamp(420px, calc(100svh - 240px), 700px);
+    display: flex;
+    flex-direction: column;
+    border: 4px solid var(--outline);
+    border-radius: 30px;
+    background: var(--ribbon);
+    box-shadow: 0 8px 0 var(--outline);
+    overflow: hidden;
+  }
+  :where(.pg-commands) .cm-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 62px;
+    padding: 8px 12px 8px 20px;
+  }
+  :where(.pg-commands) .cm-bar h2 {
+    font-size: 21px;
+    margin-right: auto;
+  }
+  :where(.pg-commands) .cm-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #d9c4a4 transparent;
+    background: #fffdf7;
+    border-block: 3px solid var(--outline);
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+  }
+  :where(.pg-commands) .cm-body > :first-child {
+    margin-top: auto;
+  }
+  :where(.pg-commands) .cm-note {
+    text-align: center;
+    font-size: 14.5px;
+    line-height: 1.45;
+    color: var(--text-3);
+    padding: 2px 18px;
+    text-wrap-style: balance;
+  }
+  :where(.pg-commands) .cm-msg {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 3px 10px;
+    align-items: end;
+    max-width: 92%;
+  }
+  :where(.pg-commands) .cm-msg > div {
+    justify-self: start;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .day :where(.pg-commands) .cm-who {
+    font: 700 13.5px/1.2 var(--body-day);
+    color: var(--text-3);
+    margin: 0 0 4px 4px;
+  }
+  :where(.pg-commands) .cm-b {
+    position: relative;
+    padding: 9px 15px 10px;
+    border: 2.5px solid var(--outline);
+    border-radius: 20px 20px 20px 6px;
+    background: var(--surface);
+    font-size: 16px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-commands) .cm-me {
+    align-self: flex-end;
+    display: block;
+  }
+  :where(.pg-commands) .cm-me .cm-b {
+    background: var(--sage);
+    border-radius: 20px 20px 6px 20px;
+    font: 600 17px/1.4 var(--display);
+  }
+  .day :where(.pg-commands) .cm-me .cm-who {
+    text-align: right;
+    margin: 0 4px 4px 0;
+  }
+  :where(.pg-commands) .cm-gone .cm-b {
+    background: transparent;
+    border-style: dashed;
+    border-color: var(--text-3);
+    color: var(--text-3);
+    font: italic 600 15px/1.4 var(--body-day);
+  }
+  :where(.pg-commands) .cm-ava {
+    width: 36px;
+    height: 36px;
+    border: 2px solid var(--outline);
+    border-radius: 50%;
+    background: var(--bg-sage);
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+  }
+  :where(.pg-commands) .cm-ava .art {
+    width: 31px;
+    height: auto;
+    translate: 0 3px;
+  }
+  :where(.pg-commands) .cm-dots {
+    display: flex;
+    gap: 6px;
+    padding: 6px 2px;
+  }
+  :where(.pg-commands) .cm-dots i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--sage-dark);
+    animation: pg-commands-cmdot 0.9s ease-in-out infinite;
+  }
+  :where(.pg-commands) .cm-dots i:nth-child(2) {
+    animation-delay: 0.14s;
+  }
+  :where(.pg-commands) .cm-dots i:nth-child(3) {
+    animation-delay: 0.28s;
+  }
+  @keyframes pg-commands-cmdot {
+    0%,
+    60%,
+    100% {
+      translate: 0 0;
+    }
+    30% {
+      translate: 0 -6px;
+    }
+  }
+  :where(.pg-commands) .cm-foot {
+    padding: 11px 12px 13px;
+    display: grid;
+    gap: 10px;
+  }
+  :where(.pg-commands) .cm-tips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 2px;
+  }
+  :where(.pg-commands) .cm-tip {
+    position: relative;
+    overflow: hidden;
+    flex: none;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-height: 34px;
+    padding: 0 13px;
+    border: 2px solid var(--outline);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font: 600 15px/1 var(--display);
+    transition:
+      translate 0.35s var(--spring),
+      background-color 0.2s;
+  }
+  :where(.pg-commands) .cm-tip:hover {
+    translate: 0 -2px;
+    background: var(--bg-sage);
+  }
+  :where(.pg-commands) .cm-type {
+    display: flex;
+    gap: 9px;
+  }
+  :where(.pg-commands) .cm-type .d-input {
+    min-height: 50px;
+    border-radius: 999px;
+    padding-block: 8px;
+  }
+  :where(.pg-commands) .cm-type .d-btn {
+    min-height: 50px;
+    padding: 0 20px;
+    flex: none;
+  }
+  :where(.pg-commands) .cm-pill {
+    position: absolute;
+    z-index: 60;
+    left: 0;
+    top: 0;
+    opacity: 0;
+    pointer-events: none;
+    padding: 8px 15px;
+    border: 2.5px solid var(--outline);
+    border-radius: 14px;
+    background: var(--sage);
+    font: 600 17px/1.1 var(--display);
+    white-space: nowrap;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Bigger things to do with Ribbits */
+  :where(.pg-commands) .cm-more {
+    display: grid;
+    gap: 14px;
+    padding-bottom: 14px;
+  }
+  :where(.pg-commands) .cm-more h2 {
+    font-size: 22px;
+  }
+  .day :where(.pg-commands) a.cm-big {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 20px 12px 14px;
+    border: 3px solid var(--outline);
+    border-radius: 24px;
+    background: var(--bg-blush);
+    box-shadow: 0 5px 0 var(--outline);
+    color: var(--text);
+    text-decoration: none;
+    transition:
+      translate 0.45s var(--spring),
+      box-shadow 0.45s var(--spring);
+  }
+  .day :where(.pg-commands) a.cm-big + a.cm-big {
+    background: var(--bg-sage);
+  }
+  :where(.pg-commands) .cm-big:hover {
+    translate: 0 -4px;
+    box-shadow: 0 9px 0 var(--outline);
+  }
+  :where(.pg-commands) .cm-big > span:first-child {
+    height: 84px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  :where(.pg-commands) .cm-big b {
+    display: block;
+    font: 600 20px/1.2 var(--display);
+  }
+  :where(.pg-commands) .cm-big span span {
+    font-size: 15.5px;
+    line-height: 1.4;
+    color: var(--text-2);
+  }
+  :where(.pg-commands) .cm-big > .i {
+    transition: translate 0.4s var(--spring);
+  }
+  :where(.pg-commands) .cm-big:hover > .i {
+    translate: 5px 0;
+  }
+
+  /* The list */
+  :where(.pg-commands) .cm-find {
+    display: block;
+    position: relative;
+  }
+  :where(.pg-commands) .cm-find .i {
+    position: absolute;
+    left: 20px;
+    top: 50%;
+    translate: 0 -50%;
+    pointer-events: none;
+  }
+  :where(.pg-commands) .cm-find .d-input {
+    padding-left: 54px;
+    border-radius: 999px;
+  }
+  :where(.pg-commands) .cm-cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  :where(.pg-commands) .cm-cat {
+    position: relative;
+    overflow: hidden;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 2px solid var(--line);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-2);
+    font: 600 16px/1 var(--display);
+    transition:
+      border-color 0.2s,
+      background-color 0.2s,
+      color 0.2s,
+      translate 0.4s var(--spring);
+  }
+  :where(.pg-commands) .cm-cat:hover {
+    border-color: var(--outline);
+    color: var(--text);
+    translate: 0 -2px;
+  }
+  :where(.pg-commands) .cm-cat[aria-pressed='true'] {
+    border-color: var(--outline);
+    background: var(--sage);
+    color: var(--text);
+  }
+  .day :where(.pg-commands) .cm-key {
+    margin-top: 16px;
+    font-size: 15px;
+    color: var(--text-3);
+  }
+  :where(.pg-commands) .cm-key code,
+  :where(.pg-commands) .cm-use {
+    font: 500 14px/1.4 var(--mono);
+  }
+  :where(.pg-commands) .cm-sec {
+    margin-top: 40px;
+  }
+  :where(.pg-commands) .cm-sec-h {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding-bottom: 12px;
+    border-bottom: 3px solid var(--outline);
+  }
+  :where(.pg-commands) .cm-sec-h h2 {
+    font-size: 27px;
+  }
+  :where(.pg-commands) .cm-sec-h > span {
+    font: 600 17px/1 var(--display);
+    color: var(--text-3);
+  }
+  :where(.pg-commands) .cm-sec-h > .d-btn {
+    margin-left: auto;
+  }
+  :where(.pg-commands) .cm-rows {
+    list-style: none;
+    margin: 10px 0 0 -14px;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 12px;
+  }
+  :where(.pg-commands) .cm-row {
+    position: relative;
+    display: grid;
+  }
+  :where(.pg-commands) .cm-go {
+    position: relative;
+    overflow: hidden;
+    display: grid;
+    gap: 5px;
+    align-content: start;
+    justify-items: start;
+    text-align: left;
+    padding: 13px 48px 14px 14px;
+    border-radius: 20px;
+    color: var(--text);
+    cursor: pointer;
+    min-width: 0;
+    transition: background-color 0.2s;
+  }
+  :where(.pg-commands) .cm-go:hover {
+    background: var(--bg-sage);
+  }
+  :where(.pg-commands) .cm-name {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: left;
+    color: var(--text);
+    padding: 7px 13px 8px;
+    border: 2.5px solid var(--outline);
+    border-radius: 13px;
+    background: var(--surface);
+    box-shadow: 0 3px 0 var(--outline);
+    font: 600 18px/1.05 var(--display);
+    transition:
+      translate 0.4s var(--spring),
+      box-shadow 0.4s var(--spring),
+      rotate 0.4s var(--spring);
+  }
+  :where(.pg-commands) .cm-go:hover .cm-name {
+    translate: 0 -3px;
+    rotate: -1.5deg;
+    box-shadow: 0 6px 0 var(--outline);
+  }
+  :where(.pg-commands) .cm-go:active .cm-name {
+    translate: 0 3px;
+    box-shadow: 0 0 0 var(--outline);
+    transition-duration: 0.06s;
+  }
+  :where(.pg-commands) .cm-name[data-kind='pays'] {
+    background: var(--gold);
+  }
+  :where(.pg-commands) .cm-name[data-kind='mods'] {
+    background: var(--bg-blush);
+  }
+  :where(.pg-commands) .cm-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-bottom: 3px;
+  }
+  :where(.pg-commands) .cm-use {
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-commands) .cm-desc {
+    max-width: 100%;
+    font-size: 16px;
+    line-height: 1.42;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-commands) .cm-var {
+    display: inline-block;
+    padding: 0 8px;
+    border: 1.5px dashed var(--text-3);
+    border-radius: 8px;
+    font-size: 0.88em;
+  }
+  :where(.pg-commands) .cm-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+    font-size: 14.5px;
+    line-height: 1.4;
+    color: var(--text-3);
+  }
+  :where(.pg-commands) .cm-meta > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  :where(.pg-commands) .cm-meta b {
+    color: var(--text);
+  }
+  :where(.pg-commands) .cm-copy {
+    position: absolute;
+    right: 4px;
+    top: 10px;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--text-3);
+    display: grid;
+    place-items: center;
+    opacity: 0.75;
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      scale 0.35s var(--spring);
+  }
+  :where(.pg-commands) .cm-copy:hover {
+    background: var(--surface);
+    color: var(--text);
+    opacity: 1;
+    scale: 1.1;
+  }
+  :where(.pg-commands) .cm-copy[data-done='true'] {
+    color: var(--sage-ink);
+    opacity: 1;
+  }
+  :where(.pg-commands) .cm-none {
+    margin-top: 44px;
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    text-align: center;
+  }
+  :where(.pg-commands) .cm-none b {
+    font: 600 24px/1.2 var(--display);
+  }
+  :where(.pg-commands) .cm-last {
+    display: none;
+  }
+
+  :where(.pg-commands) .cm-facts {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 2px dashed var(--line);
+    font-size: 14.5px;
+    line-height: 1.4;
+    color: var(--text-3);
+  }
+  .day :where(.pg-commands) .cm-facts.is-next {
+    margin-top: 2px;
+    padding-top: 0;
+    border-top: 0;
+    color: var(--sage-deep);
+  }
+  :where(.pg-commands) .cm-nothing {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    font-size: 14.5px;
+    color: var(--text);
+  }
+  :where(.pg-commands) .cm-nothing-yet {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    text-align: center;
+    position: relative;
+    z-index: 2;
+    margin-top: 40px;
+  }
+  :where(.pg-commands) .cm.is-empty .cm-say {
+    min-height: 372px;
+  }
+
+  @media (max-width: 1080px) {
+    :where(.pg-commands) .cm-grid {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+      grid-template-areas: 'say' 'chat' 'list';
+    }
+    :where(.pg-commands) .cm-top {
+      height: 470px;
+    }
+    :where(.pg-commands) .cm-say {
+      padding-top: 32px;
+    }
+    :where(.pg-commands) .cm-side {
+      width: 100%;
+      max-width: 560px;
+      margin-inline: auto;
+    }
+    :where(.pg-commands) .cm-chat {
+      position: relative;
+      top: 0;
+      margin-top: 10px;
+      padding-top: 104px;
+    }
+    :where(.pg-commands) .cm-hopps {
+      width: 122px;
+    }
+    :where(.pg-commands) .cm-win {
+      height: 500px;
+    }
+    :where(.pg-commands) .cm-side {
+      gap: 0;
+    }
+    :where(.pg-commands) .cm-more {
+      display: none;
+    }
+    :where(.pg-commands) .cm-bit.is-left {
+      display: none;
+    }
+    :where(.pg-commands) .cm-last {
+      position: sticky;
+      z-index: 45;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: calc(100% - 28px);
+      margin: 22px auto 0;
+      min-height: 62px;
+      padding: 8px 18px 8px 10px;
+      border: 3px solid var(--outline);
+      border-radius: 22px;
+      background: var(--surface);
+      box-shadow: 0 5px 0 var(--outline);
+      color: var(--text);
+      text-align: left;
+      font: 600 15.5px/1.35 var(--body-day);
+    }
+    :where(.pg-commands) .cm-last .art {
+      width: 50px;
+      height: auto;
+      flex: none;
+    }
+    :where(.pg-commands) .cm-last span {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  }
+  @media (max-width: 640px) {
+    :where(.pg-commands) .cm-rows {
+      grid-template-columns: minmax(0, 1fr);
+      margin-inline: -8px;
+    }
+    :where(.pg-commands) .cm-copy {
+      width: 44px;
+      height: 44px;
+    }
+    :where(.pg-commands) .cm-tip {
+      min-height: 44px;
+    }
+    :where(.pg-commands) .cm-tips {
+      gap: 6px;
+    }
+    :where(.pg-commands) .cm-tip {
+      padding-inline: 12px;
+    }
+    :where(.pg-commands) .cm-name {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    :where(.pg-commands) .cm-go {
+      padding-right: 52px;
+    }
+    :where(.pg-commands) .cm-type .d-btn {
+      padding: 0 16px;
+    }
+  }
+}
