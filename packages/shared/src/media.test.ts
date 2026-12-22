@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatBytes,
+  formatBytesOver,
   MEDIA_AUDIO_ACCEPT,
   MEDIA_AUDIO_MAX_BYTES,
   MEDIA_MAX_BYTES,
@@ -114,7 +115,7 @@ describe('sniffVideoType', () => {
 
 describe('music and video limits', () => {
   it('gives music and video room, and raises the server total', () => {
-    expect(MEDIA_MUSIC_MAX_BYTES).toBe(10 * 1024 * 1024);
+    expect(MEDIA_MUSIC_MAX_BYTES).toBe(16 * 1024 * 1024);
     expect(MEDIA_VIDEO_MAX_BYTES).toBe(16 * 1024 * 1024);
     expect(MEDIA_MAX_TOTAL_BYTES_PER_GUILD).toBe(500 * 1024 * 1024);
     expect(MEDIA_VIDEO_ACCEPT.split(',')).toEqual(['.webm', 'video/webm']);
@@ -124,6 +125,14 @@ describe('music and video limits', () => {
     expect(mediaAudioKind(MEDIA_AUDIO_MAX_BYTES)).toBe('sound');
     expect(mediaAudioKind(MEDIA_AUDIO_MAX_BYTES + 1)).toBe('music');
     expect(mediaAudioKind(1)).toBe('sound');
+  });
+});
+
+describe('formatBytesOver', () => {
+  it('never says a file over the limit is the same size as the limit', () => {
+    const MB = 1024 * 1024;
+    expect(formatBytesOver(MB + 1, MB)).toBe('just over 1.0 MB');
+    expect(formatBytesOver(3.2 * MB, MB)).toBe('3.2 MB');
   });
 });
 

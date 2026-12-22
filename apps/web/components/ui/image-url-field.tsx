@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { ImageUp, Loader2, X } from 'lucide-react';
-import { formatBytes, MEDIA_ACCEPT, MEDIA_MAX_BYTES } from '@refx/shared';
+import { formatBytes, formatBytesOver, MEDIA_ACCEPT, MEDIA_MAX_BYTES } from '@refx/shared';
 import { inputClass } from './form';
 import { buttonClass } from './button';
 
@@ -35,7 +35,7 @@ export function ImageUrlField({
     setError(null);
     if (file.size > MEDIA_MAX_BYTES) {
       setError(
-        `That image is ${formatBytes(file.size)}. The limit is ${formatBytes(MEDIA_MAX_BYTES)}.`,
+        `That image is ${formatBytesOver(file.size, MEDIA_MAX_BYTES)}. The limit is ${formatBytes(MEDIA_MAX_BYTES)}.`,
       );
       return;
     }

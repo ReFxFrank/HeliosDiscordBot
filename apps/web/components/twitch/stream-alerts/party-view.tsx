@@ -1,6 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   isStreamAlertVideo,
   type RaidPartyItem,
@@ -14,7 +21,8 @@ import {
   type PartyMusicHandle,
 } from '../../../lib/stream-alert-audio';
 import {
-  RAIN_COPIES,
+  rainAgain,
+  rainDrops,
   canvasBoxStyle,
   idleAnimation,
   itemPeriodMs,
@@ -102,21 +110,7 @@ function PartyItem({
       : `sa-in-fade 600ms ease ${item.delayMs}ms both`;
     return (
       <Motion animation={fade} style={{ position: 'absolute', inset: 0, opacity }}>
-        {Array.from({ length: RAIN_COPIES }, (_, i) => (
-          <Motion
-            key={i}
-            animation={`sa-item-rain ${period}ms linear ${-Math.round(seeded(item.id, i + 60) * period)}ms infinite`}
-            style={{
-              position: 'absolute',
-              left: `${(i / RAIN_COPIES) * 100 + seeded(item.id, i) * (100 / RAIN_COPIES)}%`,
-              top: 0,
-              width: u(widthPx * (0.6 + seeded(item.id, i + 30) * 0.5)),
-              marginLeft: u(-widthPx / 2),
-            }}
-          >
-            {picture()}
-          </Motion>
-        ))}
+        <Rain key={item.id} id={item.id} period={period} widthPx={widthPx} picture={picture} />
       </Motion>
     );
   }
@@ -151,6 +145,59 @@ function PartyItem({
       </Motion>
     </div>
   );
+}
+
+/**
+ * Copies of a picture falling like rain: scattered, each at its own pace, and
+ * somewhere new every time one starts over at the top.
+ */
+function Rain({
+  id,
+  period,
+  widthPx,
+  picture,
+}: {
+  id: string;
+  period: number;
+  widthPx: number;
+  picture: () => ReactNode;
+}) {
+  const [drops, setDrops] = useState(() => rainDrops(id));
+  /** Where the last few copies started over. */
+  const recent = useRef<number[]>([]);
+
+  const again = (index: number) => {
+    const drop = drops[index];
+    if (!drop) return;
+    const next = rainAgain(drop, recent.current);
+    recent.current = [...recent.current, next.x].slice(-3);
+    setDrops((prev) => prev.map((old, i) => (i === index ? next : old)));
+  };
+
+  return drops.map((drop, i) => {
+    const ms = Math.round(period * drop.pace);
+    const width = widthPx * drop.size;
+    return (
+      <Motion
+        key={i}
+        animation={`sa-item-rain ${ms}ms linear ${-Math.round(drop.start * ms)}ms infinite`}
+        onAnimationIteration={() => again(i)}
+        style={
+          {
+            position: 'absolute',
+            left: `${drop.x * 100}%`,
+            top: 0,
+            width: u(width),
+            marginLeft: u(-width / 2),
+            '--sa-rain-from': `${drop.from}deg`,
+            '--sa-rain-to': `${drop.to}deg`,
+          } as CSSProperties
+        }
+      >
+        {picture()}
+      </Motion>
+    );
+  });
 }
 
 /** The raider's picture in a glowing ring, or their first letter when there's none. */

@@ -13,6 +13,7 @@ import {
   bonkImagePath,
   bonkSoundPath,
   formatBytes,
+  formatBytesOver,
   isBonkSoundRef,
   type TwitchBonkCalibrationStep,
   type TwitchBonkConfig,
@@ -178,7 +179,7 @@ export function bonkSoundName(fileName: string): string {
 export function bonkSoundFileProblem(file: { size: number }): string | null {
   if (file.size <= 0) return 'That file is empty.';
   if (file.size > MEDIA_AUDIO_MAX_BYTES) {
-    return `That sound is ${formatBytes(file.size)}. The limit is ${formatBytes(MEDIA_AUDIO_MAX_BYTES)}.`;
+    return `That sound is ${formatBytesOver(file.size, MEDIA_AUDIO_MAX_BYTES)}. The limit is ${formatBytes(MEDIA_AUDIO_MAX_BYTES)}. Trim it, or save it as an MP3.`;
   }
   return null;
 }

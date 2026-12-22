@@ -72,7 +72,8 @@ export const STREAM_ALERT_KEYFRAMES = [
   '@keyframes sa-item-float{0%,100%{transform:translate(0,0) rotate(-2deg)}50%{transform:translate(calc(var(--u)*18),calc(var(--u)*-30)) rotate(2deg)}}',
   '@keyframes sa-item-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}',
   '@keyframes sa-item-wiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}',
-  '@keyframes sa-item-rain{from{transform:translateY(calc(var(--u)*-300)) rotate(-12deg)}to{transform:translateY(calc(var(--u)*1400)) rotate(12deg)}}',
+  // From just above the screen to just below it, whatever the picture's height.
+  '@keyframes sa-item-rain{from{transform:translateY(calc(-125% - var(--u)*20)) rotate(var(--sa-rain-from))}to{transform:translateY(calc(25% + var(--u)*1100)) rotate(var(--sa-rain-to))}}',
   '@keyframes sa-item-dvd-x{from{transform:translateX(0)}to{transform:translateX(var(--sa-dvd-x))}}',
   '@keyframes sa-item-dvd-y{from{transform:translateY(0)}to{transform:translateY(var(--sa-dvd-y))}}',
   '@keyframes sa-item-orbit{from{transform:rotate(0) translateX(calc(var(--u)*110)) rotate(0)}to{transform:rotate(360deg) translateX(calc(var(--u)*110)) rotate(-360deg)}}',
@@ -218,6 +219,108 @@ export function itemPeriodMs(animation: RaidPartyItemAnimation, speed: number): 
 
 /** How many copies a "rain" picture falls as. */
 export const RAIN_COPIES = 8;
+
+/**
+ * One falling copy of a "rain" picture. Each has its own pace and moves
+ * somewhere new after every fall: at one shared pace the copies keep whatever
+ * line they start in (often a diagonal) for the whole party.
+ */
+export interface RainDrop {
+  /** Where across the screen it falls, 0 (left) to 1 (right). */
+  x: number;
+  /** How far down it already is when the rain starts, 0 to 1. */
+  start: number;
+  /** Its fall time, times the picture's set one. */
+  pace: number;
+  /** Its size, times the picture's set width. */
+  size: number;
+  /** The tilt it starts and ends its fall with (degrees). */
+  from: number;
+  to: number;
+}
+
+/** Repeatable random numbers for one picture, so every page starts the same rain. */
+function randomFrom(id: string): () => number {
+  let state = 2166136261;
+  for (let i = 0; i < id.length; i += 1) {
+    state = Math.imul(state ^ id.charCodeAt(i), 16777619);
+  }
+  // mulberry32
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+/** The one of `tries` random picks that is furthest from everything in `others`. */
+function farthest<T>(
+  tries: number,
+  pick: () => T,
+  others: readonly T[],
+  distance: (a: T, b: T) => number,
+): T {
+  let best = pick();
+  let room = -1;
+  for (let i = 0; i < tries; i += 1) {
+    const next = i === 0 ? best : pick();
+    const nearest = Math.min(...others.map((other) => distance(next, other)), Infinity);
+    if (nearest > room) {
+      best = next;
+      room = nearest;
+    }
+  }
+  return best;
+}
+
+const rainX = (random: () => number): number => 0.03 + random() * 0.94;
+
+function rainLook(random: () => number): Pick<RainDrop, 'size' | 'from' | 'to'> {
+  return {
+    size: 0.6 + random() * 0.5,
+    from: Math.round((random() - 0.5) * 40),
+    to: Math.round((random() - 0.5) * 40),
+  };
+}
+
+/** The copies as the rain starts: scattered over the screen with room between them. */
+export function rainDrops(id: string, count: number = RAIN_COPIES): RainDrop[] {
+  const random = randomFrom(id);
+  const drops: RainDrop[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const spot = farthest<Pick<RainDrop, 'x' | 'start'>>(
+      8,
+      () => ({ x: rainX(random), start: random() }),
+      drops,
+      (a, b) => {
+        // Falling is a loop, so the bottom is next to the top.
+        const down = Math.abs(a.start - b.start);
+        return Math.hypot((a.x - b.x) * 1.4, Math.min(down, 1 - down));
+      },
+    );
+    drops.push({ ...spot, pace: 0.7 + random() * 0.55, ...rainLook(random) });
+  }
+  return drops;
+}
+
+/**
+ * A copy that reached the bottom, as it starts over: a new place, size and
+ * tilt, away from where the last few (`recent`) started. It keeps its pace.
+ */
+export function rainAgain(
+  drop: RainDrop,
+  recent: readonly number[],
+  random: () => number = Math.random,
+): RainDrop {
+  const x = farthest(
+    5,
+    () => rainX(random),
+    recent,
+    (a, b) => Math.abs(a - b),
+  );
+  return { ...drop, x, ...rainLook(random) };
+}
 
 /** A stable 0-to-1 number from a string and an index (copies spread out the same way every time). */
 export function seeded(id: string, index: number): number {

@@ -119,10 +119,10 @@ const nextConfig: NextConfig = {
   // We lint the repo with our own flat ESLint config (`pnpm lint`), so skip
   // Next's separate build-time lint pass.
   eslint: { ignoreDuringBuilds: true },
-  // The middleware matcher covers /api/servers/<id>/media, and Next copies
-  // every body that passes through middleware up to this size (10 MB by
-  // default), cutting off anything bigger. Raid party music (10 MiB) and
-  // WebM videos (16 MiB) need more: at least MAX_BODY_BYTES in
+  // Next copies every body that passes through middleware up to this size (10
+  // MB by default), cutting off anything bigger. Uploads skip the middleware
+  // (see its matcher), so this only matters if they ever pass through it again. Music, alert sounds and WebM
+  // videos (16 MiB) need more: at least MAX_BODY_BYTES in
   // lib/media-upload-limits.ts (16 MiB + 64 KiB). The proxy in front must
   // accept as much.
   experimental: { middlewareClientMaxBodySize: '17mb' },

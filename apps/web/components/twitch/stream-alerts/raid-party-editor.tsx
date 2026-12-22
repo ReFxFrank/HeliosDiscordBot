@@ -14,6 +14,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import {
+  formatBytes,
+  MEDIA_MUSIC_MAX_BYTES,
   RAID_PARTY,
   RAID_PARTY_ALERT_MODES,
   RAID_PARTY_ITEM_ANIMATIONS,
@@ -610,8 +612,8 @@ export function RaidPartyEditor({
         <span>
           <h2 className="n-h2">Music</h2>
           <p className="n-hint">
-            Up to {RAID_PARTY.tracksMax} songs, each up to 10 MB. Use music you have the rights to
-            stream.
+            Up to {RAID_PARTY.tracksMax} songs, each up to {formatBytes(MEDIA_MUSIC_MAX_BYTES)}. Use
+            music you have the rights to stream.
           </p>
         </span>
       </div>

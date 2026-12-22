@@ -4,9 +4,9 @@ import { useRef, useState } from 'react';
 import { FileAudio, ImageIcon, Loader2, Music, Upload, X } from 'lucide-react';
 import {
   formatBytes,
+  formatBytesOver,
   MEDIA_ACCEPT,
   MEDIA_AUDIO_ACCEPT,
-  MEDIA_AUDIO_MAX_BYTES,
   MEDIA_MAX_BYTES,
   MEDIA_MUSIC_ACCEPT,
   MEDIA_MUSIC_MAX_BYTES,
@@ -19,8 +19,8 @@ import { buttonClass } from './button';
  * What a MediaUploadField takes:
  * - `image`: a PNG, JPEG, GIF or WebP picture
  * - `visual`: a picture, or a WebM video (transparent ones work in OBS)
- * - `sound`: a short MP3, OGG or WAV (up to 1 MB)
- * - `music`: a longer MP3, OGG or WAV (up to 10 MB)
+ * - `sound`: an alert's MP3, OGG or WAV
+ * - `music`: a raid party song, the same types and limit as a sound
  */
 export type MediaUploadKind = 'image' | 'visual' | 'sound' | 'music';
 
@@ -28,7 +28,7 @@ export type MediaUploadKind = 'image' | 'visual' | 'sound' | 'music';
 export const MEDIA_UPLOAD_API_KIND: Readonly<Record<MediaUploadKind, string>> = {
   image: 'image',
   visual: 'visual',
-  sound: 'audio',
+  sound: 'sound',
   music: 'music',
 };
 
@@ -48,9 +48,9 @@ export function mediaUploadHint(kind: MediaUploadKind): string {
     case 'visual':
       return `PNG, JPEG, GIF or WebP up to ${formatBytes(MEDIA_MAX_BYTES)}, or a WebM video up to ${formatBytes(MEDIA_VIDEO_MAX_BYTES)}.`;
     case 'sound':
-      return `MP3, OGG or WAV, up to ${formatBytes(MEDIA_AUDIO_MAX_BYTES)}.`;
+      return `MP3, OGG or WAV, up to ${formatBytes(MEDIA_MUSIC_MAX_BYTES)}.`;
     case 'music':
-      return `MP3, OGG or WAV, up to ${formatBytes(MEDIA_MUSIC_MAX_BYTES)} (about 5 minutes of MP3).`;
+      return `MP3, OGG or WAV, up to ${formatBytes(MEDIA_MUSIC_MAX_BYTES)} (about 7 minutes of high-quality MP3).`;
   }
 }
 
@@ -74,7 +74,7 @@ export function mediaUploadProblem(
   if (file.size === 0) return 'That file is empty. Choose another one.';
   const [noun, limit] =
     kind === 'sound'
-      ? ['sound', MEDIA_AUDIO_MAX_BYTES]
+      ? ['sound', MEDIA_MUSIC_MAX_BYTES]
       : kind === 'music'
         ? ['music file', MEDIA_MUSIC_MAX_BYTES]
         : kind === 'visual' && looksLikeWebm(file)
@@ -82,14 +82,14 @@ export function mediaUploadProblem(
           : ['image', MEDIA_MAX_BYTES];
   if (file.size <= limit) return null;
   const tip =
-    kind === 'sound' && file.size <= MEDIA_MUSIC_MAX_BYTES
+    kind === 'sound' || kind === 'music'
       ? ' Trim it, or save it as an MP3.'
       : noun === 'video'
         ? ' Make it shorter or smaller.'
         : noun === 'image' && kind === 'visual'
           ? ' Save it smaller, or use a WebM video.'
           : '';
-  return `That ${noun} is ${formatBytes(file.size)}. The limit is ${formatBytes(limit)}.${tip}`;
+  return `That ${noun} is ${formatBytesOver(file.size, limit)}. The limit is ${formatBytes(limit)}.${tip}`;
 }
 
 /** The address as stored in settings: `/media/<id>.<ext>` when it's one of our uploads. */

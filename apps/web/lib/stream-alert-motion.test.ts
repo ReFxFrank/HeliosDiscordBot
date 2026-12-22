@@ -9,12 +9,63 @@ import {
   phaseAnimation,
   phaseMs,
   raidPartyTiming,
+  rainAgain,
+  rainDrops,
   streamAlertTiming,
   textShadow,
 } from './stream-alert-motion';
 
 const VIDEO = '/media/abcdefghijklmnopqrstu.webm';
 const SOUND = '/media/abcdefghijklmnopqrstu.mp3';
+
+describe('rain', () => {
+  const ids = Array.from({ length: 200 }, (_, i) => `item-${i.toString(36)}`);
+  /** How strongly "further right" goes with "further down": 1 or -1 is a straight line. */
+  const line = (drops: { x: number; start: number }[]) => {
+    const mean = (pick: (d: { x: number; start: number }) => number) =>
+      drops.reduce((sum, d) => sum + pick(d), 0) / drops.length;
+    const mx = mean((d) => d.x);
+    const my = mean((d) => d.start);
+    return (
+      mean((d) => (d.x - mx) * (d.start - my)) /
+      Math.sqrt(mean((d) => (d.x - mx) ** 2) * mean((d) => (d.start - my) ** 2))
+    );
+  };
+
+  it('starts the same way every time for one picture, and differently for another', () => {
+    expect(rainDrops('abc')).toEqual(rainDrops('abc'));
+    expect(rainDrops('abc')).not.toEqual(rainDrops('abd'));
+  });
+
+  it('scatters the copies instead of lining them up', () => {
+    const lines = ids.map((id) => Math.abs(line(rainDrops(id))));
+    // Eight random spots average about 0.3; a straight diagonal is 1.
+    expect(lines.reduce((a, b) => a + b, 0) / lines.length).toBeLessThan(0.4);
+  });
+
+  it('keeps every copy on the screen, with its own pace, size and tilt', () => {
+    for (const id of ids) {
+      const drops = rainDrops(id);
+      for (const drop of drops) {
+        expect(drop.x).toBeGreaterThanOrEqual(0.03);
+        expect(drop.x).toBeLessThanOrEqual(0.97);
+        expect(drop.pace).toBeGreaterThanOrEqual(0.7);
+        expect(drop.pace).toBeLessThanOrEqual(1.25);
+      }
+      expect(new Set(drops.map((d) => d.pace)).size).toBe(drops.length);
+    }
+  });
+
+  it('sends a copy somewhere new when it starts over, away from the last ones', () => {
+    const [drop] = rainDrops('abc');
+    if (!drop) throw new Error('no drop');
+    const picks = [0.5, 0.9, 0.1, 0.52, 0.48, 0.2, 0.3, 0.4];
+    const next = rainAgain(drop, [0.5], () => picks.shift() ?? 0.5);
+    expect(Math.abs(next.x - 0.5)).toBeGreaterThan(0.3);
+    expect(next.pace).toBe(drop.pace);
+    expect(next.start).toBe(drop.start);
+  });
+});
 
 describe('alert phases', () => {
   it('has keyframes for every in, out and idle animation it names', () => {

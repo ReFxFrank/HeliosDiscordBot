@@ -51,7 +51,10 @@ export const MEDIA_AUDIO_TYPES = {
 } as const;
 export type MediaAudioType = keyof typeof MEDIA_AUDIO_TYPES;
 
-/** Hit sounds are a second or two; this leaves room for an uncompressed WAV. */
+/**
+ * Bonk's hit sounds are a second or two; this leaves room for an uncompressed
+ * WAV. Kept small because Bonk decodes every sound into memory up front.
+ */
 export const MEDIA_AUDIO_MAX_BYTES = 1024 * 1024;
 /**
  * Sounds a server may keep, counted apart from images so trying sounds out
@@ -85,14 +88,18 @@ export function sniffAudioType(bytes: Uint8Array): MediaAudioType | null {
 }
 
 /**
- * Music (the Raid Party's tracks, longer alert sounds): the same MP3, Ogg and
- * WAV types as sounds, uploaded with `kind=music`. Stored as audio, so it is
+ * Music (the Raid Party's tracks) and alert sounds: the same MP3, Ogg and WAV
+ * types as Bonk's sounds, uploaded with `kind=music` or `kind=sound`. They
+ * stream, so they may be far bigger than a Bonk sound. Stored as audio, so it is
  * told apart from a sound by size alone (no new column): an audio file over
  * MEDIA_AUDIO_MAX_BYTES is music (see mediaAudioKind).
  */
-export const MEDIA_MUSIC_MAX_BYTES = 10 * 1024 * 1024;
-/** Music files a server may keep, counted apart from sounds so music never crowds out Bonk sounds. */
-export const MEDIA_MUSIC_MAX_PER_GUILD = 15;
+export const MEDIA_MUSIC_MAX_BYTES = 16 * 1024 * 1024;
+/**
+ * Audio files over the Bonk size a server may keep: one for each of the 40
+ * alerts and 5 raid party songs. Counted apart so they never crowd out Bonk sounds.
+ */
+export const MEDIA_MUSIC_MAX_PER_GUILD = 45;
 /** What the music file chooser accepts (the same types as sounds). */
 export const MEDIA_MUSIC_ACCEPT = MEDIA_AUDIO_ACCEPT;
 
@@ -198,4 +205,14 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * The size of a file that is over `limit`, for "That sound is X. The limit is
+ * Y.": when both round to the same number it says "just over", so the message
+ * never claims a 1.0 MB file is over a 1.0 MB limit.
+ */
+export function formatBytesOver(bytes: number, limit: number): string {
+  const size = formatBytes(bytes);
+  return size === formatBytes(limit) ? `just over ${size}` : size;
 }

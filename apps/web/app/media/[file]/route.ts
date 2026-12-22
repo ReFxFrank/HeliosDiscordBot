@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 const MB = 1024 * 1024;
 /**
  * Popular files stay in memory: 64 MB in all, each up to 16 MB (an image's
- * 8 MB cap, music up to 10 MB, a WebM video up to 16 MB).
+ * 8 MB cap, music and alert sounds up to 16 MB, a WebM video up to 16 MB).
  */
 const cache = new MediaCache(64 * MB, 16 * MB);
 

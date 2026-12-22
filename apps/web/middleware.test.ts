@@ -1,11 +1,34 @@
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { middleware } from './middleware';
+import { config, middleware } from './middleware';
 
 function run(url: string, headers: Record<string, string> = {}) {
   const host = new URL(url).host;
   return middleware(new NextRequest(url, { headers: { host, ...headers } }));
 }
+
+describe('which addresses it runs for', () => {
+  const runs = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig: {}, url });
+
+  it('leaves uploads alone, since Next loses the start of a file still arriving', () => {
+    expect(runs('/api/servers/123/media')).toBe(false);
+    expect(runs('/api/servers/123/media?kind=music')).toBe(false);
+  });
+
+  it('still runs for pages and every other endpoint', () => {
+    for (const url of [
+      '/',
+      '/dashboard/twitch/stream-alerts',
+      '/servers/123/twitch',
+      '/api/servers/123/tts-preview',
+      '/api/servers/123/media/other',
+      '/api/stream-alerts/abc',
+    ]) {
+      expect(runs(url), url).toBe(true);
+    }
+  });
+});
 
 describe('middleware hosts', () => {
   const saved = { ...process.env };

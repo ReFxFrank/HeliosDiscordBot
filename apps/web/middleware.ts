@@ -138,5 +138,8 @@ export const config = {
   // Node runtime so the env vars above are read when the server runs, not baked in at build.
   runtime: 'nodejs',
   // Everything except Next internals and static files (favicon, images, …).
-  matcher: ['/((?!_next/|.*\\..*).*)'],
+  // Uploads (/api/servers/<id>/media) stay out too: Next copies the body of
+  // every request it runs middleware for, and doesn't wait for the copy, so a
+  // file still arriving reached the upload route without its first part.
+  matcher: ['/((?!_next/|api/servers/[^/]+/media$|.*\\..*).*)'],
 };

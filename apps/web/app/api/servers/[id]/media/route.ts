@@ -1,6 +1,7 @@
 import { prisma } from '@refx/database';
 import {
   formatBytes,
+  formatBytesOver,
   MEDIA_AUDIO_MAX_BYTES,
   MEDIA_AUDIO_MAX_PER_GUILD,
   MEDIA_AUDIO_TYPES,
@@ -51,6 +52,7 @@ const TOO_MANY_THIS_HOUR =
   'You’ve uploaded a lot of files in the last hour. Wait a while and try again.';
 const TOO_MUCH_TODAY = 'You’ve uploaded a lot today. Try again tomorrow.';
 const UNREADABLE = 'That upload couldn’t be read. Try choosing the file again.';
+const INCOMPLETE = 'That file didn’t all arrive. Try uploading it again.';
 
 /** The web Redis client waits forever for a reconnect; an upload shouldn't. */
 const REDIS_TIMEOUT_MS = 3_000;
@@ -192,6 +194,9 @@ const SOUND: UploadKind = {
   wrongType: 'Only MP3, OGG and WAV sounds can be uploaded.',
 };
 
+/** An alert's sound: it streams like music, so it may be as big. */
+const ALERT_SOUND: UploadKind = { ...SOUND, maxBytes: MEDIA_MUSIC_MAX_BYTES };
+
 const MUSIC_KIND: UploadKind = {
   maxBytes: MEDIA_MUSIC_MAX_BYTES,
   sniff: sniffAudioType,
@@ -224,7 +229,7 @@ const VISUAL: UploadKind = {
 const KINDS: ReadonlyMap<string, UploadKind> = new Map([
   ['image', IMAGE],
   ['audio', SOUND],
-  ['sound', SOUND],
+  ['sound', ALERT_SOUND],
   ['music', MUSIC_KIND],
   ['video', VIDEO],
   ['visual', VISUAL],
@@ -247,10 +252,10 @@ function bodyTooBig(request: Request): string {
     }
     return `That ${kind.noun} is too big. The limit is ${formatBytes(kind.maxBytes)}; ${kind.tooBigHint} and try again.`;
   }
-  return `That file is too big. Images can be up to ${formatBytes(MEDIA_MAX_BYTES)}, sounds up to ${formatBytes(MEDIA_AUDIO_MAX_BYTES)}, music up to ${formatBytes(MEDIA_MUSIC_MAX_BYTES)} and WebM videos up to ${formatBytes(MEDIA_VIDEO_MAX_BYTES)}.`;
+  return `That file is too big. Images can be up to ${formatBytes(MEDIA_MAX_BYTES)}, Bonk sounds up to ${formatBytes(MEDIA_AUDIO_MAX_BYTES)}, music and alert sounds up to ${formatBytes(MEDIA_MUSIC_MAX_BYTES)} and WebM videos up to ${formatBytes(MEDIA_VIDEO_MAX_BYTES)}.`;
 }
 
-/** True when fewer bytes arrived than the request said it would send (a proxy cut it short). */
+/** True when fewer bytes arrived than the request said it would send (part of it got lost). */
 function cutShort(request: Request, received: number): boolean {
   const declared = Number(request.headers.get('content-length'));
   return Number.isFinite(declared) && declared > received;
@@ -261,8 +266,8 @@ function cutShort(request: Request, received: number): boolean {
  * the public URL to put in the field. The form's `kind` says what's wanted:
  *
  * - none or `image`: a PNG, JPEG, GIF or WebP image
- * - `audio` (or `sound`): a short MP3, OGG or WAV sound (the Bonk overlay)
- * - `music`: a longer MP3, OGG or WAV (Raid Party tracks, long alert sounds)
+ * - `audio`: a short MP3, OGG or WAV sound (the Bonk overlay)
+ * - `sound`: an alert's MP3, OGG or WAV; `music`: a Raid Party track
  * - `video`: a WebM video; `visual`: an image or a WebM video
  *
  * The file's type is read from its bytes, so an image field can never end up
@@ -326,6 +331,9 @@ export async function POST(
   const body = await readLimitedBody(request, MAX_BODY_BYTES).catch(() => null);
   if (!body) return refuse(400, UNREADABLE);
   if (!body.ok) return refuse(413, bodyTooBig(request));
+  // Part of it went missing on the way. Checked before the form is read: what's
+  // left can still look like a form, only without its file.
+  if (cutShort(request, body.bytes.length)) return refuse(400, INCOMPLETE);
 
   let file: File | null = null;
   let kind = IMAGE;
@@ -337,16 +345,13 @@ export async function POST(
     file = value instanceof File ? value : null;
     kind = uploadKind(form.get('kind'));
   } catch {
-    // A body that stops short of what it announced was cut off on the way
-    // (a proxy's or Next's own body limit), so the file was too big for it.
-    if (cutShort(request, body.bytes.length)) return refuse(413, bodyTooBig(request));
     return refuse(400, UNREADABLE);
   }
   if (!file || file.size === 0) return refuse(400, kind.choose);
   if (file.size > kind.maxBytes) {
     return refuse(
       413,
-      `That ${kind.noun} is ${formatBytes(file.size)}. The limit is ${formatBytes(kind.maxBytes)}; ${kind.tooBigHint} and try again.`,
+      `That ${kind.noun} is ${formatBytesOver(file.size, kind.maxBytes)}. The limit is ${formatBytes(kind.maxBytes)}; ${kind.tooBigHint} and try again.`,
     );
   }
 
@@ -359,7 +364,7 @@ export async function POST(
   if (data.length > bucket.maxBytes) {
     return refuse(
       413,
-      `That ${bucket.noun} is ${formatBytes(data.length)}. The limit is ${formatBytes(bucket.maxBytes)}; ${bucket.tooBigHint} and try again.`,
+      `That ${bucket.noun} is ${formatBytesOver(data.length, bucket.maxBytes)}. The limit is ${formatBytes(bucket.maxBytes)}; ${bucket.tooBigHint} and try again.`,
     );
   }
 

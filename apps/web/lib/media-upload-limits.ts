@@ -18,8 +18,8 @@ type Env = Readonly<Record<string, string | undefined>>;
 const FORM_OVERHEAD_BYTES = 64 * 1024;
 
 /**
- * The largest upload body read: the biggest file any kind allows (a 16 MiB
- * WebM video today), plus the form. Any proxy in front of the dashboard, and
+ * The largest upload body read: the biggest file any kind allows (16 MiB
+ * music, alert sounds and WebM videos today), plus the form. Any proxy in front of the dashboard, and
  * Next's own body limit for requests that pass through the middleware
  * (experimental.middlewareClientMaxBodySize, 10 MB unless set), must let at
  * least this much through.
@@ -36,9 +36,9 @@ export function uploadsPerUserPerHour(env: Env = process.env): number {
   return envLimit(env.MEDIA_UPLOADS_PER_USER_PER_HOUR, 30);
 }
 
-/** Bytes per person per day (MEDIA_UPLOAD_BYTES_PER_USER_PER_DAY, default 100 MB). */
+/** Bytes per person per day (MEDIA_UPLOAD_BYTES_PER_USER_PER_DAY, default 250 MB). */
 export function uploadBytesPerUserPerDay(env: Env = process.env): number {
-  return envLimit(env.MEDIA_UPLOAD_BYTES_PER_USER_PER_DAY, 100 * MB);
+  return envLimit(env.MEDIA_UPLOAD_BYTES_PER_USER_PER_DAY, 250 * MB);
 }
 
 /** Everything every server uploaded, together (MEDIA_MAX_TOTAL_BYTES, default 5 GB). */

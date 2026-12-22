@@ -100,7 +100,7 @@ describe('upload limits', () => {
   });
   it('has sensible defaults and env overrides', () => {
     expect(uploadsPerUserPerHour({})).toBe(30);
-    expect(uploadBytesPerUserPerDay({})).toBe(100 * 1024 * 1024);
+    expect(uploadBytesPerUserPerDay({})).toBe(250 * 1024 * 1024);
     expect(mediaMaxTotalBytes({})).toBe(5 * 1024 ** 3);
     expect(uploadsPerUserPerHour({ MEDIA_UPLOADS_PER_USER_PER_HOUR: '5' })).toBe(5);
   });

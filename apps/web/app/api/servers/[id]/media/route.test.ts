@@ -206,17 +206,17 @@ describe('POST /api/servers/[id]/media', () => {
     });
 
     it('refuses more music once a server holds the most, naming music', async () => {
-      count.mockResolvedValue(15);
+      count.mockResolvedValue(45);
       const response = await POST(await upload(mp3(2 * MB), { kind: 'music' }), params);
       expect(response.status).toBe(409);
-      expect(await error(response)).toMatch(/15 uploaded music files/);
+      expect(await error(response)).toMatch(/45 uploaded music files/);
       expect(create).not.toHaveBeenCalled();
       expect(used('upload:count')).toBe(0);
     });
 
     it('still takes a sound when music is full, since the counts are separate', async () => {
       count.mockImplementation(async ({ where }: { where: { byteSize?: { gt?: number } } }) =>
-        where.byteSize?.gt ? 15 : 0,
+        where.byteSize?.gt ? 45 : 0,
       );
       const response = await POST(await upload(mp3(4096), { kind: 'audio' }), params);
       expect(response.status).toBe(200);
@@ -264,10 +264,21 @@ describe('POST /api/servers/[id]/media', () => {
       expect(used('upload:count')).toBe(0);
     });
 
-    it('names the music limit for music that is too big', async () => {
-      const response = await POST(await upload(mp3(11 * MB), { kind: 'music' }), params);
+    it('takes an alert sound far over the Bonk limit, up to the music one', async () => {
+      expect((await POST(await upload(mp3(12 * MB), { kind: 'sound' }), params)).status).toBe(200);
+      const response = await POST(await upload(mp3(16 * MB + 1), { kind: 'sound' }), params);
       expect(response.status).toBe(413);
-      expect(await error(response)).toMatch(/That music file is 11\.0 MB\. The limit is 10\.0 MB/);
+      expect(await error(response)).toMatch(
+        /That sound is just over 16\.0 MB\. The limit is 16\.0 MB/,
+      );
+    });
+
+    it('names the music limit for music that is too big', async () => {
+      const response = await POST(await upload(mp3(16 * MB + 1), { kind: 'music' }), params);
+      expect(response.status).toBe(413);
+      expect(await error(response)).toMatch(
+        /That music file is just over 16\.0 MB\. The limit is 16\.0 MB/,
+      );
     });
 
     it('holds a picture to the image limit even when videos may be bigger', async () => {
@@ -286,15 +297,21 @@ describe('POST /api/servers/[id]/media', () => {
       const big = mp3(20 * MB);
       const music = await POST(await upload(big, { kind: 'music', query: 'music' }), params);
       expect(music.status).toBe(413);
-      expect(await error(music)).toMatch(/That music file is too big\. The limit is 10\.0 MB/);
+      expect(await error(music)).toMatch(/That music file is too big\. The limit is 16\.0 MB/);
 
       const unnamed = await POST(await upload(big, { kind: 'music' }), params);
       expect(unnamed.status).toBe(413);
-      expect(await error(unnamed)).toMatch(/sounds up to 1\.0 MB, music up to 10\.0 MB/);
+      expect(await error(unnamed)).toMatch(
+        /Bonk sounds up to 1\.0 MB, music and alert sounds up to 16\.0 MB/,
+      );
       expect(used('upload:count')).toBe(0);
     });
 
-    it('says a body cut short on the way was too big, not unreadable', async () => {
+    it.each([
+      ['its end', (bytes: Uint8Array<ArrayBuffer>) => bytes.slice(0, 1000)],
+      // What's left still reads as a form, just without the file.
+      ['its start', (bytes: Uint8Array<ArrayBuffer>) => bytes.slice(3000)],
+    ])('says a body that lost %s didn’t all arrive, not that it’s too big', async (_, cut) => {
       const whole = await upload(mp3(4096), { kind: 'music' });
       const bytes = new Uint8Array(await whole.arrayBuffer());
       const request = new Request(whole.url, {
@@ -303,10 +320,12 @@ describe('POST /api/servers/[id]/media', () => {
           'content-type': whole.headers.get('content-type') ?? '',
           'content-length': String(bytes.length),
         },
-        body: bytes.slice(0, 1000),
+        body: cut(bytes),
       });
       const response = await POST(request, params);
-      expect(response.status).toBe(413);
+      expect(response.status).toBe(400);
+      expect(await error(response)).toMatch(/didn’t all arrive/);
+      expect(create).not.toHaveBeenCalled();
       expect(used('upload:count')).toBe(0);
     });
   });

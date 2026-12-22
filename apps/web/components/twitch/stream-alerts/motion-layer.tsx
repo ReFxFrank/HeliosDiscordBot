@@ -29,12 +29,15 @@ export function Motion({
   style,
   children,
   onAnimationEnd,
+  onAnimationIteration,
 }: {
   animation?: string | null;
   transition?: string | null;
   style?: CSSProperties;
   children?: ReactNode;
   onAnimationEnd?: (event: AnimationEvent<HTMLDivElement>) => void;
+  /** Each time a repeating animation starts over. */
+  onAnimationIteration?: (event: AnimationEvent<HTMLDivElement>) => void;
 }) {
   const force = useContext(ForceMotion);
   const ref = useCallback(
@@ -51,7 +54,12 @@ export function Motion({
     ? {}
     : { animation: animation ?? undefined, transition: transition ?? undefined };
   return (
-    <div ref={ref} style={{ ...style, ...own }} onAnimationEnd={onAnimationEnd}>
+    <div
+      ref={ref}
+      style={{ ...style, ...own }}
+      onAnimationEnd={onAnimationEnd}
+      onAnimationIteration={onAnimationIteration}
+    >
       {children}
     </div>
   );
