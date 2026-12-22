@@ -19,6 +19,7 @@ import { deployTicketPanel } from '../lib/tickets-actions';
 import { DcChannel, DcEmbed, DcMessage, Tabs } from './discord/dc';
 import { buttonClass } from './ui/button';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { Switch } from './ui/switch';
 import { TokenListInput } from './ui/token-list-input';
@@ -426,6 +427,7 @@ export function TicketsForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<TicketsConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedPanel, setSavedPanel] = useState(() => panelKey(initial));
@@ -514,6 +516,7 @@ export function TicketsForm({
       setSaveError(result.ok ? null : (result.error ?? 'Could not save.'));
       setStatus(result.ok ? 'saved' : 'error');
       if (result.ok) {
+        markSaved(config);
         setDeployMsg(
           panelKey(config) !== savedPanel && config.panelChannelId
             ? 'The panel changed: press Deploy panel to update the one in Discord.'
@@ -912,6 +915,7 @@ export function TicketsForm({
       <SaveBar
         pending={pending}
         status={status}
+        unsaved={unsaved}
         onSave={save}
         errorMessage={saveError ?? 'Could not save.'}
       />

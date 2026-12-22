@@ -25,6 +25,7 @@ import { saveTwitchSection } from '../../../lib/twitch-chat-actions';
 import { buttonClass } from '../../ui/button';
 import { GlassCard } from '../../ui/glass-card';
 import { Field, inputClass } from '../../ui/form';
+import { useUnsavedGuard } from '../../ui/unsaved';
 import { CardTitle } from '../model-live';
 import { CopyField, ToggleRow, newId } from '../ui';
 import { DeckButtonDialog } from './deck-button-dialog';
@@ -84,6 +85,7 @@ export function DeckEditor({
   const status = useDeckStatus(guildId, initialStatus, !demo);
 
   const dirty = deckJson(draft) !== deckJson(saved);
+  useUnsavedGuard(dirty);
   const shown = editing ? draft : saved;
   const live = useMemo(() => deckLive(status, shown.buttons), [status, shown.buttons]);
 

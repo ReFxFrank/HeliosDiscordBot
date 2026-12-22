@@ -36,7 +36,8 @@ function dialog(box: HTMLElement, opener: HTMLElement | null): () => void {
     for (let e: Element | null = box; e && e !== document.body; e = e.parentElement) {
       for (const n of e.parentElement?.children ?? []) {
         if (n === e || n === veil || !(n instanceof HTMLElement) || n.inert) continue;
-        if (n.matches(`.pond-fx,.pond-live,${TOAST},script,style`)) continue;
+        // A native dialog ("Leave without saving?") may open on top of this one.
+        if (n.matches(`.pond-fx,.pond-live,dialog,${TOAST},script,style`)) continue;
         n.inert = true;
         quiet.push(n);
       }

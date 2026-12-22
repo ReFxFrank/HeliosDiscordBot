@@ -12,6 +12,7 @@ import {
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { SettingsSection } from './ui/settings-section';
 import { Field, SaveBar, inputClass, monoInputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 
 /** Curated locale options (label → BCP-47 tag). Current value is merged in if absent. */
 const LOCALES: { value: string; label: string }[] = [
@@ -66,6 +67,7 @@ export function SettingsForm({
 }) {
   const [settings, setSettings] = useState<GuildSettingsInput>(initialSettings);
   const [moderation, setModeration] = useState<ModerationConfig>(initialModeration);
+  const [unsaved, markSaved] = useUnsaved({ settings, moderation });
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
@@ -88,7 +90,9 @@ export function SettingsForm({
         saveGuildSettings(guildId, settings),
         saveModerationConfig(guildId, moderation),
       ]);
-      setStatus(settingsResult.ok && moderationResult.ok ? 'saved' : 'error');
+      const ok = settingsResult.ok && moderationResult.ok;
+      if (ok) markSaved({ settings, moderation });
+      setStatus(ok ? 'saved' : 'error');
     });
   }
 
@@ -220,6 +224,7 @@ export function SettingsForm({
         <SaveBar
           pending={pending}
           status={status}
+          unsaved={unsaved}
           onSave={save}
           savedMessage="Saved — live on the bot."
         />

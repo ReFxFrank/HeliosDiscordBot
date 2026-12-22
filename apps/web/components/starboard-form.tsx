@@ -7,6 +7,7 @@ import { saveStarboardConfig } from '../lib/config-actions';
 import { ChannelSelect } from './ui/entity-select';
 import { Switch } from './ui/switch';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 
 export function StarboardForm({
   guildId,
@@ -18,6 +19,7 @@ export function StarboardForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<StarboardConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
@@ -29,6 +31,7 @@ export function StarboardForm({
   function save(): void {
     startTransition(async () => {
       const result = await saveStarboardConfig(guildId, config);
+      if (result.ok) markSaved(config);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -77,7 +80,9 @@ export function StarboardForm({
       <div className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2.5">
         <div>
           <p className="text-sm text-[var(--color-fg)]">Count self-stars</p>
-          <p className="text-xs text-[var(--color-fg-muted)]">Let authors star their own messages.</p>
+          <p className="text-xs text-[var(--color-fg-muted)]">
+            Let authors star their own messages.
+          </p>
         </div>
         <Switch
           checked={config.selfStar}
@@ -86,7 +91,7 @@ export function StarboardForm({
         />
       </div>
 
-      <SaveBar pending={pending} status={status} onSave={save} />
+      <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { customCommandInputSchema, type CustomCommandInput, type EmbedSpec } fro
 import { deleteCustomCommand, upsertCustomCommand } from '../lib/customcommands-actions';
 import { GlassCard } from './ui/glass-card';
 import { Field, SaveBar, monoInputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import {
   EMPTY_EMBED_DRAFT,
   EmbedBuilder,
@@ -53,6 +54,7 @@ function formFromTag(tag: TagSummary): FormState {
 
 export function CustomCommandsManager({ guildId, tags }: { guildId: string; tags: TagSummary[] }) {
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [unsaved, markSaved] = useUnsaved(form);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -75,6 +77,7 @@ export function CustomCommandsManager({ guildId, tags }: { guildId: string; tags
       const result = await upsertCustomCommand(guildId, candidate);
       if (result.ok) {
         setForm(emptyForm);
+        markSaved(emptyForm);
         setStatus('saved');
       } else {
         setError(result.error ?? 'Could not save.');
@@ -123,6 +126,7 @@ export function CustomCommandsManager({ guildId, tags }: { guildId: string; tags
         <SaveBar
           pending={pending}
           status={status}
+          unsaved={unsaved}
           onSave={save}
           label="Save tag"
           savedMessage="Saved."
@@ -142,7 +146,11 @@ export function CustomCommandsManager({ guildId, tags }: { guildId: string; tags
               </div>
               <button
                 type="button"
-                onClick={() => setForm(formFromTag(tag))}
+                onClick={() => {
+                  const opened = formFromTag(tag);
+                  setForm(opened);
+                  markSaved(opened);
+                }}
                 title="Edit"
                 className={buttonClass(
                   'secondary',

@@ -18,6 +18,7 @@ import { ChannelSelect } from './ui/entity-select';
 import { GlassCard } from './ui/glass-card';
 import { EmptyState } from './ui/empty-state';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 
 export interface ScheduledSummary {
   id: string;
@@ -49,6 +50,7 @@ export function ScheduledMessages({
   channels: ChannelOption[];
 }) {
   const [form, setForm] = useState(emptyForm);
+  const [unsaved, markSaved] = useUnsaved(form);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
@@ -72,6 +74,7 @@ export function ScheduledMessages({
       const result = await createScheduledMessage(guildId, candidate);
       if (result.ok) {
         setForm(emptyForm);
+        markSaved(emptyForm);
         setStatus('saved');
       } else {
         setStatus('error');
@@ -148,6 +151,7 @@ export function ScheduledMessages({
         <SaveBar
           pending={pending}
           status={status}
+          unsaved={unsaved}
           onSave={create}
           label="Schedule message"
           savedMessage="Scheduled — live on the bot."

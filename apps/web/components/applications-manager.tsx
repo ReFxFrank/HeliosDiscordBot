@@ -20,6 +20,7 @@ import {
 } from '../lib/application-actions';
 import { SettingsSection } from './ui/settings-section';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { cn } from '../lib/utils';
 import { buttonClass } from './ui/button';
@@ -83,8 +84,15 @@ export function ApplicationsManager({
   const [forms, setForms] = useState<FormDTO[]>(initialForms);
   const [submissions, setSubmissions] = useState<SubmissionDTO[]>(initialSubmissions);
   const [staffRoleIds, setStaffRoleIds] = useState<string[]>(config.staffRoleIds);
+  const [unsavedRoles, markRolesSaved] = useUnsaved(staffRoleIds);
   const [cfgStatus, setCfgStatus] = useState<SaveStatus>('idle');
   const [editing, setEditing] = useState<Draft | null>(null);
+  const [, markSaved] = useUnsaved(editing);
+  /** Open a form in the editor, or close it with null. */
+  const open = (next: Draft | null): void => {
+    setEditing(next);
+    markSaved(next);
+  };
   const [editError, setEditError] = useState<string | null>(null);
   const [panelChannel, setPanelChannel] = useState<string | null>(null);
   const [panelMsg, setPanelMsg] = useState<string | null>(null);
@@ -106,7 +114,7 @@ export function ApplicationsManager({
 
   function startNew(): void {
     setEditError(null);
-    setEditing({
+    open({
       id: null,
       name: '',
       description: '',
@@ -119,7 +127,7 @@ export function ApplicationsManager({
 
   function startEdit(form: FormDTO): void {
     setEditError(null);
-    setEditing({
+    open({
       id: form.id,
       name: form.name,
       description: form.description ?? '',
@@ -219,7 +227,7 @@ export function ApplicationsManager({
       setForms((prev) =>
         draftId ? prev.map((f) => (f.id === draftId ? dto : f)) : [...prev, dto],
       );
-      setEditing(null);
+      open(null);
     });
   }
 
@@ -229,7 +237,7 @@ export function ApplicationsManager({
       const result = await deleteForm(guildId, form.id);
       if (result.ok) {
         setForms((prev) => prev.filter((f) => f.id !== form.id));
-        if (editing?.id === form.id) setEditing(null);
+        if (editing?.id === form.id) open(null);
       }
     });
   }
@@ -237,6 +245,7 @@ export function ApplicationsManager({
   function saveConfig(): void {
     startTransition(async () => {
       const result = await saveApplicationsConfig(guildId, { staffRoleIds });
+      if (result.ok) markRolesSaved(staffRoleIds);
       setCfgStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -288,7 +297,12 @@ export function ApplicationsManager({
             />
           </Field>
           <div className="pt-4">
-            <SaveBar pending={pending} status={cfgStatus} onSave={saveConfig} />
+            <SaveBar
+              pending={pending}
+              status={cfgStatus}
+              unsaved={unsavedRoles}
+              onSave={saveConfig}
+            />
           </div>
         </div>
       </SettingsSection>
@@ -364,7 +378,7 @@ export function ApplicationsManager({
                 patchDraft({ questions: editing.questions.filter((q) => q.key !== key) })
               }
               onSave={saveDraft}
-              onCancel={() => setEditing(null)}
+              onCancel={() => open(null)}
             />
           ) : (
             <button

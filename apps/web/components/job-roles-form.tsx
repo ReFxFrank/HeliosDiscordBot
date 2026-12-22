@@ -17,6 +17,7 @@ import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { GlassCard } from './ui/glass-card';
 import { SettingsSection } from './ui/settings-section';
 import { Field, SaveBar, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { buttonClass } from './ui/button';
 import { EmptyState } from './ui/empty-state';
 
@@ -40,6 +41,7 @@ export function JobRolesForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<JobRolesConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -95,9 +97,12 @@ export function JobRolesForm({
     const key = departmentKey(job, workplace);
     const current = byKey.get(key) ?? { job, workplace, roleId: null, ranks: {} };
     const next = { ...current, ...change };
-    const others = config.departments.filter((d) => departmentKey(d.job, d.workplace) !== key);
     const empty = !next.roleId && Object.keys(next.ranks).length === 0;
-    touch({ ...config, departments: empty ? others : [...others, next] });
+    // In its old place, so putting a role back leaves nothing to save.
+    const kept = config.departments.flatMap((d) =>
+      departmentKey(d.job, d.workplace) !== key ? [d] : empty ? [] : [next],
+    );
+    touch({ ...config, departments: empty || byKey.has(key) ? kept : [...kept, next] });
   }
 
   function autoMatch(): void {
@@ -126,6 +131,7 @@ export function JobRolesForm({
     startTransition(async () => {
       const result = await saveJobRolesConfig(guildId, parsed.data);
       setError(result.ok ? null : (result.error ?? 'Could not save.'));
+      if (result.ok) markSaved(config);
       setStatus(result.ok ? 'saved' : 'error');
       if (result.ok) runCheck();
     });
@@ -322,7 +328,7 @@ export function JobRolesForm({
 
       <div className="flex flex-col gap-2 pt-1">
         {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
-        <SaveBar pending={pending} status={status} onSave={save} />
+        <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
       </div>
     </div>
   );

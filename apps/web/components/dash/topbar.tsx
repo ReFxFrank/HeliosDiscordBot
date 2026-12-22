@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ExternalLink, Moon, Search, X } from 'lucide-react';
 import { useDashboardPath } from '../dashboard-links';
 import { Art } from '../pond/art';
@@ -172,7 +171,6 @@ function Find({
   onClose: () => void;
 }) {
   const dash = useDashboardPath();
-  const router = useRouter();
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
   const box = useRef<HTMLInputElement>(null);
@@ -192,10 +190,8 @@ function Find({
       }
     } else if (event.key === 'Enter' && event.target === box.current) {
       event.preventDefault();
-      const hit = hits[at];
-      if (!hit) return;
-      onClose();
-      router.push(dash(guildId, hit.path));
+      // The link itself, so unsaved changes are asked about like any other press.
+      document.getElementById(`tb-hit-${at}`)?.click();
     }
   };
 

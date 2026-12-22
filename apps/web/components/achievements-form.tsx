@@ -21,6 +21,7 @@ import { saveAchievementsConfig } from '../lib/config-actions';
 import { Switch } from './ui/switch';
 import { SettingsSection } from './ui/settings-section';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { buttonClass } from './ui/button';
 import { EmptyState } from './ui/empty-state';
@@ -64,6 +65,7 @@ export function AchievementsForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<AchievementsConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -166,7 +168,11 @@ export function AchievementsForm({
       }
       setError(null);
       const result = await saveAchievementsConfig(guildId, parsed.data);
-      if (result.ok) setConfig(parsed.data);
+      if (result.ok) {
+        markSaved(parsed.data);
+        // Unless something changed while it saved: that isn't saved yet.
+        setConfig((now) => (now === config ? parsed.data : now));
+      }
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -295,7 +301,7 @@ export function AchievementsForm({
       {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
 
       <div className="pt-1">
-        <SaveBar pending={pending} status={status} onSave={save} />
+        <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
       </div>
     </div>
   );

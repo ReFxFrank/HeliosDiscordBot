@@ -814,6 +814,8 @@ export const STREAM_ALERTS_FLOOD_MAX = 20;
 export const STREAM_ALERTS_FLOOD_SECONDS = 30;
 /** Dashboard tests, Start and Stop: one at a time per server. */
 export const STREAM_ALERTS_TEST_THROTTLE_MS = 1500;
+/** Skip presses this close together are one press: the overlay only looks once a second. */
+export const STREAM_ALERTS_SKIP_THROTTLE_MS = 1000;
 /** Shown when an action pushes but no overlay is open. */
 export const STREAM_ALERTS_NOT_OPEN_NOTE =
   'Sent, but the Stream Alerts overlay isn’t open in OBS. Add it as a Browser Source to see it.';
@@ -847,6 +849,8 @@ export const streamAlertsSeqKey = (guildId: string) => `twitchalerts:seq:${guild
 export const streamAlertsOverlayKey = (guildId: string) => `twitchalerts:overlay:${guildId}`;
 /** Dashboard test, Start and Stop throttle (NX, STREAM_ALERTS_TEST_THROTTLE_MS). */
 export const streamAlertsTestKey = (guildId: string) => `twitchalerts:test:${guildId}`;
+/** Taken by a Skip press (NX, STREAM_ALERTS_SKIP_THROTTLE_MS). */
+export const streamAlertsSkipKey = (guildId: string) => `twitchalerts:skip:${guildId}`;
 /** The party cooldown (NX, cooldownSeconds). */
 export const raidPartyCooldownKey = (guildId: string) => `twitchalerts:partycool:${guildId}`;
 /** The running party's event id, for duration + RAID_PARTY.runningGraceSeconds. */

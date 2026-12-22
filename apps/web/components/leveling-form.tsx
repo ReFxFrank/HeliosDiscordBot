@@ -10,6 +10,7 @@ import { buttonClass } from './ui/button';
 import { Art } from './pond/art';
 import { DcChannel, DcMessage, DcText, type Fills } from './discord/dc';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { MessageComposer, LEVEL_PLACEHOLDERS } from './ui/message-composer';
 
@@ -88,6 +89,7 @@ export function LevelingForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<LevelingConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
   const [days, setDays] = useState(14);
@@ -121,7 +123,11 @@ export function LevelingForm({
         rewards: config.rewards.filter((r) => r.roleId.trim()),
       };
       const result = await saveLevelingConfig(guildId, payload);
-      if (result.ok) setConfig(payload);
+      if (result.ok) {
+        markSaved(payload);
+        // Unless something changed while it saved: that isn't saved yet.
+        setConfig((now) => (now === config ? payload : now));
+      }
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -387,7 +393,7 @@ export function LevelingForm({
         </div>
       </div>
 
-      <SaveBar pending={pending} status={status} onSave={save} />
+      <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
     </div>
   );
 }

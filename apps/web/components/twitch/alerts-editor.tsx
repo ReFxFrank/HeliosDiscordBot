@@ -12,6 +12,7 @@ import {
 import { saveTwitchSection } from '../../lib/twitch-chat-actions';
 import { pond } from '../pond/pond';
 import { Field, SaveBar, SaveDock, type SaveStatus } from '../ui/form';
+import { useUnsaved } from '../ui/unsaved';
 import { Switch } from '../ui/switch';
 import { NumberInput, TemplateInput } from './ui';
 import './chat-alerts.css';
@@ -50,7 +51,7 @@ export function AlertsEditor({
   const [options, setOptions] = useState(config.alertOptions);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [unsaved, setUnsaved] = useState(false);
+  const [unsaved, markSaved] = useUnsaved({ alerts, options });
   const [pending, startTransition] = useTransition();
   const root = useRef<HTMLDivElement>(null);
   /** The message being worked on: its variables are out, and its line in the chat is lit. */
@@ -61,7 +62,6 @@ export function AlertsEditor({
 
   const touch = () => {
     edits.current += 1;
-    setUnsaved(true);
     setStatus('idle');
     setError(null);
   };
@@ -80,7 +80,7 @@ export function AlertsEditor({
         const first = await saveTwitchSection(guildId, 'alerts', alerts);
         const second = first.ok ? await saveTwitchSection(guildId, 'alertOptions', options) : first;
         setError(second.ok ? null : (second.error ?? 'Could not save.'));
-        if (second.ok && edits.current === edit) setUnsaved(false);
+        if (second.ok) markSaved({ alerts, options });
         // Something changed meanwhile isn't saved yet.
         setStatus(second.ok ? (edits.current === edit ? 'saved' : 'idle') : 'error');
       } catch {
@@ -294,7 +294,7 @@ export function AlertsEditor({
           data-rest={!unsaved && status === 'idle' && !pending ? '' : undefined}
         >
           {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
-          <SaveBar pending={pending} status={status} onSave={save} />
+          <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
         </div>
       </SaveDock>
     </div>

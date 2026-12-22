@@ -32,7 +32,8 @@ export async function ttsQueueAction(
     return { ok: false, error: 'Unknown action.' };
   }
   if (id !== undefined && !isTtsMessageId(id)) return { ok: false, error: 'Unknown message.' };
-  if ((action === 'approve' || action === 'reject') && !id) {
+  // Skip names its message too, so a second press can't hit the next one.
+  if ((action === 'approve' || action === 'reject' || action === 'skip') && !id) {
     return { ok: false, error: 'Pick a message.' };
   }
 
@@ -48,7 +49,8 @@ export async function ttsQueueAction(
     if (result.ok) return { ok: true };
     return {
       ok: false,
-      error: result.reason === 'gone' ? 'That message is gone.' : 'That message isn’t waiting any more.',
+      error:
+        result.reason === 'gone' ? 'That message is gone.' : 'That message isn’t waiting any more.',
     };
   }
 
@@ -73,13 +75,10 @@ export async function ttsQueueAction(
         : 'Resumed text to speech';
   } else if (action === 'skip') {
     ({ count } = await prisma.twitchTtsMessage.updateMany({
-      where: id
-        ? { id, guildId, status: { in: ['pending', 'queued', 'playing'] } }
-        : { guildId, status: 'playing' },
+      where: { id, guildId, status: { in: ['pending', 'queued', 'playing'] } },
       data: { status: 'skipped', leaseUntil: null },
     }));
-    if (count === 0 && !id) return { ok: false, error: 'Nothing is playing.' };
-    detail = row ? `Skipped ${quoted(row.text)}` : 'Skipped the current message';
+    detail = `Skipped ${quoted(row?.text ?? '')}`;
   } else {
     ({ count } = await prisma.twitchTtsMessage.updateMany({
       where: { guildId, status: { in: ['pending', 'queued'] } },
@@ -89,7 +88,13 @@ export async function ttsQueueAction(
   }
   if (id && count === 0) {
     revalidatePath(page(guildId));
-    return { ok: false, error: 'That message isn’t waiting any more.' };
+    return {
+      ok: false,
+      error:
+        action === 'skip'
+          ? 'That message already finished, so nothing was skipped.'
+          : 'That message isn’t waiting any more.',
+    };
   }
 
   if (count > 0) {

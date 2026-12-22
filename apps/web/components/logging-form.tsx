@@ -6,6 +6,7 @@ import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { saveLoggingConfig } from '../lib/config-actions';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { Field, SaveBar, monoInputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { TokenListInput } from './ui/token-list-input';
 
 export function LoggingForm({
@@ -20,6 +21,7 @@ export function LoggingForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<LoggingConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
@@ -31,6 +33,7 @@ export function LoggingForm({
   function save(): void {
     startTransition(async () => {
       const result = await saveLoggingConfig(guildId, config);
+      if (result.ok) markSaved(config);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -82,7 +85,7 @@ export function LoggingForm({
         />
       </Field>
 
-      <SaveBar pending={pending} status={status} onSave={save} />
+      <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
     </div>
   );
 }

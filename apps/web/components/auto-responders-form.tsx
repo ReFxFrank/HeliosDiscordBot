@@ -10,6 +10,7 @@ import {
 } from '@refx/shared';
 import { saveCustomCommandsConfig } from '../lib/config-actions';
 import { Field, SaveBar, inputClass, monoInputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { buttonClass } from './ui/button';
 
 const blankResponder: AutoResponder = {
@@ -27,6 +28,7 @@ export function AutoRespondersForm({
   initial: CustomCommandsConfig;
 }) {
   const [config, setConfig] = useState<CustomCommandsConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
@@ -61,6 +63,7 @@ export function AutoRespondersForm({
         autoResponders: config.autoResponders.filter((r) => r.trigger.trim() && r.response.trim()),
       };
       const result = await saveCustomCommandsConfig(guildId, cleaned);
+      if (result.ok) markSaved(config);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -156,7 +159,7 @@ export function AutoRespondersForm({
         </div>
       </div>
 
-      <SaveBar pending={pending} status={status} onSave={save} />
+      <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
     </div>
   );
 }

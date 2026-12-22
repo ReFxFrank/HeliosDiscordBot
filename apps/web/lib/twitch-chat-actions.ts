@@ -91,7 +91,9 @@ export async function saveTwitchSections(
   // The device list belongs to the server (only the device actions change
   // it): the deck editor's copy never has it, and a stale tab mustn't bring a
   // removed device back. applyModuleConfig keeps the stored list too.
-  const next = values.deck ? { ...values, deck: deckKeepDevices(values.deck, current.deck) } : values;
+  const next = values.deck
+    ? { ...values, deck: deckKeepDevices(values.deck, current.deck) }
+    : values;
   return writeTwitchConfig(guildId, session.user.id, { ...current, ...next });
 }
 
@@ -369,6 +371,7 @@ export async function deleteCounter(guildId: string, name: string): Promise<Acti
 
 // ── Song queue ──────────────────────────────────────────────────────────────
 
+/** "skip" and "remove" take the song's id, so a second press can't hit the next one. */
 export async function songQueueAction(
   guildId: string,
   action: 'remove' | 'skip' | 'clear' | 'volume',
@@ -382,10 +385,15 @@ export async function songQueueAction(
       data: { status: 'removed' },
     });
   } else if (action === 'skip') {
-    await prisma.twitchSongRequest.updateMany({
-      where: { guildId, status: 'playing' },
+    if (typeof value !== 'string') return { ok: false, error: 'Pick a song.' };
+    const { count } = await prisma.twitchSongRequest.updateMany({
+      where: { guildId, id: value, status: 'playing' },
       data: { status: 'skipped' },
     });
+    if (count === 0) {
+      revalidatePath(`/servers/${guildId}/twitch/songs`);
+      return { ok: false, error: 'That song already ended, so nothing was skipped.' };
+    }
   } else if (action === 'clear') {
     await prisma.twitchSongRequest.updateMany({
       where: { guildId, status: 'queued' },

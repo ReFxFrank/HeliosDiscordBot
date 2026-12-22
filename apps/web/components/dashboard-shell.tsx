@@ -10,6 +10,7 @@ import { DashStatusProvider } from './dash/status';
 import { Topbar } from './dash/topbar';
 import { nightFonts } from './pond/night-fonts';
 import { Pond, SkipLink } from './pond/pond';
+import { LeaveGuard } from './ui/unsaved';
 import './dash/dash.css';
 
 /**
@@ -73,6 +74,7 @@ export function DashboardShell({
             {children}
           </main>
         </div>
+        <LeaveGuard />
       </Pond>
     </DashStatusProvider>
   );

@@ -14,6 +14,7 @@ import { deployVerificationPanel } from '../lib/verification-actions';
 import { SettingsSection } from './ui/settings-section';
 import { buttonClass } from './ui/button';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { cn } from '../lib/utils';
 
@@ -51,6 +52,7 @@ export function VerificationForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<VerificationConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [deployMsg, setDeployMsg] = useState<string | null>(null);
   const [deployFailed, setDeployFailed] = useState(false);
@@ -64,6 +66,7 @@ export function VerificationForm({
   function save(): void {
     startTransition(async () => {
       const result = await saveVerificationConfig(guildId, config);
+      if (result.ok) markSaved(config);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -107,7 +110,10 @@ export function VerificationForm({
                 )}
               >
                 <Icon
-                  className={cn('h-6 w-6', active ? 'text-[var(--color-accent)]' : 'text-[var(--color-fg-muted)]')}
+                  className={cn(
+                    'h-6 w-6',
+                    active ? 'text-[var(--color-accent)]' : 'text-[var(--color-fg-muted)]',
+                  )}
                 />
                 <span className="font-semibold text-[var(--color-fg)]">{method.label}</span>
                 <span className="text-xs text-[var(--color-fg-muted)]">{method.desc}</span>
@@ -270,7 +276,10 @@ export function VerificationForm({
             />
           </Field>
           <div className="max-w-md">
-            <Field label="Panel channel" hint="Where the panel is deployed. Save first, then deploy.">
+            <Field
+              label="Panel channel"
+              hint="Where the panel is deployed. Save first, then deploy."
+            >
               <ChannelSelect
                 channels={channels}
                 only="text"
@@ -319,7 +328,7 @@ export function VerificationForm({
       </SettingsSection>
 
       <div className="pt-1">
-        <SaveBar pending={pending} status={status} onSave={save} />
+        <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
       </div>
     </div>
   );

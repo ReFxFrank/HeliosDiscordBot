@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useUnsaved } from './ui/unsaved';
 import { Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import type { EmbedSpec } from '@refx/shared';
 import type { ChannelOption } from '../lib/discord-guild';
@@ -60,6 +61,12 @@ export function EmbedsManager({
     setItems(embeds);
   }
   const [editing, setEditing] = useState<EditorState | null>(null);
+  const [, markSaved] = useUnsaved(editing);
+  /** Open an embed in the editor, or close it with null. */
+  const open = (next: EditorState | null): void => {
+    setEditing(next);
+    markSaved(next);
+  };
   const [deployTarget, setDeployTarget] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -111,7 +118,7 @@ export function EmbedsManager({
         setItems(
           editing.id ? items.map((e) => (e.id === result.id ? saved : e)) : [saved, ...items],
         );
-        setEditing(null);
+        open(null);
         report(true, 'Embed saved.');
       } else {
         report(false, result.error ?? 'Could not save the embed.');
@@ -201,7 +208,7 @@ export function EmbedsManager({
             </button>
             <button
               type="button"
-              onClick={() => setEditing(null)}
+              onClick={() => open(null)}
               disabled={busy}
               className={buttonClass('secondary', 'md')}
             >
@@ -213,9 +220,7 @@ export function EmbedsManager({
         <div>
           <button
             type="button"
-            onClick={() =>
-              setEditing({ id: null, name: '', content: '', draft: EMPTY_EMBED_DRAFT })
-            }
+            onClick={() => open({ id: null, name: '', content: '', draft: EMPTY_EMBED_DRAFT })}
             className={buttonClass('primary', 'md')}
           >
             <Plus className="h-4 w-4" /> New embed
@@ -259,7 +264,7 @@ export function EmbedsManager({
                   <button
                     type="button"
                     onClick={() =>
-                      setEditing({
+                      open({
                         id: embed.id,
                         name: embed.name,
                         content: embed.content,

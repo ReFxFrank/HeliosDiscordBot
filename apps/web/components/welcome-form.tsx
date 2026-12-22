@@ -16,6 +16,7 @@ import { Switch } from './ui/switch';
 import { Art } from './pond/art';
 import { DcChannel, DcEmbed, DcMessage, DcText, Tabs, type Fills } from './discord/dc';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { MessageComposer, WELCOME_PLACEHOLDERS } from './ui/message-composer';
 import { ImageUrlField } from './ui/image-url-field';
 import {
@@ -129,6 +130,7 @@ export function WelcomeForm({
   // The embed is edited as a plain-string draft so half-typed URLs/colours never
   // trip validation mid-edit; it becomes an EmbedSpec at save time.
   const [embedDraft, setEmbedDraft] = useState<EmbedDraft>(() => specToDraft(initial.embed));
+  const [unsaved, markSaved] = useUnsaved({ config, embedDraft });
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -186,8 +188,11 @@ export function WelcomeForm({
 
     startTransition(async () => {
       const result = await saveWelcomeConfig(guildId, parsed.data);
-      if (result.ok) setConfig(parsed.data);
-      else setError(result.error ?? null);
+      if (result.ok) {
+        markSaved({ config: parsed.data, embedDraft });
+        // Unless something changed while it saved: that isn't saved yet.
+        setConfig((now) => (now === config ? parsed.data : now));
+      } else setError(result.error ?? null);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -454,7 +459,7 @@ export function WelcomeForm({
             {error}
           </p>
         )}
-        <SaveBar pending={pending} status={status} onSave={save} />
+        <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
       </div>
     </div>
   );

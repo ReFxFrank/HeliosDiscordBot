@@ -6,6 +6,7 @@ import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { saveInviteTrackingConfig } from '../lib/config-actions';
 import { ChannelSelect } from './ui/entity-select';
 import { Field, SaveBar, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 
 export function InviteTrackingForm({
   guildId,
@@ -19,12 +20,14 @@ export function InviteTrackingForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<InviteTrackingConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
   function save(): void {
     startTransition(async () => {
       const result = await saveInviteTrackingConfig(guildId, config);
+      if (result.ok) markSaved(config);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -50,7 +53,7 @@ export function InviteTrackingForm({
         The bot needs the <span className="font-mono">Manage Server</span> permission to read
         invites. Members check their own with <code className="font-mono">/invites count</code>.
       </p>
-      <SaveBar pending={pending} status={status} onSave={save} />
+      <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
     </div>
   );
 }

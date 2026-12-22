@@ -5,6 +5,7 @@ import type { AutoroleConfig } from '@refx/shared';
 import type { RoleOption } from '../lib/discord-guild';
 import { saveAutoroleConfig } from '../lib/config-actions';
 import { Field, SaveBar, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { RoleSelect } from './ui/entity-select';
 
 export function AutoroleForm({
@@ -17,6 +18,7 @@ export function AutoroleForm({
   roles: RoleOption[];
 }) {
   const [config, setConfig] = useState<AutoroleConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
@@ -28,6 +30,7 @@ export function AutoroleForm({
   function save(): void {
     startTransition(async () => {
       const result = await saveAutoroleConfig(guildId, config);
+      if (result.ok) markSaved(config);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -52,7 +55,7 @@ export function AutoroleForm({
         />
       </Field>
 
-      <SaveBar pending={pending} status={status} onSave={save} />
+      <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
     </div>
   );
 }

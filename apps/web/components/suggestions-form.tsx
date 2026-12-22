@@ -5,6 +5,7 @@ import type { SuggestionsConfig } from '@refx/shared';
 import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { saveSuggestionsConfig } from '../lib/config-actions';
 import { Field, SaveBar, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 
 export function SuggestionsForm({
@@ -19,6 +20,7 @@ export function SuggestionsForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<SuggestionsConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
@@ -30,6 +32,7 @@ export function SuggestionsForm({
   function save(): void {
     startTransition(async () => {
       const result = await saveSuggestionsConfig(guildId, config);
+      if (result.ok) markSaved(config);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -61,7 +64,7 @@ export function SuggestionsForm({
         />
         Hide the author on the public suggestion
       </label>
-      <SaveBar pending={pending} status={status} onSave={save} />
+      <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { Switch } from './ui/switch';
 import { SettingsSection } from './ui/settings-section';
 import { TokenListInput } from './ui/token-list-input';
 import { Field, SaveBar, inputClass, monoInputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 
 /** IANA zones for the timezone suggestions (empty on very old browsers). */
 function timeZones(): string[] {
@@ -59,6 +60,7 @@ export function FivemForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<FivemConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -94,8 +96,11 @@ export function FivemForm({
     }
     startTransition(async () => {
       const result = await saveFivemConfig(guildId, parsed.data);
-      if (result.ok) setConfig(parsed.data);
-      else setError(result.error ?? null);
+      if (result.ok) {
+        markSaved(parsed.data);
+        // Unless something changed while it saved: that isn't saved yet.
+        setConfig((now) => (now === config ? parsed.data : now));
+      } else setError(result.error ?? null);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -381,7 +386,7 @@ export function FivemForm({
 
       <div className="flex flex-col gap-2 pt-1">
         {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
-        <SaveBar pending={pending} status={status} onSave={save} />
+        <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
       </div>
     </div>
   );

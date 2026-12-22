@@ -26,6 +26,7 @@ import {
 } from '../../lib/twitch-chat-actions';
 import { GlassCard } from '../ui/glass-card';
 import { Field, monoInputClass } from '../ui/form';
+import { useUnsaved } from '../ui/unsaved';
 import { Switch } from '../ui/switch';
 import { buttonClass } from '../ui/button';
 import { useDashboardPath } from '../dashboard-links';
@@ -73,6 +74,7 @@ export function TwitchOverview({
   const router = useRouter();
   const [status, setStatus] = useState<TwitchChatStatus | null>(null);
   const [channelText, setChannelText] = useState(channel ?? '');
+  const [, markChannelSaved] = useUnsaved(channelText.trim());
   const [channelMessage, setChannelMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -119,6 +121,7 @@ export function TwitchOverview({
   const saveChannel = () =>
     startTransition(async () => {
       const result = await saveTwitchSection(guildId, 'channel', channelText.trim() || null);
+      if (result.ok) markChannelSaved(channelText.trim());
       setChannelMessage(result.ok ? 'Saved.' : (result.error ?? 'Could not save.'));
       router.refresh();
     });

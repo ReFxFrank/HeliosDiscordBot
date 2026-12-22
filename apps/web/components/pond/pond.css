@@ -1605,6 +1605,46 @@ select.n-input {
   position: relative;
   bottom: auto;
 }
+/* "Leave without saving?" (components/ui/unsaved.tsx) */
+.n-leave {
+  width: min(420px, calc(100vw - 32px));
+  max-width: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: var(--text-2);
+}
+.n-leave::backdrop {
+  background: rgba(6, 7, 8, 0.74);
+}
+.n-leave > div {
+  position: relative;
+  padding: 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--elevated);
+}
+.n-leave .art-peek {
+  position: absolute;
+  right: 30px;
+  bottom: calc(100% - 3px);
+}
+.n-leave p {
+  margin-top: 6px;
+  line-height: 1.5;
+}
+.n-leave > div > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+.n-leave .n-btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
 /* On a phone the sentence has a row of its own and the two buttons share the next one. */
 @media (max-width: 560px) {
   .n-save {

@@ -6,6 +6,7 @@ import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { saveBirthdaysConfig } from '../lib/config-actions';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 
 export function BirthdaysForm({
   guildId,
@@ -19,6 +20,7 @@ export function BirthdaysForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<BirthdaysConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
@@ -30,6 +32,7 @@ export function BirthdaysForm({
   function save(): void {
     startTransition(async () => {
       const result = await saveBirthdaysConfig(guildId, config);
+      if (result.ok) markSaved(config);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -76,7 +79,7 @@ export function BirthdaysForm({
           }
         />
       </Field>
-      <SaveBar pending={pending} status={status} onSave={save} />
+      <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
     </div>
   );
 }

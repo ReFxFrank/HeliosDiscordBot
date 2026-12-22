@@ -19,6 +19,7 @@ import { Field, SaveBar, inputClass, type SaveStatus } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { buttonClass } from '../ui/button';
 import { PageHeader as BasePageHeader } from '../ui/page-header';
+import { useUnsavedGuard } from '../ui/unsaved';
 
 /** Shared building blocks for the Twitch dashboard pages. */
 
@@ -384,13 +385,14 @@ export function useSection<S extends TwitchSection>(
   };
 
   const changed = value !== stored && JSON.stringify(value) !== JSON.stringify(stored);
+  useUnsavedGuard(changed);
   const bar = (
     <div
       className="flex flex-col gap-2 pt-1"
       data-rest={!changed && status === 'idle' && !pending ? '' : undefined}
     >
       {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
-      <SaveBar pending={pending} status={status} onSave={save} />
+      <SaveBar pending={pending} status={status} unsaved={changed} onSave={save} />
     </div>
   );
 

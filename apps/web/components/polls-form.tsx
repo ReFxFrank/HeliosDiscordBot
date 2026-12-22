@@ -6,11 +6,13 @@ import type { PollsConfig } from '@refx/shared';
 import { savePollsConfig } from '../lib/config-actions';
 import { SettingsSection } from './ui/settings-section';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 export function PollsForm({ guildId, initial }: { guildId: string; initial: PollsConfig }) {
   const [config, setConfig] = useState<PollsConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
@@ -25,7 +27,11 @@ export function PollsForm({ guildId, initial }: { guildId: string; initial: Poll
       if (color && !color.startsWith('#')) color = `#${color}`;
       const payload: PollsConfig = { ...config, color };
       const result = await savePollsConfig(guildId, payload);
-      if (result.ok) setConfig(payload);
+      if (result.ok) {
+        markSaved(payload);
+        // Unless something changed while it saved: that isn't saved yet.
+        setConfig((now) => (now === config ? payload : now));
+      }
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -81,7 +87,7 @@ export function PollsForm({ guildId, initial }: { guildId: string; initial: Poll
       </SettingsSection>
 
       <div className="pt-1">
-        <SaveBar pending={pending} status={status} onSave={save} />
+        <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
       </div>
     </div>
   );

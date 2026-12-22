@@ -23,6 +23,7 @@ import { GlassCard } from './ui/glass-card';
 import { Badge } from './ui/badge';
 import { EmptyState } from './ui/empty-state';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 
 export interface SocialAlertSummary {
   id: string;
@@ -63,6 +64,7 @@ export function SocialAlerts({
   moduleEnabled: boolean;
 }) {
   const [form, setForm] = useState(emptyForm);
+  const [unsaved, markSaved] = useUnsaved(form);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState('');
@@ -79,7 +81,7 @@ export function SocialAlerts({
 
   function startEdit(alert: SocialAlertSummary): void {
     setEditingId(alert.id);
-    setForm({
+    const opened = {
       platform: alert.platform,
       target: alert.target,
       channelId: alert.channelId,
@@ -87,7 +89,9 @@ export function SocialAlerts({
       message: alert.message ?? '',
       liveRoleId: alert.liveRoleId ?? '',
       liveUserId: alert.liveUserId ?? '',
-    });
+    };
+    setForm(opened);
+    markSaved(opened);
     setError(null);
     setStatus('idle');
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -96,6 +100,7 @@ export function SocialAlerts({
   function cancelEdit(): void {
     setEditingId(null);
     setForm(emptyForm);
+    markSaved(emptyForm);
     setError(null);
     setStatus('idle');
   }
@@ -123,7 +128,9 @@ export function SocialAlerts({
         : await createSocialSubscription(guildId, candidate);
       if (result.ok) {
         setEditingId(null);
-        setForm((f) => ({ ...emptyForm, platform: f.platform, channelId: f.channelId }));
+        const next = { ...emptyForm, platform: form.platform, channelId: form.channelId };
+        setForm(next);
+        markSaved(next);
         setError(null);
         setSavedMessage(
           id
@@ -285,6 +292,7 @@ export function SocialAlerts({
             <SaveBar
               pending={pending}
               status={status}
+              unsaved={unsaved}
               onSave={save}
               label={editing ? 'Save changes' : 'Add alert'}
               savedMessage={savedMessage}
@@ -295,7 +303,10 @@ export function SocialAlerts({
 
       {alerts.length === 0 ? (
         <GlassCard>
-          <EmptyState title="No alerts yet" description="Add one above to start posting in a channel." />
+          <EmptyState
+            title="No alerts yet"
+            description="Add one above to start posting in a channel."
+          />
         </GlassCard>
       ) : (
         <GlassCard className="divide-y divide-[var(--color-line-soft)] p-0">
@@ -307,7 +318,9 @@ export function SocialAlerts({
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-[var(--color-fg)]">
                   {SOCIAL_PLATFORM_LABELS[alert.platform] ?? alert.platform}
-                  <span className="ml-2 font-mono text-[var(--color-fg-muted)]">{alert.target}</span>
+                  <span className="ml-2 font-mono text-[var(--color-fg-muted)]">
+                    {alert.target}
+                  </span>
                   {alert.live ? (
                     <Badge tone="danger" dot className="ml-2">
                       Live

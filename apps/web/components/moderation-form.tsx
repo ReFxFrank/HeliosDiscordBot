@@ -15,6 +15,7 @@ import { buttonClass } from './ui/button';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import './discord/modules.css';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 
 const ACTION_LABELS: Record<EscalationAction, string> = {
   timeout: 'Time out',
@@ -93,6 +94,7 @@ export function ModerationForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<ModerationConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
@@ -134,7 +136,11 @@ export function ModerationForm({
         escalation: [...config.escalation].sort((a, b) => a.threshold - b.threshold),
       };
       const result = await saveModerationConfig(guildId, payload);
-      if (result.ok) setConfig(payload);
+      if (result.ok) {
+        markSaved(payload);
+        // Unless something changed while it saved: that isn't saved yet.
+        setConfig((now) => (now === config ? payload : now));
+      }
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -358,7 +364,7 @@ export function ModerationForm({
         </div>
       </div>
 
-      <SaveBar pending={pending} status={status} onSave={save} />
+      <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
     </div>
   );
 }

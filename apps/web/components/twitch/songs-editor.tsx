@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { SkipForward, Trash2 } from 'lucide-react';
 import type { TwitchChatConfig } from '@refx/shared';
@@ -11,7 +11,11 @@ import { Art } from '../pond/art';
 import { OverlayLinkField } from './overlay-link-field';
 import { CopyField, NumberInput, PermissionSelect, ToggleRow, useSection } from './ui';
 import { buttonClass } from '../ui/button';
+import { noRepeat, useSwapGuard } from './use-swap-guard';
 import './songs.css';
+
+/** How often an open page asks what is playing. */
+const SONGS_REFRESH_MS = 5000;
 
 export interface SongItem {
   id: string;
@@ -110,18 +114,39 @@ export function SongsEditor({
   const { value: songs, update, bar } = useSection(guildId, 'songs', config.songs);
   const [vol, setVol] = useState(volume);
   const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const act = (action: 'remove' | 'skip' | 'clear' | 'volume', value?: string | number) =>
     startTransition(async () => {
-      await songQueueAction(guildId, action, value);
+      try {
+        const result = await songQueueAction(guildId, action, value);
+        setError(result.ok ? null : (result.error ?? 'Something went wrong.'));
+      } catch {
+        setError('Couldn’t reach the dashboard. Try again in a moment.');
+      }
       router.refresh();
     });
+  const nowMoved = useSwapGuard(playing ? [playing] : []);
+  const queueMoved = useSwapGuard(queue);
+
+  // Songs start and end by themselves: keep the desk current while it is open.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') router.refresh();
+    }, SONGS_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [router]);
 
   const next = queue[0] ?? null;
   const total = queue.reduce((sum, song) => sum + song.durationSeconds, 0);
   const sendVolume = () => act('volume', vol);
 
   return (
-    <div className="pg-songs">
+    <div className="pg-songs" onKeyDown={noRepeat}>
+      {error && (
+        <p className="text-sm text-[var(--color-danger)]" role="alert">
+          {error}
+        </p>
+      )}
       <section className="booth" data-in="rise" aria-label="Now playing">
         <span className="dj" aria-hidden="true">
           <Art n="frog" wear="headphones" />
@@ -149,7 +174,7 @@ export function SongsEditor({
               type="button"
               className="skip"
               disabled={pending || !playing}
-              onClick={() => act('skip')}
+              onClick={(e) => playing && !nowMoved(e.detail) && act('skip', playing.id)}
             >
               <SkipForward className="h-5 w-5" aria-hidden /> Skip
             </button>
@@ -196,7 +221,7 @@ export function SongsEditor({
                   type="button"
                   aria-label="Remove"
                   disabled={pending}
-                  onClick={() => act('remove', song.id)}
+                  onClick={(e) => !queueMoved(e.detail) && act('remove', song.id)}
                   className="bin"
                 >
                   <Trash2 className="h-4 w-4" />

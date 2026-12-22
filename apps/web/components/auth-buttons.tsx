@@ -38,6 +38,8 @@ export function SignOutButton({ compact = false }: { compact?: boolean } = {}) {
       // Never flex-shrinks: in tight headers the server switcher truncates
       // instead — a squeezed form makes the button overflow onto neighbors.
       className="shrink-0"
+      // Unsaved changes: LeaveGuard asks first.
+      data-leaves=""
       action={async () => {
         'use server';
         await signOut({ redirectTo: '/servers' });

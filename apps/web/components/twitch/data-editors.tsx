@@ -24,6 +24,7 @@ import {
 } from '../../lib/twitch-chat-actions';
 import { defaultCounterLabel } from '../../lib/counter-overlay';
 import { Field, inputClass, monoInputClass } from '../ui/form';
+import { useUnsavedGuard } from '../ui/unsaved';
 import { Switch } from '../ui/switch';
 import { PermissionSelect, useSection } from './ui';
 import { OverlayLinkReset } from './overlay-link-field';
@@ -72,6 +73,10 @@ export function QuotesEditor({
   const [turn, setTurn] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const written = quotes.find((quote) => quote.number === editing);
+  useUnsavedGuard(
+    editing !== null && (text !== (written?.text ?? '') || game !== (written?.game ?? '')),
+  );
   /** The button that opened the writing desk gets the focus back. */
   const opener = useRef<HTMLElement | null>(null);
 

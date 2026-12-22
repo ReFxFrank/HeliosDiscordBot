@@ -13,6 +13,7 @@ import {
 } from '@refx/shared';
 import { saveTwitchSections, type TwitchSectionValues } from '../../lib/twitch-chat-actions';
 import { Field, SaveBar, inputClass, type SaveStatus, SaveDock } from '../ui/form';
+import { useUnsavedGuard } from '../ui/unsaved';
 import { Switch } from '../ui/switch';
 import { CheckInEditor, checkInProblem } from './check-in-editor';
 import { CopyField, NumberInput } from './ui';
@@ -204,6 +205,7 @@ export function PointsEditor({
         : checkInDirty
           ? 'Unsaved check-in changes.'
           : null;
+  useUnsavedGuard(Boolean(unsaved));
 
   const save = () => {
     const own = pointsProblem(points) ?? checkInProblem(checkIn);

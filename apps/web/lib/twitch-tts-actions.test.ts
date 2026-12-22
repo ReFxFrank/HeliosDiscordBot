@@ -36,8 +36,8 @@ vi.mock('@refx/database', () => ({
     twitchTtsMessage: {
       findFirst: async ({ where }: { where: { id: string; guildId: string } }) =>
         fake.rows.find((r) => r.id === where.id && r.guildId === where.guildId) ?? null,
-      updateMany: async ({ where, data }: { where: { id: string; guildId: string; status: string }; data: { status: string } }) => {
-        const row = fake.rows.find((r) => r.id === where.id && r.guildId === where.guildId && r.status === where.status);
+      updateMany: async ({ where, data }: { where: { id: string; guildId: string; status: string | { in: string[] } }; data: { status: string } }) => {
+        const row = fake.rows.find((r) => r.id === where.id && r.guildId === where.guildId && (typeof where.status === 'string' ? r.status === where.status : where.status.in.includes(r.status)));
         if (row) row.status = data.status;
         return { count: row ? 1 : 0 };
       },
@@ -92,5 +92,36 @@ describe('ttsQueueAction approve / reject', () => {
 
   it('needs a message to approve', async () => {
     expect(await ttsQueueAction(GUILD, 'approve')).toEqual({ ok: false, error: 'Pick a message.' });
+  });
+});
+
+describe('skip', () => {
+  const NEXT = '1a6b2a8e-5d7c-4b1e-9a3f-2c8d1e6b7a91';
+  const playing = (id: string, status: string) => ({
+    id,
+    guildId: GUILD,
+    status,
+    userLogin: 'frogfan',
+    userId: '42',
+    text: 'hello pond',
+  });
+
+  it('skips the message it was pressed for, and a second press leaves the next one alone', async () => {
+    fake.rows = [playing(ID, 'playing'), playing(NEXT, 'queued')];
+    expect(await ttsQueueAction(GUILD, 'skip', ID)).toEqual({ ok: true });
+    // The overlay has moved on by the time the second press lands.
+    fake.rows[1]!.status = 'playing';
+    expect(await ttsQueueAction(GUILD, 'skip', ID)).toEqual({
+      ok: false,
+      error: 'That message already finished, so nothing was skipped.',
+    });
+    expect(fake.rows.map((row) => row.status)).toEqual(['skipped', 'playing']);
+    expect(fake.logs).toHaveLength(1);
+  });
+
+  it('never skips without knowing which message', async () => {
+    fake.rows = [playing(ID, 'playing')];
+    expect((await ttsQueueAction(GUILD, 'skip')).ok).toBe(false);
+    expect(fake.rows[0]!.status).toBe('playing');
   });
 });

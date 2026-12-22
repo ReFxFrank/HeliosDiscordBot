@@ -260,7 +260,7 @@ describe('the raid party', () => {
 });
 
 describe('streamAlertsControl', () => {
-  it('pushes skip and clear without the throttle', async () => {
+  it('pushes skip and clear without the test throttle', async () => {
     openOverlay();
     expect(await actions.streamAlertsControl(GUILD, 'skip')).toEqual({ ok: true });
     expect(await actions.streamAlertsControl(GUILD, 'clear')).toEqual({ ok: true });
@@ -269,6 +269,18 @@ describe('streamAlertsControl', () => {
       'clear',
     ]);
     expect((await actions.streamAlertsControl(GUILD, 'stop-party' as never)).ok).toBe(false);
+  });
+
+  it('counts a double tap on Skip once, so the next alert still plays', async () => {
+    openOverlay();
+    expect(await actions.streamAlertsControl(GUILD, 'skip')).toEqual({ ok: true });
+    expect(await actions.streamAlertsControl(GUILD, 'skip')).toEqual({ ok: true });
+    expect(events()).toHaveLength(1);
+    expect(ttls.get(`twitchalerts:skip:${GUILD}`)).toEqual(['PX', 1000, 'NX']);
+    // A moment later it is a new press.
+    strings.delete(`twitchalerts:skip:${GUILD}`);
+    await actions.streamAlertsControl(GUILD, 'skip');
+    expect(events()).toHaveLength(2);
   });
 });
 

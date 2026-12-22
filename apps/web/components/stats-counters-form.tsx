@@ -14,6 +14,7 @@ import { saveStatsCountersConfig } from '../lib/config-actions';
 import { ChannelSelect } from './ui/entity-select';
 import { buttonClass } from './ui/button';
 import { Field, SaveBar, inputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 
 const blank: StatCounter = { channelId: '', type: 'members', template: '{count} members' };
 
@@ -27,6 +28,7 @@ export function StatsCountersForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<StatsCountersConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
 
@@ -55,6 +57,7 @@ export function StatsCountersForm({
         counters: config.counters.filter((c) => c.channelId.trim()),
       };
       const result = await saveStatsCountersConfig(guildId, cleaned);
+      if (result.ok) markSaved(config);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -131,7 +134,13 @@ export function StatsCountersForm({
         />
       </Field>
 
-      <SaveBar pending={pending} status={status} onSave={save} savedMessage="Saved — refreshing." />
+      <SaveBar
+        pending={pending}
+        status={status}
+        unsaved={unsaved}
+        onSave={save}
+        savedMessage="Saved — refreshing."
+      />
     </div>
   );
 }

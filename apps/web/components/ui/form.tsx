@@ -42,6 +42,7 @@ export function SaveDock({ children }: { children: ReactNode }) {
 export function SaveBar({
   pending,
   status,
+  unsaved = false,
   onSave,
   savedMessage = 'Saved — live on the bot.',
   label = 'Save changes',
@@ -49,6 +50,8 @@ export function SaveBar({
 }: {
   pending: boolean;
   status: SaveStatus;
+  /** The page has changes the server doesn’t (see useUnsaved). */
+  unsaved?: boolean;
   onSave: () => void;
   savedMessage?: string;
   label?: string;
@@ -60,7 +63,10 @@ export function SaveBar({
       <button type="button" onClick={onSave} disabled={pending} className={buttonClass('primary')}>
         {pending ? 'Saving…' : label}
       </button>
-      {status === 'saved' && (
+      {unsaved && !pending && status !== 'error' && (
+        <span className="text-sm text-[var(--color-warning)]">Not saved yet.</span>
+      )}
+      {status === 'saved' && !unsaved && (
         <span role="status" data-in="pop" className="n-badge is-good min-h-[30px] px-3 text-sm">
           {savedMessage}
         </span>

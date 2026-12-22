@@ -147,6 +147,8 @@ export function TtsQueue({
     });
 
   const moved = useSwapGuard(pending);
+  const nowMoved = useSwapGuard(playing ? [playing] : []);
+  const queueMoved = useSwapGuard(queued);
   const review = (action: 'approve' | 'reject', id: string, clicks: number) => {
     if (!moved(clicks)) act(action, id);
   };
@@ -269,7 +271,7 @@ export function TtsQueue({
           <button
             type="button"
             disabled={busy || !playing}
-            onClick={() => act('skip')}
+            onClick={(e) => playing && !nowMoved(e.detail) && act('skip', playing.id)}
             className={buttonClass('secondary', 'md')}
           >
             <SkipForward className="h-4 w-4" /> Skip
@@ -336,7 +338,7 @@ export function TtsQueue({
                   aria-label={`Skip ${item.userName}’s message`}
                   title="Skip (refunds it)"
                   disabled={busy}
-                  onClick={() => act('skip', item.id)}
+                  onClick={(e) => !queueMoved(e.detail) && act('skip', item.id)}
                 >
                   <X className="h-4 w-4" />
                 </button>

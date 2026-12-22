@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '@refx/database';
 import {
   STREAM_ALERTS_NOT_OPEN_NOTE,
+  STREAM_ALERTS_SKIP_THROTTLE_MS,
   STREAM_ALERTS_TEST_THROTTLE_MS,
   STREAM_ALERT_EVENTS,
   STREAM_ALERT_ID,
@@ -19,6 +20,7 @@ import {
   streamAlertVar,
   streamAlertVars,
   streamAlertsOverlayKey,
+  streamAlertsSkipKey,
   streamAlertsTestKey,
   streamGoalCounterKey,
   streamGoalWindow,
@@ -119,6 +121,18 @@ async function takeThrottle(guildId: string): Promise<boolean> {
     '1',
     'PX',
     STREAM_ALERTS_TEST_THROTTLE_MS,
+    'NX',
+  );
+  return free === 'OK';
+}
+
+/** One Skip counts for a moment; false when one was just sent. */
+async function takeSkip(guildId: string): Promise<boolean> {
+  const free = await getRedis().set(
+    streamAlertsSkipKey(guildId),
+    '1',
+    'PX',
+    STREAM_ALERTS_SKIP_THROTTLE_MS,
     'NX',
   );
   return free === 'OK';
@@ -361,6 +375,8 @@ export async function streamAlertsControl(
   await guard(guildId);
   if (action !== 'skip' && action !== 'clear') return { ok: false, error: 'Unknown action.' };
   try {
+    // The second tap of a double tap would skip the next alert too.
+    if (action === 'skip' && !(await takeSkip(guildId))) return sentResult(guildId);
     await pushStreamAlertEvent(getRedis(), guildId, {
       type: 'control',
       id: `${action}-${randomUUID()}`,

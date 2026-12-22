@@ -13,6 +13,7 @@ import type { ChannelOption, RoleOption } from '../lib/discord-guild';
 import { saveAutomodConfig } from '../lib/config-actions';
 import { liftLockdown, lockdownNow } from '../lib/lockdown-actions';
 import { Field, SaveBar, inputClass, monoInputClass, type SaveStatus } from './ui/form';
+import { useUnsaved } from './ui/unsaved';
 import { ChannelSelect, RoleSelect } from './ui/entity-select';
 import { TokenListInput } from './ui/token-list-input';
 import { Switch } from './ui/switch';
@@ -46,6 +47,7 @@ export function AutomodForm({
   channels: ChannelOption[];
 }) {
   const [config, setConfig] = useState<AutomodConfig>(initial);
+  const [unsaved, markSaved] = useUnsaved(config);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [pending, startTransition] = useTransition();
   const [lockMsg, setLockMsg] = useState<string | null>(null);
@@ -104,6 +106,7 @@ export function AutomodForm({
   function save(): void {
     startTransition(async () => {
       const result = await saveAutomodConfig(guildId, config);
+      if (result.ok) markSaved(config);
       setStatus(result.ok ? 'saved' : 'error');
     });
   }
@@ -623,7 +626,7 @@ export function AutomodForm({
         sidebar.
       </p>
 
-      <SaveBar pending={pending} status={status} onSave={save} />
+      <SaveBar pending={pending} status={status} unsaved={unsaved} onSave={save} />
     </div>
   );
 }
