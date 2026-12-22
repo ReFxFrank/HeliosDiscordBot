@@ -10,7 +10,7 @@ import {
   type DeckLive,
   type DeckPressResult,
 } from '../../../lib/frog-deck';
-import { useDeckPresses } from '../../pond/deck-screen/use-deck-presses';
+import { ignoreHeldKey, useDeckPresses } from '../../pond/deck-screen/use-deck-presses';
 import { fredoka } from '../../pond/fredoka';
 import { Blossom, Frog } from '../leaderboard/art';
 import { nunito } from '../public-theme';
@@ -199,6 +199,7 @@ export function DeckPanel({
                         '--fd-ink': colors.ink,
                       } as CSSProperties
                     }
+                    onKeyDown={ignoreHeldKey}
                     onClick={() => {
                       if (editing) onEdit?.(index);
                       else void press(button);
@@ -255,7 +256,7 @@ export function DeckPanel({
         )}
 
         <div className="fd-toasts" role="status" aria-live="polite">
-          {notes.map((item) => (
+          {notes.slice(-3).map((item) => (
             <p key={item.key} className="fd-toast" data-tone={item.tone}>
               {item.text}
             </p>

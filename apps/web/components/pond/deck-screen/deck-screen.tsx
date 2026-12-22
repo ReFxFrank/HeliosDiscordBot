@@ -49,8 +49,8 @@ export function DeckScreen({
   const note = latestNote(notes);
   const waiting = buttons.find((button) => button.id === armed);
   const told = waiting
-    ? { tone: 'warn', text: armedWords(waiting, 'your').frog }
-    : note && { tone: note.tone, text: note.text };
+    ? { key: `arm-${waiting.id}`, tone: 'warn', text: armedWords(waiting, 'your').frog }
+    : note && { key: note.turn, tone: note.tone, text: note.text };
 
   const mood = (() => {
     if (waiting) return 'wow';
@@ -151,7 +151,7 @@ export function DeckScreen({
           <div className="dk-says" role="status">
             {told && (
               <p
-                key={told.text}
+                key={told.key}
                 className="say"
                 data-tone={told.tone}
                 data-long={told.text.length > 60 ? 'true' : undefined}

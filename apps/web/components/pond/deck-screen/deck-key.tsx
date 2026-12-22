@@ -7,7 +7,7 @@ import { DECK_ARM_MS, deckButtonState, type DeckLive } from '../../../lib/frog-d
 import { DECK_ICON_COMPONENTS } from '../../twitch/deck/deck-art';
 import { deckButtonColors } from '../../twitch/deck/deck-form';
 import { pond } from '../pond';
-import type { DeckNote, DeckTone } from './use-deck-presses';
+import { ignoreHeldKey, type DeckNote, type DeckTone } from './use-deck-presses';
 import './deck-key.css';
 
 /**
@@ -174,7 +174,7 @@ export function DeckKeys({
           live={live}
           armed={armed === button.id}
           busy={busy.has(button.id)}
-          mark={notes.findLast((note) => note.buttonId === button.id)?.tone ?? null}
+          mark={notes.find((note) => note.buttonId === button.id)?.tone ?? null}
           onPress={onPress}
         />
       ))}
@@ -224,6 +224,7 @@ function DeckKey({
               ? styles({ '--arm': `${DECK_ARM_MS}ms` })
               : styles({ '--k': colors.face, '--k2': colors.edge, '--ki': colors.ink })
           }
+          onKeyDown={ignoreHeldKey}
           onClick={(event) => {
             thump(event.currentTarget.parentElement);
             onPress(button);
@@ -250,7 +251,9 @@ function DeckKey({
               {icon}
             </span>
           )}
-          <b>{ask ?? button.label}</b>
+          <b>{button.label}</b>
+          {/* Over the label, which keeps its place: a key that grew would push the others along. */}
+          {ask && <span className="ask">{ask}</span>}
           {ask && <span className="drain" aria-hidden />}
         </button>
         {badge && !ask && (

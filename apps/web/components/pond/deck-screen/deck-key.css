@@ -123,9 +123,17 @@
     --k2: #8c2a20;
     --ki: #fff;
   }
-  .keys .key[data-arm] > b {
-    -webkit-line-clamp: 3;
-    overflow-wrap: break-word;
+  .keys .key[data-arm] > :is(b, .ki) {
+    visibility: hidden;
+  }
+  .keys .ask {
+    position: absolute;
+    inset: 4px 6px 15px;
+    display: grid;
+    place-content: center;
+    font-size: clamp(11.5px, 14cqi, 24px);
+    line-height: 1.12;
+    text-wrap: balance;
   }
   .keys .drain {
     position: absolute;

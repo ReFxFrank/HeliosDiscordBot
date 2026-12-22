@@ -31,8 +31,15 @@ export interface DeckNote {
   turn: number;
 }
 
+/** A second tap sooner than this is a bounce or a double click, not an answer. */
+const ARM_SETTLE_MS = 600;
 const NOTE_MS = 4_000;
 const showFor = (tone: DeckTone) => (tone === 'bad' ? NOTE_MS * 1.5 : NOTE_MS);
+
+/** For a key's onKeyDown: holding Enter must not count as the second tap. */
+export function ignoreHeldKey(event: { repeat: boolean; preventDefault: () => void }) {
+  if (event.repeat) event.preventDefault();
+}
 
 export function useDeckPresses(
   live: DeckLive | null,
@@ -43,6 +50,7 @@ export function useDeckPresses(
   const [notes, setNotes] = useState<DeckNote[]>([]);
   const waiting = useRef(new Map<string, { key: number; until: number }>());
   const next = useRef(1);
+  const armedAt = useRef(0);
   const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const noteTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
@@ -62,7 +70,11 @@ export function useDeckPresses(
   const say = useCallback(
     (tone: DeckTone, text: string, buttonId: string | null = null): number => {
       const key = next.current++;
-      setNotes((list) => [...list.slice(-2), { key, tone, text, buttonId, turn: key }]);
+      // One note per button, so no press goes unanswered.
+      setNotes((list) => [
+        ...list.filter((note) => note.buttonId !== buttonId),
+        { key, tone, text, buttonId, turn: key },
+      ]);
       dismissLater(key, showFor(tone));
       return key;
     },
@@ -103,6 +115,7 @@ export function useDeckPresses(
 
   const arm = (id: string | null) => {
     clearTimeout(armTimer.current);
+    armedAt.current = Date.now();
     setArmed(id);
     if (id) armTimer.current = setTimeout(() => setArmed(null), DECK_ARM_MS);
   };
@@ -114,6 +127,7 @@ export function useDeckPresses(
       arm(button.id);
       return;
     }
+    if (confirmable && Date.now() - armedAt.current < ARM_SETTLE_MS) return;
     arm(null);
     setBusy((set) => new Set(set).add(button.id));
     let result: DeckPressResult;

@@ -41,8 +41,8 @@ export function ModDeck({
   const note = latestNote(notes);
   const waiting = buttons.find((button) => button.id === armed);
   const told = waiting
-    ? { tone: 'warn', text: armedWords(waiting, 'the').frog }
-    : note && { tone: note.tone, text: note.text };
+    ? { key: `arm-${waiting.id}`, tone: 'warn', text: armedWords(waiting, 'the').frog }
+    : note && { key: note.turn, tone: note.tone, text: note.text };
   const face: FrogFace =
     waiting || !note
       ? null
@@ -197,7 +197,7 @@ export function ModDeck({
                 void press(button);
               }}
             >
-              <li className="rest lastly">
+              <li className="rest lastly" data-asks={waiting ? 'true' : undefined}>
                 <p data-off={told ? 'true' : undefined}>
                   {live.overlay
                     ? 'Tap a button. The frog tells you here how it went.'
@@ -205,7 +205,7 @@ export function ModDeck({
                 </p>
                 <div role="status">
                   {told && (
-                    <p key={told.text} className="say" data-tone={told.tone} data-in="pop">
+                    <p key={told.key} className="say" data-tone={told.tone} data-in="pop">
                       {told.text}
                     </p>
                   )}
