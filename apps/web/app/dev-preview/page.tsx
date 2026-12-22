@@ -78,6 +78,15 @@ export default async function DevPreviewPage({
       guilds={GUILDS}
       globallyOff={new Set()}
       mode={twitch ? 'twitch' : 'discord'}
+      status={{
+        chat: { on: true },
+        liveSince: Date.now() - 7_384_000,
+        live: true,
+        obs: { on: true, text: 'OBS' },
+        vts: { on: false, text: 'VTube Studio is closed' },
+        waiting: { tts: 2, orders: 3 },
+      }}
+      user={{ name: 'thesleepyfroggo', image: null }}
       activeHref={twitch ? `/servers/${GUILD_ID}/twitch` : `/servers/${GUILD_ID}`}
     >
       <div className="flex flex-col gap-12">
@@ -150,10 +159,16 @@ export default async function DevPreviewPage({
                 </div>
                 <h3 className="pt-2 text-sm font-semibold text-[var(--color-fg)]">Text</h3>
                 <div className="flex flex-col gap-1">
-                  <p className="text-sm text-[var(--color-fg)]">Primary text: headings and values</p>
+                  <p className="text-sm text-[var(--color-fg)]">
+                    Primary text: headings and values
+                  </p>
                   <p className="text-sm text-[var(--color-fg-secondary)]">Secondary: body copy</p>
-                  <p className="text-sm text-[var(--color-fg-muted)]">Muted: descriptions, labels</p>
-                  <p className="text-xs text-[var(--color-fg-subtle)]">Subtle: meta and timestamps</p>
+                  <p className="text-sm text-[var(--color-fg-muted)]">
+                    Muted: descriptions, labels
+                  </p>
+                  <p className="text-xs text-[var(--color-fg-subtle)]">
+                    Subtle: meta and timestamps
+                  </p>
                   <p className="text-sm text-[var(--color-accent)]">Accent: links and highlights</p>
                 </div>
                 <h3 className="pt-2 text-sm font-semibold text-[var(--color-fg)]">Marks</h3>

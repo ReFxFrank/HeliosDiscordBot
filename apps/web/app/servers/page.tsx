@@ -9,10 +9,13 @@ import { guildIconUrl, type ManageableGuild } from '../../lib/discord';
 import { botInviteUrl } from '../../lib/invite';
 import { LoginButton } from '../../components/auth-buttons';
 import { GlassCard } from '../../components/ui/glass-card';
-import { BrandMark } from '../../components/ui/brand-mark';
+import { NightPage } from '../../components/dash/night-page';
+import { SignInPage } from '../../components/dash/sign-in';
+import { BrandIcon } from '../../components/pond/brand-icon';
 import { PageHeader } from '../../components/ui/page-header';
 import { EmptyState } from '../../components/ui/empty-state';
 import { buttonClass } from '../../components/ui/button';
+import { homepageChannel, siteOrigin } from '../../lib/homepage-env';
 import { dashboardHref, safeDashboardReturnPath } from '../../lib/dashboard-paths';
 
 export const dynamic = 'force-dynamic';
@@ -28,18 +31,17 @@ export default async function ServersPage({
   const returnTo = safeDashboardReturnPath(typeof next === 'string' ? next : null);
   const session = await auth();
   if (!session?.user?.id) {
+    const origin = siteOrigin();
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-6 px-6 text-center">
-        <BrandMark size={64} rounded="rounded-2xl" />
-        <div>
-          <p className="text-xs font-medium text-[var(--color-accent)]">
-            {BRAND.community}
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold text-[var(--color-fg)]">{BRAND.name} Dashboard</h1>
-          <p className="mt-2 text-sm text-[var(--color-fg-muted)]">Sign in with Discord to manage the bot.</p>
-        </div>
-        <LoginButton redirectTo={returnTo ?? undefined} />
-      </main>
+      <SignInPage
+        brand={BRAND.name}
+        site={homepageChannel() && origin ? new URL(origin).host : null}
+      >
+        <LoginButton redirectTo={returnTo ?? undefined} className="d-btn go">
+          <BrandIcon n="discord" size={26} />
+          Sign in with Discord
+        </LoginButton>
+      </SignInPage>
     );
   }
 
@@ -68,9 +70,8 @@ export default async function ServersPage({
   }
 
   return (
-    <main className="px-6 py-12">
+    <NightPage>
       <PageHeader
-        className="mb-8"
         title="Your servers"
         description="Servers where you have Manage Server."
         actions={
@@ -81,10 +82,10 @@ export default async function ServersPage({
       />
 
       {stale && (
-        <GlassCard className="mb-6 border-[var(--color-warning)]/35 p-4">
+        <GlassCard className="border-[var(--color-warning)]/35 p-4">
           <p className="text-sm text-[var(--color-warning)]">
-            We couldn&rsquo;t verify your servers with Discord just now — that click didn&rsquo;t go
-            through. Try again in a few seconds; if it keeps happening, sign out and back in.
+            We couldn&rsquo;t check your servers with Discord just now. Try again in a few seconds;
+            if it keeps happening, sign out and back in.
           </p>
         </GlassCard>
       )}
@@ -127,16 +128,14 @@ export default async function ServersPage({
           )}
         </div>
       )}
-    </main>
+    </NightPage>
   );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="mb-3 text-xs font-medium text-[var(--color-fg-subtle)]">
-        {title}
-      </h2>
+      <h2 className="n-h2 mb-3">{title}</h2>
       <div className="grid gap-3 sm:grid-cols-2">{children}</div>
     </section>
   );
@@ -168,7 +167,9 @@ function GuildRow({
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium text-[var(--color-fg)]">{guild.name}</p>
         {memberCount !== null && (
-          <p className="font-mono text-xs text-[var(--color-fg-subtle)]">{memberCount.toLocaleString()} members</p>
+          <p className="font-mono text-xs text-[var(--color-fg-subtle)]">
+            {memberCount.toLocaleString()} members
+          </p>
         )}
       </div>
       <span className="inline-flex items-center gap-1 text-sm font-medium text-[var(--color-accent)]">
@@ -184,6 +185,8 @@ function GuildRow({
       {inner}
     </a>
   ) : (
-    <Link href={href} prefetch={false}>{inner}</Link>
+    <Link href={href} prefetch={false}>
+      {inner}
+    </Link>
   );
 }

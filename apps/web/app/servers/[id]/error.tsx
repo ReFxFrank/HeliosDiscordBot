@@ -26,7 +26,7 @@ export default function GuildError({ error }: { error: Error; reset: () => void 
   }
   return (
     <Card className="mx-auto mt-10 flex max-w-md flex-col items-center p-8 text-center">
-      <FrogOnPad className="h-20 w-[120px]" />
+      <FrogOnPad awake />
       <h2 className="mt-4 text-lg font-semibold text-[var(--color-fg)]">This page needs a reload</h2>
       <p className="mt-1.5 text-sm text-[var(--color-fg-muted)]">
         The dashboard was probably updated while this page was open, or your access to this server

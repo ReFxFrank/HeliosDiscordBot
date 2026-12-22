@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { auth } from '../../auth';
+import { NightPage } from '../../components/dash/night-page';
 import { GlassCard } from '../../components/ui/glass-card';
 import { SignOutButton } from '../../components/auth-buttons';
 
@@ -11,18 +12,23 @@ export default async function AccountPage() {
   if (!session?.user?.id) redirect('/servers');
 
   return (
-    <main className="mx-auto max-w-md px-6 py-12">
-      <Link href="/servers" className="text-sm text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]">
+    <NightPage narrow>
+      <Link
+        href="/servers"
+        className="text-sm text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
+      >
         ← Back to servers
       </Link>
-      <h1 className="mt-4 text-2xl font-semibold text-[var(--color-fg)]">Account</h1>
-      <GlassCard className="mt-6 flex flex-col gap-4 p-5">
+      <h1 className="n-h1">Account</h1>
+      <GlassCard className="flex flex-col gap-4 p-5">
         <div className="flex items-center gap-3">
           {session.user.image ? (
             <img src={session.user.image} alt="" className="h-12 w-12 rounded-full" />
           ) : null}
           <div>
-            <p className="font-medium text-[var(--color-fg)]">{session.user.name ?? 'Discord user'}</p>
+            <p className="font-medium text-[var(--color-fg)]">
+              {session.user.name ?? 'Discord user'}
+            </p>
             <p className="font-mono text-xs text-[var(--color-fg-subtle)]">{session.user.id}</p>
           </div>
         </div>
@@ -33,6 +39,6 @@ export default async function AccountPage() {
         )}
         <SignOutButton />
       </GlassCard>
-    </main>
+    </NightPage>
   );
 }

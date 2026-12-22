@@ -4,24 +4,23 @@ import { cn } from '../../lib/utils';
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md';
 
+/*
+ * The pond's own button (n-btn in pond.css: a press gives, a ripple spreads).
+ * Its height is a utility here so the many callers that pass one still win.
+ */
 const BASE =
-  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-base)] disabled:pointer-events-none disabled:opacity-50';
+  'n-btn min-h-0 shrink-0 disabled:pointer-events-none disabled:opacity-60 aria-disabled:opacity-60';
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  // Green fill, white text (5.3:1).
-  primary:
-    'bg-[var(--color-accent-strong)] text-[var(--color-on-accent)] hover:bg-[var(--color-accent-strong-hover)]',
-  secondary:
-    'border border-[var(--color-line)] bg-[var(--color-surface-raised)] text-[var(--color-fg)] hover:border-[var(--color-line-strong)] hover:bg-[#232429]',
-  ghost:
-    'text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)]',
-  danger:
-    'border border-[var(--color-danger)]/35 bg-[var(--color-danger)]/10 text-[#ff9b9b] hover:bg-[var(--color-danger)]/18',
+  primary: 'n-btn-go',
+  secondary: '',
+  ghost: 'n-btn-ghost',
+  danger: 'n-btn-bad',
 };
 
 const SIZES: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs',
-  md: 'h-9 px-4 text-sm',
+  sm: 'n-btn-sm h-[34px] px-3',
+  md: 'h-[42px] px-4',
 };
 
 /**

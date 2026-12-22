@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
+import { Art } from '../pond/art';
 import { buttonClass } from './button';
 
 /**
- * Text inputs, selects and textareas: a sunken well with a 1px border that
- * turns accent green with a soft ring on focus.
+ * Text inputs, selects and textareas (n-input in pond.css): a sunken well that
+ * turns green with a soft ring on focus. Utilities after it win.
  */
-export const inputClass =
-  'w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-fg)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--color-fg-faint)] hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)] focus:ring-3 focus:ring-[var(--color-accent-soft)] disabled:cursor-not-allowed disabled:opacity-60';
+export const inputClass = 'n-input min-h-0 disabled:cursor-not-allowed disabled:opacity-60';
 export const monoInputClass = `${inputClass} font-mono`;
 
 export type SaveStatus = 'idle' | 'saved' | 'error';
@@ -29,6 +29,16 @@ export function Field({
   );
 }
 
+/** Holds a long page's save bar at the bottom of the window, a frog looking over it. */
+export function SaveDock({ children }: { children: ReactNode }) {
+  return (
+    <div className="n-save">
+      <Art n="peek" wear="glasses" w={74} />
+      {children}
+    </div>
+  );
+}
+
 export function SaveBar({
   pending,
   status,
@@ -47,19 +57,18 @@ export function SaveBar({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <button
-        type="button"
-        onClick={onSave}
-        disabled={pending}
-        className={buttonClass('primary')}
-      >
+      <button type="button" onClick={onSave} disabled={pending} className={buttonClass('primary')}>
         {pending ? 'Saving…' : label}
       </button>
       {status === 'saved' && (
-        <span className="text-sm text-[var(--color-success)]">{savedMessage}</span>
+        <span role="status" data-in="pop" className="n-badge is-good min-h-[30px] px-3 text-sm">
+          {savedMessage}
+        </span>
       )}
       {status === 'error' && (
-        <span className="text-sm text-[var(--color-danger)]">{errorMessage}</span>
+        <span role="alert" className="text-sm text-[#ff9191]">
+          {errorMessage}
+        </span>
       )}
     </div>
   );

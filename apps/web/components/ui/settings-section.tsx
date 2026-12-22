@@ -34,17 +34,17 @@ export function SettingsSection({
         )}
       >
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-base font-semibold text-[var(--color-fg)]">{title}</span>
+          <span className="n-h2 [font-family:var(--display)] font-semibold text-[var(--color-fg)]">{title}</span>
           <span className="text-sm text-[var(--color-fg-muted)]">{description}</span>
         </div>
         <ChevronDown
           className={cn(
-            'mt-1 h-5 w-5 shrink-0 text-[var(--color-fg-subtle)] transition-transform duration-200',
+            'mt-1 h-5 w-5 shrink-0 text-[var(--color-fg-subtle)] transition-[rotate] duration-500 ease-[var(--spring)]',
             open && 'rotate-180',
           )}
         />
       </button>
-      {open && <div className="border-t border-[var(--color-line-soft)] px-5 py-5">{children}</div>}
+      {open && <div data-in="fade" className="border-t border-[var(--color-line-soft)] px-5 py-5">{children}</div>}
     </Card>
   );
 }

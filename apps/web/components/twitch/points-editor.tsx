@@ -12,7 +12,7 @@ import {
 } from '@refx/shared';
 import { saveTwitchSections, type TwitchSectionValues } from '../../lib/twitch-chat-actions';
 import { GlassCard } from '../ui/glass-card';
-import { Field, SaveBar, inputClass, type SaveStatus } from '../ui/form';
+import { Field, SaveBar, inputClass, type SaveStatus, SaveDock } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { CheckInEditor, checkInProblem } from './check-in-editor';
 import { CopyField, NumberInput, ToggleRow } from './ui';
@@ -258,7 +258,9 @@ export function PointsEditor({
     return (
       <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4">
         <div className="flex items-center justify-between gap-3">
-          <p className={`text-sm font-medium ${game.enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]'}`}>
+          <p
+            className={`text-sm font-medium ${game.enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]'}`}
+          >
             {GAME_LABELS[key]}
           </p>
           <Switch
@@ -477,11 +479,7 @@ export function PointsEditor({
               }
             }}
           />
-          <button
-            type="button"
-            onClick={addIgnored}
-            className={buttonClass('secondary', 'md')}
-          >
+          <button type="button" onClick={addIgnored} className={buttonClass('secondary', 'md')}>
             Add
           </button>
           {missingBots.length > 0 && (
@@ -623,12 +621,27 @@ export function PointsEditor({
         <Usage
           items={
             points.raffle.mode === 'tickets'
-              ? ['!raffle 50 [5m]', '!join · !join 5 · !join max', '!raffle end', '!raffle cancel', '!raffle free 1000']
-              : ['!raffle 1000 [5m]', '!join', '!raffle end', '!raffle cancel', '!raffle tickets 50']
+              ? [
+                  '!raffle 50 [5m]',
+                  '!join · !join 5 · !join max',
+                  '!raffle end',
+                  '!raffle cancel',
+                  '!raffle free 1000',
+                ]
+              : [
+                  '!raffle 1000 [5m]',
+                  '!join',
+                  '!raffle end',
+                  '!raffle cancel',
+                  '!raffle tickets 50',
+                ]
           }
         />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="!raffle <amount> starts" hint="The other kind is always !raffle free … or !raffle tickets ….">
+          <Field
+            label="!raffle <amount> starts"
+            hint="The other kind is always !raffle free … or !raffle tickets …."
+          >
             <select
               className={inputClass}
               value={points.raffle.mode}
@@ -684,7 +697,7 @@ export function PointsEditor({
         )}
       </GlassCard>
 
-      <GlassCard className="sticky bottom-4 z-10 p-4">
+      <SaveDock>
         <div className="flex flex-col gap-2 pt-1">
           {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
           {unsaved && status !== 'error' && !pending && (
@@ -692,7 +705,7 @@ export function PointsEditor({
           )}
           <SaveBar pending={pending} status={status} onSave={save} />
         </div>
-      </GlassCard>
+      </SaveDock>
     </div>
   );
 }

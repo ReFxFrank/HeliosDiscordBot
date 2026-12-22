@@ -69,59 +69,56 @@ export function ServerSwitcher({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        aria-haspopup="menu"
+        aria-haspopup="true"
         aria-expanded={open}
-        className="flex w-full min-w-0 items-center gap-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] py-1.5 pl-1.5 pr-2 text-left transition-colors hover:border-[var(--color-line-strong)] hover:bg-[var(--color-surface-raised)]"
+        className="sb-server"
       >
         <GuildIcon
           id={currentId}
           icon={current.icon}
           name={current.name}
-          size={32}
-          className="h-8 w-8 shrink-0 rounded-md"
+          size={34}
+          className="h-[34px] w-[34px] shrink-0 rounded-[10px]"
         />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-semibold leading-tight text-[var(--color-fg)]">
-            {current.name}
-          </span>
-          <span className="text-xs leading-tight text-[var(--color-fg-subtle)]">Server</span>
+        <span className="x-grow">
+          <b className="cut">{current.name}</b>
+          <small>Server</small>
         </span>
-        <ChevronsUpDown className="h-4 w-4 shrink-0 text-[var(--color-fg-subtle)]" />
+        <ChevronsUpDown aria-hidden className="i" size={17} />
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 z-30 mt-1.5 min-w-60 overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-base-elevated)] shadow-[0_16px_40px_-16px_rgb(0_0_0/0.8)]">
+        <div className="sb-menu-list" data-in="pop">
           {others.length > 0 && (
-            <div className="max-h-72 overflow-y-auto p-1">
+            <div>
               {others.map((guild) => (
                 <Link
                   key={guild.id}
                   href={dash(guild.id)}
+                  prefetch={false}
                   onClick={() => setOpen(false)}
-                  className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-[var(--color-fg-secondary)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)]"
                 >
                   <GuildIcon
                     id={guild.id}
                     icon={guild.icon}
                     name={guild.name}
-                    size={24}
-                    className="h-6 w-6 shrink-0 rounded-md"
+                    size={26}
+                    className="h-[26px] w-[26px] shrink-0 rounded-lg"
                   />
-                  <span className="min-w-0 truncate">{guild.name}</span>
+                  <span className="cut">{guild.name}</span>
                 </Link>
               ))}
             </div>
           )}
-          <div className="border-t border-[var(--color-line-soft)] p-1">
-            <Link
-              href="/servers"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--color-fg-muted)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)]"
-            >
-              <LayoutGrid className="h-4 w-4 shrink-0 text-[var(--color-fg-subtle)]" />
-              All servers
-            </Link>
-          </div>
+          <Link
+            href="/servers"
+            prefetch={false}
+            onClick={() => setOpen(false)}
+            className={others.length > 0 ? 'sb-menu-all' : undefined}
+          >
+            <LayoutGrid aria-hidden className="i" size={17} />
+            All servers
+          </Link>
         </div>
       )}
     </div>

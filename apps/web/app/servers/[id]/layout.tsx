@@ -18,7 +18,7 @@ export default async function GuildLayout({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { guilds } = await guardGuildAccess(id);
+  const { session, guilds } = await guardGuildAccess(id);
 
   const [guild, flagRows, installedRows] = await Promise.all([
     prisma.guild.findUnique({ where: { id } }),
@@ -71,6 +71,7 @@ export default async function GuildLayout({
         current={{ name: currentName, icon: currentIcon }}
         guilds={switchableGuilds}
         globallyOff={globallyOff}
+        user={{ name: session.user?.name ?? 'Signed in', image: session.user?.image ?? null }}
       >
         {children}
       </DashboardShell>

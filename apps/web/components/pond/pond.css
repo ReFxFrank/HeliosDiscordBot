@@ -835,6 +835,8 @@ a.d-card:active {
 
 /* ══ NIGHT ═════════════════════════════════════════════════════════════════ */
 
+/* Also on the root, for what is drawn outside a page (open pickers) or before one is up. */
+:root,
 .night {
   --bg: #0c0d0f;
   --elevated: #131416;
@@ -862,6 +864,8 @@ a.d-card:active {
   --discord: #5865f2;
   --twitch: #9146ff;
   --twitch-ink: #b48cff;
+}
+.night {
   --font-sans: var(--body-night);
   --font-mono: var(--mono);
   position: relative;

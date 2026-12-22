@@ -14,7 +14,7 @@ import {
 } from '@refx/shared';
 import { GlassCard } from '../ui/glass-card';
 import { EmptyState } from '../ui/empty-state';
-import { Field, inputClass } from '../ui/form';
+import { Field, inputClass, SaveDock } from '../ui/form';
 import { buttonClass } from '../ui/button';
 import { Switch } from '../ui/switch';
 import { NumberInput, ToggleRow, newId, useSection } from './ui';
@@ -50,7 +50,9 @@ function TriggerCard({
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4">
       <div className="flex items-center justify-between gap-3">
-        <p className={`text-sm font-medium ${enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]'}`}>
+        <p
+          className={`text-sm font-medium ${enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]'}`}
+        >
           {title}
         </p>
         <Switch checked={enabled} onChange={onEnabled} label={`Enable ${title}`} />
@@ -315,7 +317,9 @@ export function BonkEditor({
             enabled={bonk.barrageCommand.enabled}
             onEnabled={(enabled) => patch('barrageCommand', { enabled })}
           >
-            <p className="text-xs text-[var(--color-fg-muted)]">Throws a stream of items one after another.</p>
+            <p className="text-xs text-[var(--color-fg-muted)]">
+              Throws a stream of items one after another.
+            </p>
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label={`Cost (${currency})`} hint="0 = free.">
                 <NumberInput
@@ -434,7 +438,9 @@ export function BonkEditor({
             enabled={bonk.giftSubs.enabled}
             onEnabled={(enabled) => patch('giftSubs', { enabled })}
           >
-            <p className="text-xs text-[var(--color-fg-muted)]">One item per gifted sub, as a barrage.</p>
+            <p className="text-xs text-[var(--color-fg-muted)]">
+              One item per gifted sub, as a barrage.
+            </p>
             <Field label="Most items per gift" hint="For big gift bombs.">
               <NumberInput
                 value={bonk.giftSubs.max}
@@ -760,7 +766,7 @@ export function BonkEditor({
         </div>
       </GlassCard>
 
-      <GlassCard className="sticky bottom-4 z-10 p-4">{bar}</GlassCard>
+      <SaveDock>{bar}</SaveDock>
     </div>
   );
 }

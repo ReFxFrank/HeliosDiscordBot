@@ -21,7 +21,7 @@ import {
   type TwitchRewardPricing,
 } from '@refx/shared';
 import { Card } from '../ui/glass-card';
-import { Field, inputClass } from '../ui/form';
+import { Field, inputClass, SaveDock } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { buttonClass } from '../ui/button';
 import { EmptyState } from '../ui/empty-state';
@@ -734,7 +734,7 @@ export function RewardsEditor({
         onToggle={(viewerSite) => update((prev) => ({ ...prev, viewerSite }))}
       />
 
-      <Card className="sticky bottom-4 z-10 p-4">{bar}</Card>
+      <SaveDock>{bar}</SaveDock>
     </div>
   );
 }

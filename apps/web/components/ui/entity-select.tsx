@@ -213,7 +213,8 @@ export function EntitySelect({
               )}
             </div>
           </div>,
-          document.body,
+          // Inside the page's own look when there is one, for its fonts.
+          document.querySelector('.n-app') ?? document.body,
         )}
     </div>
   );

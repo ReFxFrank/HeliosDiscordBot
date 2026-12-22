@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { LogOut } from 'lucide-react';
 import { signIn, signOut } from '../auth';
 import { buttonClass } from './ui/button';
@@ -10,9 +11,11 @@ import { cn } from '../lib/utils';
 export function LoginButton({
   className,
   redirectTo = '/servers',
+  children = 'Continue with Discord',
 }: {
   className?: string;
   redirectTo?: string;
+  children?: ReactNode;
 }) {
   return (
     <form
@@ -22,7 +25,7 @@ export function LoginButton({
       }}
     >
       <button type="submit" className={className ?? buttonClass('primary', 'md', 'h-10 px-5')}>
-        Continue with Discord
+        {children}
       </button>
     </form>
   );

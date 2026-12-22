@@ -1,0 +1,303 @@
+/* The dashboard's front door: the pond at midnight, and Hopps has waited up with a lantern. */
+@layer components {
+  .si {
+    --hz: clamp(420px, 55.5vh, 620px);
+    --outline: #4a2c24;
+    --sage-ink: #3f6b36;
+    position: relative;
+    min-height: max(100vh, 860px);
+    overflow: clip;
+    background: #0d1517;
+  }
+  .si > * {
+    position: absolute;
+  }
+  .si-sky {
+    inset: 0 0 auto;
+    width: 100%;
+    height: var(--hz);
+  }
+  .si-moon {
+    left: 50%;
+    top: calc(var(--hz) - 372px);
+    width: 372px;
+    height: 372px;
+    margin-left: -186px;
+  }
+  .si-moon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .si-bank {
+    left: -3%;
+    width: 106%;
+    top: calc(var(--hz) - 228px);
+    height: 230px;
+  }
+  .si-bank svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .si-water {
+    inset: var(--hz) 0 0;
+    background: #10201a;
+    border-top: 3px solid #2a4a38;
+  }
+  .si-water canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .si-path {
+    left: 50%;
+    top: var(--hz);
+    width: 460px;
+    height: 420px;
+    margin-left: -230px;
+  }
+  .si-flies {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .si-reed {
+    bottom: -26px;
+    pointer-events: none;
+  }
+  .si-reed-l {
+    left: -34px;
+  }
+  .si-reed-r {
+    right: -40px;
+  }
+  .si-reed-r > span {
+    display: block;
+    scale: -1 1;
+  }
+
+  .si-name {
+    left: 0;
+    right: 0;
+    top: clamp(56px, 8.4vh, 90px);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 0.27em;
+    margin: 0;
+    font-size: var(--size);
+    --size: clamp(66px, 8.9vw, 128px);
+    --surface: #fffaf0;
+    --sage-deep: #2f5a2b;
+    transform-origin: 50% 0;
+    transition:
+      scale 0.8s var(--out),
+      translate 0.8s var(--out),
+      opacity 0.3s;
+    z-index: 2;
+  }
+
+  .si-pads {
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    z-index: 3;
+    pointer-events: none;
+  }
+  .si-one {
+    position: absolute;
+    left: var(--x);
+    top: calc(var(--hz) + var(--y));
+    width: 240px;
+    margin-left: -120px;
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    pointer-events: auto;
+  }
+  .si-one .lift,
+  .si-one .bob {
+    display: block;
+  }
+  .si-one .bob {
+    position: relative;
+    width: var(--w);
+  }
+  .si-one .art-pad {
+    width: 100%;
+    height: auto;
+    transition: filter 0.4s;
+  }
+  .si-one b {
+    font: 600 17px/1.25 var(--display);
+    margin-top: 6px;
+  }
+  .si-one .say {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    width: 100%;
+  }
+  .si-home {
+    width: 360px;
+    margin-left: -180px;
+  }
+  .si-home b {
+    font-size: 28px;
+    line-height: 1.15;
+    margin-top: 2px;
+  }
+  .si-home p {
+    color: #c3d3c9;
+  }
+  .night .si-home .d-btn {
+    margin-top: 10px;
+    color: #fffaf0;
+  }
+  .si-lamp {
+    position: absolute;
+    right: 9%;
+    top: -34%;
+    width: 17%;
+  }
+  .si-lamp svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .si-frog {
+    position: absolute;
+    left: 50%;
+    bottom: 40%;
+    width: 60%;
+    margin-left: -30%;
+  }
+  .si-frog .art {
+    width: 100%;
+    height: auto;
+  }
+
+  .si-ask {
+    left: 50%;
+    top: calc(var(--hz) + 202px);
+    width: min(660px, 100% - 40px);
+    translate: -50% 0;
+    z-index: 3;
+    display: grid;
+    justify-items: center;
+    gap: 18px;
+    text-align: center;
+  }
+  .si-ask .lead {
+    font: 500 19px/1.45 var(--body-night);
+    color: #dfe8e2;
+  }
+  .si-ask .d-btn {
+    --face: #4752c4;
+    --ink: #fff;
+    min-height: 62px;
+    padding: 0 34px;
+    font-size: 20px;
+    color: #fff;
+  }
+  .si-ask .n-hint {
+    color: #a9bbb0;
+  }
+
+  .si-top {
+    inset: 16px 20px auto;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .si-top > * {
+    pointer-events: auto;
+  }
+  .night .si-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 8px;
+    color: #c3d3c9;
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .night .si-back:hover {
+    color: #fff;
+  }
+
+  @media (max-width: 900px) {
+    .si {
+      --hz: 400px;
+      min-height: 844px;
+      padding-bottom: 40px;
+    }
+    .si-moon {
+      width: 260px;
+      height: 260px;
+      margin-left: -130px;
+      top: calc(var(--hz) - 258px);
+    }
+    .si-bank {
+      height: 170px;
+      top: calc(var(--hz) - 168px);
+    }
+    .si-name {
+      top: 74px;
+      --size: clamp(58px, 17.5vw, 96px);
+      flex-direction: column;
+      align-items: center;
+    }
+    .si-name .d-name + .d-name {
+      margin-top: -0.12em;
+    }
+    .si > .si-pads {
+      position: relative;
+      z-index: 3;
+      padding-top: calc(var(--hz) + 26px);
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 26px 8px;
+      padding-inline: 14px;
+    }
+    .si-one {
+      position: relative;
+      left: auto;
+      top: auto;
+      margin: 0;
+      width: auto;
+      align-content: start;
+    }
+    .si-home {
+      grid-column: 1 / -1;
+    }
+    .si-one .bob {
+      width: 128px;
+    }
+    .si-home .bob {
+      width: 246px;
+    }
+    .si-reed .art {
+      height: 210px;
+      width: auto;
+    }
+    .si-reed-l {
+      left: -52px;
+    }
+    .si-reed-r {
+      right: -56px;
+    }
+    .si-ask {
+      top: calc(var(--hz) + 166px);
+    }
+  }
+}

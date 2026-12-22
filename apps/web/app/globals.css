@@ -86,13 +86,13 @@
   --text-3xl: 1.875rem;
   --text-3xl--line-height: 2.375rem;
 
-  /* ── Radius: smaller and crisper (rounded-2xl cards are now 12px) ──────── */
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.625rem;
-  --radius-2xl: 0.75rem;
-  --radius-3xl: 0.875rem;
+  /* ── Radius: as round as the pond's own night parts ─────────────────────── */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5625rem;
+  --radius-lg: 0.6875rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.125rem;
 }
 
 /*

@@ -1,14 +1,11 @@
 import { prisma } from '@refx/database';
 import { guardOwnerPage } from '../../lib/auth-guards';
 import { MODULE_META } from '../../lib/modules';
+import { NightPage } from '../../components/dash/night-page';
 import { GlassCard } from '../../components/ui/glass-card';
 import { PageHeader } from '../../components/ui/page-header';
 import { EmptyState } from '../../components/ui/empty-state';
-import {
-  AdminPanel,
-  StatCard,
-  type BlacklistEntry,
-} from '../../components/admin-panel';
+import { AdminPanel, StatCard, type BlacklistEntry } from '../../components/admin-panel';
 
 interface GlobalAuditEntry {
   id: string;
@@ -26,13 +23,7 @@ export default async function AdminPage() {
   // Redirects non-owners (and signed-out users) to /servers before any query runs.
   await guardOwnerPage();
 
-  const [
-    totalServers,
-    blacklistedCount,
-    blacklistRows,
-    flagRows,
-    auditRows,
-  ] = await Promise.all([
+  const [totalServers, blacklistedCount, blacklistRows, flagRows, auditRows] = await Promise.all([
     prisma.guild.count(),
     prisma.blacklist.count(),
     prisma.blacklist.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
@@ -88,7 +79,7 @@ export default async function AdminPage() {
   }));
 
   return (
-    <main className="flex flex-col gap-6 px-6 py-12">
+    <NightPage>
       <PageHeader
         title="Admin"
         description="Owner-only controls for global modules and the blacklist."
@@ -99,11 +90,7 @@ export default async function AdminPage() {
         <StatCard label="Blacklisted" value={blacklistedCount} />
       </div>
 
-      <AdminPanel
-        blacklist={blacklist}
-        features={features}
-        disabledModules={disabledModules}
-      />
+      <AdminPanel blacklist={blacklist} features={features} disabledModules={disabledModules} />
 
       <section className="flex flex-col gap-3">
         <div>
@@ -134,13 +121,17 @@ export default async function AdminPage() {
                   {entry.guildName ?? 'Unknown'}{' '}
                   <span className="font-mono text-[var(--color-fg-subtle)]">({entry.guildId})</span>
                 </span>
-                <span className="font-mono text-xs text-[var(--color-fg-subtle)]">by {entry.userId}</span>
-                <span className="ml-auto text-xs text-[var(--color-fg-subtle)]">{entry.createdAt}</span>
+                <span className="font-mono text-xs text-[var(--color-fg-subtle)]">
+                  by {entry.userId}
+                </span>
+                <span className="ml-auto text-xs text-[var(--color-fg-subtle)]">
+                  {entry.createdAt}
+                </span>
               </div>
             ))}
           </GlassCard>
         )}
       </section>
-    </main>
+    </NightPage>
   );
 }

@@ -48,7 +48,7 @@ const PICK_SETTLE_MS = 700;
 /** After a sale the button rests this long, so a slow double click can't buy a second one. */
 const SOLD_REST_MS = 1_500;
 /** Nobody moved or typed at the till for this long: live updates may come in again. */
-const TILL_IDLE_MS = 3_000;
+const TILL_IDLE_MS = 20_000;
 
 /** A fresh key for one redeem (crypto.randomUUID needs https, which the site always is). */
 function newKey(): string {
@@ -316,6 +316,7 @@ export function Shopfront({
       if (!answer.ok) {
         over();
         setShown(null);
+        setRemark('Not this time, sorry.');
         shake();
         return;
       }

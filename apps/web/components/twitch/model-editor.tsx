@@ -19,7 +19,7 @@ import {
 } from '@refx/shared';
 import { modelActionPlay, modelActionsStatus, modelReset } from '../../lib/twitch-model-actions';
 import { GlassCard } from '../ui/glass-card';
-import { Field, inputClass } from '../ui/form';
+import { Field, inputClass, SaveDock } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { buttonClass } from '../ui/button';
 import { EmptyState } from '../ui/empty-state';
@@ -137,7 +137,9 @@ function ActionEditor({
           />
         </Field>
         <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-[var(--color-fg-secondary)]">Hotkey in VTube Studio</span>
+          <span className="text-sm font-medium text-[var(--color-fg-secondary)]">
+            Hotkey in VTube Studio
+          </span>
           <div className="grid gap-2 sm:grid-cols-2">
             {hotkeys && hotkeys.length > 0 && (
               <select
@@ -679,7 +681,7 @@ export function ModelEditor({
         </div>
       </GlassCard>
 
-      <GlassCard className="sticky bottom-4 z-10 p-4">{bar}</GlassCard>
+      <SaveDock>{bar}</SaveDock>
     </div>
   );
 }

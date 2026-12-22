@@ -18,7 +18,6 @@ import { SETUP_PRESETS, type SetupPreset } from '../lib/setup-presets';
 import { applySetupPreset, dismissSetup } from '../lib/setup-actions';
 import { SpotlightCard } from './ui/spotlight-card';
 import { Badge } from './ui/badge';
-import { LilyPadMotif } from './ui/page-header';
 import { cn } from '../lib/utils';
 
 const PRESET_ICONS: Record<SetupPreset['icon'], LucideIcon> = {
@@ -75,8 +74,6 @@ export function QuickSetup({ guildId, guildName }: { guildId: string; guildName:
 
   return (
     <section className="card relative overflow-hidden rounded-2xl border-[var(--color-accent-line)] p-6 sm:p-8">
-      <LilyPadMotif className="pointer-events-none absolute -right-6 -top-4 hidden h-32 w-72 md:block" />
-
       <button
         type="button"
         onClick={skip}

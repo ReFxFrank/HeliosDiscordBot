@@ -25,7 +25,7 @@ import {
   type TtsPollyInfo,
 } from '../../lib/twitch-tts';
 import { GlassCard } from '../ui/glass-card';
-import { Field, inputClass } from '../ui/form';
+import { Field, inputClass, SaveDock } from '../ui/form';
 import { Switch } from '../ui/switch';
 import { OverlayLinkField } from './overlay-link-field';
 import type { ViewerSiteAccess } from '../../lib/viewer-site';
@@ -310,7 +310,9 @@ function TriggerCard({
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-4">
       <div className="flex items-center justify-between gap-3">
-        <p className={`text-sm font-medium ${enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]'}`}>
+        <p
+          className={`text-sm font-medium ${enabled ? 'text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]'}`}
+        >
           {title}
         </p>
         <Switch checked={enabled} onChange={onEnabled} label={`Enable ${title}`} />
@@ -931,17 +933,21 @@ export function TtsEditor({
         <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm text-[var(--color-fg-secondary)]">
           <li>Set the size to fit the caption, e.g. width 1920 and height 300.</li>
           <li>
-            Tick <span className="text-[var(--color-fg)]">Control audio via OBS</span>, so TTS gets its own
-            mixer fader.
+            Tick <span className="text-[var(--color-fg)]">Control audio via OBS</span>, so TTS gets
+            its own mixer fader.
           </li>
           <li>
             In Advanced Audio Properties set the source to{' '}
-            <span className="text-[var(--color-fg)]">Monitor and Output</span> so you hear it too (and pick a
-            monitoring device in Settings → Audio).
+            <span className="text-[var(--color-fg)]">Monitor and Output</span> so you hear it too
+            (and pick a monitoring device in Settings → Audio).
           </li>
           <li>
-            Leave <span className="text-[var(--color-fg)]">Shutdown source when not visible</span> and{' '}
-            <span className="text-[var(--color-fg)]">Refresh browser when scene becomes active</span> off.
+            Leave <span className="text-[var(--color-fg)]">Shutdown source when not visible</span>{' '}
+            and{' '}
+            <span className="text-[var(--color-fg)]">
+              Refresh browser when scene becomes active
+            </span>{' '}
+            off.
           </li>
           <li>
             Add it to every scene where TTS should be heard (a nested “Alerts” scene makes that
@@ -949,7 +955,9 @@ export function TtsEditor({
           </li>
         </ol>
         <div className="flex flex-col gap-1.5">
-          <p className="text-xs text-[var(--color-fg-muted)]">Add these to the end of the link to style it:</p>
+          <p className="text-xs text-[var(--color-fg-muted)]">
+            Add these to the end of the link to style it:
+          </p>
           <Usage
             items={[
               '&size=32',
@@ -966,7 +974,7 @@ export function TtsEditor({
         </div>
       </GlassCard>
 
-      <GlassCard className="sticky bottom-4 z-10 p-4">{bar}</GlassCard>
+      <SaveDock>{bar}</SaveDock>
     </div>
   );
 }

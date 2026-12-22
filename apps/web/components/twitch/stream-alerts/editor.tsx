@@ -12,7 +12,7 @@ import {
   type TwitchChatConfig,
 } from '@refx/shared';
 import { Card } from '../../ui/glass-card';
-import { inputClass } from '../../ui/form';
+import { inputClass, SaveDock } from '../../ui/form';
 import { buttonClass } from '../../ui/button';
 import { EmptyState } from '../../ui/empty-state';
 import { newId, useSection } from '../ui';
@@ -444,7 +444,7 @@ export function StreamAlertsEditor({
         />
       )}
 
-      <Card className="sticky bottom-4 z-10 p-4">{bar}</Card>
+      <SaveDock>{bar}</SaveDock>
     </div>
   );
 }

@@ -13,7 +13,7 @@ export default function ServersError({ error, reset }: { error: Error; reset: ()
   return (
     <main className="mx-auto mt-16 max-w-md px-6">
       <Card className="flex flex-col items-center p-8 text-center">
-        <FrogOnPad className="h-20 w-[120px]" />
+        <FrogOnPad awake />
         <h2 className="mt-4 text-lg font-semibold text-[var(--color-fg)]">
           Couldn’t load your servers
         </h2>
