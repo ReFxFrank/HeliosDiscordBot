@@ -43,6 +43,13 @@ import { useCountdown } from './use-countdown';
 /** Up to here the counter is a screen below the shelves, so picking goes there. */
 const PHONE = 820;
 
+/** A second press this soon after picking something was meant for the shelf, not for Redeem. */
+const PICK_SETTLE_MS = 700;
+/** After a sale the button rests this long, so a slow double click can't buy a second one. */
+const SOLD_REST_MS = 1_500;
+/** Nobody moved or typed at the till for this long: live updates may come in again. */
+const TILL_IDLE_MS = 3_000;
+
 /** A fresh key for one redeem (crypto.randomUUID needs https, which the site always is). */
 function newKey(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -131,8 +138,13 @@ export function Shopfront({
   /** Paid, and the page is being brought up to date: until then the shelf still shows the old offer. */
   const [refreshing, startRefresh] = useTransition();
 
+  /** Just sold one: the button rests for a moment. */
+  const [resting, setResting] = useState(false);
+
   const keys = useRef(new Map<string, string>());
   const selling = useRef(false);
+  const pickedAt = useRef(0);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const playing = useRef<{ kill: () => void } | null>(null);
   const moved = useRef<{ was: string | null; from: DOMRect | null; focus: boolean } | null>(null);
   const buy = useRef<HTMLElement | null>(null);
@@ -161,7 +173,23 @@ export function Shopfront({
   useEffect(() => {
     if (!selling.current) setShown(null);
   }, [serverNow]);
-  useEffect(() => () => playing.current?.kill(), []);
+  useEffect(
+    () => () => {
+      playing.current?.kill();
+      clearTimeout(leaving.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!resting) return;
+    const timer = setTimeout(() => setResting(false), SOLD_REST_MS);
+    return () => clearTimeout(timer);
+  }, [resting]);
+  const stay = () => {
+    setAtTill(true);
+    clearTimeout(leaving.current);
+    leaving.current = setTimeout(() => setAtTill(false), TILL_IDLE_MS);
+  };
 
   const picked = items.find((item) => item.id === pick) ?? null;
   const item = sale ?? picked;
@@ -175,6 +203,7 @@ export function Shopfront({
       from: (id && slot(id)?.querySelector('.thing')?.getBoundingClientRect()) || null,
       focus: byKey,
     };
+    pickedAt.current = performance.now();
     setPick(id);
     setText('');
     setResult(null);
@@ -237,7 +266,8 @@ export function Shopfront({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (busy || selling.current || refreshing || !picked) return;
+    if (busy || selling.current || refreshing || resting || !picked) return;
+    if (performance.now() - pickedAt.current < PICK_SETTLE_MS) return;
     if (picked.button.kind !== 'redeem') {
       setRemark('Not right now, sorry.');
       shake();
@@ -297,6 +327,7 @@ export function Shopfront({
         over();
         setShown(left);
         setRemark('Sold. Pleasure doing business.');
+        setResting(true);
         startRefresh(() => router.refresh());
       };
       // Nothing new was charged (this click had already gone through): nothing to celebrate.
@@ -319,6 +350,9 @@ export function Shopfront({
   };
 
   const onKey = (event: KeyboardEvent) => {
+    stay();
+    // Holding Enter down is one press, not one sale after another.
+    if (event.key === 'Enter' && event.repeat) return event.preventDefault();
     if (event.key !== 'Escape' || !item) return;
     event.preventDefault();
     choose(null);
@@ -407,11 +441,13 @@ export function Shopfront({
                 noValidate
                 onSubmit={submit}
                 onKeyDown={onKey}
-                onFocus={() => setAtTill(true)}
+                // Focus that comes back with the window isn't somebody stepping up to the till.
+                onFocus={(event) => event.relatedTarget && stay()}
                 onBlur={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget)) setAtTill(false);
                 }}
-                onPointerEnter={() => setAtTill(true)}
+                onPointerEnter={stay}
+                onPointerMove={stay}
                 onPointerLeave={(event) => {
                   if (!event.currentTarget.contains(document.activeElement)) setAtTill(false);
                 }}
@@ -439,7 +475,7 @@ export function Shopfront({
                     serverNow={serverNow}
                     signInHref={links.signIn}
                     busy={busy}
-                    settling={refreshing}
+                    settling={refreshing || resting}
                     text={text}
                     onText={(value) => {
                       setText(value);
@@ -689,6 +725,12 @@ function Pay({
   const fieldId = useId();
   const counterId = useId();
   const noteId = useId();
+  const said = useRef<HTMLDivElement>(null);
+  // On a phone the answer can be under the edge of the screen.
+  useEffect(() => {
+    if (!result) return;
+    said.current?.scrollIntoView({ block: 'nearest', behavior: pond.still() ? 'auto' : 'smooth' });
+  }, [result]);
   const { button } = item;
   const left = useCountdown(button.kind === 'cooldown' ? button.until : null, serverNow);
   const chars = Array.from(text.trim()).length;
@@ -816,7 +858,7 @@ function Pay({
       <p className="pay-note" id={noteId}>
         {note}
       </p>
-      <div role="status">
+      <div role="status" ref={said}>
         {result && (
           <p className="done" data-ok={result.ok} data-in="rise">
             {result.ok ? (
