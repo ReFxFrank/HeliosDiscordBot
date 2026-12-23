@@ -1,6 +1,9 @@
 import {
+  MINECRAFT_PAGE_PATH,
   TWITCH_DEFAULTS,
   TWITCH_PERMISSIONS,
+  minecraftChatReply,
+  minecraftStatsUrl,
   modelActionByCommand,
   modelActionCommandActive,
   publicPagePath,
@@ -9,6 +12,7 @@ import {
   twitchCanUse,
   twitchDefaultAvailable,
   twitchLevelFromBadges,
+  twitchNameTaken,
   twitchPermissionRank,
   type TwitchChatConfig,
   type TwitchCommand,
@@ -31,6 +35,7 @@ import {
 } from '../lib/twitchChat/external';
 import { checkFilters, findBlockedTerm, RepeatTracker } from '../lib/twitchChat/filters';
 import { keywordMatches } from '../lib/twitchChat/keywords';
+import { minecraftForChat } from '../lib/twitchChat/minecraft';
 import { parseDuration, parseNuke, type NukeSpec } from '../lib/twitchChat/nuke';
 import {
   formatDate,
@@ -40,6 +45,7 @@ import {
   renderTwitchTemplate,
   stripAt,
 } from '../lib/twitchChat/variables';
+import { redis } from '../services/redis';
 import {
   addCounter,
   addQuote,
@@ -303,11 +309,16 @@ async function runCommand(
     // Points and TTS commands only exist while those are switched on; mods
     // can still skip/pause/clear TTS when only the paid !tts is off.
     const available =
-      twitchDefaultAvailable(doc, state.config) ||
-      (doc.key === 'tts' &&
-        state.config.tts.enabled &&
-        isStaff(chatter.level) &&
-        ttsControlWord(args) !== null);
+      doc.key === 'minecraft'
+        ? // The Minecraft server belongs to the homepage channel's community.
+          state.publicHome !== null &&
+          minecraftStatsUrl(process.env) !== null &&
+          !twitchNameTaken(state.config, name)
+        : twitchDefaultAvailable(doc, state.config) ||
+          (doc.key === 'tts' &&
+            state.config.tts.enabled &&
+            isStaff(chatter.level) &&
+            ttsControlWord(args) !== null);
     if (setting.enabled && available) {
       if (!twitchCanUse(chatter.level, setting.permission)) return true;
       if (!cooledDown(state, chatter, `d:${doc.key}`, setting.cooldown, 0)) return true;
@@ -752,6 +763,14 @@ async function runDefault(
             : `${state.login} has been offline for ${value}.`,
         );
       else await say(value ? `Played this stream: ${value}` : 'Nothing tracked this stream yet.');
+      return;
+    }
+    case 'minecraft': {
+      const server = await minecraftForChat((name) => redis.get(name));
+      if (server) {
+        const page = rt.dashboardUrl(MINECRAFT_PAGE_PATH);
+        await say(minecraftChatReply(server.facts, server.status, page));
+      }
       return;
     }
     case 'followage':

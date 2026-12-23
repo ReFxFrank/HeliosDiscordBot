@@ -1,3 +1,4 @@
+import { MC_SNAPSHOT_KEY } from '@refx/shared';
 import type { McLink, McSnapshot } from './minecraft-control';
 import { isFresh, MC_FRESH_MS } from './minecraft-control';
 
@@ -10,7 +11,6 @@ import { isFresh, MC_FRESH_MS } from './minecraft-control';
  * here gives up after 1.5 seconds and throws McStateError.
  */
 
-const SNAPSHOT_KEY = 'mc:snapshot';
 const LAST_SEEN_KEY = 'mc:lastSeen';
 const WATCHING_KEY = 'mc:watching';
 const seqKey = (bootId: string) => `mc:seq:${bootId}`;
@@ -76,7 +76,7 @@ export interface McState {
 }
 
 export async function readMcState(store: McStore): Promise<McState> {
-  const [snapshot, seen] = await redis(store.mget(SNAPSHOT_KEY, LAST_SEEN_KEY));
+  const [snapshot, seen] = await redis(store.mget(MC_SNAPSHOT_KEY, LAST_SEEN_KEY));
   return { snapshot: readSnapshot(snapshot), lastSeenAt: readNumber(seen) };
 }
 
@@ -104,7 +104,7 @@ export async function saveSync(
     writes.push(store.set(seqKey(sync.bootId), String(sync.seq), 'EX', SNAPSHOT_SECONDS));
   }
   if (sync.snapshot) {
-    writes.push(store.set(SNAPSHOT_KEY, JSON.stringify(sync.snapshot), 'EX', SNAPSHOT_SECONDS));
+    writes.push(store.set(MC_SNAPSHOT_KEY, JSON.stringify(sync.snapshot), 'EX', SNAPSHOT_SECONDS));
   }
   await redis(Promise.all(writes));
 }

@@ -4,6 +4,7 @@ import {
   modelActionCommandActive,
   rewardActive,
   twitchDefaultAvailable,
+  twitchNameTaken,
   twitchPermissionRank,
   type TwitchChatConfig,
   type TwitchPermission,
@@ -72,7 +73,12 @@ function stricter(a: TwitchPermission, b: TwitchPermission): TwitchPermission {
   return twitchPermissionRank(a) >= twitchPermissionRank(b) ? a : b;
 }
 
-export function buildSections(config: TwitchChatConfig, now = Date.now()): PublicSection[] {
+/** `minecraft`: whether !minecraft answers here (only in the homepage channel). */
+export function buildSections(
+  config: TwitchChatConfig,
+  now = Date.now(),
+  { minecraft = false }: { minecraft?: boolean } = {},
+): PublicSection[] {
   const custom: PublicCommand[] = config.commands
     // An expired command stays "enabled" until someone runs it (the bot then
     // disables or deletes it), but it no longer works: leave it off.
@@ -102,6 +108,8 @@ export function buildSections(config: TwitchChatConfig, now = Date.now()): Publi
         doc.group === group &&
         config.defaults[doc.key].enabled &&
         twitchDefaultAvailable(doc, config) &&
+        (doc.key !== 'minecraft' || minecraft) &&
+        !('yields' in doc && twitchNameTaken(config, doc.name)) &&
         // Song commands do nothing while song requests are off.
         (doc.group !== 'Songs' || config.songs.enabled),
     ).map((doc) => {
@@ -114,7 +122,9 @@ export function buildSections(config: TwitchChatConfig, now = Date.now()): Publi
       return {
         key: `default:${doc.key}`,
         name: doc.name,
-        aliases: 'aliases' in doc ? [...doc.aliases] : [],
+        aliases: ('aliases' in doc ? [...doc.aliases] : []).filter(
+          (alias) => !('yields' in doc && twitchNameTaken(config, alias)),
+        ),
         usage: 'usage' in doc ? doc.usage : '',
         ...permission(level),
         parts: [{ kind: 'text', text: doc.desc }],

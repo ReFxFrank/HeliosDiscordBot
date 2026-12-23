@@ -270,6 +270,11 @@ export interface TwitchDefaultDoc {
   offByDefault?: boolean;
   /** Needs the broadcaster's own Twitch connected. */
   broadcaster?: boolean;
+  /**
+   * Steps aside: a custom command, reward or model action with its name (or an
+   * alias) answers instead, and isn't reported as a clash.
+   */
+  yields?: boolean;
 }
 
 export const TWITCH_DEFAULTS = [
@@ -321,6 +326,17 @@ export const TWITCH_DEFAULTS = [
     permission: 'everyone',
     group: 'Information',
     desc: 'How long the bot has been running.',
+  },
+  // Answers only in the homepage channel (the bot checks): it's that community's server.
+  {
+    key: 'minecraft',
+    name: 'minecraft',
+    aliases: ['modpack', 'mc'],
+    permission: 'everyone',
+    group: 'Information',
+    desc: 'The Minecraft server: its modpack, address, who’s on and how to join.',
+    cooldown: 10,
+    yields: true,
   },
   {
     key: 'followage',
@@ -2945,7 +2961,7 @@ export const twitchChatConfigSchema = z.preprocess(
     .superRefine((config, ctx) => {
       const defaultNames = new Map<string, TwitchDefaultKey>();
       for (const doc of TWITCH_DEFAULTS) {
-        if (!config.defaults[doc.key].enabled) continue;
+        if (!config.defaults[doc.key].enabled || 'yields' in doc) continue;
         // Points and TTS commands only exist while those are on.
         if (!twitchDefaultAvailable(doc, config)) continue;
         for (const name of [doc.name, ...('aliases' in doc ? doc.aliases : [])]) {
@@ -3336,6 +3352,21 @@ export const TWITCH_SECTIONS = [
   'streamAlerts',
 ] as const satisfies readonly (keyof TwitchChatConfig)[];
 export type TwitchSection = (typeof TWITCH_SECTIONS)[number];
+
+/**
+ * Whether something of the channel's own answers to this name right now: a
+ * custom command, a reward or a model action. Defaults that `yield` don't.
+ */
+export function twitchNameTaken(
+  config: Pick<TwitchChatConfig, 'commands' | 'rewards' | 'modelActions'>,
+  name: string,
+): boolean {
+  return (
+    config.commands.some((c) => c.enabled && (c.name === name || c.aliases.includes(name))) ||
+    rewardByCommand(config, name) !== null ||
+    modelActionByCommand(config, name) !== null
+  );
+}
 
 /**
  * Whether a default command exists right now: Points commands need points on,

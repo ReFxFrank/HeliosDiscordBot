@@ -1,9 +1,23 @@
+import {
+  MINECRAFT_DEFAULT_ADDRESS,
+  MINECRAFT_FUTURE_SKEW_MS,
+  MINECRAFT_SERVER_FALLBACK,
+  MINECRAFT_STALE_AFTER_MS,
+} from '@refx/shared';
 import { z } from 'zod';
 import { normalizeMinecraftUuid } from './minecraft-heads';
 
 // UUID and head-URL helpers live in a zod-free module so the client-side
 // head component can use them without pulling this schema into the bundle.
 export { minecraftHeadUrl, normalizeMinecraftUuid } from './minecraft-heads';
+// Shared with the bot's !minecraft.
+export {
+  MINECRAFT_DEFAULT_ADDRESS,
+  MINECRAFT_FUTURE_SKEW_MS,
+  MINECRAFT_PAGE_PATH,
+  MINECRAFT_SERVER_FALLBACK,
+  MINECRAFT_STALE_AFTER_MS,
+} from '@refx/shared';
 
 /**
  * The Ribbit Retreat Minecraft server ("Minecraft Mondays", All the Mods 10):
@@ -21,8 +35,6 @@ export { minecraftHeadUrl, normalizeMinecraftUuid } from './minecraft-heads';
 
 /** The feed version this code reads. Any other version is treated as no feed. */
 export const MINECRAFT_FEED_VERSION = 1;
-/** The address players type into Minecraft, when the feed doesn't say one. */
-export const MINECRAFT_DEFAULT_ADDRESS = 'play.thesleepyfroggo.com';
 /** The live BlueMap web map (also the CSP frame-src for /minecraft). */
 export const MINECRAFT_MAP_URL = 'https://map.thesleepyfroggo.com';
 /**
@@ -34,24 +46,10 @@ export const MINECRAFT_MAP_EMBED_URL = `${MINECRAFT_MAP_URL}/#world:-24:70:-50:1
 /** Where to install the modpack. */
 export const MINECRAFT_MODPACK_URL =
   'https://www.curseforge.com/minecraft/modpacks/all-the-mods-10';
-/** The full public page. */
-export const MINECRAFT_PAGE_PATH = '/minecraft';
-/** A feed older than this means the server is offline (or its exporter stopped). */
-export const MINECRAFT_STALE_AFTER_MS = 3 * 60_000;
-/** A feed dated further ahead than this (clock skew allowance) isn't trusted. */
-export const MINECRAFT_FUTURE_SKEW_MS = 2 * 60_000;
 /** A finished goal stays on show this long after it finished (as in the contract). */
 export const MINECRAFT_GOAL_KEEP_MS = 7 * 24 * 60 * 60_000;
 /** The playtime leaderboard's length. */
 export const MINECRAFT_LEADERBOARD_SIZE = 10;
-
-/** Shown when the feed is missing or doesn't say. */
-export const MINECRAFT_SERVER_FALLBACK = {
-  name: 'Ribbit Retreat',
-  modpack: 'All the Mods 10',
-  modpackVersion: '8.8',
-  minecraft: '1.21.1',
-} as const;
 
 export interface MinecraftRank {
   /** e.g. "tadpole". */

@@ -42,6 +42,23 @@ describe('buildSections', () => {
     expect(sections.some((s) => s.commands.some((c) => c.name === 'commands'))).toBe(true);
   });
 
+  it('lists !minecraft only where it answers, and not over the channel’s own', () => {
+    const listed = (raw: Record<string, unknown>, minecraft?: boolean) =>
+      buildSections(config(raw), Date.now(), { minecraft })
+        .flatMap((s) => s.commands)
+        .filter((c) => c.name === 'minecraft')
+        .map((c) => [c.key, c.aliases]);
+    expect(listed({}, true)).toEqual([['default:minecraft', ['modpack', 'mc']]]);
+    expect(listed({})).toEqual([]);
+    expect(listed({ commands: [command({ name: 'minecraft' })] }, true)).toEqual([
+      ['custom:cmd-minecraft', []],
+    ]);
+    // Only the other name is taken.
+    expect(listed({ commands: [command({ name: 'mc' })] }, true)).toEqual([
+      ['default:minecraft', ['modpack']],
+    ]);
+  });
+
   it('marks staff commands and notes live-only and long cooldowns', () => {
     const [channel] = buildSections(
       config({
@@ -188,10 +205,20 @@ describe('buildSections: commands that don’t work right now', () => {
         usage: '<survivor’s name>',
         permission: null,
         parts: [{ kind: 'text', text: 'Pick who I play next match!' }],
-        notes: ['1,500 Ribbits', 'Live only', '20m cooldown', '5 per stream', '1 per viewer per stream'],
+        notes: [
+          '1,500 Ribbits',
+          'Live only',
+          '20m cooldown',
+          '5 per stream',
+          '1 per viewer per stream',
+        ],
       }),
     ]);
-    expect(names({ rewards: { enabled: false, rewards: [{ id: 'a', title: 'A', command: 'a', cost: 0 }] } })).not.toContain('a');
+    expect(
+      names({
+        rewards: { enabled: false, rewards: [{ id: 'a', title: 'A', command: 'a', cost: 0 }] },
+      }),
+    ).not.toContain('a');
   });
 
   it('lists the !ribbit check-in under Points while check-ins are on, even with points off', () => {

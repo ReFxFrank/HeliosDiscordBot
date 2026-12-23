@@ -1,3 +1,4 @@
+import { MC_FRESH_MS } from '@refx/shared';
 import { z } from 'zod';
 import { hasUnsafeText } from './minecraft-feed';
 import { normalizeMinecraftUuid } from './minecraft-heads';
@@ -59,8 +60,8 @@ export const MC_PROVISIONAL_STATUSES = ['expired', 'unknown'] as const satisfies
 export const MC_ACCEPT_MS = 60_000;
 /** A running command nobody has heard of for this long. */
 export const MC_SILENT_MS = 15 * 60_000;
-/** A snapshot older than this says nothing about now: every button is off. */
-export const MC_FRESH_MS = 30_000;
+/** A snapshot older than MC_FRESH_MS says nothing about now: every button is off. */
+export { MC_FRESH_MS };
 /** Commands are kept this long. */
 export const MC_KEEP_MS = 90 * 24 * 60 * 60_000;
 export const MC_HISTORY = 20;

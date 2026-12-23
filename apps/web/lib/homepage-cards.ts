@@ -1,5 +1,5 @@
 import { prisma } from '@refx/database';
-import { webRewards, type TwitchChatConfig } from '@refx/shared';
+import { minecraftStatsUrl, webRewards, type TwitchChatConfig } from '@refx/shared';
 import { getTwitchAvatars, twitchAvatarAtSize } from './twitch-avatars';
 import { peekChannelEmotes, type EmoteGroup } from './twitch-emotes';
 import { buildSections } from './twitch-public-commands';
@@ -51,7 +51,9 @@ export function cardSettings(config: TwitchChatConfig): CardSettings {
 
 /** A few commands anyone can use, one from each group in turn, so the card shows how much there is. */
 function sampleCommands(config: TwitchChatConfig): string[] {
-  const groups = buildSections(config)
+  const groups = buildSections(config, Date.now(), {
+    minecraft: minecraftStatsUrl(process.env) !== null,
+  })
     .map((section) => section.commands.filter((c) => !c.permission && c.name.length <= COMMAND_MAX))
     .filter((commands) => commands.length > 0);
   const names = new Set<string>();

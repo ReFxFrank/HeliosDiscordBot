@@ -9,6 +9,7 @@ export * from './schedule';
 export * from './social';
 export * from './embed';
 export * from './media';
+export * from './minecraft';
 export * from './polls';
 export * from './twitchTts';
 export * from './twitchBonk';

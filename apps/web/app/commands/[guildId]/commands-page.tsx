@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { TerminalSquare } from 'lucide-react';
-import { BRAND, publicPagePath } from '@refx/shared';
+import { BRAND, minecraftStatsUrl, publicPagePath } from '@refx/shared';
 import { loadPublicChannel as loadChannel } from '../../../lib/twitch-public-channel';
 import { buildSections } from '../../../lib/twitch-public-commands';
 import { publicPageAllowed } from '../../../lib/public-rate-limit';
@@ -67,7 +67,10 @@ export async function CommandsPage({
   if (resolved.action === 'redirect')
     permanentRedirect(shortPathWithQuery('commands', searchParams));
   const { data } = resolved;
-  const sections = buildSections(data.config);
+  const home = await linkHome(data.guild.id);
+  const sections = buildSections(data.config, Date.now(), {
+    minecraft: home !== null && minecraftStatsUrl(process.env) !== null,
+  });
 
   if (publicTheme(data.channel) === 'froggo') {
     const site = await pondSite({
@@ -75,7 +78,7 @@ export async function CommandsPage({
       guild: data.guild,
       channel: data.channel,
       config: data.config,
-      home: await linkHome(data.guild.id),
+      home,
     });
     const open = (key: string) => site.tabs.find((tab) => tab.key === key)?.href ?? null;
     return (
@@ -97,7 +100,7 @@ export async function CommandsPage({
       guild={data.guild}
       channel={data.channel}
       config={data.config}
-      home={await linkHome(data.guild.id)}
+      home={home}
       eyebrow={
         <>
           <TerminalSquare aria-hidden className="h-3.5 w-3.5" />

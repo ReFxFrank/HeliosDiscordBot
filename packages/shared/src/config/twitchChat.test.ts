@@ -17,6 +17,7 @@ import {
   twitchChatConfigSchema,
   twitchCheckInReward,
   twitchDefaultAvailable,
+  twitchNameTaken,
   twitchLevelFromBadges,
 } from './twitchChat';
 import { ttsPollyUsageKey } from '../twitchTts';
@@ -89,6 +90,24 @@ describe('twitchChatConfigSchema', () => {
     expect(config.commands[0]?.aliases).toEqual(['dc']);
     expect(twitchChatConfigSchema.parse({ channel: '' }).channel).toBeNull();
     expect(twitchChatConfigSchema.safeParse({ channel: 'no spaces allowed' }).success).toBe(false);
+  });
+
+  it('lets a custom command have !minecraft or its other names', () => {
+    const config = twitchChatConfigSchema.parse({
+      commands: [command('a', 'minecraft', { aliases: ['mc'] })],
+    });
+    expect(config.defaults.minecraft).toEqual({
+      enabled: true,
+      permission: 'everyone',
+      cooldown: 10,
+    });
+    expect(twitchNameTaken(config, 'minecraft')).toBe(true);
+    expect(twitchNameTaken(config, 'mc')).toBe(true);
+    expect(twitchNameTaken(config, 'modpack')).toBe(false);
+    const off = twitchChatConfigSchema.parse({
+      commands: [command('a', 'minecraft', { enabled: false })],
+    });
+    expect(twitchNameTaken(off, 'minecraft')).toBe(false);
   });
 
   it('rejects clashes with enabled default commands and between commands', () => {

@@ -1,3 +1,4 @@
+import { minecraftStatsUrl as sharedStatsUrl } from '@refx/shared';
 import { cache } from 'react';
 import {
   MINECRAFT_DEFAULT_ADDRESS,
@@ -39,7 +40,7 @@ export type { MinecraftPingTarget } from './minecraft-ping';
 
 type Env = Record<string, string | undefined>;
 
-export const MINECRAFT_STATS_URL_DEFAULT = 'https://map.thesleepyfroggo.com/ribbit/stats.json';
+export { MINECRAFT_STATS_URL_DEFAULT } from '@refx/shared';
 export const MINECRAFT_PING_PORT_DEFAULT = 25_565;
 /** Longest the feed request may take (headers and body). */
 export const FEED_TIMEOUT_MS = 2_500;
@@ -83,16 +84,7 @@ const OFF = 'off';
 
 /** The feed URL, or null when the feature is switched off (MINECRAFT_STATS_URL=off). */
 export function minecraftStatsUrl(env: Env = process.env): string | null {
-  const raw = env.MINECRAFT_STATS_URL?.trim();
-  if (!raw) return MINECRAFT_STATS_URL_DEFAULT;
-  if (raw.toLowerCase() === OFF) return null;
-  try {
-    const url = new URL(raw);
-    if (url.protocol === 'https:' || url.protocol === 'http:') return url.href;
-  } catch {
-    // fall through to the default
-  }
-  return MINECRAFT_STATS_URL_DEFAULT;
+  return sharedStatsUrl(env);
 }
 
 /** Whether the Minecraft home card and /minecraft page are on. */

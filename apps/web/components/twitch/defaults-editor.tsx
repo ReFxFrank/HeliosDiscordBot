@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {
   TWITCH_DEFAULTS,
   twitchDefaultAvailable,
+  twitchNameTaken,
   type TwitchChatConfig,
   type TwitchDefaultKey,
 } from '@refx/shared';
@@ -28,10 +29,13 @@ export function DefaultsEditor({
   guildId,
   config,
   broadcasterConnected,
+  minecraft,
 }: {
   guildId: string;
   config: TwitchChatConfig;
   broadcasterConnected: boolean;
+  /** Whether !minecraft answers here (only in the homepage channel); left out otherwise. */
+  minecraft: boolean;
 }) {
   const dash = useDashboardPath();
   const { value, update, bar } = useSection(guildId, 'defaults', config.defaults);
@@ -80,7 +84,9 @@ export function DefaultsEditor({
               , which also has the costs, cooldowns and items.
             </p>
           )}
-          {TWITCH_DEFAULTS.filter((doc) => doc.group === group).map((doc) => {
+          {TWITCH_DEFAULTS.filter(
+            (doc) => doc.group === group && (doc.key !== 'minecraft' || minecraft),
+          ).map((doc) => {
             const setting = value[doc.key];
             return (
               <div key={doc.key} className={`row ${setting.enabled ? '' : 'is-off'}`}>
@@ -101,6 +107,9 @@ export function DefaultsEditor({
                     )}
                     {doc.key === 'rewards' && !twitchDefaultAvailable(doc, config) && (
                       <Badge tone="warn">no rewards on the Rewards page</Badge>
+                    )}
+                    {'yields' in doc && twitchNameTaken(config, doc.name) && (
+                      <Badge tone="warn">your own !{doc.name} answers instead</Badge>
                     )}
                     {'broadcaster' in doc && (
                       <Badge tone={broadcasterConnected ? 'purple' : 'warn'}>
