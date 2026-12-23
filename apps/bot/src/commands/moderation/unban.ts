@@ -1,7 +1,7 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { brandedEmbed, errorEmbed } from '../../lib/embeds';
 import { RequireBotPermissions, RequireGuild, RequireUserPermissions } from '../../lib/permissions';
-import { createModerationCase, deactivateTempBans } from '../../lib/cases';
+import { createModerationCase } from '../../lib/cases';
 import { postModLog } from '../../lib/moderation';
 import { tempBanJobId } from '../../services/jobs';
 import type { Command } from '../../framework/command';
@@ -44,10 +44,7 @@ const command: Command = {
       return;
     }
 
-    // Cancel any scheduled auto-unban and resolve the temp-ban case(s).
-    await ctx.jobs.cancelTempAction(tempBanJobId(interaction.guildId, userId));
-    await deactivateTempBans(interaction.guildId, userId);
-
+    // Recording the unban also closes the temp-ban case(s).
     const moderationCase = await createModerationCase({
       guildId: interaction.guildId,
       type: 'UNBAN',
@@ -55,6 +52,10 @@ const command: Command = {
       moderatorId: interaction.user.id,
       reason,
     });
+    // Tidying only: a leftover auto-unban checks that record before acting.
+    await ctx.jobs
+      .cancelTempAction(tempBanJobId(interaction.guildId, userId))
+      .catch(() => undefined);
 
     const embed = brandedEmbed({
       kind: 'success',

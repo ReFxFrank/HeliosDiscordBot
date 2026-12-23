@@ -3,6 +3,7 @@ import { QUEUE_NAMES, QUEUE_PREFIX, type TempActionExpireJob } from '@refx/jobs'
 import type { Client } from 'discord.js';
 import { prisma, type PrismaClient } from '@refx/database';
 import type { Logger } from '../logger';
+import { pendingTempBans } from '../lib/cases';
 import { bullConnection } from './redis';
 import { captureError } from './sentry';
 
@@ -180,12 +181,21 @@ export class JobService {
 
   // ── Temp-action convenience (moderation) ──────────────────────────────────
 
+  /**
+   * Arm (or replace) a temp-action's timer. BullMQ can't replace a job that is
+   * running right now (remove() returns 0 and the add() would be dropped), so
+   * the new timer then gets an id of its own.
+   */
   async scheduleTempAction(
     data: TempActionExpireJob,
     delayMs: number,
     jobId: string,
   ): Promise<void> {
-    await this.schedule(QUEUE_NAMES.tempActionExpire, 'tempActionExpire', data, { delayMs, jobId });
+    const running = (await this.queue(QUEUE_NAMES.tempActionExpire).remove(jobId)) === 0;
+    await this.schedule(QUEUE_NAMES.tempActionExpire, 'tempActionExpire', data, {
+      delayMs,
+      jobId: running ? `${jobId}-${data.caseId ?? 'next'}` : jobId,
+    });
   }
 
   async cancelTempAction(jobId: string): Promise<void> {
@@ -200,12 +210,8 @@ export class JobService {
   async reconcile(): Promise<void> {
     const guildIds = [...this.ctx.client.guilds.cache.keys()];
     if (guildIds.length === 0) return;
-    const cases = await prisma.moderationCase.findMany({
-      where: { type: 'TEMPBAN', active: true, expiresAt: { not: null }, guildId: { in: guildIds } },
-      select: { id: true, guildId: true, targetId: true, expiresAt: true },
-    });
+    const cases = await pendingTempBans(guildIds);
     for (const moderationCase of cases) {
-      if (!moderationCase.expiresAt) continue;
       await this.scheduleTempAction(
         {
           type: 'UNBAN',

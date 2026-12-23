@@ -104,14 +104,8 @@ const command: Command = {
       return;
     }
 
-    // Best-effort DM AFTER a confirmed ban, so a failed ban never sends a false
-    // "you were banned" notice.
-    if (config.dmOnAction) {
-      await target
-        .send(`You have been banned from **${interaction.guild.name}**.\nReason: ${reason}`)
-        .catch(() => undefined);
-    }
-
+    // Straight after the ban, before anything slow: this record is what stops
+    // the timer of an earlier temp-ban from lifting the new one.
     const moderationCase = await createModerationCase({
       guildId: interaction.guildId,
       type: isTemp ? 'TEMPBAN' : 'BAN',
@@ -122,7 +116,12 @@ const command: Command = {
       expiresAt,
     });
 
-    if (isTemp && expiresAt) {
+    if (!isTemp) {
+      // Tidying only: a leftover timer checks the record above before acting.
+      await ctx.jobs
+        .cancelTempAction(tempBanJobId(interaction.guildId, target.id))
+        .catch(() => undefined);
+    } else if (expiresAt) {
       try {
         await ctx.jobs.scheduleTempAction(
           {
@@ -144,6 +143,14 @@ const command: Command = {
       }
     }
 
+    // Best-effort DM AFTER a confirmed ban, so a failed ban never sends a false
+    // "you were banned" notice.
+    if (config.dmOnAction) {
+      await target
+        .send(`You have been banned from **${interaction.guild.name}**.\nReason: ${reason}`)
+        .catch(() => undefined);
+    }
+
     const embed = brandedEmbed({
       kind: 'success',
       title: `Case #${moderationCase.caseNumber} · ${isTemp ? 'Temp-ban' : 'Ban'}`,
@@ -151,9 +158,7 @@ const command: Command = {
         `**User:** ${target.tag} (\`${target.id}\`)`,
         `**Moderator:** ${interaction.user.tag}`,
         `**Reason:** ${reason}`,
-        isTemp
-          ? `**Duration:** ${formatDuration(durationSeconds!)} (auto-unban scheduled)`
-          : null,
+        isTemp ? `**Duration:** ${formatDuration(durationSeconds!)} (auto-unban scheduled)` : null,
       ]
         .filter(Boolean)
         .join('\n'),
