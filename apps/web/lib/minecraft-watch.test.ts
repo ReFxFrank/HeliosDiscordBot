@@ -3,6 +3,7 @@ import { prisma, type PrismaClient } from '@refx/database';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleAgentRequest } from './minecraft-agent';
 import type { McStore } from './minecraft-control-state';
+import { codeLeftMs } from './minecraft-link';
 import { loadLinkCard, minecraftLinkOpen } from './minecraft-link-card';
 import {
   claimLink,
@@ -278,6 +279,24 @@ describe.each(databases)('watch rewards, %s', (name, open, run) => {
         expect(await links()).toHaveLength(1);
       });
 
+      it('is linked when the same claim overtakes one the database held up', async () => {
+        const code = await newCode(ANN);
+        // The second one has looked for the note, and only then the first one finishes.
+        let first: Promise<unknown> | undefined;
+        const get = store.get.bind(store);
+        store.get = async (key: string) => {
+          if (key.startsWith('mc:link:code:') && !first) {
+            first = claim(MOSS, code);
+            expect(await first).toBe('linked');
+          }
+          return get(key);
+        };
+        expect(await claim(MOSS, code)).toBe('linked');
+        expect(await links()).toEqual([`ann=${MOSS}`]);
+        // And it wasn't counted as a wrong code.
+        expect(store.sets.get(`mc:link:wrong:${MOSS}`)?.members.size ?? 0).toBe(0);
+      });
+
       it('is wrong once they unlinked, and never links again', async () => {
         const code = await newCode(ANN);
         const before = new Map(store.values);
@@ -542,6 +561,21 @@ describe.each(databases)('watch rewards, %s', (name, open, run) => {
         unreadable: true,
       });
     });
+  });
+});
+
+describe('the time left on a code', () => {
+  const code = { code: 'K7M4XQ', leftMs: 10 * MINUTE };
+  it('is what the server says the first time', () => {
+    expect(codeLeftMs(code, undefined, 5_000)).toBe(10 * MINUTE);
+  });
+  it('goes on from before when an old page comes back', () => {
+    const ends = 5_000 + 10 * MINUTE;
+    expect(codeLeftMs(code, ends, 5_000 + 4 * MINUTE)).toBe(6 * MINUTE);
+    expect(codeLeftMs(code, ends, 5_000 + 11 * MINUTE)).toBeLessThan(0);
+  });
+  it('is never more than the server says', () => {
+    expect(codeLeftMs({ ...code, leftMs: 1_000 }, 1e9, 0)).toBe(1_000);
   });
 });
 

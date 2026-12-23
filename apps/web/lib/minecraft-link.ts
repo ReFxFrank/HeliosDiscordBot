@@ -59,6 +59,14 @@ export type UnlinkResult = { ok: true } | { ok: false; message: string };
 /** What is typed in the game. */
 export const linkCommand = (code: string): string => `/linktwitch ${code}`;
 
+/**
+ * What's left of a code when it's shown again. Going Back brings the page as it
+ * was first sent, with the time left from then, so the card remembers when each
+ * code it showed ends. `ends` and `now` are on the browser's own running clock.
+ */
+export const codeLeftMs = (code: LinkCode, ends: number | undefined, now: number): number =>
+  ends === undefined ? code.leftMs : Math.min(code.leftMs, ends - now);
+
 /** "9:05" */
 export function timeLeft(ms: number): string {
   const seconds = Math.max(0, Math.ceil(ms / 1000));

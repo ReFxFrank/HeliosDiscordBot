@@ -6,6 +6,7 @@ import {
   LINK_POLL_MS,
   LINK_STATE_HREF,
   WATCH_REWARDS,
+  codeLeftMs,
   linkCommand,
   timeLeft,
   type LinkCard,
@@ -217,6 +218,9 @@ function Tiers({ watchSeconds }: { watchSeconds: number }) {
   );
 }
 
+/** When each code shown here ends (codeLeftMs). Only filled in the browser, and gone on a reload. */
+const codeEnds = new Map<string, number>();
+
 function CodeBox({
   code,
   busy,
@@ -230,12 +234,16 @@ function CodeBox({
   stateHref: string;
   onLinked: (player: LinkedPlayer) => void;
 }) {
-  const [left, setLeft] = useState(code.leftMs);
+  const [left, setLeft] = useState(() =>
+    codeLeftMs(code, codeEnds.get(code.code), performance.now()),
+  );
   const [copied, setCopied] = useState<'copied' | 'failed' | null>(null);
   const over = left <= 0;
 
   useEffect(() => {
-    const until = performance.now() + code.leftMs;
+    const now = performance.now();
+    const until = now + codeLeftMs(code, codeEnds.get(code.code), now);
+    codeEnds.set(code.code, until);
     const timer = setInterval(() => setLeft(until - performance.now()), 1000);
     return () => clearInterval(timer);
   }, [code]);

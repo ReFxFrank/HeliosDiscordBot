@@ -141,15 +141,22 @@ export async function claimLink(
 
   // The same claim after it worked: its answer got lost. Never linked a second
   // time, because the viewer may have unlinked in between.
-  const doneFor = await redis(store.get(doneKey(uuid, code)));
-  if (doneFor) {
+  const doneBefore = async (): Promise<ClaimStatus | null> => {
+    const doneFor = await redis(store.get(doneKey(uuid, code)));
+    if (!doneFor) return null;
     const link = await readLink({ db, guildId }, doneFor);
     return link?.uuid === uuid ? 'linked' : 'wrong';
-  }
+  };
+  const done = await doneBefore();
+  if (done) return done;
 
   const owner = CODE.test(code) ? parse<CodeOwner>(await redis(store.get(codeKey(code)))) : null;
   const own = owner && parse<OwnCode>(await redis(store.get(viewerKey(guildId, owner.id))));
   if (!owner || own?.code !== code) {
+    // An earlier run of this same claim, held up by a slow database, may have
+    // finished since the look above. It notes that before it ends the code.
+    const doneSince = await doneBefore();
+    if (doneSince) return doneSince;
     await redis(store.sadd(wrongKey(uuid), code));
     // NX: the hour runs from the first wrong one.
     await redis(store.expire(wrongKey(uuid), WRONG_SECONDS, 'NX'));
