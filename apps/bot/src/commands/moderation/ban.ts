@@ -116,32 +116,31 @@ const command: Command = {
       expiresAt,
     });
 
-    if (!isTemp) {
-      // Tidying only: a leftover timer checks the record above before acting.
-      await ctx.jobs
-        .cancelTempAction(tempBanJobId(interaction.guildId, target.id))
-        .catch(() => undefined);
-    } else if (expiresAt) {
-      try {
-        await ctx.jobs.scheduleTempAction(
-          {
-            type: 'UNBAN',
-            guildId: interaction.guildId,
-            userId: target.id,
-            caseId: moderationCase.id,
-          },
-          expiresAt.getTime() - Date.now(),
-          tempBanJobId(interaction.guildId, target.id),
-        );
-      } catch (err) {
-        // The TEMPBAN case is persisted; reconcile() re-arms the timer on the
-        // next startup, so the auto-unban is not lost.
-        ctx.logger.warn(
-          { err, target: target.id },
-          'Failed to enqueue auto-unban; it will be re-armed on restart',
-        );
-      }
-    }
+    // Set the auto-unban now but don't wait for it yet: while Redis is down this
+    // neither finishes nor fails, and the moderator should still get an answer.
+    // A permanent ban needs nothing here, because a leftover timer checks the
+    // record above before it acts.
+    const timer = expiresAt
+      ? ctx.jobs
+          .scheduleTempAction(
+            {
+              type: 'UNBAN',
+              guildId: interaction.guildId,
+              userId: target.id,
+              caseId: moderationCase.id,
+            },
+            expiresAt.getTime() - Date.now(),
+            tempBanJobId(interaction.guildId, target.id),
+          )
+          .catch((err: unknown) => {
+            // The TEMPBAN case is persisted; reconcile() re-arms the timer on the
+            // next startup, so the auto-unban is not lost.
+            ctx.logger.warn(
+              { err, target: target.id },
+              'Failed to enqueue auto-unban; it will be re-armed on restart',
+            );
+          })
+      : null;
 
     // Best-effort DM AFTER a confirmed ban, so a failed ban never sends a false
     // "you were banned" notice.
@@ -166,6 +165,7 @@ const command: Command = {
 
     await interaction.editReply({ embeds: [embed] });
     await postModLog(ctx, interaction.guildId, config, embed);
+    await timer;
   },
 };
 

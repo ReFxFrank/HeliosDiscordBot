@@ -82,6 +82,7 @@ function makeWorld() {
     },
     bans: { remove: async (id: string) => void banned.delete(id) },
   };
+  const editReply = vi.fn(async () => undefined);
   const interaction = (options: Record<string, string>): ChatInputCommandInteraction =>
     ({
       inCachedGuild: () => true,
@@ -96,7 +97,7 @@ function makeWorld() {
       },
       reply: async () => undefined,
       deferReply: async () => undefined,
-      editReply: async () => undefined,
+      editReply,
     }) as unknown as ChatInputCommandInteraction;
 
   return {
@@ -104,6 +105,7 @@ function makeWorld() {
     banned,
     rest,
     jobs,
+    editReply,
     jobCtx: { client, prisma, logger, jobs },
     ban: (duration?: string) => ban.execute(interaction(duration ? { duration } : {}), ctx),
     unban: () => unban.execute(interaction({ user_id: USER }), ctx),
@@ -293,6 +295,21 @@ suite('temp-ban expiry (integration)', () => {
     await vi.waitFor(async () => expect(await queue.getActiveCount()).toBe(0), { timeout: 5_000 });
     expect(await queue.getDelayedCount()).toBe(1);
   });
+
+  it.each([undefined, '1h'])(
+    '/ban answers without waiting for Redis (duration: %s)',
+    async (duration) => {
+      // With Redis down, queue calls neither finish nor fail until it is back.
+      const stuck = () => new Promise<never>(() => undefined);
+      const schedule = vi.spyOn(world.jobs, 'scheduleTempAction').mockImplementation(stuck);
+      vi.spyOn(world.jobs, 'cancelTempAction').mockImplementation(stuck);
+      void world.ban(duration);
+      await vi.waitFor(() => expect(world.editReply).toHaveBeenCalledTimes(1), { timeout: 2_000 });
+      expect(world.banned.has(USER)).toBe(true);
+      // A temp-ban still asks for its timer; it is set once Redis is back.
+      expect(schedule).toHaveBeenCalledTimes(duration ? 1 : 0);
+    },
+  );
 
   it('/unban ends the temp-ban, so a later ban by hand is left alone', async () => {
     world.jobs.startWorkers();
