@@ -85,6 +85,11 @@ const HOMEPAGE_CSP = contentSecurityPolicy({
 // The dashboard shows players' heads too, on its Minecraft server page.
 const DASHBOARD_CSP = contentSecurityPolicy({ images: [MINECRAFT_HEADS] });
 
+// A linked player's head on /rewards/me. Every page of the site that can lead
+// there by clicking has it too, because clicking through keeps the policy of the
+// page that was opened first.
+const VIEWER_SITE_CSP = contentSecurityPolicy({ images: [MINECRAFT_HEADS] });
+
 // The public Minecraft page (/minecraft): player heads, and the server's live
 // BlueMap web map embedded in a frame (this route only).
 const MINECRAFT_MAP = 'https://map.thesleepyfroggo.com';
@@ -166,6 +171,11 @@ const nextConfig: NextConfig = {
       source,
       headers: [{ key: 'Content-Security-Policy', value: DASHBOARD_CSP }],
     })),
+    // The homepage channel's public pages (SHORT_PUBLIC_PATHS in @refx/shared).
+    {
+      source: '/:page(commands|emotes|leaderboard|rewards|tts|deck|mods)/:path*',
+      headers: [{ key: 'Content-Security-Policy', value: VIEWER_SITE_CSP }],
+    },
     // And for the homepage only.
     {
       source: '/',

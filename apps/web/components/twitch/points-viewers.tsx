@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { TWITCH_POINTS_MAX } from '@refx/shared';
+import { removeMinecraftLink } from '../../lib/twitch-minecraft-actions';
 import { adjustViewerPoints, resetViewerPoints } from '../../lib/twitch-points-actions';
 import { inputClass } from '../ui/form';
 import { buttonClass } from '../ui/button';
@@ -65,6 +66,53 @@ export function ViewerAdjust({ guildId, userId }: { guildId: string; userId: str
           className={buttonClass('secondary', 'sm', 'max-sm:min-h-11')}
         >
           {pending ? '…' : 'Apply'}
+        </button>
+      </div>
+      {error && <span className="text-2xs text-[var(--color-danger)]">{error}</span>}
+    </div>
+  );
+}
+
+/** The Minecraft player a viewer linked for watch rewards, with a way to undo it. */
+export function MinecraftLinkRow({
+  guildId,
+  userId,
+  viewer,
+  player,
+}: {
+  guildId: string;
+  userId: string;
+  viewer: string;
+  player: { uuid: string; name: string };
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const remove = () => {
+    if (
+      !window.confirm(
+        `Remove the link between ${viewer} and the Minecraft player ${player.name}? Their extras in the game switch off. They can link again.`,
+      )
+    )
+      return;
+    startTransition(async () => {
+      const result = await removeMinecraftLink(guildId, userId, player.uuid).catch(() => null);
+      setError(result?.ok ? null : (result?.error ?? 'Could not remove it.'));
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <span className="font-mono text-xs text-[var(--color-fg)]">{player.name}</span>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={remove}
+          aria-label={`Remove the Minecraft link of ${viewer}`}
+          className={buttonClass('ghost', 'sm', 'max-sm:min-h-11')}
+        >
+          {pending ? '…' : 'Remove'}
         </button>
       </div>
       {error && <span className="text-2xs text-[var(--color-danger)]">{error}</span>}

@@ -3,10 +3,12 @@ import { notFound } from 'next/navigation';
 import type { ViewerRedemptionRow } from '@refx/database';
 import { twitchChatConfigSchema, webRewards } from '@refx/shared';
 import { PublicShell } from '../../../components/pond/public-shell';
+import { MinecraftCard } from '../../../components/pond/rewards/minecraft-card';
 import { MyRewards } from '../../../components/pond/rewards/mine';
 import { RewardsShop } from '../../../components/pond/rewards/shop';
 import { pondSite } from '../../../components/pond/site';
 import { homepageChannel } from '../../../lib/homepage-env';
+import type { LinkCard } from '../../../lib/minecraft-link';
 import type { ViewerRedeemOutcome } from '../../../lib/viewer-reward-actions';
 import {
   redeemMessage,
@@ -28,6 +30,7 @@ import '../../c/[channel]/rewards.css';
  *   ?shelf=one|many|long          how many rewards, or very long names
  *   ?sale=fail|lost               what Redeem answers (it goes through by default)
  *   ?run=anything                 redeems are remembered for this name
+ *   ?mc=none|code|soon|linked|unreadable|down   the Minecraft card on My rewards
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Rewards preview' };
@@ -132,6 +135,16 @@ function row(
     ...more,
   };
 }
+
+const PLAYER = { uuid: '069a79f4-44e9-4726-a5be-fca90e38aaf5', name: 'FrankBarbs' };
+const MC_CARDS: Record<string, LinkCard> = {
+  none: { player: null, code: null, unreadable: false },
+  down: { player: null, code: null, unreadable: false },
+  code: { player: null, code: { code: 'K7M4XQ', leftMs: 585_000 }, unreadable: false },
+  soon: { player: null, code: { code: 'K7M4XQ', leftMs: 6_000 }, unreadable: false },
+  linked: { player: PLAYER, code: null, unreadable: false },
+  unreadable: { player: null, code: null, unreadable: true },
+};
 
 type Query = Record<string, string | string[] | undefined>;
 
@@ -278,6 +291,22 @@ export default async function RewardsPreviewPage({
     };
   }
 
+  const mc = typeof query.mc === 'string' ? query.mc : 'none';
+  async function pretendLink() {
+    'use server';
+    if (mc === 'down') {
+      return {
+        ok: false as const,
+        message: 'That didn’t work, it’s us and not you. Try again in a minute.',
+      };
+    }
+    return { ok: true as const, code: { code: 'WX29PH', leftMs: 600_000 } };
+  }
+  async function pretendUnlink() {
+    'use server';
+    return { ok: true as const };
+  }
+
   return (
     <PublicShell
       site={await pondSite({
@@ -296,6 +325,14 @@ export default async function RewardsPreviewPage({
           links={{ shop: '/rewards', tts: '/tts', signIn }}
           notice={notice}
           now={now}
+          minecraft={
+            <MinecraftCard
+              card={MC_CARDS[mc] ?? (MC_CARDS.none as LinkCard)}
+              watchSeconds={standing.watchSeconds}
+              link={pretendLink}
+              unlink={pretendUnlink}
+            />
+          }
         />
       ) : (
         <RewardsShop

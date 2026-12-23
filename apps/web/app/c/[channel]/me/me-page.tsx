@@ -3,15 +3,17 @@ import type { ReactNode } from 'react';
 import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { UserRound } from 'lucide-react';
-import { viewerRedemptions, viewerStanding } from '@refx/database';
+import { prisma, viewerRedemptions, viewerStanding } from '@refx/database';
 import { rewardRefundLabel, viewerTtsOpen } from '@refx/shared';
 import { PublicShell } from '../../../../components/pond/public-shell';
+import { MinecraftCard } from '../../../../components/pond/rewards/minecraft-card';
 import { MyRewards } from '../../../../components/pond/rewards/mine';
 import { pondSite } from '../../../../components/pond/site';
 import { PublicChannelShell } from '../../../../components/twitch/public-channel-shell';
 import { publicTheme, publicThemeViewport } from '../../../../components/twitch/public-theme';
 import { TwitchAvatar } from '../../../../components/twitch/leaderboard/twitch-avatar';
 import { homepageChannel } from '../../../../lib/homepage-env';
+import { loadLinkCard, minecraftLinkOpen } from '../../../../lib/minecraft-link-card';
 import { publicPageAllowed } from '../../../../lib/public-rate-limit';
 import {
   resolveChannelRoute,
@@ -20,6 +22,7 @@ import {
   type ChannelRoute,
   type SearchParams,
 } from '../../../../lib/public-pages';
+import { getRedis } from '../../../../lib/redis';
 import { getTwitchAvatars, twitchAvatarAtSize } from '../../../../lib/twitch-avatars';
 import { formatAgo, formatWatchTime } from '../../../../lib/twitch-points';
 import {
@@ -33,6 +36,7 @@ import {
   viewerLoginHref,
   viewerStateKey,
 } from '../../../../lib/viewer-rewards';
+import { linkMinecraftAction, unlinkMinecraftAction } from '../../../../lib/viewer-minecraft-actions';
 import { readViewer } from '../../../../lib/viewer-session';
 import { viewerSiteByChannel, viewerSitePath } from '../../../../lib/viewer-site';
 import { SlowDown } from '../../../leaderboard/slow-down';
@@ -76,6 +80,7 @@ export async function MePage({ route, searchParams }: { route: ChannelRoute; sea
   const viewer = await readViewer(guildId);
 
   const froggo = publicTheme(channel) === 'froggo';
+  const minecraft = froggo && minecraftLinkOpen(guildId, config);
   const pondShell = async (children: ReactNode) => (
     <PublicShell
       site={await pondSite({ page: 'me', guild, channel, config, home: homepageChannel() })}
@@ -111,7 +116,14 @@ export async function MePage({ route, searchParams }: { route: ChannelRoute; sea
   if (!viewer) {
     if (froggo) {
       return pondShell(
-        <MyRewards currency={currency} viewer={null} links={links} notice={notice} now={Date.now()} />,
+        <MyRewards
+          currency={currency}
+          viewer={null}
+          links={links}
+          notice={notice}
+          now={Date.now()}
+          minecraft={minecraft}
+        />,
       );
     }
     return shell(
@@ -128,10 +140,11 @@ export async function MePage({ route, searchParams }: { route: ChannelRoute; sea
     );
   }
 
-  const [standing, history, avatars] = await Promise.all([
+  const [standing, history, avatars, link] = await Promise.all([
     viewerStanding(guildId, viewer.sub, config.points.ignored),
     viewerRedemptions(guildId, viewer.sub, HISTORY_SIZE),
     getTwitchAvatars([viewer.sub]),
+    minecraft ? loadLinkCard({ db: prisma, store: getRedis(), guildId }, viewer.sub) : null,
   ]);
   const avatar = avatars.get(viewer.sub);
   const note = standingNote(standing.points, currency);
@@ -164,6 +177,16 @@ export async function MePage({ route, searchParams }: { route: ChannelRoute; sea
           links={links}
           notice={notice}
           now={now}
+          minecraft={
+            link && (
+              <MinecraftCard
+                card={link}
+                watchSeconds={standing.watchSeconds}
+                link={linkMinecraftAction}
+                unlink={unlinkMinecraftAction}
+              />
+            )
+          }
         />
       </>,
     );

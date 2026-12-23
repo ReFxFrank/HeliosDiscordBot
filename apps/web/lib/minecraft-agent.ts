@@ -23,6 +23,8 @@ import {
   type AgentResult,
 } from './minecraft-control-queue';
 import { inTime, readForSync, saveSync, type McStore } from './minecraft-control-state';
+import type { LinkStore } from './minecraft-link-store';
+import { answerWatch, readWatch, type AgentClaim, type WatchReply } from './minecraft-watch';
 
 /**
  * The website's side of the game server's agent: POST /api/mc-agent/v1/sync.
@@ -111,6 +113,10 @@ export interface AgentSync {
   jobId: string | null;
   /** Null when `server`, `job` or `capabilities` can't be used: the old snapshot stays. */
   report: Omit<McSnapshot, 'at'> | null;
+  /** Who is online, or null when `server` can't be used. A bad `job` doesn't matter here. */
+  players: McSnapshot['server']['players'] | null;
+  /** Link codes typed in the game, or null when the game has no watch rewards. */
+  watch: AgentClaim[] | null;
   /** Which fields were wrong. */
   faults: string[];
 }
@@ -136,6 +142,8 @@ export function parseAgentSync(body: unknown): AgentSync | null {
             capabilities: MC_ACTIONS.filter((action) => capabilities.data.includes(action)),
           }
         : null,
+    players: server.success ? server.data.players : null,
+    watch: readWatch(parts.watch),
     faults: [
       ...(server.success ? [] : faults('server', server.error)),
       ...(job.success ? [] : faults('job', job.error)),
@@ -159,6 +167,8 @@ export interface AgentReply {
   ackResults: { id: string; status: AgentResult['status'] }[];
   commands: AgentCommand[];
   nextMs: number;
+  /** Only when the request had one (minecraft-watch.ts). */
+  watch?: WatchReply;
 }
 
 /** One sync: results first, then the timeouts, then the next commands, all under the queue's lock. */
@@ -235,7 +245,7 @@ function logFaults(list: readonly string[]): void {
 
 export interface AgentEndpointDeps {
   db: PrismaClient;
-  store: () => McStore;
+  store: () => McStore & LinkStore;
   /** MC_AGENT_KEY_SHA256. */
   keyHashes: string | undefined;
   guildId: string | null;
@@ -295,6 +305,14 @@ export async function handleAgentRequest(
       SYNC_TIMEOUT_MS,
       () => new Error('sync took too long'),
     );
+    // After the sync and outside its transaction, so commands go out whatever happens here.
+    if (sync.watch) {
+      reply.watch = await answerWatch(sync.watch, sync.players, {
+        db: deps.db,
+        store: deps.store(),
+        guildId: deps.guildId,
+      });
+    }
     return Response.json(reply, { headers: NO_STORE });
   } catch (error) {
     console.error('[minecraft agent] sync failed', error instanceof Error ? error.message : error);

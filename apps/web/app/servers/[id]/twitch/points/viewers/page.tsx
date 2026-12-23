@@ -4,6 +4,7 @@ import { loadTwitchPage } from '../../../../../../lib/twitch-page';
 import { VIEWERS_PAGE_SIZE, formatAgo, formatWatchTime } from '../../../../../../lib/twitch-points';
 import { Badge, PageHeader } from '../../../../../../components/twitch/ui';
 import {
+  MinecraftLinkRow,
   ResetPointsButtons,
   ViewerAdjust,
 } from '../../../../../../components/twitch/points-viewers';
@@ -11,13 +12,20 @@ import { GlassCard } from '../../../../../../components/ui/glass-card';
 import { inputClass } from '../../../../../../components/ui/form';
 import { buttonClass } from '../../../../../../components/ui/button';
 import { EmptyState } from '../../../../../../components/ui/empty-state';
-import { dashboardHref } from '../../../../../../lib/dashboard-paths';
+import { dashboardHref, homeGuildId } from '../../../../../../lib/dashboard-paths';
 import '../../../../../../components/twitch/points.css';
 
 export const dynamic = 'force-dynamic';
 
 const SORTS = { points: 'Points', watch: 'Watch time' } as const;
 type Sort = keyof typeof SORTS;
+
+interface UnseenLink {
+  twitchUserId: string;
+  twitchLogin: string;
+  minecraftUuid: string;
+  minecraftName: string;
+}
 
 const pagerLink = buttonClass('secondary', 'sm');
 const pagerOff = buttonClass('secondary', 'sm', 'pointer-events-none opacity-50');
@@ -36,12 +44,25 @@ export default async function TwitchPointsViewersPage({
   const q = (raw.q ?? '').trim().replace(/^@/, '').toLowerCase().slice(0, 25);
   const sort: Sort = raw.sort === 'watch' ? 'watch' : 'points';
   const page = Math.max(1, Number.parseInt(raw.page ?? '1', 10) || 1);
+  // Watch rewards belong to the homepage's server. A search finds a viewer by
+  // their Minecraft name too: that's the one a player who needs help knows.
+  const minecraft = id === homeGuildId();
+  const matching = { contains: q, mode: 'insensitive' as const };
+  const found =
+    minecraft && q
+      ? await prisma.minecraftLink.findMany({
+          where: { guildId: id, minecraftName: matching },
+          select: { twitchUserId: true },
+        })
+      : [];
   const where = {
     guildId: id,
-    ...(q ? { login: { contains: q, mode: 'insensitive' as const } } : {}),
+    ...(q
+      ? { OR: [{ login: matching }, { userId: { in: found.map((link) => link.twitchUserId) } }] }
+      : {}),
   };
 
-  const [rows, total] = await Promise.all([
+  const [rows, total, unseen] = await Promise.all([
     prisma.twitchViewer.findMany({
       where,
       orderBy:
@@ -60,19 +81,42 @@ export default async function TwitchPointsViewersPage({
       },
     }),
     prisma.twitchViewer.count({ where }),
+    // Linked but never counted in chat: they have no row in the list below.
+    minecraft
+      ? prisma.$queryRaw<UnseenLink[]>`
+          SELECT l."twitchUserId", l."twitchLogin", l."minecraftUuid", l."minecraftName"
+          FROM "MinecraftLink" l
+          WHERE l."guildId" = ${id}
+            AND NOT EXISTS (SELECT 1 FROM "TwitchViewer" v
+                            WHERE v."guildId" = l."guildId" AND v."userId" = l."twitchUserId")
+          ORDER BY l."createdAt" DESC`
+      : [],
   ]);
+  const links = new Map(
+    minecraft && rows.length > 0
+      ? (
+          await prisma.minecraftLink.findMany({
+            where: { guildId: id, twitchUserId: { in: rows.map((row) => row.userId) } },
+            select: { twitchUserId: true, minecraftUuid: true, minecraftName: true },
+          })
+        ).map((link) => [link.twitchUserId, link])
+      : [],
+  );
+  const alsoLinked = unseen.filter((link) =>
+    [link.twitchLogin, link.minecraftName].some((name) => name.toLowerCase().includes(q)),
+  );
 
   // While searching, the row number isn't the leaderboard place, so look it up.
   const ranks = new Map<string, number>();
   if (q && rows.length > 0) {
     const col = sort === 'watch' ? Prisma.sql`"watchSeconds"` : Prisma.sql`"points"`;
-    const found = await prisma.$queryRaw<{ userId: string; rank: number }[]>`
+    const places = await prisma.$queryRaw<{ userId: string; rank: number }[]>`
       SELECT v."userId",
              (SELECT COUNT(*) FROM "TwitchViewer" o
               WHERE o."guildId" = v."guildId" AND o.${col} > v.${col})::int + 1 AS rank
       FROM "TwitchViewer" v
       WHERE v."guildId" = ${id} AND v."userId" IN (${Prisma.join(rows.map((r) => r.userId))})`;
-    for (const row of found) ranks.set(row.userId, row.rank);
+    for (const row of places) ranks.set(row.userId, row.rank);
   }
 
   const pages = Math.max(1, Math.ceil(total / VIEWERS_PAGE_SIZE));
@@ -116,8 +160,8 @@ export default async function TwitchPointsViewersPage({
           <input
             name="q"
             defaultValue={q}
-            placeholder="Search by username"
-            aria-label="Search by username"
+            placeholder={minecraft ? 'Twitch or Minecraft name' : 'Search by username'}
+            aria-label={minecraft ? 'Search by Twitch or Minecraft name' : 'Search by username'}
             className={`${inputClass} max-w-xs`}
           />
           {sort !== 'points' && <input type="hidden" name="sort" value={sort} />}
@@ -152,13 +196,14 @@ export default async function TwitchPointsViewersPage({
                 <th className="r capitalize">{currency}</th>
                 <th className="r">Watch time</th>
                 <th>Last seen</th>
+                {minecraft && <th>Minecraft</th>}
                 <th>Adjust</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={minecraft ? 7 : 6}>
                     {q ? (
                       <EmptyState compact art="pad" title={`Nobody matching “${q}”.`} />
                     ) : page > 1 ? (
@@ -174,6 +219,7 @@ export default async function TwitchPointsViewersPage({
               )}
               {rows.map((row, index) => {
                 const rank = ranks.get(row.userId) ?? (page - 1) * VIEWERS_PAGE_SIZE + index + 1;
+                const link = links.get(row.userId);
                 const showLogin = row.displayName.toLowerCase() !== row.login;
                 return (
                   <tr key={row.userId}>
@@ -201,6 +247,18 @@ export default async function TwitchPointsViewersPage({
                     <td className="whitespace-nowrap text-xs text-[var(--color-fg-muted)]">
                       {formatAgo(row.lastSeen.getTime(), now)}
                     </td>
+                    {minecraft && (
+                      <td>
+                        {link && (
+                          <MinecraftLinkRow
+                            guildId={id}
+                            userId={row.userId}
+                            viewer={row.displayName || row.login}
+                            player={{ uuid: link.minecraftUuid, name: link.minecraftName }}
+                          />
+                        )}
+                      </td>
+                    )}
                     <td>
                       <ViewerAdjust guildId={id} userId={row.userId} />
                     </td>
@@ -234,6 +292,33 @@ export default async function TwitchPointsViewersPage({
           </div>
         </div>
       </GlassCard>
+
+      {alsoLinked.length > 0 && (
+        <GlassCard className="flex flex-col gap-3 p-5">
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--color-fg)]">
+              Linked to Minecraft, not seen in chat yet
+            </h3>
+            <p className="text-xs text-[var(--color-fg-muted)]">
+              They linked their player on the website before the bot counted any watch time for
+              them.
+            </p>
+          </div>
+          <ul className="flex flex-col gap-2">
+            {alsoLinked.map((link) => (
+              <li key={link.twitchUserId} className="vw-who">
+                <span className="text-[var(--color-fg)]">{link.twitchLogin}</span>
+                <MinecraftLinkRow
+                  guildId={id}
+                  userId={link.twitchUserId}
+                  viewer={link.twitchLogin}
+                  player={{ uuid: link.minecraftUuid, name: link.minecraftName }}
+                />
+              </li>
+            ))}
+          </ul>
+        </GlassCard>
+      )}
 
       <GlassCard className="flex flex-col gap-3 p-5">
         <div>

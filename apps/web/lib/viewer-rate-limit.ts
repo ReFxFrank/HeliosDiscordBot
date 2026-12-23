@@ -168,6 +168,24 @@ export async function viewerTtsAllowed(
   return takeViewerLimit(store, 'viewer-tts-ip', hashIp(ip), VIEWER_TTS_IP_LIMITS, { failClosed: true });
 }
 
+/** Per viewer and server, for making a Minecraft link code (minecraft-link-store.ts). */
+export const VIEWER_LINK_CODE_LIMITS: readonly LimitWindow[] = [{ limit: 10, seconds: 600 }];
+
+/** A new link code. Fails closed: a code needs Redis anyway. */
+export function viewerLinkCodeAllowed(
+  guildId: string,
+  twitchUserId: string,
+  store: CounterStore = getRedis(),
+): Promise<boolean> {
+  return takeViewerLimit(
+    store,
+    'viewer-mc-link',
+    `${guildId}:${twitchUserId}`,
+    VIEWER_LINK_CODE_LIMITS,
+    { failClosed: true },
+  );
+}
+
 /**
  * Per mod and server, for approving or rejecting TTS on the mods' queue page.
  * Generous: a mod clearing a busy queue clicks fast, and each click only

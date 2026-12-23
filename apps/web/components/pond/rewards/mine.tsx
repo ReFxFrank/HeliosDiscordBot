@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { ViewerRedemptionRow, ViewerStanding } from '@refx/database';
 import { VIEWER_STATE_RECENT } from '../../../lib/viewer-rewards';
 import { Art } from '../art';
@@ -16,6 +16,7 @@ export function MyRewards({
   links,
   notice,
   now,
+  minecraft = null,
 }: {
   currency: string;
   /** Null when nobody is signed in: then there is only the way to do that. */
@@ -29,6 +30,8 @@ export function MyRewards({
   links: { shop: string; tts: string | null; signIn: string };
   notice: string | null;
   now: number;
+  /** The Minecraft card, or true when it's there for whoever signs in. */
+  minecraft?: ReactNode;
 }) {
   return (
     <>
@@ -57,7 +60,7 @@ export function MyRewards({
                   ? 'This account is set to be ignored here, so it can’t redeem rewards.'
                   : null
               }
-              pitch={`Sign in with Twitch to see your ${currency} and your redemptions.`}
+              pitch={`Sign in with Twitch to see your ${currency} and your redemptions${minecraft ? ', and to link Minecraft' : ''}.`}
             />
           </div>
           <span className="mine-frog" aria-hidden>
@@ -69,6 +72,7 @@ export function MyRewards({
       {viewer && (
         <section className="d-sec shop-after" aria-labelledby="mine-t">
           <div className="d-wrap mine-roll">
+            {minecraft}
             <h2 id="mine-t" className="d-h2">
               My redemptions
             </h2>

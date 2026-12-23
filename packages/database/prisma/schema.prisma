@@ -132,6 +132,7 @@ model Guild {
   moduleConfigs           GuildModuleConfig[]
   auditLogs               DashboardAuditLog[]
   minecraftCommands       MinecraftCommand[]
+  minecraftLinks          MinecraftLink[]
   cases                   ModerationCase[]
   userLevels              UserLevel[]
   rolePanels              ReactionRolePanel[]
@@ -1306,4 +1307,24 @@ model MinecraftCommand {
 
   @@index([guildId, createdAt])
   @@index([guildId, status])
+}
+
+/// Watch rewards: one Twitch viewer is one Minecraft player. The game asks
+/// through /api/mc-agent/v1/sync how long its linked players have watched, and
+/// decides itself what they get. The time is TwitchViewer.watchSeconds.
+model MinecraftLink {
+  guildId       String
+  /// Twitch's numeric id. There may be no TwitchViewer row for it yet.
+  twitchUserId  String
+  /// The login when they linked: TwitchViewer has the current one.
+  twitchLogin   String
+  /// With dashes, in small letters.
+  minecraftUuid String
+  minecraftName String
+  createdAt     DateTime @default(now())
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, twitchUserId])
+  @@unique([guildId, minecraftUuid])
 }

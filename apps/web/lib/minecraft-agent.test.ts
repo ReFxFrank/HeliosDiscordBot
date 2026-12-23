@@ -210,7 +210,11 @@ describe('the endpoint', () => {
   } as unknown as PrismaClient;
   const deps = (over: Partial<AgentEndpointDeps> = {}): AgentEndpointDeps => ({
     db,
-    store: () => ({ mget: async () => [], set: async () => 'OK' }),
+    store: () =>
+      ({
+        mget: async () => [],
+        set: async () => 'OK',
+      }) as unknown as ReturnType<AgentEndpointDeps['store']>,
     keyHashes: hash(KEY),
     guildId: '1569957462147080303',
     now: () => 1_798_000_000_000,

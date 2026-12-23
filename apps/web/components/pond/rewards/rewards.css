@@ -651,6 +651,139 @@
   :where(.pg-rewards) .mine-roll {
     max-width: 840px;
   }
+  /* Watch rewards: the Minecraft card */
+  :where(.pg-rewards) .mcl {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px 36px;
+    align-items: start;
+    margin-bottom: 64px;
+  }
+  :where(.pg-rewards) .mcl-main {
+    display: grid;
+    gap: 14px;
+    justify-items: start;
+    min-width: 0;
+  }
+  .day :where(.pg-rewards) .mcl h2:focus {
+    outline: none;
+  }
+  .day :where(.pg-rewards) .mcl p {
+    line-height: 1.45;
+  }
+  .day :where(.pg-rewards) :is(.mcl-note, .mcl-left) {
+    font-size: 15.5px;
+    color: var(--text-2);
+  }
+  .day :where(.pg-rewards) .mcl-oops {
+    padding: 9px 14px;
+    border: 3px solid var(--outline);
+    border-radius: 14px;
+    background: #f9e3dc;
+    font-weight: 700;
+  }
+  :where(.pg-rewards) .mcl-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  :where(.pg-rewards) .mcl-cmd {
+    font: 600 16px/1.3 var(--mono);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  :where(.pg-rewards) .mcl-code {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    width: 100%;
+    padding: 12px 12px 14px 18px;
+    border: 3px solid var(--outline);
+    border-radius: 20px;
+    background: #fff;
+  }
+  :where(.pg-rewards) .mcl-code output {
+    font: 700 38px/1.1 var(--mono);
+    letter-spacing: 0.08em;
+    user-select: all;
+  }
+  :where(.pg-rewards) .mcl-who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 14px;
+    width: 100%;
+  }
+  :where(.pg-rewards) .mcl-who p {
+    flex: 1 1 120px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-rewards) .mcl small {
+    display: block;
+    font-size: 15px;
+    color: var(--text-2);
+  }
+  :where(.pg-rewards) .mcl-ask {
+    display: grid;
+    gap: 14px;
+  }
+  :where(.pg-rewards) .mcl-tiers h3 {
+    font-size: 17px;
+  }
+  :where(.pg-rewards) .mcl-tiers ol {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+  }
+  :where(.pg-rewards) .mcl-tiers li {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+    padding: 9px 0;
+    border-top: 2px dashed var(--line);
+    font-size: 16px;
+    line-height: 1.35;
+  }
+  :where(.pg-rewards) .mcl-tiers li:first-child {
+    border-top: 0;
+  }
+  :where(.pg-rewards) .mcl-tiers b {
+    padding: 4px 0;
+    border: 2px solid var(--line);
+    border-radius: 999px;
+    font: 600 15px/1.1 var(--display);
+    text-align: center;
+  }
+  /* Watched long enough: the pill fills up. */
+  :where(.pg-rewards) .mcl-tiers li[data-there] b {
+    border-color: var(--outline);
+    background: var(--sage);
+  }
+  :where(.pg-rewards) .mc-face {
+    display: block;
+    flex: none;
+    width: var(--s, 32px);
+    height: var(--s, 32px);
+    border: 2px solid var(--outline);
+    border-radius: 6px;
+    background: #cfe3bd;
+    overflow: hidden;
+  }
+  :where(.pg-rewards) .mc-face img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+  }
+  :where(.pg-rewards) .mc-face[data-frog] {
+    display: grid;
+    place-items: center;
+  }
+
   .day :where(.pg-rewards) .mine-end {
     margin-top: 18px;
     text-align: center;
@@ -1064,6 +1197,10 @@
     :where(.pg-rewards) .zig {
       width: calc(100% - 24px);
       margin-inline: 12px;
+    }
+    :where(.pg-rewards) .mcl {
+      grid-template-columns: minmax(0, 1fr);
+      margin-bottom: 48px;
     }
     :where(.pg-rewards) .stats dd {
       font-size: 20px;
