@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { homeGuildId, longDashboardPath, shortDashboardPath } from './lib/dashboard-paths';
+import { hostName, isLegacyHost } from './lib/legacy-hosts';
 
 /**
  * Paths an old address (LEGACY_OVERLAY_HOSTS) still serves: the OBS overlays
@@ -24,13 +25,6 @@ export const LEGACY_OVERLAY_PREFIXES = [
  */
 export const DECK_DEVICE_API_PREFIX = '/api/deck-device/';
 
-function listEnv(name: string): string[] {
-  return (process.env[name] ?? '')
-    .split(',')
-    .map((value) => value.trim().toLowerCase())
-    .filter(Boolean);
-}
-
 /** The canonical origin (DASHBOARD_URL, else AUTH_URL), or null when unset or invalid. */
 function canonicalUrl(): URL | null {
   const raw = process.env.DASHBOARD_URL ?? process.env.AUTH_URL;
@@ -43,7 +37,7 @@ function canonicalUrl(): URL | null {
 }
 
 function requestHost(request: NextRequest): string {
-  return (request.headers.get('host') ?? request.nextUrl.host).toLowerCase().replace(/:\d+$/, '');
+  return hostName(request.headers.get('host') ?? request.nextUrl.host);
 }
 
 /**
@@ -74,7 +68,7 @@ export function middleware(request: NextRequest): NextResponse {
     return NextResponse.redirect(new URL(`${pathname}${search}`, canonical.origin), 308);
   }
 
-  if (listEnv('LEGACY_OVERLAY_HOSTS').includes(host)) {
+  if (isLegacyHost(host)) {
     const allowed = LEGACY_OVERLAY_PREFIXES.some((prefix) => pathname.startsWith(prefix));
     if (!allowed) {
       const moved = canonical ? ` This site has moved to ${canonical.origin}.` : '';
@@ -141,5 +135,7 @@ export const config = {
   // Uploads (/api/servers/<id>/media) stay out too: Next copies the body of
   // every request it runs middleware for, and doesn't wait for the copy, so a
   // file still arriving reached the upload route without its first part.
-  matcher: ['/((?!_next/|api/servers/[^/]+/media$|.*\\..*).*)'],
+  // The Minecraft agent's endpoint (/api/mc-agent) stays out for the same
+  // reason; its route turns the old addresses away by itself.
+  matcher: ['/((?!_next/|api/servers/[^/]+/media$|api/mc-agent/|.*\\..*).*)'],
 };

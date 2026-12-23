@@ -1,0 +1,314 @@
+/* The dashboard's Minecraft server page: how it's doing on top, then who is on and what can be done. */
+@layer components {
+  :where(.pg-mc-control) {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .pg-mc-control .mc-head,
+  .mc-ask .mc-head {
+    flex: none;
+    border-radius: 6px;
+    image-rendering: pixelated;
+  }
+  .pg-mc-control .num,
+  .pg-mc-control dd {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Why nothing is live. */
+  .mc-banner {
+    display: flex;
+    gap: 14px;
+    padding: 16px 20px;
+    border: 1px solid rgba(232, 162, 59, 0.34);
+    border-radius: 16px;
+    background: rgba(232, 162, 59, 0.08);
+    color: var(--text-2);
+  }
+  .mc-banner > .n-dot {
+    margin-top: 8px;
+    color: var(--warn);
+  }
+  .mc-banner b {
+    font: 600 17px/1.35 var(--display);
+    color: var(--text);
+  }
+
+  .mc-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 40px;
+    padding: 20px 24px;
+  }
+  .night .mc-state {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 150px;
+    font: 600 28px/1.1 var(--display);
+  }
+  .mc-state > .n-dot {
+    width: 12px;
+    height: 12px;
+    color: var(--text-4);
+  }
+  .mc-state[data-tone='success'] > .n-dot {
+    color: var(--accent);
+  }
+  .mc-state[data-tone='warning'] > .n-dot {
+    color: var(--warn);
+  }
+  .mc-state[data-tone='info'] > .n-dot {
+    color: var(--info);
+  }
+  .mc-figures {
+    flex: 1 1 480px;
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    justify-content: space-between;
+    gap: 16px 24px;
+    margin: 0;
+  }
+  .mc-figures > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .mc-figures dt {
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--text-3);
+  }
+  .mc-figures dd {
+    margin: 0;
+    font: 600 21px/1.2 var(--display);
+    white-space: nowrap;
+  }
+  .mc-figures dd[data-bad] {
+    color: #ff9191;
+  }
+  .mc-figures small {
+    margin-left: 6px;
+    font: 400 13px/1.2 var(--body-night);
+    color: var(--text-3);
+  }
+
+  /* The long action under way. */
+  .mc-job {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+    padding: 14px 24px;
+    border-top: 1px solid var(--line-soft);
+    border-radius: 0 0 15px 15px;
+    background: var(--sunken);
+  }
+  .mc-clock {
+    min-width: 76px;
+    font: 600 30px/1 var(--display);
+    color: var(--gold);
+  }
+  .mc-job-say {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+  .mc-job-say b {
+    font-weight: 600;
+  }
+
+  .mc-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 20px;
+  }
+  .mc-side {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+  .mc-player > .n-row-t {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .mc-player-do {
+    display: flex;
+    gap: 6px;
+  }
+
+  .mc-say,
+  .mc-do {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .night .mc-say > label {
+    font-family: var(--display);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  .mc-say textarea.n-input {
+    min-height: 72px;
+    resize: none;
+  }
+  .mc-say-do {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .mc-power {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .mc-do > .n-hint:empty {
+    display: none;
+  }
+
+  .mc-past > div {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .night .mc-past-note {
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--text-2);
+  }
+  .pg-mc-control .n-toast[data-ok='false'] {
+    border-color: rgba(242, 109, 109, 0.45);
+    background: #2a1a1b;
+  }
+
+  /* A question before something happens. */
+  .mc-ask {
+    width: min(460px, calc(100vw - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 20px;
+    background: var(--elevated);
+    color: var(--text-2);
+    overflow: auto;
+  }
+  .mc-ask::backdrop {
+    background: rgba(6, 7, 8, 0.74);
+  }
+  .mc-ask > form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px;
+  }
+  .mc-ask-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .night .mc-ask-note {
+    margin-top: -8px;
+    line-height: 1.5;
+  }
+  .mc-online {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--sunken);
+  }
+  .mc-online[hidden] {
+    display: none;
+  }
+  .mc-online[data-some='true'] {
+    border-color: rgba(232, 162, 59, 0.34);
+  }
+  .mc-online b {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .mc-online > label {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-height: 44px;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .mc-online input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    accent-color: var(--fill);
+  }
+  .mc-ask-do {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .mc-ask-left {
+    margin-right: auto;
+  }
+
+  @media (max-width: 1100px) {
+    .mc-cols {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 760px) {
+    .mc-top {
+      padding: 18px;
+    }
+    .mc-figures {
+      grid-template-columns: 1fr 1fr;
+      justify-content: stretch;
+      flex-basis: 100%;
+    }
+    .mc-job {
+      padding: 14px 18px;
+    }
+    .mc-job > .n-btn {
+      flex: 1 1 100%;
+    }
+    /* The name has a row of its own, and the buttons share the next one. */
+    .mc-player {
+      flex-wrap: wrap;
+      padding-block: 14px;
+    }
+    .mc-player > .n-row-t {
+      flex-basis: calc(100% - 60px);
+    }
+    .mc-player-do {
+      flex: 1 1 100%;
+    }
+    .mc-player-do > .n-btn {
+      flex: 1 1 0;
+    }
+    .mc-ask .n-seg {
+      align-self: stretch;
+    }
+    .mc-ask .n-seg > button {
+      flex: 1 1 auto;
+      justify-content: center;
+      padding: 0 8px;
+    }
+    .mc-ask-do > .n-btn {
+      flex: 1 1 0;
+    }
+  }
+}

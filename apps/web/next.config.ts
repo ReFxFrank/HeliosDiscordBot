@@ -82,6 +82,9 @@ const HOMEPAGE_CSP = contentSecurityPolicy({
   images: ['https://clips-media-assets2.twitch.tv', MINECRAFT_HEADS],
 });
 
+// The dashboard shows players' heads too, on its Minecraft server page.
+const DASHBOARD_CSP = contentSecurityPolicy({ images: [MINECRAFT_HEADS] });
+
 // The public Minecraft page (/minecraft): player heads, and the server's live
 // BlueMap web map embedded in a frame (this route only).
 const MINECRAFT_MAP = 'https://map.thesleepyfroggo.com';
@@ -157,6 +160,12 @@ const nextConfig: NextConfig = {
       source: '/overlay/songs/:path*',
       headers: [{ key: 'Content-Security-Policy', value: SONG_PLAYER_CSP }],
     },
+    // The whole dashboard, not just its Minecraft page: clicking through from
+    // another page keeps the policy of the page that was opened first.
+    ...['/dashboard/:path*', '/servers/:path*'].map((source) => ({
+      source,
+      headers: [{ key: 'Content-Security-Policy', value: DASHBOARD_CSP }],
+    })),
     // And for the homepage only.
     {
       source: '/',

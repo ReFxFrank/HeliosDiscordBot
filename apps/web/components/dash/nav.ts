@@ -13,6 +13,7 @@ import {
   Music,
   PanelTop,
   PartyPopper,
+  Pickaxe,
   Plug,
   Quote,
   ScrollText,
@@ -245,8 +246,11 @@ const MODULE_WORDS: Record<string, string> = {
   polls: 'vote question',
 };
 
-/** Modules the bot's owner has switched off everywhere are left out completely. */
-export function dashGroups(side: DashSide, off: ReadonlySet<string>): DashGroup[] {
+/**
+ * Modules the bot's owner has switched off everywhere are left out completely.
+ * `home`: this is the homepage's own server, the only one with a Minecraft server.
+ */
+export function dashGroups(side: DashSide, off: ReadonlySet<string>, home = false): DashGroup[] {
   if (side === 'twitch') return TWITCH;
   const modules = groupedModuleMeta()
     .filter((entry) => entry.group !== 'Twitch')
@@ -277,6 +281,16 @@ export function dashGroups(side: DashSide, off: ReadonlySet<string>): DashGroup[
           words: 'modules quick setup members on off',
         },
         { path: '/insights', label: 'Insights', icon: BarChart3, words: 'stats growth members' },
+        ...(home
+          ? [
+              {
+                path: '/minecraft',
+                label: 'Minecraft server',
+                icon: Pickaxe,
+                words: 'restart stop start backup kick ban mute announce players atm10 game',
+              },
+            ]
+          : []),
         {
           path: '/settings',
           label: 'Settings',
@@ -336,9 +350,9 @@ export interface DashHit extends DashPage {
 }
 
 /** Everything the search can open: each link, and each page that is only a tab. */
-export function findList(off: ReadonlySet<string>): DashHit[] {
+export function findList(off: ReadonlySet<string>, home = false): DashHit[] {
   return (['twitch', 'discord'] as const).flatMap((side) =>
-    dashGroups(side, off).flatMap((group) =>
+    dashGroups(side, off, home).flatMap((group) =>
       group.items.flatMap((item): DashHit[] =>
         item.tabs
           ? item.tabs.map((tab) => ({ ...tab, icon: item.icon, where: item.label, side }))

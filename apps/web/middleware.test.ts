@@ -16,6 +16,13 @@ describe('which addresses it runs for', () => {
     expect(runs('/api/servers/123/media?kind=music')).toBe(false);
   });
 
+  it('leaves the Minecraft agent alone too, whose body would lose its start the same way', () => {
+    expect(runs('/api/mc-agent/v1/sync')).toBe(false);
+    expect(runs('/api/mc-agents')).toBe(true);
+    expect(runs('/api/servers/123/minecraft')).toBe(true);
+    expect(runs('/dashboard/minecraft')).toBe(true);
+  });
+
   it('still runs for pages and every other endpoint', () => {
     for (const url of [
       '/',

@@ -9,7 +9,7 @@ const PAGES = join(__dirname, '../../app/servers/[id]');
 
 describe('the dashboard’s links', () => {
   it('open pages that exist', () => {
-    for (const hit of findList(NONE)) {
+    for (const hit of findList(NONE, true)) {
       expect(existsSync(join(PAGES, hit.path, 'page.tsx')), hit.path || 'overview').toBe(true);
     }
   });
@@ -24,6 +24,19 @@ describe('the dashboard’s links', () => {
     const paths = findList(new Set(['TICKETS'])).map((hit) => hit.path);
     expect(paths).not.toContain('/tickets');
     expect(paths).toContain('/welcome');
+  });
+
+  it('have the Minecraft server only on the homepage’s own server, on the Discord side', () => {
+    const links = (home?: boolean) =>
+      findList(NONE, home).filter((hit) => hit.path === '/minecraft');
+    expect(links()).toEqual([]);
+    expect(links(false)).toEqual([]);
+    expect(links(true)).toMatchObject([{ label: 'Minecraft server', side: 'discord' }]);
+    expect(itemFor(dashGroups('discord', NONE, true), '/minecraft')?.label).toBe(
+      'Minecraft server',
+    );
+    expect(itemFor(dashGroups('twitch', NONE, true), '/minecraft')).toBeNull();
+    expect(findPages(findList(NONE, true), 'restart', 'discord')[0]?.path).toBe('/minecraft');
   });
 
   it('light the link a page belongs to, tabs and inner pages included', () => {

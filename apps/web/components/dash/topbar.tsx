@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { ExternalLink, Moon, Search, X } from 'lucide-react';
-import { useDashboardPath } from '../dashboard-links';
+import { useDashboardPath, useHomeGuildId } from '../dashboard-links';
 import { Art } from '../pond/art';
 import { BrandIcon } from '../pond/brand-icon';
 import { findList, findPages } from './nav';
@@ -171,12 +171,13 @@ function Find({
   onClose: () => void;
 }) {
   const dash = useDashboardPath();
+  const home = useHomeGuildId() === guildId;
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => box.current?.focus({ preventScroll: true }), []);
 
-  const list = useMemo(() => findList(new Set(off)), [off]);
+  const list = useMemo(() => findList(new Set(off), home), [off, home]);
   const hits = findPages(list, query, side);
   const keys = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {

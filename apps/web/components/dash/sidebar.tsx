@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, Menu, Search } from 'lucide-react';
 import type { ManageableGuild } from '../../lib/discord';
-import { useDashboardPath } from '../dashboard-links';
+import { useDashboardPath, useHomeGuildId } from '../dashboard-links';
 import { Art } from '../pond/art';
 import { BrandIcon } from '../pond/brand-icon';
 import { useScene } from '../pond/pond';
@@ -42,6 +42,7 @@ export function Sidebar({
   signOut: ReactNode;
 }) {
   const dash = useDashboardPath();
+  const home = useHomeGuildId() === guildId;
   const pathname = usePathname();
   const status = useDashStatus();
   const { rest, side } = useDashPlace(preview);
@@ -50,7 +51,7 @@ export function Sidebar({
   const [folds, setFolds] = useState<Record<string, boolean>>({});
   useEffect(() => setOpen(false), [pathname]);
 
-  const groups = dashGroups(side, new Set(off));
+  const groups = dashGroups(side, new Set(off), home);
   const here = itemFor(groups, rest);
   const isOpen = (group: DashGroup) =>
     folds[group.label] ?? (!group.folds || group.items.some((item) => item === here));

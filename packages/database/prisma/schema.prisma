@@ -131,6 +131,7 @@ model Guild {
 
   moduleConfigs           GuildModuleConfig[]
   auditLogs               DashboardAuditLog[]
+  minecraftCommands       MinecraftCommand[]
   cases                   ModerationCase[]
   userLevels              UserLevel[]
   rolePanels              ReactionRolePanel[]
@@ -1278,4 +1279,31 @@ model TwitchViewerSessionEpoch {
   updatedAt DateTime @updatedAt
 
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+}
+
+/// One action sent from the dashboard's Minecraft server page to the agent on
+/// the game server (queued, sent, running, done, failed, refused, expired or
+/// unknown). The agent fetches them through /api/mc-agent/v1/sync. Kept 90 days.
+model MinecraftCommand {
+  /// Made by the browser when the dialog opens, so a retry finds this row.
+  id         String    @id
+  guildId    String
+  /// The Discord user who asked, and their name as the game server gets it.
+  userId     String
+  userName   String
+  action     String
+  args       Json
+  status     String    @default("queued")
+  /// The agent's own words about how it went (plain text).
+  message    String?
+  createdAt  DateTime  @default(now())
+  sentAt     DateTime?
+  /// The last time the agent said anything about it.
+  lastNewsAt DateTime?
+  finishedAt DateTime?
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, createdAt])
+  @@index([guildId, status])
 }

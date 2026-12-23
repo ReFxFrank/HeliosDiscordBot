@@ -1,4 +1,4 @@
-import { prisma } from '@refx/database';
+import { prisma, type PrismaClient } from '@refx/database';
 import type { Module } from '@refx/shared';
 
 export interface AuditEntry {
@@ -10,9 +10,12 @@ export interface AuditEntry {
   after?: unknown;
 }
 
-/** Record a dashboard configuration change (§10). */
-export async function writeAuditLog(entry: AuditEntry): Promise<void> {
-  await prisma.dashboardAuditLog.create({
+/** Record a dashboard configuration change (§10), inside a transaction when given its client. */
+export async function writeAuditLog(
+  entry: AuditEntry,
+  db: Pick<PrismaClient, 'dashboardAuditLog'> = prisma,
+): Promise<void> {
+  await db.dashboardAuditLog.create({
     data: {
       guildId: entry.guildId,
       userId: entry.userId,
