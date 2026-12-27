@@ -6,6 +6,7 @@ import type { ChatHistory, NukeSpec } from '../lib/twitchChat/nuke';
 import type { HelixChannel, HelixStream, TwitchHelix } from '../lib/twitchChat/helix';
 import type { VariableContext } from '../lib/twitchChat/variables';
 import type { ModLogEntry } from './twitchChatData';
+import type { TwitchFrogs } from './twitchFrogs';
 import type { TwitchPoints } from './twitchPoints';
 import type { TwitchTts } from './twitchTts';
 
@@ -86,6 +87,8 @@ export interface Chatter {
   messageId?: string;
 }
 
+export type SendResult = 'sent' | 'budget' | 'failed';
+
 export interface ChatRuntime {
   ctx: BotContext;
   /** The bot account's API client. */
@@ -103,6 +106,13 @@ export interface ChatRuntime {
   points: TwitchPoints;
   /** Text to speech: the queue the OBS overlay plays, refunds, mod controls. */
   tts: TwitchTts;
+  /** Frog box: replies waiting for their reveal, and what goes on the overlay. */
+  frogs: TwitchFrogs;
+  /**
+   * Send a message and say how it went. Only 'budget' is worth another try:
+   * nothing left the bot. 'failed' may still have reached chat (a timeout).
+   */
+  send(state: ChannelState, message: string, replyTo?: string): Promise<SendResult>;
   /** True when Twitch took the message (false: no bot, the send budget, or Twitch refused). */
   say(state: ChannelState, message: string, replyTo?: string): Promise<boolean>;
   /**

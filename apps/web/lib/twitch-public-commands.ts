@@ -6,6 +6,7 @@ import {
   twitchDefaultAvailable,
   twitchNameTaken,
   twitchPermissionRank,
+  type FrogCommand,
   type TwitchChatConfig,
   type TwitchPermission,
 } from '@refx/shared';
@@ -136,6 +137,8 @@ export function buildSections(
     if (group === 'Points') {
       const rewards = rewardCommands(config);
       if (rewards.length > 0) sections.push({ id: 'rewards', title: 'Rewards', commands: rewards });
+      const frogs = frogCommands(config);
+      if (frogs.length > 0) sections.push({ id: 'frogs', title: 'Frog box', commands: frogs });
     }
     // Model actions' commands go right after Bonk's (both play on the streamer's model).
     if (group === 'Bonk') {
@@ -172,6 +175,64 @@ function modelCommands(config: TwitchChatConfig): PublicCommand[] {
         ].filter((n): n is string => Boolean(n)),
       };
     });
+}
+
+/** The frog box's three commands under the names they have now; nothing while it's off. */
+function frogCommands(config: TwitchChatConfig): PublicCommand[] {
+  const { frogBox, points } = config;
+  if (!frogBox.enabled) return [];
+  const currency = points.name.trim() || 'points';
+  const box = frogBox.open.command;
+  const row = (
+    key: FrogCommand,
+    usage: string,
+    level: TwitchPermission,
+    text: string,
+    notes: (string | null)[],
+  ): PublicCommand => ({
+    key: `frog:${key}`,
+    name: frogBox[key].command,
+    aliases: [...frogBox[key].aliases],
+    usage,
+    ...permission(level),
+    parts: [{ kind: 'text', text }],
+    notes: notes.filter((n): n is string => Boolean(n)),
+  });
+  const perViewer = (seconds: number) => {
+    const note = cooldownNote(seconds);
+    return note ? `${note} per viewer` : null;
+  };
+  return [
+    row(
+      'open',
+      '[odds]',
+      frogBox.permission,
+      `Open a mystery box and keep the frog inside, or ask for the odds. Mods: !${box} clear | give | remove.`,
+      [
+        // As the bot decides it: a box that costs points is closed while Points are off.
+        frogBox.cost === 0
+          ? 'Free'
+          : points.enabled
+            ? `${frogBox.cost.toLocaleString('en-US')} ${currency}`
+            : 'Closed right now',
+        frogBox.liveOnly ? 'Live only' : null,
+        perViewer(frogBox.cooldown),
+        frogBox.perStream > 0
+          ? `${frogBox.perStream.toLocaleString('en-US')} per viewer per stream`
+          : null,
+      ],
+    ),
+    row('collection', '', 'everyone', 'Show your frog collection on stream.', [
+      perViewer(frogBox.cardCooldown),
+    ]),
+    row(
+      'show',
+      '<number>',
+      'everyone',
+      `Show one of your frogs on stream, like !${frogBox.show.command} 7.`,
+      [perViewer(frogBox.cardCooldown)],
+    ),
+  ];
 }
 
 /** The rewards viewers can redeem right now, in the order they're listed. */

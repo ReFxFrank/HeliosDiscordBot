@@ -1,0 +1,218 @@
+/*
+ * The frogs on their shelves, one shelf per rarity (frog-shelves.tsx), in the
+ * pond's sticker look on both themes. --fs-ink and --fs-soft are the words'
+ * colours; the plain, dark theme sets its own (at the end).
+ */
+@layer components {
+  .fs {
+    --fs-ink: #2b1a15;
+    --fs-soft: #5a3b31;
+    --fs-line: #4a2c24;
+    display: grid;
+    gap: clamp(44px, 5vw, 64px);
+  }
+  .fs-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 18px;
+    margin-bottom: 26px;
+  }
+  .fs .fs-head h2 {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 7px 20px 8px;
+    border: 3px solid var(--fs-line);
+    border-radius: 999px;
+    background: var(--main);
+    box-shadow: 0 4px 0 var(--fs-line);
+    color: #2b1a15;
+    font-size: clamp(22px, 2.3vw, 28px);
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .fs-head svg {
+    height: 0.86em;
+    width: auto;
+    overflow: visible;
+  }
+  .fs-head ellipse {
+    fill: #fffaf0;
+    stroke: var(--fs-line);
+    stroke-width: 3.5;
+  }
+  .fs-head circle {
+    fill: var(--fs-line);
+  }
+  .fs .fs-head p {
+    margin: 0;
+    color: var(--fs-soft);
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .fs-head b {
+    color: var(--fs-ink);
+    font-weight: 800;
+  }
+
+  .fs-frogs {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 30px 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .fs-frog {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+  }
+  .fs-disc {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: min(100%, 176px);
+    aspect-ratio: 1;
+    margin-bottom: 18px;
+    border: 3px solid var(--fs-line);
+    border-radius: 50%;
+    background: var(--disc);
+    box-shadow:
+      inset 0 0 0 7px var(--rays),
+      0 5px 0 var(--fs-line);
+  }
+  /* The frogs are drawn to stand: a little low on the disc, over its edge. */
+  .fs-art {
+    display: block;
+    width: 76%;
+  }
+  .fs-id {
+    position: absolute;
+    left: -3px;
+    top: -4px;
+    min-width: 40px;
+    padding: 3px 9px;
+    border: 3px solid var(--fs-line);
+    border-radius: 999px;
+    background: #fffaf0;
+    color: #2b1a15;
+    font-family: var(--fs-display, inherit);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .fs-shiny {
+    position: absolute;
+    bottom: -14px;
+    left: 50%;
+    translate: -50% 0;
+    padding: 2px 12px 3px;
+    border: 3px solid var(--fs-line);
+    border-radius: 999px;
+    background: #f3c969;
+    color: #2b1a15;
+    font-family: var(--fs-display, inherit);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .fs-name {
+    color: var(--fs-ink);
+    font-family: var(--fs-display, inherit);
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  .fs-held {
+    margin-top: 3px;
+    color: var(--fs-soft);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .fs-pips {
+    display: flex;
+    gap: 5px;
+    margin-top: 7px;
+  }
+  .fs-pips i {
+    width: 11px;
+    height: 11px;
+    border: 2px solid var(--fs-line);
+    border-radius: 50%;
+    background: #fffaf0;
+  }
+  .fs-pips i[data-on] {
+    background: var(--main);
+  }
+
+  /* Not found yet: an empty place, dashed like the shop's sold-out spots. */
+  [data-state='missing'] .fs-disc {
+    border-style: dashed;
+    border-color: #a98a68;
+    background: #f3e6cf;
+    box-shadow: none;
+  }
+  [data-state='missing'] .fs-id {
+    border-color: #a98a68;
+    color: #5a3b31;
+  }
+  [data-state='missing'] .fs-name {
+    color: var(--fs-soft);
+  }
+  [data-shiny] .fs-disc {
+    background: #fff1c9;
+    box-shadow:
+      inset 0 0 0 7px #f3c969,
+      0 5px 0 var(--fs-line);
+  }
+
+  @media (max-width: 760px) {
+    .fs-frogs {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 24px 12px;
+    }
+    .fs-disc {
+      margin-bottom: 16px;
+      box-shadow:
+        inset 0 0 0 5px var(--rays),
+        0 4px 0 var(--fs-line);
+    }
+    .fs-id {
+      min-width: 34px;
+      padding: 2px 7px;
+      font-size: 14px;
+    }
+    .fs-name {
+      font-size: 17px;
+    }
+    .fs-held {
+      font-size: 14px;
+    }
+    .fs-shiny {
+      font-size: 13px;
+      padding-inline: 9px;
+    }
+  }
+  @media (max-width: 340px) {
+    .fs-frogs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .day .fs {
+    --fs-display: var(--display);
+  }
+  /* The narrower column of the plain theme. */
+  .tlb .fs-name {
+    font-size: 17px;
+  }
+  .tlb .fs {
+    --fs-ink: var(--tlb-text);
+    --fs-soft: var(--tlb-muted);
+  }
+}

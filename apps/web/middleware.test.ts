@@ -65,6 +65,8 @@ describe('middleware hosts', () => {
       '/api/reward-alerts/abc',
       '/overlay/alerts/abc',
       '/api/stream-alerts/abc',
+      '/overlay/frogs/abc',
+      '/api/frog-box/abc',
       '/media/file',
     ]) {
       const res = run(`https://hopps.refx.gg${path}`);

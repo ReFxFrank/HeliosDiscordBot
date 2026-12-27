@@ -168,6 +168,8 @@ model Guild {
   twitchRewardRedemptions TwitchRewardRedemption[]
   twitchTtsWebRequests    TwitchTtsWebRequest[]
   twitchViewerEpoch       TwitchViewerSessionEpoch?
+  twitchFrogs             TwitchFrog[]
+  twitchFrogChanges       TwitchFrogChange[]
   overlayLinks            OverlayLink[]
 
   @@index([ownerId])
@@ -179,7 +181,7 @@ model Guild {
 /// alone, so links pasted into OBS before resets existed keep working.
 model OverlayLink {
   guildId   String
-  /// What the link opens: player, tts, bonk, counters or points.
+  /// What the link opens: player, tts, bonk, counters, points or frogs.
   purpose   String
   salt      String
   updatedAt DateTime @updatedAt
@@ -1199,6 +1201,68 @@ model TwitchCheckIn {
 
   @@unique([guildId, streamKey, userId])
   @@index([guildId, userId, createdAt])
+  @@index([guildId, createdAt])
+}
+
+/// Frog box: one viewer's holding of one frog. Kept for good. A row can be at
+/// 0 and 0 (a mod removed the last copy): owning means more than that.
+model TwitchFrog {
+  guildId   String
+  /// Twitch's numeric id, never the login: a renamed viewer keeps their frogs.
+  userId    String
+  /// Permanent catalogue id (packages/shared/src/frogs.ts).
+  frogId    Int
+  /// Regular copies, 0 to 4 (checked in SQL): the fifth becomes a Shiny.
+  copies    Int      @default(0)
+  shinies   Int      @default(0)
+  firstAt   DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, userId, frogId])
+}
+
+/// Every change to a frog collection, in order. Never edited, never pruned:
+/// added up, it is the collection.
+model TwitchFrogChange {
+  id           String   @id @default(cuid())
+  guildId      String
+  userId       String
+  /// Names as they were at the time, for display only.
+  login        String
+  displayName  String
+  /// open, give or remove. Text, not an enum: trades and bets add more.
+  kind         String
+  frogId       Int
+  copiesDelta  Int
+  shiniesDelta Int
+  /// What they held right after this change, so it can be announced exactly.
+  copiesAfter  Int
+  shiniesAfter Int
+  /// How many different frogs they owned right after it.
+  ownedAfter   Int
+  /// Points charged (0 for a free box, a give or a remove).
+  cost         Int      @default(0)
+  /// Twitch's id of the live stream (null offline), for the per-stream limit.
+  streamId     String?
+  /// "chat" or "dashboard".
+  source       String   @default("chat")
+  /// Who gave or removed it: "twitch:<user id>:<login>" or "dashboard:<discord id>".
+  by           String?
+  /// What caused it: "chat:<message id>" or "dash:<random id>", so a repeat
+  /// doesn't count twice.
+  requestKey   String?
+  /// For later: ties the rows of one trade or bet together.
+  refId        String?
+  createdAt    DateTime @default(now())
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, requestKey])
+  /// The cooldown, and one viewer's history.
+  @@index([guildId, userId, createdAt])
+  /// The dashboard's recent openings.
   @@index([guildId, createdAt])
 }
 

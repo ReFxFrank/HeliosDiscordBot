@@ -4,7 +4,7 @@
  */
 
 export type ResettableOverlay =
-  'player' | 'counters' | 'points' | 'tts' | 'bonk' | 'rewards' | 'alerts';
+  'player' | 'counters' | 'points' | 'tts' | 'bonk' | 'rewards' | 'alerts' | 'frogs';
 
 /** The dashboard page (under /servers/<id>/twitch/) that shows each overlay's link. */
 export const OVERLAY_LINK_PAGES: Record<ResettableOverlay, string> = {
@@ -15,6 +15,7 @@ export const OVERLAY_LINK_PAGES: Record<ResettableOverlay, string> = {
   bonk: 'bonk',
   rewards: 'rewards',
   alerts: 'stream-alerts',
+  frogs: 'frogs',
 };
 
 /** What the overlay is called in the reset confirmation. */
@@ -26,6 +27,7 @@ const OVERLAY_NAMES: Record<ResettableOverlay, string> = {
   bonk: 'Bonk overlay',
   rewards: 'reward alerts overlay',
   alerts: 'Stream Alerts overlay',
+  frogs: 'frog box overlay',
 };
 
 /** The question asked before a link is reset; it has to say the old link stops working. */

@@ -131,6 +131,12 @@
       display: none;
     }
   }
+  /* Every page open at once: a little closer together, so they still fit beside the buttons. */
+  @media (max-width: 1279px) {
+    .day .pn-links:has(> a:nth-of-type(8)) > a {
+      padding-inline: 8px;
+    }
+  }
   @media (max-width: 1160px) {
     .pn-links,
     .pn-mods {

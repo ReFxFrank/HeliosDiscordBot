@@ -240,6 +240,7 @@ describe('messages', () => {
     expect(viewerLoginHref('1569957462147080303', 'me')).toBe(
       '/api/viewer/login?guild=1569957462147080303&to=me',
     );
+    expect(viewerLoginHref('1569957462147080303', 'frogs')).toMatch(/&to=frogs$/);
   });
 });
 

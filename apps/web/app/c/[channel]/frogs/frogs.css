@@ -1,0 +1,24 @@
+/* The frog collection on the plain theme (frogs-body.tsx); the frogs themselves are frog-shelves.css. */
+.trw-frogs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 16px 24px;
+}
+.trw-frogs > .trw-section-title {
+  margin: 0;
+}
+.trw-frogs > p {
+  margin: 0;
+  color: var(--tlb-muted);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.trw-frogs > p strong {
+  color: var(--tlb-text);
+}
+@media (min-width: 640px) {
+  .trw-frogs {
+    padding-inline: 24px;
+  }
+}

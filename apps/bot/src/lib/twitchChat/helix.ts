@@ -133,6 +133,12 @@ export class TwitchHelix {
     return res.data?.data ?? [];
   }
 
+  /** One user by login: null when Twitch knows nobody by it, undefined when Twitch didn't answer. */
+  async findUser(login: string): Promise<HelixUser | null | undefined> {
+    const res = await this.request<{ data: HelixUser[] }>('GET', '/users', { query: { login } });
+    return res.data ? (res.data.data[0] ?? null) : undefined;
+  }
+
   async usersById(ids: string[]): Promise<HelixUser[]> {
     if (ids.length === 0) return [];
     const res = await this.request<{ data: HelixUser[] }>('GET', '/users', {

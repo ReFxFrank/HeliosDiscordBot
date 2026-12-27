@@ -221,6 +221,49 @@ describe('buildSections: commands that don’t work right now', () => {
     ).not.toContain('a');
   });
 
+  it('lists the frog box’s commands under their current names while it is on', () => {
+    const frogs = (raw: Record<string, unknown>) =>
+      buildSections(config({ points: { enabled: true, name: 'Ribbits' }, ...raw })).find(
+        (s) => s.id === 'frogs',
+      )?.commands ?? [];
+    expect(frogs({})).toEqual([]);
+    expect(frogs({ frogBox: { enabled: false } })).toEqual([]);
+    const usual = frogs({ frogBox: { enabled: true } });
+    expect(usual.map((c) => c.name)).toEqual(['frogbox', 'frogs', 'showfrog']);
+    expect(usual[0]?.notes).toEqual(['150 Ribbits', 'Live only', '60s cooldown per viewer']);
+    expect(usual[1]).toMatchObject({ permission: null, notes: ['30s cooldown per viewer'] });
+
+    const renamed = frogs({
+      frogBox: {
+        enabled: true,
+        open: { command: 'mystery', aliases: ['box'] },
+        collection: { command: 'mine' },
+        show: { command: 'flex' },
+        cost: 0,
+        cooldown: 0,
+        cardCooldown: 0,
+        perStream: 3,
+        liveOnly: false,
+        permission: 'subscriber',
+      },
+    });
+    expect(renamed.map((c) => c.name)).toEqual(['mystery', 'mine', 'flex']);
+    expect(renamed[0]).toMatchObject({
+      aliases: ['box'],
+      permission: 'Subscribers',
+      staff: false,
+      notes: ['Free', '3 per viewer per stream'],
+    });
+    const words = JSON.stringify(renamed);
+    expect(words).toContain('Mods: !mystery clear | give | remove.');
+    expect(words).toContain('!flex 7');
+    expect(words).not.toContain('!frogbox');
+    // Points off: a box that costs something can't be opened, a free one can.
+    const off = { points: { enabled: false } };
+    expect(frogs({ ...off, frogBox: { enabled: true } })[0]?.notes[0]).toBe('Closed right now');
+    expect(frogs({ ...off, frogBox: { enabled: true, cost: 0 } })[0]?.notes[0]).toBe('Free');
+  });
+
   it('lists the !ribbit check-in under Points while check-ins are on, even with points off', () => {
     expect(names({ points: { enabled: true } })).not.toContain('ribbit');
     const section = buildSections(

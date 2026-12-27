@@ -200,6 +200,38 @@ describe('/api/viewer/callback', () => {
     );
   });
 
+  it('comes back to the frogs, also with the rewards site closed', async () => {
+    twitchTokenRequest.mockResolvedValue({ access_token: 'tok', refresh_token: 'ref', expires_in: 3600 });
+    const boxes = { enabled: true };
+    const closed = { channel: 'thesleepyfroggo', frogBox: boxes };
+    for (const config of [{ ...OPEN, frogBox: boxes }, closed]) {
+      site.config = config;
+      const start = await get(login, `/api/viewer/login?guild=${GUILD}&to=frogs`);
+      expect(start.status).toBe(307);
+      expect(cookieHeader(start).join()).toContain(`.${GUILD}.frogs`);
+      cookieValue = `${STATE}.${GUILD}.frogs`;
+      fetchMock.mockReset();
+      twitchAnswers();
+      const res = await get(callback, `/api/viewer/callback?state=${STATE}&code=abc`);
+      expect(res.headers.get('location')).toBe(back(null, '/frogs'));
+      expect(sessionCookie(res)).toBeTruthy();
+    }
+    // The homepage channel's short address, with why it didn't work.
+    process.env.HOMEPAGE_CHANNEL = 'thesleepyfroggo';
+    try {
+      const res = await get(callback, `/api/viewer/callback?state=${STATE}&error=access_denied`);
+      expect(res.headers.get('location')).toBe(`${BASE}/frogs?signin=cancelled`);
+    } finally {
+      delete process.env.HOMEPAGE_CHANNEL;
+    }
+    // The box switched off meanwhile: the catalogue, or a 404 with nothing open.
+    site.config = OPEN;
+    const off = await get(callback, `/api/viewer/callback?state=${STATE}&error=access_denied`);
+    expect(off.headers.get('location')).toBe(back('cancelled'));
+    site.config = { channel: 'thesleepyfroggo' };
+    expect((await get(callback, `/api/viewer/callback?state=${STATE}&error=access_denied`)).status).toBe(404);
+  });
+
   it('refuses a state mismatch or a missing state cookie before touching Twitch', async () => {
     cookieValue = `${'b'.repeat(48)}.${GUILD}.rewards`;
     const res = await get(callback, `/api/viewer/callback?state=${STATE}&code=abc`);

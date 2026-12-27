@@ -26,9 +26,10 @@ export function ViewerBar({
   guildId: string;
   channel: string;
   /** 'ttsqueue' / 'deck' = the mods' TTS queue and Frog Deck (no balance shown: nothing is spent there). */
-  page: 'rewards' | 'me' | 'tts' | 'ttsqueue' | 'deck';
+  page: 'rewards' | 'me' | 'tts' | 'ttsqueue' | 'deck' | 'frogs';
   viewer: { name: string; login: string } | null;
-  balance: number;
+  /** Null while Points are off (only the frogs page is open then): no balance shown. */
+  balance: number | null;
   currency: string;
   notice: string | null;
   /** The signed-in login is on the Points page's ignored list (bots): it can't redeem. */
@@ -51,7 +52,7 @@ export function ViewerBar({
             <span className="trw-viewer-name">
               Signed in as <strong>{viewer.name}</strong>
             </span>
-            {page !== 'ttsqueue' && page !== 'deck' && (
+            {page !== 'ttsqueue' && page !== 'deck' && balance !== null && (
               <span className="trw-balance">
                 <strong>{balance.toLocaleString('en-US')}</strong> {currency}
               </span>
@@ -90,7 +91,9 @@ export function ViewerBar({
             <p className="trw-viewer-note">
               {page === 'tts'
                 ? 'This account is set to be ignored here, so it can’t send TTS.'
-                : 'This account is set to be ignored here, so it can’t redeem rewards.'}
+                : page === 'frogs'
+                  ? 'This account is set to be ignored here, so it can’t open boxes.'
+                  : 'This account is set to be ignored here, so it can’t redeem rewards.'}
             </p>
           )}
         </div>
@@ -105,6 +108,8 @@ export function ViewerBar({
                   ? 'This page is for the channel’s mods. Sign in with Twitch to approve TTS messages.'
                   : page === 'deck'
                     ? 'This page is for the channel’s mods. Sign in with Twitch to use the Frog Deck.'
+                    : page === 'frogs'
+                      ? 'These are all the frogs there are. Sign in with Twitch to see which ones are yours.'
                   : `Anyone can look. Sign in with Twitch to see your ${currency} and redeem.`}
           </p>
           <a className="trw-btn trw-btn-twitch" href={viewerLoginHref(guildId, page)}>

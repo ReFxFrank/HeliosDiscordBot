@@ -1,0 +1,142 @@
+/* The frog collection: only what this page adds to the kit (pond.css). <main> carries "pg-frogs". */
+@layer components {
+  :where(.pg-frogs) .fc-name {
+    --size: clamp(41px, 6.6vw, 88px);
+  }
+  .day :where(.pg-frogs) .fc-top .d-lead {
+    color: var(--text);
+  }
+  :where(.pg-frogs) .fc-top .d-top-say {
+    position: relative;
+    z-index: 1;
+    padding-bottom: 14px;
+  }
+  :where(.pg-frogs) .fc-cmd {
+    display: inline-block;
+    max-width: 100%;
+    padding: 2px 9px 3px;
+    border-radius: 9px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 2px var(--line);
+    font: 600 0.9em/1.4 var(--mono);
+    overflow-wrap: anywhere;
+  }
+
+  /* Whose collection it is, and how far along. */
+  :where(.pg-frogs) .fc-me {
+    width: 100%;
+    max-width: 470px;
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+    padding: 18px 22px 20px;
+  }
+  .day :where(.pg-frogs) .fc-me p {
+    line-height: 1.4;
+  }
+  :where(.pg-frogs) .fc-who {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-frogs) .fc-out {
+    flex: none;
+    min-height: 44px;
+    margin-block: -8px;
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    color: var(--sage-deep);
+    font: 600 16px/1 var(--display);
+    text-decoration: underline 2px;
+    text-underline-offset: 4px;
+  }
+  :where(.pg-frogs) .fc-out:hover {
+    color: var(--berry);
+  }
+  .day :where(.pg-frogs) .fc-me .fc-n {
+    font: 700 34px/1.05 var(--display);
+    color: var(--sage-deep);
+  }
+  :where(.pg-frogs) .fc-bar {
+    width: 100%;
+    height: 24px;
+    border: 3px solid var(--outline);
+    border-radius: 24px;
+    background: #fff;
+    overflow: hidden;
+  }
+  :where(.pg-frogs) .fc-bar > i {
+    display: block;
+    height: 100%;
+    background: var(--gold);
+  }
+  :where(.pg-frogs) .fc-purse {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .day :where(.pg-frogs) .fc-oops {
+    width: 100%;
+    padding: 9px 14px;
+    border: 3px solid var(--outline);
+    border-radius: 14px;
+    background: var(--bg-blush);
+    font-weight: 700;
+  }
+
+  /* The box, on its pad. */
+  :where(.pg-frogs) .fc-box {
+    width: 330px;
+    padding-top: 270px;
+    margin-bottom: -18px;
+  }
+  :where(.pg-frogs) .fc-box .art {
+    width: 100%;
+    height: auto;
+  }
+  :where(.pg-frogs) .fc-box-in {
+    position: absolute;
+    left: 13%;
+    bottom: 42px;
+    width: 74%;
+    aspect-ratio: 360 / 340;
+  }
+
+  /* How to get them. */
+  :where(.pg-frogs) .fc-steps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 34px 56px;
+    margin: 32px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  :where(.pg-frogs) .fc-steps li {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  :where(.pg-frogs) .fc-steps li > div {
+    display: grid;
+    gap: 6px;
+  }
+
+  @media (max-width: 820px) {
+    :where(.pg-frogs) .fc-box {
+      width: 220px;
+      padding-top: 180px;
+    }
+    :where(.pg-frogs) .fc-box-in {
+      bottom: 28px;
+    }
+    :where(.pg-frogs) .fc-steps {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 26px;
+    }
+  }
+}

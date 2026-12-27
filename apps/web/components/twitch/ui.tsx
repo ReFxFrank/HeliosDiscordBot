@@ -20,6 +20,7 @@ import { Switch } from '../ui/switch';
 import { buttonClass } from '../ui/button';
 import { PageHeader as BasePageHeader } from '../ui/page-header';
 import { useUnsavedGuard } from '../ui/unsaved';
+import { parseAliases } from './rewards-form';
 
 /** Shared building blocks for the Twitch dashboard pages. */
 
@@ -50,6 +51,30 @@ export function NumberInput({
       min={min}
       max={max}
       onChange={(e) => onChange(e.target.value === '' ? Number.NaN : Number(e.target.value))}
+    />
+  );
+}
+
+/** Other names for a command, typed freely and read on every change. */
+export function AliasInput({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string[];
+  onChange: (next: string[]) => void;
+  placeholder?: string;
+}) {
+  const [text, setText] = useState(() => value.join(' '));
+  return (
+    <input
+      className={`${inputClass} font-mono`}
+      value={text}
+      placeholder={placeholder}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(parseAliases(e.target.value));
+      }}
     />
   );
 }

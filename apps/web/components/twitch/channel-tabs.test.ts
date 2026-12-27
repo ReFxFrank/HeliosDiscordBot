@@ -77,6 +77,27 @@ describe('channelTabs', () => {
     expect(keys(channelTabs('commands', GUILD, 'thesleepyfroggo', privateBoard))).not.toContain('leaderboard');
   });
 
+  it('lists the frogs while the frog box is on, whatever else is open', () => {
+    const boxes = { frogBox: { enabled: true } };
+    expect(keys(channelTabs('commands', GUILD, 'thesleepyfroggo', open(boxes))).slice(0, 4)).toEqual([
+      'rewards',
+      'tts',
+      'frogs',
+      'commands',
+    ]);
+    const alone = twitchChatConfigSchema.parse({ ...closed(), ...boxes });
+    expect(channelTabs('commands', GUILD, 'thesleepyfroggo', alone)[0]).toEqual({
+      key: 'frogs',
+      href: '/c/thesleepyfroggo/frogs',
+      label: 'Frogs',
+    });
+    expect(channelTabs('frogs', GUILD, 'thesleepyfroggo', alone, true, 'thesleepyfroggo')[0]).toMatchObject({
+      href: '/frogs',
+      current: 'page',
+    });
+    expect(keys(channelTabs('commands', GUILD, 'thesleepyfroggo', open()))).not.toContain('frogs');
+  });
+
   it('encodes the channel in the viewer-site links', () => {
     const tabs = channelTabs('commands', GUILD, 'a b', open());
     expect(tabs[0]?.href).toBe('/c/a%20b');

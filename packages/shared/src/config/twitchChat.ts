@@ -43,6 +43,14 @@ import {
   REWARD_ALERT_VOLUME_DEFAULT,
   rewardIconPath,
 } from '../twitchRewardAlerts';
+import { FROG_DEFAULT_ODDS, type FROG_RARITIES, frogOddsTotal } from '../frogs';
+import {
+  FROG_POSITIONS,
+  FROG_SIZE_DEFAULT,
+  FROG_SIZE_MAX,
+  FROG_SIZE_MIN,
+  FROG_VOLUME_DEFAULT,
+} from '../twitchFrogs';
 import { twitchHomepageSchema } from './twitchHomepage';
 import { twitchStreamAlertsSchema } from './twitchStreamAlerts';
 
@@ -2885,6 +2893,84 @@ export function rewardsListMessage(
   return (withPerks.length <= maxLength ? withPerks : message).slice(0, TWITCH_MESSAGE_MAX);
 }
 
+// ── Frog box ────────────────────────────────────────────────────────────────
+
+/** The frog box's three commands, each renameable like a reward's. */
+export const FROG_COMMANDS = ['open', 'collection', 'show'] as const;
+export type FrogCommand = (typeof FROG_COMMANDS)[number];
+
+const frogCommandSchema = (name: string) =>
+  z
+    .object({
+      command: twitchCommandName.default(name),
+      aliases: z.array(twitchCommandName).max(5, 'Five other names at most.').default([]),
+    })
+    .default({});
+const frogPercent = z
+  .number()
+  .min(0, 'Use 0 to 100 percent.')
+  .max(100, 'Use 0 to 100 percent.')
+  .refine((value) => Math.abs(value * 10 - Math.round(value * 10)) < 1e-6, 'Use one decimal at most.');
+
+/**
+ * Frog box: viewers spend points on a mystery box, it plays on stream, and the
+ * frog in it joins their collection for good (docs/plans/FROG-BLIND-BOX.md).
+ */
+export const twitchFrogBoxSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    open: frogCommandSchema('frogbox'),
+    collection: frogCommandSchema('frogs'),
+    show: frogCommandSchema('showfrog'),
+    /** Points one box costs (0 = free). Everyone pays the same. */
+    cost: pointAmount(150),
+    /** Seconds before the same viewer can open another. */
+    cooldown: z.number().int().min(0).max(86_400, 'A day at most.').default(60),
+    permission: z.enum(TWITCH_PERMISSIONS).default('everyone'),
+    /** Boxes per viewer per stream (0 = no limit). */
+    perStream: z.number().int().min(0).max(100, 'Use 0 to 100.').default(0),
+    liveOnly: z.boolean().default(true),
+    odds: z
+      .object({
+        common: frogPercent.default(FROG_DEFAULT_ODDS.common),
+        rare: frogPercent.default(FROG_DEFAULT_ODDS.rare),
+        epic: frogPercent.default(FROG_DEFAULT_ODDS.epic),
+        legendary: frogPercent.default(FROG_DEFAULT_ODDS.legendary),
+      } satisfies Record<(typeof FROG_RARITIES)[number], z.ZodTypeAny>)
+      .default({})
+      .refine((odds) => frogOddsTotal(odds) === 100, 'The odds must add up to exactly 100%.'),
+    /** Seconds before the same viewer can put another card on screen. */
+    cardCooldown: z.number().int().min(0).max(3_600, 'An hour at most.').default(30),
+    /** Seconds chat waits after the reveal, for the stream's delay. */
+    chatDelay: z.number().int().min(0).max(30, 'Use 0 to 30 seconds.').default(5),
+    volume: z.number().int().min(0).max(100, 'Use 0 to 100 percent.').default(FROG_VOLUME_DEFAULT),
+    /** Where boxes and single frogs play. The collection card is always large and centred. */
+    position: z.enum(FROG_POSITIONS).default('right'),
+    size: z
+      .number()
+      .int()
+      .min(FROG_SIZE_MIN, `Use ${FROG_SIZE_MIN} to ${FROG_SIZE_MAX} percent.`)
+      .max(FROG_SIZE_MAX, `Use ${FROG_SIZE_MIN} to ${FROG_SIZE_MAX} percent.`)
+      .default(FROG_SIZE_DEFAULT),
+  })
+  .default({});
+export type TwitchFrogBoxConfig = z.infer<typeof twitchFrogBoxSchema>;
+
+/** Which frog command answers to `name` right now, or null (also when the feature is off). */
+export function frogCommandByName(
+  config: { frogBox: TwitchFrogBoxConfig },
+  name: string,
+): FrogCommand | null {
+  const wanted = name.trim().toLowerCase().replace(/^!+/, '');
+  if (!wanted || !config.frogBox.enabled) return null;
+  return (
+    FROG_COMMANDS.find((key) => {
+      const { command, aliases } = config.frogBox[key];
+      return command === wanted || aliases.includes(wanted);
+    }) ?? null
+  );
+}
+
 // ── Whole config ────────────────────────────────────────────────────────────
 
 export const twitchChatConfigSchema = z.preprocess(
@@ -2957,6 +3043,7 @@ export const twitchChatConfigSchema = z.preprocess(
       rewards: rewardsSchema,
       homepage: twitchHomepageSchema,
       streamAlerts: twitchStreamAlertsSchema,
+      frogBox: twitchFrogBoxSchema,
     })
     .superRefine((config, ctx) => {
       const defaultNames = new Map<string, TwitchDefaultKey>();
@@ -2988,6 +3075,14 @@ export const twitchChatConfigSchema = z.preprocess(
           if (!rewardTitles.has(name)) rewardTitles.set(name, reward.title);
         }
       }
+      // The frog box's names while it's on, reported from every side.
+      const frogNames = new Set<string>();
+      if (config.frogBox.enabled) {
+        for (const key of FROG_COMMANDS) {
+          const { command, aliases } = config.frogBox[key];
+          for (const name of [command, ...aliases]) frogNames.add(name);
+        }
+      }
       const customNames = new Map<string, string>();
       config.commands.forEach((command, index) => {
         for (const name of [command.name, ...command.aliases]) {
@@ -3004,6 +3099,19 @@ export const twitchChatConfigSchema = z.preprocess(
               code: z.ZodIssueCode.custom,
               path: ['commands', index, 'name'],
               message: `!${name} is the “${rewardTitle}” reward’s command (Rewards page). Pick another name, or switch that reward off first.`,
+            });
+          }
+          if (
+            frogNames.has(name) &&
+            owner === undefined &&
+            actionLabel === undefined &&
+            rewardTitle === undefined &&
+            command.enabled
+          ) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['commands', index, 'name'],
+              message: `!${name} is a frog box command (Frogs page). Pick another name, or rename it there first.`,
             });
           }
           // A default owning the name is already reported (for both sides).
@@ -3228,6 +3336,12 @@ export const twitchChatConfigSchema = z.preprocess(
               path: at(index, 'command', 'name'),
               message: `!${name} is the “${rewardTitles.get(name)}” reward’s command (Rewards page). Pick another name.`,
             });
+          } else if (frogNames.has(name)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: at(index, 'command', 'name'),
+              message: `!${name} is a frog box command (Frogs page). Pick another name.`,
+            });
           }
           const other = actionNames.get(name);
           if (other !== undefined && other !== action.id) {
@@ -3294,6 +3408,8 @@ export const twitchChatConfigSchema = z.preprocess(
                   ? `!${name} is the “${actionLabel}” model action’s command (Model page). Pick another name.`
                   : liveCustomNames.has(name)
                     ? `!${name} is a custom command. Switch that command off or pick another name.`
+                    : frogNames.has(name)
+                      ? `!${name} is a frog box command (Frogs page). Pick another name.`
                     : names.indexOf(name) !== position
                       ? `!${name} is listed twice.`
                       : taken.has(name) && taken.get(name) !== reward.id
@@ -3310,6 +3426,47 @@ export const twitchChatConfigSchema = z.preprocess(
             });
           }
         });
+      }
+      if (config.frogBox.enabled) {
+        const liveCustomNames = new Set<string>();
+        for (const command of config.commands) {
+          if (!command.enabled) continue;
+          for (const name of [command.name, ...command.aliases]) liveCustomNames.add(name);
+        }
+        const seen = new Set<string>();
+        for (const key of FROG_COMMANDS) {
+          const { command, aliases } = config.frogBox[key];
+          [command, ...aliases].forEach((name, position) => {
+            const actionLabel = modelActionNames.get(name);
+            const rewardTitle = rewardTitles.get(name);
+            const owner = defaultNames.get(name);
+            const problem =
+              owner !== undefined
+                ? owner === 'checkin'
+                  ? `!${name} is the check-in command (Points page). Pick another name.`
+                  : `!${name} is a default command (turn that off first).`
+                : actionLabel !== undefined
+                  ? `!${name} is the “${actionLabel}” model action’s command (Model page). Pick another name.`
+                  : rewardTitle !== undefined
+                    ? `!${name} is the “${rewardTitle}” reward’s command (Rewards page). Pick another name.`
+                    : liveCustomNames.has(name)
+                      ? `!${name} is a custom command. Switch that command off or pick another name.`
+                      : seen.has(name)
+                        ? `!${name} is used twice.`
+                        : null;
+            if (problem) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path:
+                  position === 0
+                    ? ['frogBox', key, 'command']
+                    : ['frogBox', key, 'aliases', position - 1],
+                message: problem,
+              });
+            }
+            seen.add(name);
+          });
+        }
       }
       config.blockedTerms.terms.forEach((term, index) => {
         if (term.regex && !isValidRegex(term.phrase)) {
@@ -3350,21 +3507,24 @@ export const TWITCH_SECTIONS = [
   'rewards',
   'homepage',
   'streamAlerts',
+  'frogBox',
 ] as const satisfies readonly (keyof TwitchChatConfig)[];
 export type TwitchSection = (typeof TWITCH_SECTIONS)[number];
 
 /**
  * Whether something of the channel's own answers to this name right now: a
- * custom command, a reward or a model action. Defaults that `yield` don't.
+ * custom command, a reward, a model action or a frog command. Defaults that
+ * `yield` don't.
  */
 export function twitchNameTaken(
-  config: Pick<TwitchChatConfig, 'commands' | 'rewards' | 'modelActions'>,
+  config: Pick<TwitchChatConfig, 'commands' | 'rewards' | 'modelActions' | 'frogBox'>,
   name: string,
 ): boolean {
   return (
     config.commands.some((c) => c.enabled && (c.name === name || c.aliases.includes(name))) ||
     rewardByCommand(config, name) !== null ||
-    modelActionByCommand(config, name) !== null
+    modelActionByCommand(config, name) !== null ||
+    frogCommandByName(config, name) !== null
   );
 }
 
@@ -3512,6 +3672,7 @@ export function twitchChatConfigProblems(config: unknown): string[] {
       const name = data.streamAlerts?.alerts?.[issue.path[2]]?.name;
       return `Stream alert “${name || issue.path[2] + 1}”: ${issue.message}`;
     }
+    if (section === 'frogBox') return `Frog box: ${issue.message}`;
     if (section === 'streamAlerts' && index === 'raidParty') {
       return `Raid party: ${issue.message}`;
     }

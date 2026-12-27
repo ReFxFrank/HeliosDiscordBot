@@ -17,10 +17,11 @@ import './public-shell.css';
  * can use it too.
  */
 
-const ORDER = ['home', 'rewards', 'tts', 'leaderboard', 'commands', 'emotes', 'minecraft'];
+const ORDER = ['home', 'rewards', 'tts', 'frogs', 'leaderboard', 'commands', 'emotes', 'minecraft'];
 const FOOTER: Record<string, string> = {
   rewards: 'Rewards shop',
   tts: 'Text to speech',
+  frogs: 'Frog collection',
   leaderboard: 'Leaderboard',
   commands: 'Chat commands',
   emotes: 'Emotes',

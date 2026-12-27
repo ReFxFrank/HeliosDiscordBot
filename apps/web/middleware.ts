@@ -12,6 +12,7 @@ export const LEGACY_OVERLAY_PREFIXES = [
   '/overlay/',
   '/api/bonk/',
   '/api/counters/',
+  '/api/frog-box/',
   '/api/reward-alerts/',
   '/api/songs/',
   '/api/stream-alerts/',

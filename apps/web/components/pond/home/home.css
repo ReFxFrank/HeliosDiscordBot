@@ -530,6 +530,19 @@
     justify-content: flex-end;
     margin-top: 14px;
   }
+  /* Three frogs side by side, sitting on the card's edge. */
+  :where(.pg-home) .b-pals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+    margin: 0 -8px calc(-1 * clamp(20px, 2.4vw, 32px) - 6px);
+  }
+  :where(.pg-home) .b-pals .art {
+    width: 100%;
+    max-width: 130px;
+    height: auto;
+    margin-inline: auto;
+  }
   :where(.pg-home) .podium {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -15,10 +15,11 @@ const TITLES: Record<PondPage['key'], string> = {
   leaderboard: 'Leaderboard',
   rewards: 'Rewards shop',
   tts: 'Say it out loud',
+  frogs: 'Frog collection',
   commands: 'Chat commands',
   emotes: 'Emotes',
 };
-const ORDER: PondPage['key'][] = ['leaderboard', 'rewards', 'tts', 'commands', 'emotes'];
+const ORDER: PondPage['key'][] = ['leaderboard', 'rewards', 'tts', 'frogs', 'commands', 'emotes'];
 
 /** How many of the twelve columns each card takes, by how many cards there are. */
 const COLUMNS: Record<number, number[]> = {
@@ -27,6 +28,7 @@ const COLUMNS: Record<number, number[]> = {
   3: [4, 4, 4],
   4: [7, 5, 5, 7],
   5: [5, 4, 3, 5, 7],
+  6: [5, 4, 3, 3, 4, 5],
 };
 
 /** The order on the podium: second, first, third. */
@@ -112,6 +114,14 @@ function Inside({ page, view }: { page: PondPage['key']; view: HomepageView }): 
               <i key={i} style={{ '--h': h, '--n': (i * 3) % 5 } as CSSProperties} />
             ))}
           </span>
+        </span>
+      );
+    case 'frogs':
+      return (
+        <span className="b-pals" aria-hidden>
+          <Art n="frog" wear="nightcap" mood="sleep" />
+          <Art n="frog" wear="crown" mood="happy" />
+          <Art n="frog" wear="headphones" />
         </span>
       );
     case 'commands':

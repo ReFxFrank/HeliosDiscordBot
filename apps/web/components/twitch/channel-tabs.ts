@@ -5,6 +5,7 @@ import {
   viewerTtsOpen,
   type TwitchChatConfig,
 } from '@refx/shared';
+import { frogPageOpen } from '../../lib/frog-page';
 import { homepageChannel } from '../../lib/homepage-env';
 import { modsHubOpen } from '../../lib/mods-hub';
 
@@ -37,6 +38,7 @@ export type ChannelPage =
   | 'deck'
   | 'mods'
   | 'songs'
+  | 'frogs'
   | 'leaderboard';
 
 /**
@@ -70,6 +72,11 @@ export function channelTabs(
       label: 'Rewards',
     },
     (page === 'tts' || viewerTtsOpen(config)) && { key: 'tts', href: path('tts'), label: 'TTS' },
+    (page === 'frogs' || frogPageOpen(config)) && {
+      key: 'frogs',
+      href: path('frogs'),
+      label: 'Frogs',
+    },
     { key: 'commands', href: path('commands'), label: 'Commands' },
     (page === 'emotes' || config.defaults.emotes.enabled) && {
       key: 'emotes',

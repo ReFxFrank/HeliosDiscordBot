@@ -16,6 +16,7 @@ import {
   type LiveState,
 } from './twitch-channel-info';
 import { cardSettings, loadPondCards, type CardSettings, type PondCards } from './homepage-cards';
+import { frogPageOpen } from './frog-page';
 import { homepageChannel, siteOrigin, viewerSiteEnabled } from './homepage-env';
 import { modsHubOpen } from './mods-hub';
 
@@ -39,7 +40,7 @@ export const HOMEPAGE_TWITCH_BUDGET_MS = 1_200;
 export const MIN_CLIPS = 3;
 
 export interface PondPage {
-  key: 'commands' | 'emotes' | 'leaderboard' | 'rewards' | 'tts';
+  key: 'commands' | 'emotes' | 'leaderboard' | 'rewards' | 'tts' | 'frogs';
   href: string;
   title: string;
   description: string;
@@ -70,7 +71,7 @@ export interface HomepageSource {
 export function pondPages(
   guildId: string,
   channel: string,
-  config: Pick<TwitchChatConfig, 'channel' | 'defaults' | 'points' | 'rewards' | 'tts'>,
+  config: Pick<TwitchChatConfig, 'channel' | 'defaults' | 'points' | 'rewards' | 'tts' | 'frogBox'>,
   viewerSite: boolean,
   home: string | null = channel,
 ): PondPage[] {
@@ -92,6 +93,15 @@ export function pondPages(
       href: path('tts'),
       title: 'Pond TTS',
       description: `Send a message to be read aloud on stream with your ${currency}.`,
+    });
+  }
+  // Its own switch, not the viewer site's.
+  if (frogPageOpen(config)) {
+    pages.push({
+      key: 'frogs',
+      href: path('frogs'),
+      title: 'Frog collection',
+      description: 'Open mystery boxes in chat and collect every frog.',
     });
   }
   if (config.points.enabled && config.points.publicLeaderboard) {

@@ -5,6 +5,7 @@ import {
   Gift,
   Grid2x2,
   Mic,
+  PackageOpen,
   Quote,
   ScrollText,
   Settings,
@@ -36,6 +37,7 @@ const ICONS: Record<string, LucideIcon> = {
   points: Coins,
   tts: Mic,
   reward: Gift,
+  frog: PackageOpen,
   deck: Grid2x2,
   dashboard: Settings,
 };

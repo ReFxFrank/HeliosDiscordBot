@@ -72,6 +72,7 @@ import {
 } from './twitchChatAlerts';
 import { handleChatMessage, runNuke, shoutout } from './twitchChatCommands';
 import { flushCheckIns } from './twitchCheckIn';
+import { TwitchFrogs } from './twitchFrogs';
 import { ttsOnCheer, ttsOnNotification } from './twitchChatTts';
 import { bonkOnChannelEvent, bonkOnCheer, bonkOnNotification } from './twitchBonk';
 import {
@@ -95,7 +96,13 @@ import {
   writeModLog,
   type ModLogEntry,
 } from './twitchChatData';
-import type { ChannelState, ChatEvent, ChatRuntime, Chatter } from './twitchChatRuntime';
+import type {
+  ChannelState,
+  ChatEvent,
+  ChatRuntime,
+  Chatter,
+  SendResult,
+} from './twitchChatRuntime';
 
 /**
  * The Twitch chat bot (TWITCH_CHAT module). One EventSub WebSocket as the bot
@@ -259,6 +266,7 @@ export class TwitchChatService implements ChatRuntime {
   readonly points: TwitchPoints;
   private pointsTimer: NodeJS.Timeout | null = null;
   readonly tts: TwitchTts;
+  readonly frogs: TwitchFrogs;
   private ttsTimer: NodeJS.Timeout | null = null;
   private readonly adWarnings: TwitchAdWarnings;
   private adWarningTimer: NodeJS.Timeout | null = null;
@@ -282,6 +290,7 @@ export class TwitchChatService implements ChatRuntime {
     this.analytics = new TwitchAnalytics(this);
     this.points = new TwitchPoints(this);
     this.tts = new TwitchTts(this);
+    this.frogs = new TwitchFrogs(this);
     this.adWarnings = new TwitchAdWarnings(this);
     // One view of Twitch's ban lists for both, so a channel without a usable token is asked once.
     const viewerChecks = new TwitchViewerChecks(this);
@@ -339,12 +348,14 @@ export class TwitchChatService implements ChatRuntime {
     this.socket.stop();
     for (const socket of this.ownerSockets.values()) socket.stop();
     // TTS waits for messages still being queued, so a refused !tts is refunded.
-    // Check-ins waiting for their combined confirmation are posted now.
+    // Check-ins waiting for their combined confirmation are posted now, and so
+    // are frog box replies still waiting for their reveal.
     await Promise.all([
       this.analytics.shutdown(),
       this.points.shutdown(),
       this.tts.shutdown(),
       flushCheckIns(),
+      this.frogs.shutdown(),
     ]);
   }
 
@@ -924,10 +935,14 @@ export class TwitchChatService implements ChatRuntime {
   // ── Sending & moderation ──────────────────────────────────────────────────
 
   async say(state: ChannelState, message: string, replyTo?: string): Promise<boolean> {
-    if (!this.bot.id || !message.trim()) return false;
+    return (await this.send(state, message, replyTo)) === 'sent';
+  }
+
+  async send(state: ChannelState, message: string, replyTo?: string): Promise<SendResult> {
+    if (!this.bot.id || !message.trim()) return 'failed';
     if (!this.sendBudget.take(state.broadcasterId, Date.now())) {
       this.ctx.logger.warn({ channel: state.login }, 'Twitch chat send skipped (rate limit)');
-      return false;
+      return 'budget';
     }
     const result = await this.helix.sendMessage(state.broadcasterId, this.bot.id, message, replyTo);
     if (!result.ok)
@@ -935,7 +950,7 @@ export class TwitchChatService implements ChatRuntime {
         { channel: state.login, reason: result.reason },
         'Twitch chat send failed',
       );
-    return result.ok;
+    return result.ok ? 'sent' : 'failed';
   }
 
   async respond(

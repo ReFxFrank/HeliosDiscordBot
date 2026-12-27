@@ -21,7 +21,7 @@ import type { ClipCard, LiveState } from '../../../lib/twitch-channel-info';
  * Query options: ?state=live | offline (default) | unknown (Twitch couldn't
  * be asked), ?clips=0 (no clips section), ?pages=0 (no pond page links),
  * ?rewards=0 (without the rewards and TTS cards, as when VIEWER_SITE_ENABLED
- * is unset), ?cards=0 (nothing to show inside the cards yet), ?long=1 (long
+ * is unset), ?frogs=1 (the frog box is on), ?cards=0 (nothing to show inside the cards yet), ?long=1 (long
  * names and texts everywhere, a stream every day and notes on the schedule),
  * ?empty=1 (a streamer who blanked every optional section), ?mods=0 (no Mods
  * button in the top bar, as when the viewer site is switched off),
@@ -99,6 +99,14 @@ const VIEWER_PAGES: PondPage[] = [
     description: 'Send a message to be read aloud on stream with your Ribbits.',
   },
 ];
+
+/** Has its own switch, so it is there without the viewer site too. */
+const FROG_PAGE: PondPage = {
+  key: 'frogs',
+  href: path('frogs'),
+  title: 'Frog collection',
+  description: 'Open mystery boxes in chat and collect every frog.',
+};
 
 const CLIP_TITLES = [
   'the killer did NOT see that coming',
@@ -212,7 +220,7 @@ export default async function HomepagePreview({
         ? []
         : one('rewards') === '0'
           ? PAGES
-          : [...VIEWER_PAGES, ...PAGES],
+          : [...VIEWER_PAGES, ...(one('frogs') === '1' ? [FROG_PAGE] : []), ...PAGES],
     currency: 'Ribbits',
     cards: one('cards') === '0' ? NO_CARDS : CARDS,
     modsHref: one('mods') === '0' ? null : publicPagePath('mods', GUILD_ID, CHANNEL, CHANNEL),

@@ -11,6 +11,7 @@ import {
   LineChart,
   MoonStar,
   Music,
+  PackageOpen,
   PanelTop,
   PartyPopper,
   Pickaxe,
@@ -189,6 +190,12 @@ const TWITCH: DashGroup[] = [
         icon: Gift,
         words: 'redeem price shop refund orders waiting discount',
         waiting: 'orders',
+      },
+      {
+        path: t('/frogs'),
+        label: 'Frogs',
+        icon: PackageOpen,
+        words: 'frog blind box mystery collection odds shiny rarity give remove overlay obs',
       },
       {
         path: t('/homepage'),

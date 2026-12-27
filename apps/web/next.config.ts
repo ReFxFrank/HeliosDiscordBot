@@ -173,7 +173,7 @@ const nextConfig: NextConfig = {
     })),
     // The homepage channel's public pages (SHORT_PUBLIC_PATHS in @refx/shared).
     {
-      source: '/:page(commands|emotes|leaderboard|rewards|tts|deck|mods)/:path*',
+      source: '/:page(commands|emotes|leaderboard|rewards|tts|deck|mods|frogs)/:path*',
       headers: [{ key: 'Content-Security-Policy', value: VIEWER_SITE_CSP }],
     },
     // And for the homepage only.

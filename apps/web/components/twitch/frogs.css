@@ -1,0 +1,181 @@
+/* The Frogs page (its root carries "pg-frogs"). The drawings themselves are in frogs/. */
+@layer components {
+  :where(.pg-frogs) {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  :where(.pg-frogs) [role='tabpanel']:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  :where(.pg-frogs) .fr-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  :where(.pg-frogs) .fr-on {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 500;
+  }
+  :where(.pg-frogs) :is(.fr-warn, .fr-bad) {
+    padding: 10px 14px;
+    border: 1px solid;
+    border-radius: 11px;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-frogs) .fr-warn {
+    border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);
+    background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+    color: var(--color-warning);
+  }
+  :where(.pg-frogs) .fr-bad {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-color: color-mix(in srgb, var(--color-danger) 30%, transparent);
+    background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+    color: var(--color-danger);
+  }
+  :where(.pg-frogs) .fr-body {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 18px 20px 20px;
+  }
+  :where(.pg-frogs) .fr-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+    gap: 16px 20px;
+    align-items: start;
+  }
+  :where(.pg-frogs) .fr-odds {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px 20px;
+    align-items: start;
+  }
+  :where(.pg-frogs) .fr-command {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 20px;
+    align-items: start;
+  }
+  :where(.pg-frogs) .fr-command + .fr-command {
+    padding-top: 18px;
+    border-top: 1px solid var(--line-soft);
+  }
+  :where(.pg-frogs) .fr-command > ul {
+    grid-column: 1 / -1;
+  }
+  :where(.pg-frogs) .fr-say {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  /* A frog in a small well. */
+  :where(.pg-frogs) .fr-face {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 5px;
+    border-radius: 12px;
+    background: #14251c;
+  }
+  :where(.pg-frogs) .fr-face.is-large {
+    width: 92px;
+    height: 92px;
+    padding: 9px;
+  }
+  :where(.pg-frogs) .fr-face.is-gone {
+    opacity: 0.45;
+  }
+  :where(.pg-frogs) .fr-tags {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  :where(.pg-frogs) .fr-rarity::before {
+    content: '';
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--rarity);
+  }
+  :where(.pg-frogs) .fr-give {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 18px 20px 20px;
+  }
+  :where(.pg-frogs) .fr-find {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  :where(.pg-frogs) .fr-people {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  :where(.pg-frogs) .fr-people button {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    min-height: 48px;
+    padding: 9px 13px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: var(--sunken);
+    color: var(--text);
+    text-align: left;
+    overflow-wrap: anywhere;
+    transition: border-color 0.18s;
+  }
+  :where(.pg-frogs) .fr-people button:hover {
+    border-color: var(--line-strong);
+  }
+  :where(.pg-frogs) .fr-people b {
+    font-weight: 500;
+  }
+  :where(.pg-frogs) .fr-who {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    background: var(--sunken);
+  }
+  @media (max-width: 640px) {
+    :where(.pg-frogs) :is(.fr-command, .fr-odds) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    :where(.pg-frogs) .fr-command {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    /* The tags go under the name instead of squeezing it. */
+    :where(.pg-frogs) .n-list .n-row {
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      padding-block: 14px;
+    }
+    :where(.pg-frogs) .fr-say {
+      flex-basis: calc(100% - 62px);
+    }
+    :where(.pg-frogs) .n-list .fr-tags {
+      padding-left: 62px;
+    }
+  }
+}

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { BRAND, publicPagePath, viewerSiteOpen, viewerTtsOpen, type TwitchChatConfig } from '@refx/shared';
 import { guildIconUrl } from '../../lib/discord';
+import { frogPageOpen } from '../../lib/frog-page';
 import { BrandMark } from '../ui/brand-mark';
 import type { ChannelPage } from './channel-tabs';
 import { nunito, publicTheme } from './public-theme';
@@ -43,6 +44,7 @@ export function PublicChannelShell({
   const links = [
     page !== 'rewards' && viewerSiteOpen(config) && { href: path('rewards'), label: 'Rewards' },
     page !== 'tts' && viewerTtsOpen(config) && { href: path('tts'), label: 'TTS' },
+    page !== 'frogs' && frogPageOpen(config) && { href: path('frogs'), label: 'Frogs' },
     page !== 'commands' && { href: path('commands'), label: 'Commands' },
     page !== 'emotes' && config.defaults.emotes.enabled && { href: path('emotes'), label: 'Emotes' },
     config.points.enabled &&

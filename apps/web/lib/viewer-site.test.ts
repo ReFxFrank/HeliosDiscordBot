@@ -125,6 +125,24 @@ describe('which site an address opens', () => {
     expect(await loadViewerSite(B, 'mods')).toBeNull();
   });
 
+  it('opens the frogs, and sign-in for them, on the frog box alone', async () => {
+    // Rewards site off and Points off: the frogs (and their sign-in) still open.
+    const alone = { rewards: { viewerSite: false, rewards: [] }, points: { enabled: false } };
+    fake.channels.set(A, channelOf(A, { ...alone, frogBox: { enabled: true } }));
+    expect((await viewerSiteByChannel('thesleepyfroggo', 'frogs'))?.guild.id).toBe(A);
+    expect((await loadViewerSite(A, 'any'))?.guild.id).toBe(A);
+    expect(await viewerSiteByChannel('thesleepyfroggo')).toBeNull();
+    expect(await loadViewerSite(A, 'mods')).toBeNull();
+    // The box off, or Twitch chat off: a plain 404, however open the rewards are.
+    fake.channels.set(A, channelOf(A));
+    expect(await viewerSiteByChannel('thesleepyfroggo', 'frogs')).toBeNull();
+    fake.channels.delete(A);
+    expect(await viewerSiteByChannel('thesleepyfroggo', 'frogs')).toBeNull();
+    // Only the channel's owner has one.
+    fake.channels.set(B, channelOf(B, { frogBox: { enabled: true } }));
+    expect(await loadViewerSite(B, 'frogs')).toBeNull();
+  });
+
   it('never opens a server that names the channel but doesn’t own it', async () => {
     // B's settings name the same channel, but A holds it: no site for B by id,
     // so sign-in, the state endpoint and Redeem all refuse it.

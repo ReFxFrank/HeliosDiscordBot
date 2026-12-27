@@ -25,4 +25,5 @@ export * from './twitchRewards';
 export * from './twitchRewardWeb';
 export * from './twitchTtsWeb';
 export * from './twitchPoints';
+export * from './twitchFrogs';
 export * from './twitchViewerSessions';

@@ -43,14 +43,14 @@ export function matches(command: PublicCommand, needle: string): boolean {
 }
 
 /**
- * The price a reward or model action carries among its notes ("250 Ribbits"),
+ * The price a reward, model action or frog box carries among its notes ("250 Ribbits"),
  * taken out of them so it can be shown with the coin. No other command has one.
  */
 export function priceAndNotes(
   command: PublicCommand,
   currency: string,
 ): { cost: string | null; notes: string[] } {
-  if (!/^(reward|model):/.test(command.key)) return { cost: null, notes: command.notes };
+  if (!/^(reward|model|frog):/.test(command.key)) return { cost: null, notes: command.notes };
   const suffix = ` ${currency}`;
   const price = command.notes.find(
     (n) => n.endsWith(suffix) && /^[\d,]+$/.test(n.slice(0, -suffix.length)),

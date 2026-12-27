@@ -18,7 +18,8 @@ import '../../commands/[guildId]/commands.css';
  * mock data, so its look can be checked without a database. The same gate as
  * /dev-preview. Options: ?brand=1 (another channel, the brand theme),
  * ?empty=1 (no commands), ?one=1 (a single command), ?long=1 (very long names
- * and texts), ?many=1 (150 channel commands), ?closed=1 (no shop or TTS).
+ * and texts), ?many=1 (150 channel commands), ?frogs=1 (the frog
+ * box is on), ?closed=1 (no shop or TTS).
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Commands preview' };
@@ -133,6 +134,9 @@ function configFor(query: Record<string, string | string[] | undefined>) {
         response: `Frog number ${i} says ribbit.`,
       })),
     });
+  }
+  if (query.frogs === '1') {
+    return twitchChatConfigSchema.parse({ ...CONFIG, frogBox: { enabled: true, perStream: 5 } });
   }
   return CONFIG;
 }

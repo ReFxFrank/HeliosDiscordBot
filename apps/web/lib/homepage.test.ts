@@ -253,6 +253,19 @@ describe('pondPages', () => {
     const off = config({ ...tts, tts: { enabled: true, web: { enabled: false } } });
     expect(pondPages(GUILD, 'thesleepyfroggo', off, true).some((p) => p.key === 'tts')).toBe(false);
   });
+
+  it('adds the frogs while the frog box is on, with or without the viewer site', () => {
+    const frogs = config({ channel: 'thesleepyfroggo', frogBox: { enabled: true } });
+    for (const site of [true, false]) {
+      expect(
+        pondPages(GUILD, 'thesleepyfroggo', frogs, site).find((p) => p.key === 'frogs'),
+      ).toMatchObject({ href: '/frogs', title: 'Frog collection' });
+    }
+    const off = config({ channel: 'thesleepyfroggo' });
+    expect(pondPages(GUILD, 'thesleepyfroggo', off, true).some((p) => p.key === 'frogs')).toBe(
+      false,
+    );
+  });
 });
 
 describe('channelExtras (Twitch failures never break the page)', () => {

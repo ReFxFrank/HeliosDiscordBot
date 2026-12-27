@@ -26,7 +26,7 @@ import { Switch } from '../ui/switch';
 import { buttonClass } from '../ui/button';
 import { EmptyState } from '../ui/empty-state';
 import { Badge } from '../ui/badge';
-import { Chip, ItemCard, NumberInput, newId, useSection } from './ui';
+import { AliasInput, Chip, ItemCard, NumberInput, newId, useSection } from './ui';
 import {
   DURATION_UNITS,
   blankReward,
@@ -36,7 +36,6 @@ import {
   fromDurationUnit,
   moveReward,
   multiplierLabel,
-  parseAliases,
   prepareRewards,
   rewardIssues,
   rewardPreview,
@@ -110,22 +109,6 @@ function DurationInput({
         ))}
       </select>
     </div>
-  );
-}
-
-/** Other names for the command, typed freely and read on every change. */
-function AliasInput({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) {
-  const [text, setText] = useState(() => value.join(' '));
-  return (
-    <input
-      className={`${inputClass} font-mono`}
-      value={text}
-      placeholder="water sip"
-      onChange={(e) => {
-        setText(e.target.value);
-        onChange(parseAliases(e.target.value));
-      }}
-    />
   );
 }
 
@@ -314,7 +297,11 @@ function RewardEditor({
           />
         </Field>
         <Field label="Other names" hint="Up to 5, separated by spaces.">
-          <AliasInput value={reward.aliases} onChange={(aliases) => onChange({ aliases })} />
+          <AliasInput
+            value={reward.aliases}
+            placeholder="water sip"
+            onChange={(aliases) => onChange({ aliases })}
+          />
         </Field>
       </div>
 

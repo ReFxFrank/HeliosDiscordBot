@@ -12,6 +12,7 @@ import {
   type TwitchChatConfig,
   type ViewerSitePage,
 } from '@refx/shared';
+import { frogPageOpen } from './frog-page';
 import { homepageChannel } from './homepage-env';
 import { modsHubOpen } from './mods-hub';
 import { ttsQueueOpen } from './tts-queue';
@@ -19,7 +20,7 @@ import { loadPublicChannel } from './twitch-public-channel';
 
 /**
  * The viewer rewards site's gates. The site lives at /c/<channel> (the
- * homepage channel's at /rewards, /rewards/me and /tts), but
+ * homepage channel's at /rewards, /rewards/me, /tts and /frogs), but
  * everything behind it is keyed by server id. Null (→ a plain 404, the same
  * as for a server without Hopps) unless Twitch chat is on with a channel,
  * Points are on, the site is switched on and at least one reward is allowed
@@ -32,10 +33,11 @@ export type ViewerSite = NonNullable<Awaited<ReturnType<typeof loadPublicChannel
  * Which part of the site a caller needs open: the rewards catalogue
  * (viewerSiteOpen), the TTS page (viewerTtsOpen), the mods' TTS queue
  * (ttsQueueOpen), the mods' Frog Deck (deckModsOpen), the mods' hub
- * (modsHubOpen), or any of them (sign-in and its callback, which serve all:
+ * (modsHubOpen), the frog collection (frogPageOpen, which needs neither the
+ * site's switch nor a reward), or any of them (sign-in and its callback, which serve all:
  * the hub's sign-in has to work even before any mod tool is switched on).
  */
-export type ViewerSitePart = 'rewards' | 'tts' | 'ttsqueue' | 'deck' | 'mods' | 'any';
+export type ViewerSitePart = 'rewards' | 'tts' | 'ttsqueue' | 'deck' | 'mods' | 'frogs' | 'any';
 
 /** The mods' TTS queue's gate (TTS on, a channel, the site switched on): see tts-queue.ts. */
 export { ttsQueueOpen };
@@ -47,12 +49,14 @@ export function viewerSitePartOpen(config: TwitchChatConfig, part: ViewerSitePar
   if (part === 'ttsqueue') return ttsQueueOpen(config);
   if (part === 'deck') return deckModsOpen(config);
   if (part === 'mods') return modsHubOpen(config);
+  if (part === 'frogs') return frogPageOpen(config);
   return (
     viewerSiteOpen(config) ||
     viewerTtsOpen(config) ||
     ttsQueueOpen(config) ||
     deckModsOpen(config) ||
-    modsHubOpen(config)
+    modsHubOpen(config) ||
+    frogPageOpen(config)
   );
 }
 
@@ -119,7 +123,7 @@ export function viewerSiteUrl(
   channel: string,
   host: string | null,
   env: Partial<Record<string, string>> = process.env,
-  page: 'rewards' | 'tts' | 'ttsqueue' | 'deck' = 'rewards',
+  page: 'rewards' | 'tts' | 'ttsqueue' | 'deck' | 'frogs' = 'rewards',
 ): string | null {
   const raw = env.DASHBOARD_URL || env.AUTH_URL || (host ? `https://${host}` : '');
   let origin: string;

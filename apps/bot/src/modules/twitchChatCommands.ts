@@ -1,7 +1,9 @@
 import {
   MINECRAFT_PAGE_PATH,
+  FROG_COMMANDS,
   TWITCH_DEFAULTS,
   TWITCH_PERMISSIONS,
+  frogCommandByName,
   minecraftChatReply,
   minecraftStatsUrl,
   modelActionByCommand,
@@ -59,6 +61,7 @@ import {
 } from './twitchChatData';
 import type { ChannelState, ChatEvent, ChatRuntime, Chatter } from './twitchChatRuntime';
 import { handleBonkCommand } from './twitchBonk';
+import { handleFrogCommand } from './twitchFrogCommands';
 import { handleModelActionCommand } from './twitchModelActions';
 import { handleRewardCommand, rewardInputText, rewardsReply } from './twitchRewards';
 import { handleCheckIn } from './twitchCheckIn';
@@ -352,6 +355,18 @@ async function runCommand(
     )
       return true;
     await handleRewardCommand(rt, state, chatter, reward, rewardInputText(event, args));
+    return true;
+  }
+  // The frog box likewise (the config refuses any name something else has).
+  const frog = frogCommandByName(state.config, name);
+  if (frog) {
+    // Shared Chat: a partner channel's viewers can't open boxes here.
+    if (
+      event?.source_broadcaster_user_id &&
+      event.source_broadcaster_user_id !== state.broadcasterId
+    )
+      return true;
+    await handleFrogCommand(rt, state, chatter, frog, args);
     return true;
   }
   const command = state.config.commands.find(
@@ -723,6 +738,9 @@ async function runDefault(
       }
       for (const reward of config.rewards.rewards) {
         if (rewardActive(config.rewards, reward)) names.push(`!${reward.command}`);
+      }
+      if (config.frogBox.enabled) {
+        for (const key of FROG_COMMANDS) names.push(`!${config.frogBox[key].command}`);
       }
       await say(
         names.length

@@ -133,6 +133,7 @@ describe('isOverlayLinkPurpose', () => {
     expect(isOverlayLinkPurpose('tts')).toBe(true);
     expect(isOverlayLinkPurpose('rewards')).toBe(true);
     expect(isOverlayLinkPurpose('alerts')).toBe(true);
+    expect(isOverlayLinkPurpose('frogs')).toBe(true);
     expect(isOverlayLinkPurpose('queue')).toBe(false);
     expect(isOverlayLinkPurpose('x')).toBe(false);
   });
