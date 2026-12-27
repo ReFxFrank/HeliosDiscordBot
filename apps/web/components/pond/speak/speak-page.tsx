@@ -93,7 +93,8 @@ export function SpeakPage({
               <BigName t="Say it out loud" />
               <p className="d-lead" data-in="rise" style={{ '--d': '0.2s' } as CSSProperties}>
                 Fill the bubble and a frog reads it on stream
-                {tts.announceName ? ', with your name first' : ''}.
+                {tts.announceName ? ', with your name first' : ''}. Tap{' '}
+                {voices.length > 1 ? 'a frog to hear its' : 'the frog to hear its'} voice.
               </p>
             </div>
             <section

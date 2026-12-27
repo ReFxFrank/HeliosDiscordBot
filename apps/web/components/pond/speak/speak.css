@@ -322,6 +322,7 @@
     left: 13px;
     bottom: 74px;
     width: 266px;
+    cursor: pointer;
   }
   .sp-size {
     position: relative;
@@ -638,6 +639,11 @@
     --h: 0.75;
     --n: 2;
   }
+  /* Beside the name of the voice you hear, without moving it. */
+  .sp-talk {
+    position: absolute;
+    margin: 3px 0 0 7px;
+  }
   .sp-steps li {
     position: relative;
     display: grid;
@@ -818,6 +824,14 @@
     }
     .sp-name {
       font-size: 17px;
+    }
+    /* Slim enough to stay clear of the name next to it. */
+    .sp-talk {
+      gap: 2px;
+      margin-left: 4px;
+    }
+    .sp-talk > i {
+      width: 3px;
     }
     .sp-kind {
       font-size: 13px;

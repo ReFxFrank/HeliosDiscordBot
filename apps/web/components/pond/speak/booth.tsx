@@ -20,12 +20,14 @@ import type { ViewerTtsOutcome } from '../../../lib/viewer-tts-actions';
 import type { TtsSendState, TtsVoiceOption } from '../../../lib/viewer-tts';
 import { Art } from '../art';
 import { pond } from '../pond';
+import { useHello } from './hello';
 import { VoiceFrog, voiceSmall, voiceTone } from './voices';
 
 /**
  * Where a message is written and sent: the speech bubble is the form (with a
  * live counter, counted the way the server counts), and the frogs on their
- * pads are the voices the streamer allows; the one you pick hops to the mic.
+ * pads are the voices the streamer allows; the one you pick says hello and
+ * hops to the mic.
  * Whether Send is offered was worked out on the server for this viewer; each
  * send carries its own idempotency key, so a double click or a retry after the
  * connection dropped can't pay twice. Signed out, Send is the sign-in link.
@@ -143,6 +145,7 @@ export function Booth({
   const allowed = (voice: string) => voices.some((option) => option.id === voice);
   const voice = allowed(picked) ? picked : (voices[0]?.id ?? '');
   const { onMic, hopOver, poke, sail } = useMoves(root, voice, allowed);
+  const { saying, hello } = useHello();
 
   const chars = ttsTextLength(text);
   const tooLong = chars > maxChars;
@@ -345,6 +348,7 @@ export function Booth({
           data-small={voiceSmall(onMic) || undefined}
           data-in="left"
           onPointerDown={poke}
+          onClick={() => hello(voice)}
         >
           <span className="sp-size">
             <VoiceFrog voice={onMic} mood={asleep ? 'sleep' : undefined} />
@@ -376,6 +380,8 @@ export function Booth({
                   setPicked(option.id);
                   hopOver(option.id);
                 }}
+                // Not in onChange: the voice that's already picked can say it again.
+                onClick={() => hello(option.id)}
               />
               <span className="sp-lily" aria-hidden data-in="rise">
                 {on ? (
@@ -389,7 +395,16 @@ export function Booth({
                 )}
                 <Art n="pad" tone="dark" />
               </span>
-              <span className="sp-name">{name}</span>
+              <span className="sp-name">
+                {name}
+                {saying === option.id && (
+                  <span className="wave sp-wave sp-talk" data-on="true" aria-hidden>
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                )}
+              </span>
               <span className="sp-kind">
                 <span className="sr">, </span>
                 {kind}
