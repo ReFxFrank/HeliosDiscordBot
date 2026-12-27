@@ -295,6 +295,8 @@ export function TtsPlayer({
         setShown(item);
         if (!begun) {
           begun = true;
+          // Heard from now on: the stream pet (if there is one) shows it too.
+          void post({ action: 'started', id: item.id });
           arm(item, ttsHardStopMs(item.durationMs, maxSeconds));
         }
       };

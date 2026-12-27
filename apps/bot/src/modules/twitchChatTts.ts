@@ -1,4 +1,5 @@
 import {
+  isTtsPetCommand,
   ttsPrice,
   twitchPermissionRank,
   twitchRewardRoles,
@@ -129,6 +130,16 @@ async function runTtsCommand(
 
 // ── Cheers, resubs, rewards ─────────────────────────────────────────────────
 
+/**
+ * A chat message for the stream pet ("!say hello"), which is never read out:
+ * the bot sends those itself for messages it's reading. (Its own chat messages
+ * are skipped before any of this; this is for everybody else's.)
+ */
+const forPet = (state: ChannelState, text: string): boolean => {
+  const { pet } = state.config.tts;
+  return pet.enabled && isTtsPetCommand(text, pet.command);
+};
+
 /** Queue in the background (synthesis takes a moment) and never throw. */
 function runInBackground(
   rt: ChatRuntime,
@@ -152,6 +163,7 @@ export function ttsOnCheer(rt: ChatRuntime, state: ChannelState, chat: ChatEvent
   const config = state.config.tts;
   const bits = chat.cheer?.bits ?? 0;
   if (!config.enabled || !config.bits.enabled || bits < config.bits.min) return;
+  if (forPet(state, chat.message.text)) return;
   runInBackground(rt, state, 'bits', async () => {
     const text = textFromFragments(chat.message.fragments, chat.message.text).trim();
     if (!text) return;
@@ -184,6 +196,7 @@ export function ttsOnNotification(
 ): void {
   const config = state.config.tts;
   if (event.notice_type !== 'resub' || !config.enabled || !config.resub.enabled) return;
+  if (forPet(state, event.message?.text ?? '')) return;
   runInBackground(rt, state, 'resub', async () => {
     const text = textFromFragments(
       event.message?.fragments ?? undefined,
@@ -236,6 +249,19 @@ export function ttsOnRedemption(
   }
   if (!ttsRewardMatches(state.config.tts, reward)) return;
   if (!redemptionId || !rewardId) return;
+  if (forPet(state, str('user_input'))) {
+    // Twitch shows the input in chat, so the pet has it already: not read, points back.
+    runInBackground(rt, state, 'reward', async () => {
+      const refunded = await rt.tts.cancelRedemption(state, { id: redemptionId, rewardId });
+      if (!mayComplain(state, user.id)) return;
+      const back = refunded ? ' Your channel points were refunded.' : '';
+      await rt.say(
+        state,
+        `@${user.name}, your TTS wasn’t read: leave out !${state.config.tts.pet.command}.${back}`,
+      );
+    });
+    return;
+  }
   runInBackground(rt, state, 'reward', async () => {
     const result = await rt.tts.enqueue(state, {
       source: 'reward',

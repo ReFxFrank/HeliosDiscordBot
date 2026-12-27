@@ -12,6 +12,8 @@ export const ttsAudioKey = (id: string) => `twitchtts:audio:${id}`;
 export const ttsPausedKey = (guildId: string) => `twitchtts:paused:${guildId}`;
 /** Overlay heartbeat, refreshed on every overlay call (EX 30). */
 export const ttsOverlayKey = (guildId: string) => `twitchtts:overlay:${guildId}`;
+/** Set once the stream pet's chat command went out for a message, so a retried clip doesn't repeat it. */
+export const ttsPetSentKey = (id: string) => `twitchtts:pet:${id}`;
 /** Voice engine health, written by the bot: JSON `TtsEngineStatus` (EX 180). */
 export const TTS_ENGINE_KEY = 'twitchtts:engine';
 
@@ -63,3 +65,30 @@ export const TTS_ACTIVE_STATUSES = ['pending', 'queued', 'playing'] as const;
 
 /** Where a message came from; 'web' = the viewer site's TTS page. */
 export type TtsSource = 'command' | 'reward' | 'bits' | 'resub' | 'test' | 'web';
+
+/** Whether chat text is the stream pet's command, e.g. "!say hello" (any case). */
+export function isTtsPetCommand(text: string, command: string): boolean {
+  const [first = ''] = text.trimStart().split(/\s/, 1);
+  return first.toLowerCase() === `!${command}`;
+}
+
+/**
+ * The chat message that makes the stream pet show a TTS message: its command
+ * and the words, cut to `maxChars` characters at a whole word ("…" counts).
+ * A message that itself starts with the command loses it, so the pet isn't
+ * told to say "!say". Null when nothing is left to show.
+ */
+export function ttsPetLine(
+  text: string,
+  pet: { command: string; maxChars: number },
+): string | null {
+  let words = text.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  while (isTtsPetCommand(words, pet.command)) words = words.slice(pet.command.length + 1).trim();
+  const chars = [...words];
+  if (chars.length > pet.maxChars) {
+    const cut = chars.slice(0, pet.maxChars - 1).join('');
+    const space = /\s/.test(chars[pet.maxChars - 1] ?? '') ? cut.length : cut.lastIndexOf(' ');
+    words = `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`;
+  }
+  return words ? `!${pet.command} ${words}` : null;
+}

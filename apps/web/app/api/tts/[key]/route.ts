@@ -1,9 +1,11 @@
 import { prisma, verifyOverlayLinkKey } from '@refx/database';
 import {
   TTS_LEASE_GRACE_MS,
+  TWITCH_TTS_STARTED_CHANNEL,
   ttsOverlayKey,
   ttsPausedKey,
   twitchChatConfigSchema,
+  type TwitchTtsStarted,
 } from '@refx/shared';
 import { getRedis } from '../../../../lib/redis';
 import { parseTtsOverlayRequest } from '../../../../lib/twitch-tts';
@@ -13,6 +15,7 @@ export const dynamic = 'force-dynamic';
 /**
  * The OBS text to speech overlay's API (the link's secret key is the only auth).
  * POST {action: "next"}: lease the oldest queued message (one at a time per channel).
+ * POST {action: "started", id}: its sound just began (the bot tells the stream pet in chat).
  * POST {action: "state", id}: is it still playing? Also keeps its lease alive.
  * POST {action: "done", id, result: "played"|"error"}: finish it.
  * POST {action: "release", id}: give it back unplayed (requeued, the try not counted).
@@ -40,6 +43,7 @@ async function settings(guildId: string) {
     on: Boolean(row?.enabled) && parsed.success && tts.enabled,
     volume: tts.volume,
     maxSeconds: tts.maxSeconds,
+    pet: tts.pet.enabled,
   };
 }
 
@@ -96,6 +100,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ key
         ? { id: row.id, name: row.userName, text: row.text, durationMs: Number(row.durationMs) }
         : null,
     });
+  }
+
+  if (body.action === 'started') {
+    // Nothing to tell anyone without a pet. The bot checks the message itself.
+    if (!config.on || !config.pet) return json({ ok: true });
+    const started: TwitchTtsStarted = { guildId, id: body.id };
+    const sent = await redis
+      .publish(TWITCH_TTS_STARTED_CHANNEL, JSON.stringify(started))
+      .then(() => true)
+      .catch(() => false);
+    return json({ ok: sent });
   }
 
   if (body.action === 'state') {

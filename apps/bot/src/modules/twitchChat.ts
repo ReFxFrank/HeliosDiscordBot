@@ -11,6 +11,7 @@ import {
   TWITCH_BROADCASTER_SCOPES,
   TWITCH_REWARD_NUDGE_CHANNEL,
   TWITCH_TTS_NUDGE_CHANNEL,
+  TWITCH_TTS_STARTED_CHANNEL,
   homepageChannelLogin,
   type TwitchChatConfig,
   type TwitchResponseType,
@@ -86,6 +87,7 @@ import { modelOnChannelEvent, modelOnCheer, modelOnNotification } from './twitch
 import { TTS_CONTROLS, TwitchTts, type TtsCommandResult, type TtsControl } from './twitchTts';
 import { OUTBOX_TICK_MS, TwitchRewardOutbox } from './twitchRewardOutbox';
 import { TTS_OUTBOX_TICK_MS, TwitchTtsOutbox } from './twitchTtsOutbox';
+import { tellPet } from './twitchTtsPet';
 import { TwitchViewerChecks } from './twitchViewerChecks';
 import {
   addCounter,
@@ -318,11 +320,13 @@ export class TwitchChatService implements ChatRuntime {
     void subscriber.subscribe(TWITCH_COMMAND_CHANNEL).catch(() => undefined);
     void subscriber.subscribe(TWITCH_REWARD_NUDGE_CHANNEL).catch(() => undefined);
     void subscriber.subscribe(TWITCH_TTS_NUDGE_CHANNEL).catch(() => undefined);
+    void subscriber.subscribe(TWITCH_TTS_STARTED_CHANNEL).catch(() => undefined);
     subscriber.on('message', (channel, raw) => {
       if (channel === TWITCH_COMMAND_CHANNEL) void this.onDashboardCommand(raw);
       // Only a nudge: the outbox reads the rows themselves, whatever it says.
       else if (channel === TWITCH_REWARD_NUDGE_CHANNEL) void this.runRewardOutbox();
       else if (channel === TWITCH_TTS_NUDGE_CHANNEL) void this.runTtsOutbox();
+      else if (channel === TWITCH_TTS_STARTED_CHANNEL) this.onTtsStarted(raw);
     });
     this.requestSync();
     this.syncTimer = setInterval(() => this.requestSync(), SYNC_INTERVAL_MS);
@@ -1233,6 +1237,12 @@ export class TwitchChatService implements ChatRuntime {
     await this.tts
       .tick([...this.channels.values()])
       .catch((err: unknown) => this.ctx.logger.warn({ err }, 'Twitch TTS tick failed'));
+  }
+
+  /** The overlay started reading a message: the stream pet shows it too. */
+  private onTtsStarted(raw: string): void {
+    // Tracked, so a restart lets it finish; never throws.
+    void this.tts.guard(() => tellPet(this, [...this.channels.values()], raw));
   }
 
   // ── Ad break warnings ─────────────────────────────────────────────────────

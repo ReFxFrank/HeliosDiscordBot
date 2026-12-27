@@ -9,6 +9,7 @@ import {
   TWITCH_POINTS_MAX,
   TWITCH_TTS_LANGUAGE_NAMES,
   TWITCH_TTS_MAX_CHARS,
+  TWITCH_TTS_PET_MAX_CHARS,
   TWITCH_TTS_VOICES,
   ttsVoiceInfo,
   twitchChatConfigProblems,
@@ -19,6 +20,7 @@ import { syncTtsReward } from '../../lib/twitch-tts-actions';
 import {
   TTS_FALLBACK_HEADER,
   TTS_FALLBACK_REASON_HEADER,
+  cleanPetCommand,
   ttsFallbackNote,
   ttsPollyUsageText,
   ttsPreviewUrl,
@@ -30,6 +32,7 @@ import { Switch } from '../ui/switch';
 import { OverlayLinkField } from './overlay-link-field';
 import type { ViewerSiteAccess } from '../../lib/viewer-site';
 import { ttsQueueOpen, type TtsModCheck } from '../../lib/tts-queue';
+import { TtsPetCard } from './tts-pet-card';
 import { TtsWebCard } from './tts-web-card';
 import { Badge, CopyField, NumberInput, ToggleRow, useSection } from './ui';
 import { buttonClass } from '../ui/button';
@@ -64,6 +67,8 @@ function tabOfProblem(problem: string): TabId {
   if (/^(Speed|Volume)\b/.test(problem)) return 'voices';
   if (/^(Longest|Queue size|Expire|Per-viewer|Up to \d|Blocked word)/.test(problem))
     return 'limits';
+  // The pet's name can also clash with a command switched on elsewhere ("!say is both the stream pet's …").
+  if (/^Stream pet\b/.test(problem)) return 'setup';
   return 'who';
 }
 
@@ -404,6 +409,7 @@ function ttsProblem(t: Tts): string | null {
     ['Reward cost', t.reward.cost, 1, 1_000_000],
     ['Reward cooldown', t.reward.cooldown, 0, 3600],
     ['Minimum bits', t.bits.min, 1, 1_000_000],
+    ['Stream pet text', t.pet.maxChars, 10, TWITCH_TTS_PET_MAX_CHARS],
   ];
   for (const [label, value, min, top, decimal] of checks) {
     if (!Number.isFinite(value) || (!decimal && !Number.isInteger(value))) {
@@ -486,6 +492,7 @@ export function TtsEditor({
     (next) => ({
       ...next,
       reward: { ...next.reward, title: next.reward.title.trim() },
+      pet: { ...next.pet, command: cleanPetCommand(next.pet.command) },
       blockedWords: parseWords(next.blockedWords.join('\n')),
     }),
   );
@@ -497,7 +504,7 @@ export function TtsEditor({
 
   const set = <K extends keyof Tts>(key: K, next: Tts[K]) =>
     update((prev) => ({ ...prev, [key]: next }));
-  const patch = <K extends 'command' | 'reward' | 'bits' | 'resub' | 'web'>(
+  const patch = <K extends 'command' | 'reward' | 'bits' | 'resub' | 'web' | 'pet'>(
     key: K,
     change: Partial<Tts[K]>,
   ) => update((prev) => ({ ...prev, [key]: { ...prev[key], ...change } }));
@@ -1037,6 +1044,12 @@ export function TtsEditor({
       </div>
 
       <div {...panel('setup')}>
+        <TtsPetCard
+          guildId={guildId}
+          pet={tts.pet}
+          saved={config.tts.pet}
+          onChange={(change) => patch('pet', change)}
+        />
         <GlassCard className="flex flex-col gap-4 p-5">
           <CardTitle title="OBS setup" />
           <OverlayLinkField

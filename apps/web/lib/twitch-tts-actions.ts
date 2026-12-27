@@ -2,7 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@refx/database';
-import { TWITCH_TTS_MAX_CHARS, ttsPausedKey, twitchChatConfigSchema } from '@refx/shared';
+import {
+  TWITCH_TTS_MAX_CHARS,
+  ttsOverlayKey,
+  ttsPausedKey,
+  twitchChatConfigSchema,
+} from '@refx/shared';
 import { assertCanManage, requireSession } from './auth-guards';
 import { writeAuditLog } from './audit';
 import { applyModuleConfig, type ActionResult } from './config-core';
@@ -140,6 +145,52 @@ export async function sendTtsTest(
   const result = await runTwitchBotCommand(guildId, 'ttsTest', { text: clean });
   revalidatePath(page(guildId));
   return { ok: result.ok, message: result.message };
+}
+
+/** Read by "Test pet", in turn: Twitch drops the same chat message sent twice in 30 seconds. */
+const PET_TESTS = [
+  'Hello from the pond! Can everybody see me?',
+  'Ribbit, ribbit! This is a stream pet test.',
+  'Testing, testing. One frog, two frogs, three frogs.',
+] as const;
+let petTests = 0;
+
+/**
+ * Read a short line on the overlay, which makes the bot send the stream pet's
+ * command to chat: the same way as a viewer's message, so it tests all of it.
+ * Says up front when nothing would play it.
+ */
+export async function sendTtsPetTest(guildId: string): Promise<{ ok: boolean; message: string }> {
+  const session = await requireSession();
+  await assertCanManage(session, guildId);
+  const row = await prisma.guildModuleConfig.findUnique({
+    where: { guildId_module: { guildId, module: 'TWITCH_CHAT' } },
+    select: { config: true, enabled: true },
+  });
+  const parsed = twitchChatConfigSchema.safeParse(row?.config ?? {});
+  const tts = parsed.success && row?.enabled ? parsed.data.tts : null;
+  if (!tts?.enabled) return { ok: false, message: 'Turn text to speech on and save first.' };
+  if (!tts.pet.enabled) return { ok: false, message: 'Turn the stream pet on and save first.' };
+  const redis = getRedis();
+  const [overlay, paused] = await Promise.all([
+    redis.exists(ttsOverlayKey(guildId)).catch(() => 1),
+    redis.get(ttsPausedKey(guildId)).catch(() => null),
+  ]);
+  if (!overlay) {
+    return { ok: false, message: 'The TTS overlay isn’t open in OBS, so nothing would play it.' };
+  }
+  if (paused === '1') return { ok: false, message: 'Text to speech is paused. Resume it first.' };
+  const text = PET_TESTS[petTests++ % PET_TESTS.length] ?? PET_TESTS[0];
+  // runTwitchBotCommand checks the session and access again.
+  const result = await runTwitchBotCommand(guildId, 'ttsTest', { text });
+  revalidatePath(page(guildId));
+  if (!result.ok) return { ok: false, message: result.message };
+  return {
+    ok: true,
+    message: tts.requireApproval
+      ? `Queued. Approve it on the Waiting tab, then it plays and !${tts.pet.command} goes to chat.`
+      : `Queued. When it plays in OBS, !${tts.pet.command} goes to chat and the pet shows it.`,
+  };
 }
 
 /**

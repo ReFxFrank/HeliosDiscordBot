@@ -12,7 +12,7 @@ import { TtsEditor } from '../../../components/twitch/tts-editor';
  * broadcaster can't be asked about bans or AutoMod), ?approval=1 (mods approve
  * each message: shows the mod approval page link, or with ?site=off why there
  * is none), ?modcheck=reconnect|missing (the approval page can't recognise
- * mods). Saving needs a database.
+ * mods), ?pet=1 (the stream pet on, Setup tab). Saving needs a database.
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'TTS dashboard preview' };
@@ -36,6 +36,7 @@ export default async function TtsDashboardPreview({
       requireApproval: query.approval === '1',
       command: { enabled: true, cost: 2000 },
       web: { enabled: query.web !== 'off', voices: ['en_US-joe-medium', 'polly-amy'] },
+      pet: { enabled: query.pet === '1' },
     },
   });
 

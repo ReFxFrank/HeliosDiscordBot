@@ -1681,6 +1681,8 @@ const TTS_VOICE_IDS = TWITCH_TTS_VOICES.map((voice) => voice.id) as [
 
 /** Longest message TTS will read, whatever the settings say. */
 export const TWITCH_TTS_MAX_CHARS = 500;
+/** Longest text a stream pet's chat command may carry (Twitch takes 500 characters in all). */
+export const TWITCH_TTS_PET_MAX_CHARS = 400;
 /** Longest a message may wait before it expires, whatever the settings say. */
 export const TWITCH_TTS_MAX_AGE_MINUTES = 120;
 
@@ -1755,6 +1757,20 @@ const ttsSchema = z
       .default({}),
     /** Resub messages are read out. */
     resub: z.object({ enabled: z.boolean().default(false) }).default({}),
+    /**
+     * A stream pet (a chat widget such as StreamElements') that shows a bubble
+     * for "!say <message>": when the overlay starts reading a message, the bot
+     * sends that command to chat. The words are cut to `maxChars` there; the
+     * whole message is still read aloud.
+     */
+    pet: z
+      .object({
+        enabled: z.boolean().default(false),
+        /** The pet's own chat command. It never starts anything here. */
+        command: twitchCommandName.default('say'),
+        maxChars: z.number().int().min(10).max(TWITCH_TTS_PET_MAX_CHARS).default(80),
+      })
+      .default({}),
     /**
      * Text to speech from the viewer site (/c/<channel>/tts): a signed-in
      * viewer types a message, picks a voice and pays what !tts costs them
@@ -3193,6 +3209,28 @@ export const twitchChatConfigSchema = z.preprocess(
           message: 'Turn on Points to charge for !tts, or set the cost to 0.',
         });
       }
+      // The pet's command is the pet's: anything here that answered to it would
+      // run whenever someone types it. Checked however the clash comes about.
+      if (tts.pet.enabled) {
+        const name = tts.pet.command;
+        const custom = config.commands.some(
+          (command) => command.enabled && [command.name, ...command.aliases].includes(name),
+        );
+        if (
+          name === 'tts' ||
+          custom ||
+          defaultNames.has(name) ||
+          modelActionNames.has(name) ||
+          rewardTitles.has(name) ||
+          frogNames.has(name)
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['tts', 'pet', 'command'],
+            message: `!${name} is both the stream pet’s command (Text to speech page) and one of the bot’s own. Give one of them another name.`,
+          });
+        }
+      }
       const bonk = config.bonk;
       if (bonk.enabled && !points.enabled) {
         for (const key of ['command', 'barrageCommand'] as const) {
@@ -3673,6 +3711,7 @@ export function twitchChatConfigProblems(config: unknown): string[] {
       return `Stream alert “${name || issue.path[2] + 1}”: ${issue.message}`;
     }
     if (section === 'frogBox') return `Frog box: ${issue.message}`;
+    if (section === 'tts' && index === 'pet') return `Stream pet: ${issue.message}`;
     if (section === 'streamAlerts' && index === 'raidParty') {
       return `Raid party: ${issue.message}`;
     }

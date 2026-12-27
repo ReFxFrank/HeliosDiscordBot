@@ -80,9 +80,14 @@ export function isTtsMessageId(value: unknown): value is string {
 
 export type TtsOverlayRequest =
   | { action: 'next' }
+  | { action: 'started'; id: string }
   | { action: 'state'; id: string }
   | { action: 'release'; id: string }
   | { action: 'done'; id: string; result: 'played' | 'error' };
+
+/** The stream pet's command as it's saved: " !Say" is "say" (the schema does the same). */
+export const cleanPetCommand = (typed: string): string =>
+  typed.trim().toLowerCase().replace(/^!+/, '');
 
 /** The overlay API's JSON body, or null when it isn't one of the known calls. */
 export function parseTtsOverlayRequest(body: unknown): TtsOverlayRequest | null {
@@ -90,7 +95,7 @@ export function parseTtsOverlayRequest(body: unknown): TtsOverlayRequest | null 
   const { action, id, result } = body as Record<string, unknown>;
   if (action === 'next') return { action };
   if (!isTtsMessageId(id)) return null;
-  if (action === 'state' || action === 'release') return { action, id };
+  if (action === 'started' || action === 'state' || action === 'release') return { action, id };
   if (action === 'done' && (result === 'played' || result === 'error')) {
     return { action, id, result };
   }

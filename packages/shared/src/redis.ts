@@ -250,3 +250,17 @@ export interface TwitchTtsNudge {
   guildId: string;
   requestId: string;
 }
+
+/**
+ * Web -> bot: the overlay's sound for a TTS message has just started (sent
+ * only while the stream pet is on). The bot looks the message up itself and
+ * tells chat once, so a repeat does nothing; a lost one only costs the pet
+ * its bubble.
+ */
+export const TWITCH_TTS_STARTED_CHANNEL = 'twitchchat:tts-started';
+
+export interface TwitchTtsStarted {
+  guildId: string;
+  /** TwitchTtsMessage id. */
+  id: string;
+}
