@@ -13,6 +13,7 @@ import { pollJobId } from '../../services/jobs';
 import {
   MAX_OPEN_POLLS_PER_MEMBER,
   MAX_POLL_OPTIONS,
+  MAX_POLL_SECONDS,
   buildPollMessage,
   canManagePoll,
   endPoll,
@@ -20,8 +21,6 @@ import {
 import { CANT_POST_HERE, memberCanPostIn } from '../../framework/channelAccess';
 import type { BotContext } from '../../framework/context';
 import type { Command } from '../../framework/command';
-
-const MAX_SECONDS = 60 * 60 * 24 * 14; // 14 days
 
 /**
  * Moderators (Manage Messages / Manage Server, or the configured mod and admin
@@ -73,7 +72,11 @@ const command: Command = {
     if (sub === 'end') {
       const idInput = interaction.options.getString('id', true).trim();
       const poll = await prisma.poll.findFirst({
-        where: { guildId: interaction.guildId, OR: [{ id: idInput }, { messageId: idInput }] },
+        where: {
+          guildId: interaction.guildId,
+          kind: 'poll',
+          OR: [{ id: idInput }, { messageId: idInput }],
+        },
       });
       if (!poll) {
         await interaction.reply({
@@ -120,7 +123,12 @@ const command: Command = {
     const staff = await isPollStaff(interaction, ctx);
     if (!staff) {
       const open = await prisma.poll.count({
-        where: { guildId: interaction.guildId, createdBy: interaction.user.id, ended: false },
+        where: {
+          guildId: interaction.guildId,
+          kind: 'poll',
+          createdBy: interaction.user.id,
+          ended: false,
+        },
       });
       if (open >= MAX_OPEN_POLLS_PER_MEMBER) {
         await interaction.reply({
@@ -155,7 +163,7 @@ const command: Command = {
     let endsAt: Date | null = null;
     if (durationInput) {
       const seconds = parseDuration(durationInput);
-      if (seconds === null || seconds <= 0 || seconds > MAX_SECONDS) {
+      if (seconds === null || seconds <= 0 || seconds > MAX_POLL_SECONDS) {
         await interaction.reply({
           embeds: [errorEmbed('Invalid duration. Try `1h`, `2d` (max 14 days).')],
           flags: MessageFlags.Ephemeral,

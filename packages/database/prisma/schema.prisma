@@ -735,11 +735,13 @@ model SuggestionVote {
 
 /// A single-choice poll (§8). `options` is a JSON string[]; one vote per user
 /// (re-voting replaces). Closed by `/poll end` or the durable `pollEnd` job.
+/// kind: poll (/poll, anyone) | vote (/vote, a game vote run by mods and up)
 model Poll {
   id        String    @id @default(cuid())
   guildId   String
   channelId String
   messageId String?
+  kind      String    @default("poll")
   question  String
   options   Json
   endsAt    DateTime?

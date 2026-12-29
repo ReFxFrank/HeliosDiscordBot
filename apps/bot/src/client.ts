@@ -162,6 +162,7 @@ async function bootstrap(): Promise<void> {
       jobs.reconcile(),
       jobs.reconcileReminders(),
       jobs.reconcileScheduledMessages(),
+      jobs.reconcilePolls(),
       reconcileTickets(ready, jobs, logger),
       reconcileAfk(ready),
       reconcileBirthdays(ready, jobs),

@@ -1,9 +1,9 @@
 import {
   PermissionFlagsBits,
-  type ChatInputCommandInteraction,
   type GuildMember,
   type PermissionResolvable,
   type PermissionsBitField,
+  type RepliableInteraction,
 } from 'discord.js';
 import { env } from '../env';
 import type { BotContext } from '../framework/context';
@@ -24,7 +24,7 @@ export function isBotOwner(userId: string): boolean {
  * / configured mod role -> plain member.
  */
 export async function resolveMemberLevel(
-  interaction: ChatInputCommandInteraction,
+  interaction: RepliableInteraction,
   ctx: BotContext,
 ): Promise<MemberLevel> {
   if (isBotOwner(interaction.user.id)) return 'owner';

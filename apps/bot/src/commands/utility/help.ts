@@ -64,6 +64,7 @@ const command: Command = {
             name: 'For staff',
             value:
               '`/warn` · `/warnings` · `/timeout` · `/ban` — moderation\n' +
+              '`/vote` — let the server pick the next game\n' +
               (FEATURES.fivem
                 ? 'Everything else is configured from the dashboard; `/refx-setup` re-links the modules to the ReFx channels and roles.'
                 : '`/social` — go-live and new-video alerts\nEverything else is configured from the dashboard; `/community-setup` links the modules to your channels.'),

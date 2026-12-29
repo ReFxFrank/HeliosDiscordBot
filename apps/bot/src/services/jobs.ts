@@ -267,6 +267,29 @@ export class JobService {
     this.ctx.logger.info({ count: messages.length }, 'Reconciled scheduled messages');
   }
 
+  /**
+   * Re-arm the closing time of open polls and game votes for guilds this shard
+   * owns. One that ran out while the bot was down closes right away.
+   */
+  async reconcilePolls(): Promise<void> {
+    const guildIds = [...this.ctx.client.guilds.cache.keys()];
+    if (guildIds.length === 0) return;
+    const polls = await prisma.poll.findMany({
+      where: { ended: false, endsAt: { not: null }, guildId: { in: guildIds } },
+      select: { id: true, endsAt: true },
+    });
+    for (const poll of polls) {
+      if (!poll.endsAt) continue;
+      await this.schedule(
+        QUEUE_NAMES.pollEnd,
+        'pollEnd',
+        { pollId: poll.id },
+        { delayMs: poll.endsAt.getTime() - Date.now(), jobId: pollJobId(poll.id) },
+      );
+    }
+    this.ctx.logger.info({ count: polls.length }, 'Reconciled polls');
+  }
+
   /** Start a Worker for every registered handler. Call after login. */
   startWorkers(): void {
     for (const [name, handler] of this.handlers) {

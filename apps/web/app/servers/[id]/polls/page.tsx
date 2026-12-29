@@ -22,7 +22,7 @@ export default async function PollsConfigPage({ params }: { params: Promise<{ id
         title="Polls"
         description={
           <>
-            Appearance and defaults for <span className="font-mono text-[var(--color-fg-subtle)]">/poll</span>. Saved changes reach the bot in ~1s.
+            Appearance and defaults for <span className="font-mono text-[var(--color-fg-subtle)]">/poll</span> and <span className="font-mono text-[var(--color-fg-subtle)]">/vote</span>. Saved changes reach the bot in ~1s.
           </>
         }
       />
