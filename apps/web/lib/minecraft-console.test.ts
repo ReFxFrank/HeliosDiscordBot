@@ -222,6 +222,13 @@ describe('new parts beside the old ones', () => {
     expect(read?.faults).toEqual([]);
   });
 
+  it('takes up to 60 events in the list', () => {
+    const list = Array.from({ length: 60 }, (_, i) => ({ ...events.list[0]!, id: `e${i}` }));
+    const read = parse({ events: { ...events, list } });
+    expect(read?.report?.events?.list).toEqual(list);
+    expect(read?.faults).toEqual([]);
+  });
+
   it('the old helper sends neither: no events, no lines, nothing to complain about', () => {
     expect(parse({})).toMatchObject({ report: { events: null }, log: null, faults: [] });
     expect(parse({ events: null })).toMatchObject({ report: { events: null }, faults: [] });
@@ -232,7 +239,7 @@ describe('new parts beside the old ones', () => {
       { events: 'x' },
       { events: { ...events, auto: 'yes' } },
       { events: { ...events, nextInMs: -1 } },
-      { events: { ...events, list: Array.from({ length: 41 }, () => events.list[0]) } },
+      { events: { ...events, list: Array.from({ length: 61 }, () => events.list[0]) } },
       { events: { ...events, running: Array.from({ length: 11 }, () => xp) } },
       { events: { ...events, running: [{ ...xp, name: 'x'.repeat(41) }] } },
       { events: { ...events, running: [{ ...xp, by: 'a\u202eb' }] } },
@@ -273,7 +280,7 @@ describe('the words around events', () => {
   });
 
   it('groups them in a fixed order, unknown kinds last', () => {
-    const list = ['new', 'fight', 'bonus', 'silly', 'weather', 'bonus'].map((kind, i) => ({
+    const list = ['new', 'fight', 'game', 'bonus', 'silly', 'weather', 'bonus'].map((kind, i) => ({
       ...events.list[0]!,
       id: `e${i}`,
       kind,
@@ -282,6 +289,7 @@ describe('the words around events', () => {
       ['Bonus time', 2],
       ['Silly', 1],
       ['Weather', 1],
+      ['Games', 1],
       ['Danger', 1],
       ['Other', 1],
     ]);

@@ -193,6 +193,7 @@ const EVENT_GROUPS = [
   { kind: 'bonus', title: 'Bonus time' },
   { kind: 'silly', title: 'Silly' },
   { kind: 'weather', title: 'Weather' },
+  { kind: 'game', title: 'Games' },
   { kind: 'fight', title: 'Danger' },
 ] as const;
 

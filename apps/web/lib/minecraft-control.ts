@@ -334,7 +334,7 @@ export const mcEventsSchema = z.object({
         about: eventText(80),
       }),
     )
-    .max(40),
+    .max(60),
 });
 export type McEvents = z.output<typeof mcEventsSchema>;
 export type McRunningEvent = McEvents['running'][number];
