@@ -2,8 +2,11 @@ import {
   MC_UNKNOWN_TEXT,
   type McAction,
   type McArgs,
+  type McEventInfo,
+  type McEvents,
   type McHistoryItem,
   type McJob,
+  type McRunningEvent,
   type McServerState,
   type McStatus,
 } from './minecraft-control';
@@ -51,8 +54,15 @@ export function minutesText(minutes: number): string {
   return count(minutes, 'minute');
 }
 
-/** What was asked for: "Kick FrogFan: “Please take a break.”", "Restart in 5 minutes". */
-export function describeCommand(action: McAction, args: McArgs): string {
+/**
+ * What was asked for: "Kick FrogFan: “Please take a break.”", "Restart in 5
+ * minutes". Events are stored by id; `eventName` knows what they're called.
+ */
+export function describeCommand(
+  action: McAction,
+  args: McArgs,
+  eventName: (id: string) => string = (id) => id,
+): string {
   const name = String(args.name ?? 'a player');
   const delay = Number(args.delayMinutes);
   const when = delay > 0 ? ` in ${minutesText(delay)}` : ' right away';
@@ -79,6 +89,21 @@ export function describeCommand(action: McAction, args: McArgs): string {
       return 'Cancel the countdown';
     case 'start':
       return 'Start the server';
+    case 'event_start': {
+      const long = Number(args.minutes) > 0 ? ` for ${minutesText(Number(args.minutes))}` : '';
+      return args.event === 'random'
+        ? `Start a surprise event${long}`
+        : `Start the event ${eventName(String(args.event))}${long}`;
+    }
+    case 'event_stop':
+      return args.event === 'all'
+        ? 'Stop all events'
+        : `Stop the event ${eventName(String(args.event))}`;
+    case 'event_auto':
+      return `Turn automatic events ${args.on === true ? 'on' : 'off'}`;
+    case 'console':
+      // Never what was typed: the history has no console rows, and this must not be a way around that.
+      return 'Console command';
   }
 }
 
@@ -160,6 +185,48 @@ export function jobText(job: McJob): { title: string; note: string } {
 export function namesText(names: readonly string[]): string {
   if (names.length < 2) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+// ── Events ──────────────────────────────────────────────────────────────────
+
+const EVENT_GROUPS = [
+  { kind: 'bonus', title: 'Bonus time' },
+  { kind: 'silly', title: 'Silly' },
+  { kind: 'weather', title: 'Weather' },
+  { kind: 'fight', title: 'Danger' },
+] as const;
+
+/** The events by kind, in a fixed order, with the kinds this page doesn't know at the end. */
+export function groupEvents(
+  list: readonly McEventInfo[],
+): { title: string; events: McEventInfo[] }[] {
+  const known: readonly string[] = EVENT_GROUPS.map((group) => group.kind);
+  return [
+    ...EVENT_GROUPS.map(({ kind, title }) => ({
+      title: title as string,
+      events: list.filter((event) => event.kind === kind),
+    })),
+    { title: 'Other', events: list.filter((event) => !known.includes(event.kind)) },
+  ].filter((group) => group.events.length > 0);
+}
+
+/** How a running or announced event is doing, `passed` ms after the report about it arrived. */
+export function runningText(event: McRunningEvent, passed: number): string {
+  const by = event.by ? `started by ${event.by}` : 'started by itself';
+  if (event.on) return `${clockText(event.leftMs - passed)} left, ${by}`;
+  const long = minutesText(Math.max(1, Math.round(event.leftMs / 60_000)));
+  return `Starts in ${clockText(event.startsInMs - passed)} and takes ${long}, ${by}`;
+}
+
+/** When the next automatic event comes, `passed` ms after the report about it arrived. */
+export function nextEventText(events: McEvents, passed: number): string {
+  if (!events.auto) return 'Events only start when somebody starts them.';
+  if (events.running.length > 0) return 'Next automatic event: after this one';
+  if (events.nextInMs === null) return 'Events start by themselves.';
+  const left = events.nextInMs - passed;
+  return left > 0
+    ? `Next automatic event in about ${minutesText(Math.max(1, Math.round(left / 60_000)))}`
+    : `Next automatic event: waits for ${count(events.minPlayers, 'player')}`;
 }
 
 const upTo = (value: number, digits: number) =>

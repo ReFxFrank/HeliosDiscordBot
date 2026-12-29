@@ -16,12 +16,13 @@ import {
   gameTextProblem,
   type McAction,
   type McActionResult,
-  type McRequestInput,
+  type McEventInfo,
   type McServer,
 } from '../../lib/minecraft-control';
 import { minutesText, namesText } from '../../lib/minecraft-control-text';
 import { PlayerHead } from '../pond/home/player-head';
 import { buttonClass } from '../ui/button';
+import type { Send } from './press';
 
 export interface Player {
   uuid: string;
@@ -35,11 +36,10 @@ export interface Player {
 export type Ask = { id: string } & (
   | { kind: 'kick' | 'ban' | 'mute'; player: Player }
   | { kind: 'unban' }
+  | { kind: 'fight'; event: McEventInfo; minutes: number }
   /** `stateSince`: how the server was when this opened. */
   | { kind: 'restart' | 'stop'; stateSince: number }
 );
-
-export type Send = (request: McRequestInput) => Promise<McActionResult>;
 
 interface DialogProps {
   /** There's a fresh report, so there is something to send it to. */
@@ -448,6 +448,53 @@ function PowerDialog({
   );
 }
 
+/** Only the events players can get hurt in are asked about first. */
+function FightDialog({ ask, live, send, onClose }: DialogProps & { ask: Ask & { kind: 'fight' } }) {
+  const { event, minutes, id } = ask;
+  return (
+    <Dialog
+      title={`Start ${event.name || event.id}?`}
+      note="Players join in themselves with /event join. Nobody else gets hurt."
+      go="Start"
+      tone="primary"
+      live={live}
+      ready
+      onGo={() => send({ action: 'event_start', id, event: event.id, minutes })}
+      onClose={onClose}
+    />
+  );
+}
+
+/** A console command that can do a lot of damage by accident. */
+export function ConsoleDialog({
+  command,
+  notes,
+  live,
+  onGo,
+  onClose,
+}: {
+  command: string;
+  notes: readonly string[];
+  live: boolean;
+  onGo: () => Promise<McActionResult>;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      title="Really run this?"
+      note={['The game does it right away, and it can’t be taken back here.', ...notes].join(' ')}
+      go="Run it"
+      tone="danger"
+      live={live}
+      ready
+      onGo={onGo}
+      onClose={onClose}
+    >
+      <p className="mc-ask-command">{command}</p>
+    </Dialog>
+  );
+}
+
 export function AskDialog({
   ask,
   server,
@@ -469,6 +516,8 @@ export function AskDialog({
       return <MuteDialog ask={{ ...ask, kind: ask.kind }} canUnmute={can('unmute')} {...rest} />;
     case 'unban':
       return <UnbanDialog ask={ask} {...rest} />;
+    case 'fight':
+      return <FightDialog ask={ask} {...rest} />;
     case 'restart':
     case 'stop':
       return <PowerDialog ask={ask} server={server} {...rest} />;

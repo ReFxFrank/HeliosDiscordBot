@@ -13,7 +13,6 @@ import {
   type McAction,
   type McActionResult,
   type McHistoryItem,
-  type McRequestInput,
   type McSnapshot,
   type McView,
 } from '../../lib/minecraft-control';
@@ -31,23 +30,21 @@ import {
   sentText,
   tpsText,
 } from '../../lib/minecraft-control-text';
+import type { McConsoleAnswer } from '../../lib/minecraft-console';
 import { formatAgo } from '../../lib/minecraft-format';
 import { PlayerHead } from '../pond/home/player-head';
 import { Badge } from '../ui/badge';
 import { buttonClass } from '../ui/button';
 import { EmptyState } from '../ui/empty-state';
 import { useUnsavedGuard } from '../ui/unsaved';
-import { AskDialog, type Ask, type Send } from './dialogs';
+import { Console } from './console';
+import { AskDialog, type Ask } from './dialogs';
+import { Events } from './events';
+import { ADMINS_ONLY, isSettled, usePress, type Send } from './press';
 import { useLiveView, type Contact } from './use-live-view';
 import './control.css';
 
-const ADMINS_ONLY = 'Only the owner and the people they chose can do this.';
 const TOAST_MS = 5_000;
-/**
- * How long a button without a dialog repeats its last try after a lost answer.
- * By then that try has ended one way or another, so a press is a new one.
- */
-const SAME_TRY_MS = 2 * 60_000;
 
 const ago = (at: number, now: number) => formatAgo((now - at) / 1000);
 
@@ -78,12 +75,15 @@ export function MinecraftControl({
   admin,
   view: first,
   demo = false,
+  demoConsole = null,
 }: {
   guildId: string;
-  /** May ban, restart, stop and start. */
+  /** May ban, restart, stop and start, run events, and see and use the console. */
   admin: boolean;
   view: McView;
   demo?: boolean;
+  /** What a preview's console shows. The real one is only ever read by an admin who opens it. */
+  demoConsole?: McConsoleAnswer | null;
 }) {
   const { view, known: last, contact, now, refresh } = useLiveView(guildId, first, demo);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -103,11 +103,8 @@ export function MinecraftControl({
   const can = (action: McAction) => last?.capabilities.includes(action) ?? false;
   const allowed = (action: McAction) => admin || !isAdminAction(action);
 
-  const send: Send = async (request) => {
-    if (demo) {
-      setToast({ ok: true, text: 'This is a preview, so nothing was sent.' });
-      return { ok: true, id: request.id, status: 'queued' };
-    }
+  const post: Send = async (request) => {
+    if (demo) return { ok: true, id: request.id, status: 'queued' };
     let result: McActionResult;
     try {
       result = await minecraftAction(request);
@@ -120,7 +117,16 @@ export function MinecraftControl({
       };
     }
     refresh();
+    return result;
+  };
+  /** The same, with a word about how it went. The console says that in its own way. */
+  const send: Send = async (request) => {
+    const result = await post(request);
     if (!result.ok) return result;
+    if (demo) {
+      setToast({ ok: true, text: 'This is a preview, so nothing was sent.' });
+      return result;
+    }
     const said = sentText(result.status);
     if (!said.ok) return { ok: false, reason: 'id_used', message: said.text };
     setToast(said);
@@ -166,10 +172,36 @@ export function MinecraftControl({
               />
             </div>
           </div>
+
+          <Events
+            last={last}
+            snapshot={snapshot}
+            history={view.history}
+            now={now}
+            admin={admin}
+            can={can}
+            send={send}
+            onAsk={setAsk}
+            onError={(text) => setToast({ ok: false, text })}
+          />
+
+          {admin && can('console') && (
+            <Console
+              guildId={guildId}
+              state={snapshot?.server.state ?? null}
+              reachable={contact === 'ok'}
+              post={post}
+              demo={demo ? (demoConsole ?? { lines: [], last: 0, gap: false, commands: [] }) : null}
+            />
+          )}
         </>
       )}
 
-      <History items={view.history} now={now} />
+      <History
+        items={view.history}
+        now={now}
+        eventName={(id) => last?.events?.list.find((event) => event.id === id)?.name || id}
+      />
 
       {ask && (
         <AskDialog
@@ -431,35 +463,6 @@ function JobStrip({
   );
 }
 
-/**
- * Whether the website looked this press up. The other answers come before
- * that, so an earlier try with the same id may still have got through.
- */
-const isSettled = (result: McActionResult) =>
-  result.ok || !['error', 'rate_limited', 'signin', 'forbidden'].includes(result.reason);
-
-/**
- * A button without a dialog. Its id stays the same until there's an answer
- * from the server, so a second press after a lost answer can't do it twice.
- */
-function usePress(send: Send, onError: (text: string) => void) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const tries = useRef(new Map<string, { id: string; at: number }>());
-  const run = (name: string, request: (id: string) => McRequestInput) => {
-    if (busy) return;
-    const last = tries.current.get(name);
-    const id = last && Date.now() - last.at < SAME_TRY_MS ? last.id : crypto.randomUUID();
-    tries.current.set(name, { id, at: Date.now() });
-    setBusy(name);
-    void send(request(id)).then((result) => {
-      setBusy(null);
-      if (isSettled(result)) tries.current.delete(name);
-      if (!result.ok) onError(result.message);
-    });
-  };
-  return { busy: busy !== null, doing: busy, run };
-}
-
 function Players({
   snapshot,
   can,
@@ -691,7 +694,15 @@ function ServerActions({
   );
 }
 
-function History({ items, now }: { items: McHistoryItem[] | null; now: number }) {
+function History({
+  items,
+  now,
+  eventName,
+}: {
+  items: McHistoryItem[] | null;
+  now: number;
+  eventName: (id: string) => string;
+}) {
   return (
     <section className="n-card" aria-labelledby="mc-history">
       <div className="n-card-h">
@@ -712,7 +723,7 @@ function History({ items, now }: { items: McHistoryItem[] | null; now: number })
             return (
               <li key={item.id} className="n-row mc-past">
                 <div>
-                  <p className="n-row-t">{describeCommand(item.action, item.args)}</p>
+                  <p className="n-row-t">{describeCommand(item.action, item.args, eventName)}</p>
                   {note && <p className="mc-past-note">{note}</p>}
                   <p className="n-hint">
                     {item.by}, {ago(item.at, now)}

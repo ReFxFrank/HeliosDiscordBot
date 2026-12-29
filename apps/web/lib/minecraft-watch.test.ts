@@ -65,6 +65,10 @@ class MapStore implements LinkStore, McStore {
     for (const key of keys) await this.reach(key);
     return keys.filter((key) => this.values.delete(key)).length;
   }
+  /** Nobody has the console open. */
+  async eval() {
+    return null;
+  }
   private members(key: string) {
     const entry = this.sets.get(key);
     if (entry && entry.until > clock) return entry;

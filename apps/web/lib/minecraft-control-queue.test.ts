@@ -302,13 +302,13 @@ suite('Minecraft commands (integration)', () => {
 
     it('asks to be called more often while somebody is looking', async () => {
       expect((await agent.sync()).nextMs).toBe(10_000);
-      const view = await loadMcView({ db: prisma, store, guildId: GUILD, now });
+      const view = await loadMcView({ db: prisma, store, guildId: GUILD, admin: true, now });
       expect(view).toMatchObject({ link: 'live', publicStatus: null });
       expect((await agent.sync()).nextMs).toBe(2_000);
     });
 
     it('says when there is no contact, never was, or Redis is down', async () => {
-      const link = async () => loadMcView({ db: prisma, store, guildId: GUILD, now });
+      const link = async () => loadMcView({ db: prisma, store, guildId: GUILD, admin: true, now });
       expect(await link()).toMatchObject({ link: 'never', snapshot: null, history: [] });
       await agent.sync();
       clock += 30 * SECOND;
@@ -407,6 +407,34 @@ suite('Minecraft commands (integration)', () => {
       expect(await ask('announce', {}, { text: 'Later' })).toMatchObject({ ok: true });
     });
 
+    it('60 console commands in 10 minutes, counted by themselves', async () => {
+      for (let i = 0; i < 20; i++) await add('event_stop', {}, { event: 'all' });
+      expect(await ask('event_auto', {}, { on: true })).toMatchObject({ reason: 'limit' });
+      for (let i = 0; i < 60; i++) await add('console', {}, { command: `list ${i}` });
+      expect(await ask('console', {}, { command: 'list' })).toMatchObject({ reason: 'limit' });
+      expect(await ask('console', { userId: 'moss' }, { command: 'list' })).toMatchObject({
+        ok: true,
+      });
+      // And the other way round: typing uses up nothing of the 20.
+      for (let i = 0; i < 30; i++) {
+        await add('console', { userId: 'fern' }, { command: `list ${i}` });
+      }
+      expect(await ask('announce', { userId: 'fern' }, { text: 'Hi' })).toMatchObject({ ok: true });
+      clock += 10 * MINUTE;
+      expect(await ask('console', {}, { command: 'list' })).toMatchObject({ ok: true });
+    });
+
+    it('events and the console are not the one long action, and don’t wait for it', async () => {
+      await add('backup');
+      const busy = { agentBusy: true };
+      expect(await ask('console', busy, { command: 'list' })).toMatchObject({ ok: true });
+      expect(await ask('event_start', busy, { event: 'xp', minutes: 0 })).toMatchObject({
+        ok: true,
+      });
+      await prisma.minecraftCommand.deleteMany({ where: { guildId: GUILD, action: 'backup' } });
+      expect(await ask('restart', {}, restart)).toMatchObject({ ok: true });
+    });
+
     it('one backup an hour, for admins one every 10 minutes', async () => {
       const backup = async (admin: boolean) => {
         const press = await ask('backup', { admin, userId: admin ? 'frank' : 'moss' });
@@ -450,6 +478,21 @@ suite('Minecraft commands (integration)', () => {
         prisma.dashboardAuditLog.count({ where: { guildId: GUILD, userId } });
       expect(await written('moss')).toBe(10);
       expect(await written('someone else')).toBe(1);
+    });
+
+    it('console commands never reach the history, and push nothing out of it', async () => {
+      const kept = await add('announce', {}, { text: 'Still here' });
+      for (let i = 0; i < 25; i++) {
+        clock += 1;
+        const id = await add('console', {}, { command: `say secret ${i}` });
+        await agent.sync(result(id, 'done', `secret answer ${i}`));
+      }
+      const history = await readHistory(prisma, GUILD, clock);
+      expect(history.map((item) => item.id)).toEqual([kept]);
+      for (const admin of [true, false]) {
+        const view = await loadMcView({ db: prisma, store, guildId: GUILD, admin, now });
+        expect(JSON.stringify(view)).not.toContain('secret');
+      }
     });
 
     it('forgets commands after 90 days and shows the last 20', async () => {

@@ -29,6 +29,8 @@ type Db = PrismaClient | Prisma.TransactionClient;
 
 const MINUTE = 60_000;
 export const MC_PER_PERSON = { limit: 20, ms: 10 * MINUTE };
+/** Console commands are counted by themselves. */
+export const MC_CONSOLE_PER_PERSON = { limit: 60, ms: 10 * MINUTE };
 export const MC_POWER = { limit: 3, ms: 30 * MINUTE };
 export const MC_BACKUP_MS = { manager: 60 * MINUTE, admin: 10 * MINUTE };
 
@@ -211,11 +213,18 @@ async function overLimit(db: Db, ask: NewCommand, now: number): Promise<string |
   if (ask.action === 'start' || ask.action === 'cancel') return null;
   const { guildId } = ask;
 
+  const typed = ask.action === 'console';
+  const most = typed ? MC_CONSOLE_PER_PERSON : MC_PER_PERSON;
   const mine = await db.minecraftCommand.count({
-    where: { guildId, userId: ask.userId, createdAt: { gt: new Date(now - MC_PER_PERSON.ms) } },
+    where: {
+      guildId,
+      userId: ask.userId,
+      action: typed ? 'console' : { not: 'console' },
+      createdAt: { gt: new Date(now - most.ms) },
+    },
   });
-  if (mine >= MC_PER_PERSON.limit) {
-    return `That’s ${MC_PER_PERSON.limit} actions in 10 minutes. Wait a little.`;
+  if (mine >= most.limit) {
+    return `That’s ${most.limit} ${typed ? 'commands' : 'actions'} in 10 minutes. Wait a little.`;
   }
 
   if (ask.action === 'restart' || ask.action === 'stop') {
@@ -305,11 +314,15 @@ export function addCommand(
   });
 }
 
-/** The last actions, newest first, with the timeouts applied. */
+/**
+ * The last actions, newest first, with the timeouts applied. Console commands
+ * are left out here, in the query, for everybody: managers read this list, and
+ * may never see a command or its answer.
+ */
 export async function readHistory(db: Db, guildId: string, now: number): Promise<McHistoryItem[]> {
   await applyTimeouts(db, guildId, now);
   const rows = await db.minecraftCommand.findMany({
-    where: { guildId },
+    where: { guildId, action: { not: 'console' } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: MC_HISTORY,
   });

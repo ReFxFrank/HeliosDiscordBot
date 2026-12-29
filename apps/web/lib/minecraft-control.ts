@@ -1,5 +1,6 @@
 import { MC_FRESH_MS } from '@refx/shared';
 import { z } from 'zod';
+import { commandProblem } from './minecraft-console';
 import { hasUnsafeText } from './minecraft-feed';
 import { normalizeMinecraftUuid } from './minecraft-heads';
 
@@ -10,8 +11,9 @@ import { normalizeMinecraftUuid } from './minecraft-heads';
  *
  * The website never talks to the game server. A small agent there calls out to
  * the website, fetches the NAME of an action with checked values, and runs it
- * from its own fixed list. There is no free-text console, and none may be
- * added.
+ * from its own fixed list. One of those names is `console`, a command typed by
+ * hand: whoever may use it owns the game server, so it is for admins only
+ * (minecraft-console.ts).
  */
 
 export const MC_ACTIONS = [
@@ -26,6 +28,10 @@ export const MC_ACTIONS = [
   'stop',
   'cancel',
   'start',
+  'event_start',
+  'event_stop',
+  'event_auto',
+  'console',
 ] as const;
 export type McAction = (typeof MC_ACTIONS)[number];
 
@@ -35,7 +41,18 @@ export const isLongAction = (action: string): boolean =>
   (MC_LONG_ACTIONS as readonly string[]).includes(action);
 
 /** Owners and MC_ADMIN_IDS only; the rest are for everyone with Manage Server. */
-const ADMIN_ACTIONS = new Set<McAction>(['ban', 'unban', 'restart', 'stop', 'cancel', 'start']);
+const ADMIN_ACTIONS = new Set<McAction>([
+  'ban',
+  'unban',
+  'restart',
+  'stop',
+  'cancel',
+  'start',
+  'event_start',
+  'event_stop',
+  'event_auto',
+  'console',
+]);
 export const isAdminAction = (action: McAction): boolean => ADMIN_ACTIONS.has(action);
 
 export const MC_STATUSES = [
@@ -74,6 +91,8 @@ export const MC_MESSAGE_MAX = 200;
 export const MC_BY_NAME_MAX = 32;
 export const MC_MUTE_MINUTES = [5, 15, 60, 1440] as const;
 export const MC_DELAY_MINUTES = [0, 1, 5, 10] as const;
+/** An event's own length is 0. */
+export const MC_EVENT_MINUTES_MAX = 30;
 
 /** Half of an emoji: Postgres refuses it, so it must never get that far. */
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
@@ -133,6 +152,9 @@ const epochMs = z.number().int().min(0).max(8_640_000_000_000_000);
 const oneOf = <T extends number>(list: readonly T[]) =>
   z.number().refine((value): value is T => (list as readonly number[]).includes(value));
 
+/** An event's id, as the game server names it. */
+const eventId = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
+
 const power = {
   id: commandId,
   delayMinutes: oneOf(MC_DELAY_MINUTES),
@@ -184,6 +206,31 @@ export const mcRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('stop'), ...power }).strict(),
   z.object({ action: z.literal('cancel'), id: commandId, commandId }).strict(),
   z.object({ action: z.literal('start'), id: commandId }).strict(),
+  z
+    .object({
+      action: z.literal('event_start'),
+      id: commandId,
+      /** Or `random`. */
+      event: eventId,
+      minutes: z.number().int().min(0).max(MC_EVENT_MINUTES_MAX),
+    })
+    .strict(),
+  /** One event, or `all`. */
+  z.object({ action: z.literal('event_stop'), id: commandId, event: eventId }).strict(),
+  z.object({ action: z.literal('event_auto'), id: commandId, on: z.boolean() }).strict(),
+  z
+    .object({
+      action: z.literal('console'),
+      id: commandId,
+      command: z
+        .string()
+        .superRefine((text, ctx) => {
+          const problem = commandProblem(text);
+          if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+        })
+        .transform((text) => text.trim()),
+    })
+    .strict(),
 ]);
 export type McRequest = z.output<typeof mcRequestSchema>;
 /** The same, as the page writes it. */
@@ -246,12 +293,61 @@ export type McJob = NonNullable<z.output<typeof mcJobSchema>>;
 
 export const mcCapabilitiesSchema = z.array(z.string().max(40)).max(100);
 
+const eventText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((text) => !hasUnsafeText(text) && !LINE_SEPARATOR.test(text));
+const eventMs = z
+  .number()
+  .finite()
+  .min(0)
+  .max(7 * 24 * 60 * 60_000);
+/** The agent's `events` part. Its times count from when the report arrived. */
+export const mcEventsSchema = z.object({
+  /** Whether events start by themselves. */
+  auto: z.boolean(),
+  nextInMs: orNull(eventMs),
+  /** An automatic one waits until this many people are online. */
+  minPlayers: z.number().int().min(0).max(100_000),
+  running: z
+    .array(
+      z.object({
+        id: eventId,
+        name: eventText(40),
+        /** False: announced, and starts in `startsInMs`. `leftMs` is its whole length then. */
+        on: z.boolean(),
+        startsInMs: eventMs,
+        leftMs: eventMs,
+        /** Null for an automatic one. */
+        by: orNull(eventText(32)),
+      }),
+    )
+    .max(10),
+  list: z
+    .array(
+      z.object({
+        id: eventId,
+        name: eventText(40),
+        kind: z.string().max(40),
+        minutes: z.number().finite().min(0).max(100_000),
+        about: eventText(80),
+      }),
+    )
+    .max(40),
+});
+export type McEvents = z.output<typeof mcEventsSchema>;
+export type McRunningEvent = McEvents['running'][number];
+export type McEventInfo = McEvents['list'][number];
+
 /** The last good report, with when it ARRIVED. */
 export interface McSnapshot {
   at: number;
   capabilities: McAction[];
   server: McServer;
   job: McJob | null;
+  /** Null when the game has no events, isn't running, or said something unusable. */
+  events: McEvents | null;
 }
 
 export const isFresh = (snapshot: McSnapshot | null, now: number): snapshot is McSnapshot =>
@@ -295,7 +391,7 @@ export interface McView {
   publicStatus: 'online' | 'offline' | null;
   /** The last report, also when it's old (`link` says so). */
   snapshot: McSnapshot | null;
-  /** Null when it can't be read. */
+  /** Null when it can't be read. Console commands are never in it, whoever asks. */
   history: McHistoryItem[] | null;
 }
 

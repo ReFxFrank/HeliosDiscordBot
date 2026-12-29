@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@refx/database';
-import type { McHistoryItem, McView } from './minecraft-control';
+import type { McHistoryItem, McSnapshot, McView } from './minecraft-control';
 import { readHistory } from './minecraft-control-queue';
 import {
   inTime,
@@ -33,7 +33,17 @@ async function publicStatus(): Promise<McView['publicStatus']> {
   }
 }
 
+/** Managers aren't told that there is a console. */
+const withoutConsole = (snapshot: McSnapshot | null): McSnapshot | null =>
+  snapshot && {
+    ...snapshot,
+    capabilities: snapshot.capabilities.filter((action) => action !== 'console'),
+  };
+
+/** Nothing of the console is in here, for admins neither: it has a read of its own. */
 export async function loadMcView(deps: {
+  /** Whether it's for an admin of the game server (minecraft-admin.ts). */
+  admin: boolean;
   db: PrismaClient;
   store: McStore;
   guildId: string;
@@ -68,7 +78,8 @@ export async function loadMcView(deps: {
     link,
     lastSeenAt: state.lastSeenAt,
     publicStatus: link === 'offline' ? await publicStatus() : null,
-    snapshot: link === 'never' ? null : state.snapshot,
+    snapshot:
+      link === 'never' ? null : deps.admin ? state.snapshot : withoutConsole(state.snapshot),
     history,
   };
 }

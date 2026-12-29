@@ -1,10 +1,11 @@
 'use server';
 
 import { prisma } from '@refx/database';
-import { assertCanManage, isOwner, requireSession } from './auth-guards';
+import { assertCanManage, requireSession } from './auth-guards';
 import { homeGuildId } from './dashboard-paths';
+import { isMinecraftAdmin } from './minecraft-admin';
 import type { McActionResult } from './minecraft-control';
-import { isMinecraftAdminId, runMcAction } from './minecraft-control-run';
+import { runMcAction } from './minecraft-control-run';
 import { inTime } from './minecraft-control-state';
 import { RateLimitError } from './rate-limit';
 import { getRedis } from './redis';
@@ -60,7 +61,7 @@ export async function minecraftAction(input: unknown): Promise<McActionResult> {
     const who = {
       userId: session.user.id,
       name: session.user.name,
-      admin: isOwner(session) || isMinecraftAdminId(session.user.id),
+      admin: isMinecraftAdmin(session),
     };
     const deps = { db: prisma, store: getRedis(), guildId, now: Date.now };
     return await inTime(runMcAction(input, who, deps), RUN_TIMEOUT_MS, tooSlow);

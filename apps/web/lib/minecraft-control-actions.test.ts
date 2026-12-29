@@ -88,8 +88,13 @@ const snapshot = (over: Partial<McSnapshot> = {}, server: object = {}): McSnapsh
     'stop',
     'cancel',
     'start',
+    'event_start',
+    'event_stop',
+    'event_auto',
+    'console',
   ],
   job: null,
+  events: null,
   ...over,
   server: {
     state: 'running',
@@ -139,14 +144,31 @@ afterEach(() => {
 const refusedAudits = () =>
   audit.mock.calls.filter(([entry]) => String(entry.action).endsWith('.refused'));
 
+const CONSOLE_AND_EVENTS = [
+  { action: 'event_start', id: ID, event: 'random', minutes: 0 },
+  { action: 'event_stop', id: ID, event: 'all' },
+  { action: 'event_auto', id: ID, on: true },
+  { action: 'console', id: ID, command: 'list' },
+];
+
 describe('who gets through', () => {
   it('nobody without a session, without this server, or when there is no home server', async () => {
     const press = () => minecraftAction({ action: 'backup', id: ID });
-    fake.userId = null;
-    expect(await press()).toMatchObject({ ok: false, reason: 'signin' });
-    fake.userId = '42';
-    fake.guilds = ['999999999999999999'];
-    expect(await press()).toMatchObject({ ok: false, reason: 'forbidden' });
+    // Also for the admins' own actions, and also with an admin's id.
+    process.env.MC_ADMIN_IDS = '42';
+    for (const request of [{ action: 'backup', id: ID }, ...CONSOLE_AND_EVENTS]) {
+      fake.userId = null;
+      expect(await minecraftAction(request), request.action).toMatchObject({
+        ok: false,
+        reason: 'signin',
+      });
+      fake.userId = '42';
+      fake.guilds = ['999999999999999999'];
+      expect(await minecraftAction(request), request.action).toMatchObject({
+        ok: false,
+        reason: 'forbidden',
+      });
+    }
     fake.guilds = [HOME];
     fake.limited = true;
     expect(await press()).toMatchObject({ ok: false, reason: 'rate_limited' });
@@ -179,6 +201,7 @@ describe('who gets through', () => {
       { action: 'stop', id: ID, ...power },
       { action: 'cancel', id: ID, commandId: RESTART_ID },
       { action: 'start', id: ID },
+      ...CONSOLE_AND_EVENTS,
     ];
     for (const request of requests) {
       expect(await minecraftAction(request), request.action).toMatchObject({
@@ -187,7 +210,7 @@ describe('who gets through', () => {
       });
     }
     expect(queue.addCommand).not.toHaveBeenCalled();
-    expect(refusedAudits()).toHaveLength(6);
+    expect(refusedAudits()).toHaveLength(10);
     expect(audit.mock.calls[2]?.[0]).toMatchObject({
       guildId: HOME,
       userId: '42',
@@ -224,6 +247,8 @@ describe('what is checked before anything is queued', () => {
     expect(await reason({ action: 'announce', text: 'hi @a' })).toBe('invalid');
     expect(await reason({ action: 'announce', text: 'hi', guildId: HOME })).toBe('invalid');
     expect(await reason({ action: 'console', text: 'op me' })).toBe('invalid');
+    expect(await reason({ action: 'console', command: 'op\nme' })).toBe('invalid');
+    expect(await reason({ action: 'rcon', command: 'op me' })).toBe('invalid');
     for (const junk of [null, undefined, 'x', 7, []]) {
       expect(await minecraftAction(junk)).toMatchObject({ ok: false, reason: 'invalid' });
     }
@@ -308,6 +333,89 @@ describe('what is checked before anything is queued', () => {
     });
     expect(queue.addCommand).not.toHaveBeenCalled();
     expect(audit).not.toHaveBeenCalled();
+  });
+});
+
+describe('events and the console', () => {
+  const events = {
+    auto: true,
+    nextInMs: null,
+    minPlayers: 2,
+    running: [],
+    list: [{ id: 'xp', name: 'Double XP', kind: 'bonus', minutes: 8, about: '' }],
+  };
+  beforeEach(() => {
+    process.env.MC_ADMIN_IDS = '42';
+    fake.snapshot = snapshot({ events });
+  });
+  const reason = async (request: object) => {
+    const result = await minecraftAction({ id: ID, ...request });
+    return result.ok ? 'ok' : result.reason;
+  };
+
+  it('an admin may, with nobody online and in the middle of a backup', async () => {
+    const job = { commandId: null, action: 'backup', step: 'backing_up', endsInMs: null } as const;
+    fake.snapshot = snapshot({ events, job }, { players: [] });
+    expect(await reason({ action: 'event_start', event: 'xp', minutes: 30 })).toBe('ok');
+    expect(await reason({ action: 'event_start', event: 'random', minutes: 0 })).toBe('ok');
+    expect(await reason({ action: 'event_stop', event: 'all' })).toBe('ok');
+    expect(await reason({ action: 'event_auto', on: false })).toBe('ok');
+    expect(await reason({ action: 'console', command: 'list' })).toBe('ok');
+  });
+
+  it('an event that isn’t in the game’s list', async () => {
+    expect(await reason({ action: 'event_start', event: 'flood', minutes: 0 })).toBe('not_now');
+    fake.snapshot = snapshot();
+    expect(await reason({ action: 'event_start', event: 'xp', minutes: 0 })).toBe('not_now');
+  });
+
+  it('the old helper, which knows none of it', async () => {
+    fake.snapshot = snapshot({ capabilities: ['announce', 'restart'] });
+    expect(await reason({ action: 'event_start', event: 'random', minutes: 0 })).toBe(
+      'unsupported',
+    );
+    expect(await reason({ action: 'event_stop', event: 'all' })).toBe('unsupported');
+    expect(await reason({ action: 'event_auto', on: true })).toBe('unsupported');
+    expect(await reason({ action: 'console', command: 'list' })).toBe('unsupported');
+    expect(await reason({ action: 'announce', text: 'hi' })).toBe('ok');
+  });
+
+  it('a command goes into the queue and the audit log exactly as typed', async () => {
+    const command = String.raw`/tellraw @a {"text":"Hi \\ \"pond\" 🐸","color":"gold"}`;
+    expect(await reason({ action: 'console', command: `  ${command} ` })).toBe('ok');
+    expect(queue.addCommand.mock.calls[0]?.[1]).toMatchObject({ values: { command } });
+    expect(audit).toHaveBeenCalledWith({
+      guildId: HOME,
+      userId: '42',
+      action: 'minecraft.console',
+      after: { command, commandId: ID },
+    });
+  });
+
+  it('says in words what is wrong with a command', async () => {
+    const message = async (command: string) => {
+      const result = await minecraftAction({ action: 'console', id: ID, command });
+      return result.ok ? null : result.message;
+    };
+    const bad = ['a\nb', 'a §c', 'a\u202e', '\ud83d x', '//', 'x'.repeat(1001), '€'.repeat(434)];
+    const words = await Promise.all(bad.map(message));
+    expect(new Set(words).size).toBe(bad.length);
+    expect(words).not.toContain('Something in that isn’t right.');
+    expect(words[0]).toBe('One command at a time.');
+    expect(queue.addCommand).not.toHaveBeenCalled();
+  });
+
+  it('nothing is sent to a server that is off or on its way', async () => {
+    for (const state of ['stopped', 'stopping', 'starting']) {
+      fake.snapshot = snapshot({ events: null }, { state });
+      expect(await minecraftAction({ action: 'console', id: ID, command: 'list' })).toEqual({
+        ok: false,
+        reason: 'not_now',
+        message: 'The server is not running.',
+      });
+    }
+    fake.snapshot = snapshot({}, { state: 'unknown' });
+    expect(await reason({ action: 'console', command: 'list' })).toBe('ok');
   });
 });
 

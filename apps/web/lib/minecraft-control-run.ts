@@ -46,11 +46,6 @@ const REFUSALS_MS = 10 * 60_000;
 /** The person waits for their answer, not for the audit log. */
 const AUDIT_TIMEOUT_MS = 3_000;
 
-/** A person in MC_ADMIN_IDS (comma-separated Discord ids; empty: owners only). */
-export function isMinecraftAdminId(userId: string, raw = process.env.MC_ADMIN_IDS): boolean {
-  return (raw ?? '').split(',').some((part) => part.trim() !== '' && part.trim() === userId);
-}
-
 /** The history and the audit log are for people: a failed write must not undo what was queued. */
 async function audit(action: string, write: () => Promise<unknown>): Promise<void> {
   try {
@@ -115,6 +110,16 @@ function objection(request: McRequest, snapshot: McSnapshot): Refusal | null {
       return cancellable(snapshot) === request.commandId
         ? null
         : refuse('not_now', 'It’s too late to cancel that.');
+    case 'event_start':
+      return request.event === 'random' ||
+        snapshot.events?.list.some((event) => event.id === request.event)
+        ? null
+        : refuse('not_now', 'That event isn’t there any more.');
+    case 'console':
+      // The lines go on while it's off or on its way, but nobody is there to answer.
+      return ['stopped', 'stopping', 'starting'].includes(server.state)
+        ? refuse('not_now', 'The server is not running.')
+        : null;
     default:
       return null;
   }
@@ -192,7 +197,7 @@ export async function runMcAction(
   if (!parsed.success) {
     const issue = parsed.error.issues.find((entry) => entry.code === 'custom' || entry.path.length);
     // Our own words only: zod's defaults mean nothing to a person.
-    const ours = ['text', 'reason', 'name', 'uuid'].includes(String(issue?.path[0]));
+    const ours = ['text', 'reason', 'name', 'uuid', 'command'].includes(String(issue?.path[0]));
     return refuse('invalid', (ours && issue?.message) || 'Something in that isn’t right.');
   }
   const request = parsed.data;

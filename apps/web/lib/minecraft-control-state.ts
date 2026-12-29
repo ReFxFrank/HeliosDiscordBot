@@ -58,8 +58,10 @@ function readSnapshot(raw: string | null | undefined): McSnapshot | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as McSnapshot;
-    // Only this app writes it, after checking every field.
-    return typeof value?.at === 'number' && value.server ? value : null;
+    // Only this app writes it, after checking every field. One from before there were events has none.
+    return typeof value?.at === 'number' && value.server
+      ? { ...value, events: value.events ?? null }
+      : null;
   } catch {
     return null;
   }

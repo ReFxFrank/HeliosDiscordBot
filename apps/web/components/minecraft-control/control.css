@@ -187,6 +187,248 @@
     background: #2a1a1b;
   }
 
+  /* Events: what runs now, then a button for each. */
+  .mc-auto {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mc-now {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--line-soft);
+    background: var(--sunken);
+  }
+  .mc-now-one {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mc-now-one > .n-dot {
+    color: var(--gold);
+  }
+  .mc-now-one > .n-dot[data-on='true'] {
+    color: var(--accent);
+  }
+  .mc-now-one > p {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    overflow-wrap: anywhere;
+  }
+  .mc-now-one b {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .mc-now-next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    min-height: 34px;
+  }
+  .mc-events {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 20px;
+  }
+  .mc-events-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+  }
+  .mc-events-top > .n-field {
+    flex: 0 1 200px;
+  }
+  .mc-event-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .mc-event {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    gap: 3px 10px;
+    min-height: 64px;
+    padding: 11px 14px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: var(--raised);
+    color: var(--text-3);
+    font: 400 13.5px/1.35 var(--body-night);
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition:
+      background-color 0.18s,
+      border-color 0.18s;
+  }
+  .mc-event:hover {
+    border-color: var(--line-strong);
+    background: #24262b;
+  }
+  .mc-event > b {
+    font-weight: 600;
+    font-size: 14.5px;
+    color: var(--text);
+  }
+  .mc-event > small {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .mc-event > span {
+    grid-column: 1 / -1;
+  }
+  .mc-event:disabled {
+    border-color: var(--line-soft);
+    background: var(--surface);
+    cursor: not-allowed;
+  }
+  .mc-event:disabled > b {
+    color: var(--text-3);
+  }
+
+  /* The live console: a black box, and a line to type in. */
+  .night .mc-console-shut {
+    padding: 16px 20px;
+  }
+  .mc-console {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 20px 20px;
+  }
+  .mc-console > .n-seg {
+    align-self: flex-start;
+  }
+  .mc-lines-frame {
+    position: relative;
+  }
+  .mc-lines {
+    height: 420px;
+    padding: 10px 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #000;
+    font: 400 13px/1.5 var(--mono);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    /* The page keeps the place itself; twice would be too much. */
+    overflow-anchor: none;
+    position: relative;
+  }
+  .mc-lines:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .mc-lines > ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mc-lines li {
+    display: flex;
+    gap: 12px;
+    padding: 1px 14px;
+    color: var(--text-2);
+  }
+  .mc-lines time {
+    flex: none;
+    color: var(--text-4);
+  }
+  .mc-lines li > span {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .mc-lines li[data-k='chat'] {
+    color: var(--text);
+  }
+  .mc-lines li[data-k='join'] {
+    color: #6fd6a2;
+  }
+  .mc-lines li[data-k='leave'],
+  .mc-lines li[data-k='info'] {
+    color: var(--text-3);
+  }
+  .mc-lines li[data-k='used'] {
+    color: #82c0f7;
+  }
+  .mc-lines li[data-k='typed'] {
+    color: #f5c451;
+  }
+  .mc-lines li[data-k='event'] {
+    color: #c3a3ff;
+  }
+  .mc-lines li[data-k='filter'] {
+    color: #f3a6c8;
+  }
+  .mc-lines li[data-k='warn'] {
+    color: #f0a04b;
+  }
+  .mc-lines li[data-k='error'] {
+    color: #ff9191;
+  }
+  .mc-lines li.mc-gap {
+    justify-content: center;
+    margin: 6px 14px;
+    padding: 4px 0;
+    border-block: 1px dashed var(--line-strong);
+    color: var(--text-3);
+  }
+  .night .mc-lines-none {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 0 20px;
+    color: var(--text-3);
+    text-align: center;
+  }
+  .mc-newer {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    translate: -50% 0;
+  }
+  .night .mc-lines-stale {
+    margin-top: 8px;
+    font-size: 13.5px;
+    color: #f0b45c;
+  }
+  .mc-type {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mc-type-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .mc-type-row > span {
+    font: 500 17px/1 var(--mono);
+    color: var(--text-4);
+  }
+  .mc-type-row > .n-input {
+    flex: 1 1 0;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 14px;
+  }
+  .mc-type > p {
+    overflow-wrap: anywhere;
+  }
+
   /* A question before something happens. */
   .mc-ask {
     width: min(460px, calc(100vw - 24px));
@@ -220,6 +462,18 @@
   .night .mc-ask-note {
     margin-top: -8px;
     line-height: 1.5;
+  }
+  .mc-ask-command {
+    max-height: 200px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: #000;
+    color: var(--text);
+    font: 400 14px/1.5 var(--mono);
+    white-space: pre-wrap;
+    overflow: auto;
+    overflow-wrap: anywhere;
   }
   .mc-online {
     display: flex;
@@ -298,6 +552,36 @@
     }
     .mc-player-do > .n-btn {
       flex: 1 1 0;
+    }
+    .mc-events-top > .n-field {
+      flex: 1 1 0;
+    }
+    .mc-event-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .mc-event {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 10px 12px;
+    }
+    .mc-console > .n-seg {
+      align-self: stretch;
+    }
+    .mc-console > .n-seg > button {
+      flex: 1 1 auto;
+      justify-content: center;
+      padding: 0 8px;
+    }
+    .mc-lines {
+      height: 360px;
+      font-size: 12.5px;
+    }
+    .mc-lines li {
+      gap: 9px;
+      padding-inline: 10px;
+    }
+    /* Smaller, and a phone zooms the page in on the field. */
+    .mc-type-row > .n-input {
+      font-size: 16px;
     }
     .mc-ask .n-seg {
       align-self: stretch;

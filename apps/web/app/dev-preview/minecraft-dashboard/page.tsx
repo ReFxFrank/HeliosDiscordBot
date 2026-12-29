@@ -4,8 +4,10 @@ import { DashboardLinksProvider } from '../../../components/dashboard-links';
 import { DashboardShell } from '../../../components/dashboard-shell';
 import { MinecraftControl } from '../../../components/minecraft-control/control';
 import { PageHeader } from '../../../components/ui/page-header';
+import type { McConsoleAnswer, McLineKind } from '../../../lib/minecraft-console';
 import {
   MC_ACTIONS,
+  type McEvents,
   type McHistoryItem,
   type McServer,
   type McSnapshot,
@@ -16,7 +18,7 @@ import {
  * DEV ONLY: the dashboard's Minecraft server page with made-up data, so its
  * look can be checked without a game server, a database or Redis. The same
  * gate as /dev-preview. Options:
- * ?state=normal|empty|starting|countdown|offline|never|manager. Nothing is sent.
+ * ?state=normal|empty|starting|stopped|countdown|offline|never|manager. Nothing is sent.
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Minecraft server preview' };
@@ -31,8 +33,85 @@ const PLAYERS = [
   { uuid: '61699b2e-d327-4a01-9f1e-0ea8c3f06bc6', name: 'Dinnerbone' },
 ];
 
-const STATES = ['normal', 'empty', 'starting', 'countdown', 'offline', 'never', 'manager'] as const;
+const STATES = [
+  'normal',
+  'empty',
+  'starting',
+  'stopped',
+  'countdown',
+  'offline',
+  'never',
+  'manager',
+] as const;
 type State = (typeof STATES)[number];
+
+const EVENT_LIST = (
+  [
+    ['rush', 'Frog Bucks Rush', 'bonus', 8, 'Play and earn extra Frog Bucks!'],
+    ['xp', 'Double XP', 'bonus', 8, 'Twice the experience!'],
+    ['ores', 'Lucky Ores', 'bonus', 8, 'Every ore drops double!'],
+    ['shop', 'Lucky Shop', 'bonus', 8, 'Rare finds in /shop!'],
+    ['jump', 'Moon Jump', 'silly', 5, 'Everybody jumps as high as a frog!'],
+    ['tiny', 'Tiny Time', 'silly', 5, 'Everybody shrinks!'],
+    ['loot', 'Loot Rain', 'weather', 5, 'Prizes fall from the sky!'],
+    ['frogs', 'Frog Rain', 'weather', 5, 'Right-click frogs for prizes!'],
+    ['storm', 'Prize Storm', 'weather', 5, 'Lightning drops prizes!'],
+    ['blood', 'Blood Moon', 'fight', 6, 'Type /event join to fight!'],
+    ['boss', 'The Swamp King', 'fight', 5, 'Type /event join to fight!'],
+  ] as const
+).map(([key, name, kind, minutes, about]) => ({ id: key, name, kind, minutes, about }));
+
+function sampleEvents(state: State): McEvents | null {
+  if (state === 'starting' || state === 'stopped') return null;
+  return {
+    auto: true,
+    nextInMs: 30 * MINUTE,
+    minPlayers: 2,
+    running:
+      state === 'empty'
+        ? []
+        : [
+            { id: 'xp', name: 'Double XP', on: true, startsInMs: 0, leftMs: 245_000, by: 'Frank' },
+            {
+              id: 'frogs',
+              name: 'Frog Rain',
+              on: false,
+              startsInMs: 21_000,
+              leftMs: 5 * MINUTE,
+              by: null,
+            },
+          ],
+    list: EVENT_LIST,
+  };
+}
+
+/** Among them what players could try: all of it is only ever text. */
+const LINES: [McLineKind, string][] = [
+  ['info', 'Done (95.1s)! For help, type "help"'],
+  ['join', '[Frog] LilyPadLuna joined the game'],
+  ['chat', '<[Frog] LilyPadLuna> hello pond 🐸'],
+  ['join', '[Froglet] MossyMarsh joined the game'],
+  ['used', 'MossyMarsh: /home'],
+  ['chat', '<[Froglet] MossyMarsh> <script>alert(1)</script> <img src=x onerror=alert(1)>'],
+  ['chat', '<[Froglet] MossyMarsh> javascript:alert(1) https://example.com/free-diamonds'],
+  ['filter', '[ChatFilter] BLOCKED CroakAndDagger via /msg (private)'],
+  ['warn', "Can't keep up! Is the server overloaded? Running 2007ms or 40 ticks behind"],
+  ['event', '[Events] xp for 8 min, started by Frank'],
+  ['typed', 'Frank: give @a minecraft:golden_apple 2'],
+  ['answer', 'Gave 2 [Golden Apple] to 3 players'],
+  ['info', '[Frog] LilyPadLuna was slain by Sea Serpent'],
+  ['error', 'KubeRecipe: Failed to read the recipe ribbit:frog_soup'],
+  ['leave', '[Froglet] MossyMarsh left the game'],
+];
+
+function sampleConsole(now: number): McConsoleAnswer {
+  const lines = Array.from({ length: 40 }, (_, i) => {
+    const [k, s] = LINES[i % LINES.length]!;
+    const t = now - (40 - i) * 7_000;
+    return { n: t, t, k, s, ...(i === 26 ? { gap: true as const } : {}) };
+  });
+  return { lines, last: now, gap: false, commands: [] };
+}
 
 function sample(state: State, now: number): McView {
   if (state === 'never') {
@@ -46,21 +125,24 @@ function sample(state: State, now: number): McView {
     };
   }
   const starting = state === 'starting';
+  const down = starting || state === 'stopped';
   const server: McServer = {
-    state: starting ? 'starting' : 'running',
+    state: starting ? 'starting' : state === 'stopped' ? 'stopped' : 'running',
     stateSince: now - 190 * MINUTE,
-    tps: starting ? null : 20,
-    mspt: starting ? null : 11.4,
+    tps: down ? null : 20,
+    mspt: down ? null : 11.4,
     maxPlayers: 20,
-    players: starting || state === 'empty' ? [] : PLAYERS,
-    memoryGb: starting ? null : 14.2,
+    players: down || state === 'empty' ? [] : PLAYERS,
+    memoryGb: down ? null : 14.2,
     diskFreeGb: 706,
     lastBackup: { at: now - 185 * MINUTE, ok: true, sizeMb: 2900 },
   };
   const snapshot: McSnapshot = {
     at: state === 'offline' ? now - 6 * MINUTE : now - 1_000,
-    capabilities: [...MC_ACTIONS],
+    // What the real page gets: a manager isn't told about the console.
+    capabilities: MC_ACTIONS.filter((action) => state !== 'manager' || action !== 'console'),
     server,
+    events: sampleEvents(state),
     job: starting
       ? { commandId: id(1), action: 'restart', step: 'starting', endsInMs: null }
       : state === 'countdown'
@@ -68,6 +150,15 @@ function sample(state: State, now: number): McView {
         : null,
   };
   const past: McHistoryItem[] = [
+    {
+      id: id(8),
+      action: 'event_start',
+      args: { event: 'xp', minutes: 0 },
+      by: 'Frank',
+      status: 'done',
+      message: 'Double XP starts in 30 seconds.',
+      at: now - 4 * MINUTE,
+    },
     {
       id: id(2),
       action: 'kick',
@@ -181,6 +272,7 @@ export default async function MinecraftDashboardPreview({
             admin={state !== 'manager'}
             view={sample(state, Date.now())}
             demo
+            demoConsole={state === 'manager' ? null : sampleConsole(Date.now())}
           />
         </div>
       </DashboardShell>

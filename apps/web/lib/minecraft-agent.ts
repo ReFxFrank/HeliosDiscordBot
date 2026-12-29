@@ -2,12 +2,15 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { PrismaClient } from '@refx/database';
 import { z } from 'zod';
 import { readLimitedBody } from './limited-body';
+import type { McConsoleLine } from './minecraft-console';
+import { answerConsole, readLog, type ConsoleStore } from './minecraft-console-store';
 import {
   MC_ACCEPT_MS,
   MC_ACTIONS,
   MC_MESSAGE_MAX,
   gameTextProblem,
   mcCapabilitiesSchema,
+  mcEventsSchema,
   mcJobSchema,
   mcServerSchema,
   type McAction,
@@ -117,6 +120,8 @@ export interface AgentSync {
   players: McSnapshot['server']['players'] | null;
   /** Link codes typed in the game, or null when the game has no watch rewards. */
   watch: AgentClaim[] | null;
+  /** New lines for the console, or null when there is no `log` part that can be used. */
+  log: McConsoleLine[] | null;
   /** Which fields were wrong. */
   faults: string[];
 }
@@ -129,6 +134,9 @@ export function parseAgentSync(body: unknown): AgentSync | null {
   const server = mcServerSchema.safeParse(parts.server);
   const job = mcJobSchema.safeParse(parts.job);
   const capabilities = mcCapabilitiesSchema.safeParse(parts.capabilities);
+  // Left out when the game has none. A bad one is as good as none: the rest still counts.
+  const events = mcEventsSchema.nullish().safeParse(parts.events);
+  const log = readLog(parts.log);
   return {
     bootId: envelope.data.agent.bootId.toLowerCase(),
     seq: envelope.data.agent.seq,
@@ -139,15 +147,19 @@ export function parseAgentSync(body: unknown): AgentSync | null {
         ? {
             server: server.data,
             job: job.data,
+            events: (events.success && events.data) || null,
             capabilities: MC_ACTIONS.filter((action) => capabilities.data.includes(action)),
           }
         : null,
     players: server.success ? server.data.players : null,
     watch: readWatch(parts.watch),
+    log,
     faults: [
       ...(server.success ? [] : faults('server', server.error)),
       ...(job.success ? [] : faults('job', job.error)),
       ...(capabilities.success ? [] : faults('capabilities', capabilities.error)),
+      ...(events.success ? [] : faults('events', events.error)),
+      ...(log || parts.log === undefined ? [] : ['log']),
     ],
   };
 }
@@ -169,6 +181,8 @@ export interface AgentReply {
   nextMs: number;
   /** Only when the request had one (minecraft-watch.ts). */
   watch?: WatchReply;
+  /** Only while an admin has the console open: the last line stored (0: none yet). */
+  console?: { after: number };
 }
 
 /** One sync: results first, then the timeouts, then the next commands, all under the queue's lock. */
@@ -239,13 +253,13 @@ function logFaults(list: readonly string[]): void {
   const text = list.join(', ');
   if (text === lastFaults) return;
   lastFaults = text;
-  if (text) console.warn(`[minecraft agent] report not used, wrong fields: ${text}`);
+  if (text) console.warn(`[minecraft agent] wrong fields, not used: ${text}`);
   else console.info('[minecraft agent] report is fine again');
 }
 
 export interface AgentEndpointDeps {
   db: PrismaClient;
-  store: () => McStore & LinkStore;
+  store: () => McStore & LinkStore & ConsoleStore;
   /** MC_AGENT_KEY_SHA256. */
   keyHashes: string | undefined;
   guildId: string | null;
@@ -306,12 +320,20 @@ export async function handleAgentRequest(
       () => new Error('sync took too long'),
     );
     // After the sync and outside its transaction, so commands go out whatever happens here.
-    if (sync.watch) {
-      reply.watch = await answerWatch(sync.watch, sync.players, {
-        db: deps.db,
-        store: deps.store(),
-        guildId: deps.guildId,
-      });
+    // Side by side, because the agent gives up on an answer after 15 seconds.
+    const [watch, lines] = await Promise.all([
+      sync.watch &&
+        answerWatch(sync.watch, sync.players, {
+          db: deps.db,
+          store: deps.store(),
+          guildId: deps.guildId,
+        }),
+      answerConsole(sync.log, deps.store()),
+    ]);
+    if (watch) reply.watch = watch;
+    if (lines) {
+      reply.console = lines;
+      reply.nextMs = 1_000;
     }
     return Response.json(reply, { headers: NO_STORE });
   } catch (error) {
