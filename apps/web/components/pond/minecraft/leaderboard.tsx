@@ -111,7 +111,7 @@ export function Leaderboard({ view }: { view: MinecraftView }) {
 
   return (
     <section className="mc-layer mc-stone on-dark" id="leaderboard" aria-labelledby="mc-board">
-      <div className="mc-edge mc-e2" aria-hidden="true" />
+      <div className="mc-edge mc-e5" aria-hidden="true" />
       <div className="d-wrap">
         {/* Lower down only when the climb is there to stand beside. */}
         <Ore n="iron" top={players.length > 0 ? 210 : undefined} />

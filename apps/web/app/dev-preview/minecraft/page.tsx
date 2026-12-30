@@ -4,6 +4,7 @@ import { twitchHomepageSchema } from '@refx/shared';
 import { MinecraftPage } from '../../../components/pond/minecraft/minecraft-page';
 import { minecraftSite, type FrameSource } from '../../../components/pond/minecraft/site';
 import { PublicShell } from '../../../components/pond/public-shell';
+import type { PublicEvents } from '../../../lib/minecraft-events';
 import type { MinecraftPlayer, MinecraftView } from '../../../lib/minecraft-feed';
 import { minecraftFixtureView, type MinecraftFixtureState } from '../../../lib/minecraft-fixtures';
 
@@ -21,6 +22,8 @@ import { minecraftFixtureView, type MinecraftFixtureState } from '../../../lib/m
  *   missing and ping have no goal, as in production.
  * - ?invite=0: no Discord invite configured. ?site=0: nothing loaded for the frame.
  * - ?map=0: leave the map frame empty (the live map isn't loaded).
+ * - ?events=boss | soon | fun | two | hand (no schedule) | none (nothing runs) | unknown (default:
+ *   what a missing report gives). ?at=<ISO time>: the server's clock for the first picture.
  * - ?stress=long (long names, big numbers) | one (one player, one donor) |
  *   crowd (twenty online) | tall (everybody at the top) | none (a feed with no playtime yet) |
  *   hidden (players on, none named)
@@ -129,6 +132,51 @@ function stressed(view: MinecraftView, stress: string | undefined): MinecraftVie
   return view;
 }
 
+/** What the game server's helper could have said about events. */
+function previewEvents(which: string | undefined, now: number): PublicEvents | null {
+  const run = (
+    id: string,
+    name: string,
+    about: string,
+    fight: boolean,
+    from: number,
+    to: number,
+  ) => ({
+    id,
+    name,
+    about,
+    fight,
+    on: from <= 0,
+    startsAt: now + from * 60_000,
+    endsAt: now + to * 60_000,
+  });
+  const boss = 'Three phases: dodge beams, break its shield, survive.';
+  const rain = run(
+    'frogs',
+    'Frog Rain',
+    'It rains frogs. Right-click one for a prize.',
+    false,
+    -2,
+    3,
+  );
+  switch (which) {
+    case 'boss':
+      return { auto: true, running: [run('croakthulhu', 'Croakthulhu', boss, true, -4, 8)] };
+    case 'soon':
+      return { auto: true, running: [run('croakthulhu', 'Croakthulhu', boss, true, 0.8, 12.8)] };
+    case 'fun':
+      return { auto: true, running: [rain] };
+    case 'two':
+      return { auto: true, running: [rain, run('xp', 'Double XP', '', false, -1, 7)] };
+    case 'hand':
+      return { auto: false, running: [] };
+    case 'none':
+      return { auto: true, running: [] };
+    default:
+      return null;
+  }
+}
+
 /** What the homepage would have loaded, for the frame's links and words. */
 function previewSource(): FrameSource {
   const page = (key: FrameSource['pages'][number]['key'], title: string) => ({
@@ -161,7 +209,8 @@ export default async function MinecraftPreview({
   const one = (key: string) =>
     typeof query[key] === 'string' ? (query[key] as string) : undefined;
   const source = previewSource();
-  const view = stressed(previewMinecraftView(one('state'), one('goal'), Date.now()), one('stress'));
+  const now = Date.now();
+  const view = stressed(previewMinecraftView(one('state'), one('goal'), now), one('stress'));
   return (
     <PublicShell
       site={await minecraftSite(one('site') === '0' ? null : source)}
@@ -169,6 +218,9 @@ export default async function MinecraftPreview({
     >
       <MinecraftPage
         view={view}
+        events={previewEvents(one('events'), now)}
+        now={Date.parse(one('at') ?? '') || now}
+        live={false}
         embedMap={one('map') !== '0'}
         invite={one('invite') === '0' ? null : source.homepage.discord.invite || null}
         discordName={source.homepage.discord.name || null}

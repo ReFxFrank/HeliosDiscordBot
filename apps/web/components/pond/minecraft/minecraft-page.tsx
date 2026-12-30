@@ -3,8 +3,10 @@ import {
   MINECRAFT_MAP_URL,
   type MinecraftView,
 } from '../../../lib/minecraft-feed';
+import type { PublicEvents } from '../../../lib/minecraft-events';
 import { Art } from '../art';
 import { Ore } from './drawings';
+import { Events } from './events';
 import { Goal } from './goal';
 import { Hero } from './hero';
 import { Join } from './join';
@@ -30,17 +32,27 @@ export function MinecraftPage({
   view,
   invite,
   discordName,
+  events,
+  now,
+  live = true,
   embedMap = true,
 }: {
   view: MinecraftView;
   /** The community Discord's invite link, when one is set. */
   invite: string | null;
   discordName: string | null;
+  /** What runs on the server right now, or null when nobody knows. */
+  events: PublicEvents | null;
+  /** When this page was made, for its first countdown. */
+  now: number;
+  /** False keeps `events` as given (previews). */
+  live?: boolean;
   /** False leaves the map frame empty, so checking the layout never loads the live map. */
   embedMap?: boolean;
 }) {
   const stops = [
     ['join', 'Join'],
+    ['events', 'Events'],
     ['leaderboard', 'Leaderboard'],
     ...(view.goal ? [['goal', 'Goal']] : []),
     ['map', 'Map'],
@@ -61,6 +73,7 @@ export function MinecraftPage({
           </span>
         </nav>
         <Join view={view} invite={invite} discordName={discordName || 'Ribbit Retreat'} />
+        <Events events={events} serverNow={now} offline={view.status === 'offline'} poll={live} />
         <Leaderboard view={view} />
         {view.goal && <Goal goal={view.goal} />}
         <section

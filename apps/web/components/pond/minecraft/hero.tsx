@@ -209,6 +209,7 @@ export function Hero({ view }: { view: MinecraftView }) {
           </dl>
           <nav className="mc-jump" aria-label="On this page">
             <a href="#join">Join</a>
+            <a href="#events">Events</a>
             <a href="#leaderboard">Leaderboard</a>
             {view.goal && <a href="#goal">Goal</a>}
             <a href="#map">Map</a>

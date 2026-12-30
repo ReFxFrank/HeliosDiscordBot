@@ -226,6 +226,10 @@
     background-color: #8a5638;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='224'%3E%3Crect x='126' y='154' width='14' height='14' fill='%237d4c31'/%3E%3Crect x='70' y='140' width='14' height='14' fill='%2396603f'/%3E%3Crect x='168' y='154' width='14' height='14' fill='%2383512f'/%3E%3Crect x='112' y='112' width='14' height='14' fill='%237d4c31'/%3E%3Crect x='0' y='84' width='28' height='14' fill='%2396603f'/%3E%3Crect x='14' y='126' width='14' height='14' fill='%2383512f'/%3E%3Crect x='140' y='42' width='28' height='14' fill='%237d4c31'/%3E%3Crect x='56' y='70' width='28' height='14' fill='%2396603f'/%3E%3Crect x='84' y='182' width='14' height='14' fill='%2383512f'/%3E%3Crect x='126' y='28' width='28' height='14' fill='%237d4c31'/%3E%3Crect x='98' y='210' width='28' height='14' fill='%2396603f'/%3E%3Crect x='70' y='210' width='28' height='14' fill='%2383512f'/%3E%3Crect x='210' y='112' width='14' height='14' fill='%237d4c31'/%3E%3Crect x='182' y='0' width='28' height='14' fill='%2396603f'/%3E%3Crect x='0' y='210' width='14' height='14' fill='%2383512f'/%3E%3Crect x='126' y='98' width='14' height='14' fill='%237d4c31'/%3E%3Crect x='154' y='70' width='28' height='14' fill='%2396603f'/%3E%3Crect x='14' y='28' width='14' height='14' fill='%2383512f'/%3E%3Crect x='126' y='84' width='14' height='14' fill='%237d4c31'/%3E%3Crect x='140' y='182' width='28' height='14' fill='%2396603f'/%3E%3Crect x='210' y='0' width='14' height='14' fill='%2383512f'/%3E%3Crect x='168' y='210' width='14' height='14' fill='%237d4c31'/%3E%3Crect x='196' y='28' width='14' height='14' fill='%2396603f'/%3E%3Crect x='182' y='196' width='14' height='14' fill='%2383512f'/%3E%3Crect x='70' y='14' width='28' height='14' fill='%237d4c31'/%3E%3Crect x='210' y='98' width='14' height='14' fill='%2396603f'/%3E%3C/svg%3E");
   }
+  :where(.pg-minecraft) .mc-temple {
+    background-color: #3f5345;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='224'%3E%3Crect x='112' y='28' width='56' height='28' fill='%23435849'/%3E%3Crect x='0' y='112' width='56' height='28' fill='%2343574a'/%3E%3Crect x='56' y='168' width='56' height='28' fill='%23435849'/%3E%3Crect x='168' y='84' width='56' height='28' fill='%233b4e41'/%3E%3Crect x='56' y='56' width='56' height='28' fill='%233b4e41'/%3E%3Crect x='126' y='42' width='14' height='7' fill='%234b6547'/%3E%3Crect x='140' y='49' width='7' height='7' fill='%234b6547'/%3E%3Crect x='28' y='182' width='14' height='7' fill='%234b6547'/%3E%3Crect x='42' y='189' width='7' height='7' fill='%234b6547'/%3E%3Cpath d='M0 1.5H224M1.5 0V28M57.5 0V28M113.5 0V28M169.5 0V28M0 29.5H224M29.5 28V56M85.5 28V56M141.5 28V56M197.5 28V56M0 57.5H224M1.5 56V84M57.5 56V84M113.5 56V84M169.5 56V84M0 85.5H224M29.5 84V112M85.5 84V112M141.5 84V112M197.5 84V112M0 113.5H224M1.5 112V140M57.5 112V140M113.5 112V140M169.5 112V140M0 141.5H224M29.5 140V168M85.5 140V168M141.5 140V168M197.5 140V168M0 169.5H224M1.5 168V196M57.5 168V196M113.5 168V196M169.5 168V196M0 197.5H224M29.5 196V224M85.5 196V224M141.5 196V224M197.5 196V224' stroke='%23384a3e' stroke-width='3'/%3E%3C/svg%3E");
+  }
   :where(.pg-minecraft) .mc-stone {
     background-color: #6d625d;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='224'%3E%3Crect x='140' y='112' width='14' height='14' fill='%23645954'/%3E%3Crect x='42' y='112' width='14' height='14' fill='%23776b65'/%3E%3Crect x='112' y='182' width='14' height='14' fill='%235e544f'/%3E%3Crect x='126' y='14' width='28' height='14' fill='%23645954'/%3E%3Crect x='0' y='140' width='14' height='14' fill='%23776b65'/%3E%3Crect x='14' y='14' width='28' height='14' fill='%235e544f'/%3E%3Crect x='0' y='196' width='14' height='14' fill='%23645954'/%3E%3Crect x='28' y='210' width='28' height='14' fill='%23776b65'/%3E%3Crect x='196' y='182' width='14' height='14' fill='%235e544f'/%3E%3Crect x='70' y='112' width='28' height='14' fill='%23645954'/%3E%3Crect x='42' y='84' width='14' height='14' fill='%23776b65'/%3E%3Crect x='42' y='112' width='14' height='14' fill='%235e544f'/%3E%3Crect x='28' y='168' width='14' height='14' fill='%23645954'/%3E%3Crect x='112' y='210' width='28' height='14' fill='%23776b65'/%3E%3Crect x='126' y='56' width='14' height='14' fill='%235e544f'/%3E%3Crect x='182' y='182' width='28' height='14' fill='%23645954'/%3E%3Crect x='56' y='56' width='28' height='14' fill='%23776b65'/%3E%3Crect x='14' y='14' width='28' height='14' fill='%235e544f'/%3E%3Crect x='98' y='28' width='28' height='14' fill='%23645954'/%3E%3Crect x='28' y='154' width='14' height='14' fill='%23776b65'/%3E%3Crect x='14' y='112' width='28' height='14' fill='%235e544f'/%3E%3Crect x='84' y='196' width='28' height='14' fill='%23645954'/%3E%3Crect x='28' y='56' width='14' height='14' fill='%23776b65'/%3E%3Crect x='112' y='98' width='14' height='14' fill='%235e544f'/%3E%3Crect x='210' y='196' width='14' height='14' fill='%23645954'/%3E%3Crect x='28' y='98' width='14' height='14' fill='%23776b65'/%3E%3C/svg%3E");
@@ -250,6 +254,9 @@
   }
   :where(.pg-minecraft) .mc-e4 {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='336' height='100'%3E%3Cpath d='M0 -9V28V28H28V28H56V56H84V28H112V56H140V56H168V28H196V56H224V28H252V56H280V28H308V56H336V-9Z' fill='%234d423e'/%3E%3Cpath d='M-6 56H0V28V28H28V28H56V56H84V28H112V56H140V56H168V28H196V56H224V28H252V56H280V28H308V56H336V28h6' fill='none' stroke='%232b1a15' stroke-width='5'/%3E%3C/svg%3E") !important;
+  }
+  :where(.pg-minecraft) .mc-e5 {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='336' height='100'%3E%3Cpath d='M0 -9V28V28H28V56H56V56H84V28H112V56H140V56H168V56H196V28H224V56H252V56H280V56H308V28H336V-9Z' fill='%233f5345'/%3E%3Cpath d='M-6 28H0V28V28H28V56H56V56H84V28H112V56H140V56H168V56H196V28H224V56H252V56H280V56H308V28H336V28h6' fill='none' stroke='%234a2c24' stroke-width='5'/%3E%3C/svg%3E") !important;
   }
   :where(.pg-minecraft) .mc-edge {
     position: absolute;
@@ -422,6 +429,237 @@
   }
   :where(.pg-minecraft) .mc-note .d-btn {
     flex: none;
+  }
+  /* Events and boss fights: a temple under the dirt */
+  :where(.pg-minecraft) .mc-temple code {
+    font: 600 0.92em/1.3 var(--mono);
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: #1c261f;
+    color: #d3ecc3;
+    white-space: nowrap;
+    user-select: all;
+  }
+  :where(.pg-minecraft) .mc-board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-top: 30px;
+    border: 5px solid #2b1a15;
+    border-radius: 14px;
+    background: #e0b487;
+    color: #2b1a15;
+    overflow: hidden;
+  }
+  :where(.pg-minecraft) .mc-board-now {
+    min-height: 176px;
+    padding: 20px 26px 22px;
+    display: grid;
+    align-content: center;
+    gap: 6px;
+    font-size: 17.5px;
+    line-height: 1.45;
+  }
+  :where(.pg-minecraft) .mc-board-now[data-live] {
+    background: var(--gold);
+  }
+  :where(.pg-minecraft) .mc-board-now > p {
+    max-width: 56ch;
+  }
+  :where(.pg-minecraft) .mc-board-k {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font: 600 17px/1.2 var(--display);
+  }
+  :where(.pg-minecraft) .mc-board-t {
+    font: 700 clamp(27px, 3vw, 36px) / 1.1 var(--display);
+    overflow-wrap: anywhere;
+  }
+  :where(.pg-minecraft) .mc-board-times {
+    display: grid;
+    align-content: center;
+    padding: 18px 28px 20px 26px;
+    border-left: 5px solid #2b1a15;
+    background: #c98f63;
+  }
+  :where(.pg-minecraft) .mc-board table {
+    border-collapse: collapse;
+    font: 600 18px/1.25 var(--display);
+    font-variant-numeric: tabular-nums;
+  }
+  :where(.pg-minecraft) .mc-board caption {
+    padding-bottom: 6px;
+    text-align: left;
+    font: 700 15.5px/1.3 var(--body-day);
+  }
+  :where(.pg-minecraft) .mc-board th,
+  :where(.pg-minecraft) .mc-board td {
+    padding: 7px 0;
+    text-align: left;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  :where(.pg-minecraft) .mc-board td {
+    padding-left: 22px;
+  }
+  :where(.pg-minecraft) .mc-board td:last-child {
+    font: 700 16px/1.25 var(--body-day);
+  }
+  :where(.pg-minecraft) .mc-how {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px 32px;
+    margin-top: 22px;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  :where(.pg-minecraft) .mc-how-cmd {
+    max-width: 15em;
+    font: 600 22px/1.4 var(--display);
+  }
+  :where(.pg-minecraft) .mc-tier {
+    margin-top: 46px;
+    min-width: 0;
+  }
+  .day :where(.pg-minecraft) .mc-temple h3 {
+    font: 600 27px/1.2 var(--display);
+    color: #fffaf0;
+  }
+  :where(.pg-minecraft) .mc-tier-when {
+    padding-top: 4px;
+    font-size: 17px;
+    line-height: 1.5;
+    color: #f6ecd9;
+  }
+  /* They stand side by side on one floor, and what there is to say hangs under it. */
+  :where(.pg-minecraft) .mc-bosses {
+    list-style: none;
+    margin: 16px 0 0;
+    padding: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+  :where(.pg-minecraft) .mc-bosses > li {
+    grid-row: span 2;
+    display: grid;
+    grid-template-rows: subgrid;
+    min-width: 0;
+  }
+  :where(.pg-minecraft) .mc-boss-art {
+    --tall: 200px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 20px 12px 0;
+    border-block: 5px solid #1c261f;
+    /* The floor, its edge, and a wall light enough for the darkest of them. */
+    background: linear-gradient(to top, #8d9a86 15px, #1c261f 15px 20px, #6f8f86 20px);
+  }
+  :where(.pg-minecraft) .mc-bosses > li:first-child .mc-boss-art {
+    border-left: 5px solid #1c261f;
+    border-top-left-radius: 14px;
+  }
+  :where(.pg-minecraft) .mc-bosses > li:last-child .mc-boss-art {
+    border-right: 5px solid #1c261f;
+    border-top-right-radius: 14px;
+  }
+  /* No hairline between two of them when a column ends on half a pixel. */
+  :where(.pg-minecraft) .mc-boss-art {
+    margin-right: -1px;
+  }
+  /* Their feet on the front edge of the floor. */
+  :where(.pg-minecraft) .mc-boss-art img {
+    display: block;
+    width: 100%;
+    height: var(--tall);
+    margin-bottom: 7px;
+    object-fit: contain;
+    object-position: bottom;
+  }
+  :where(.pg-minecraft) .mc-boss-t {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    padding: 14px 18px 0 2px;
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  .day :where(.pg-minecraft) .mc-temple h4 {
+    font: 600 21px/1.2 var(--display);
+    color: #fffaf0;
+  }
+  :where(.pg-minecraft) .mc-boss-tip {
+    font-weight: 700;
+    color: #cfe8b9;
+  }
+  :where(.pg-minecraft) .mc-big-ones {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 40px;
+  }
+  :where(.pg-minecraft) .mc-big-ones .mc-boss-art {
+    --tall: 300px;
+  }
+  :where(.pg-minecraft) .mc-big-ones .mc-boss-t {
+    font-size: 17px;
+  }
+  .day :where(.pg-minecraft) .mc-big-ones h4 {
+    font-size: 25px;
+  }
+  .day :where(.pg-minecraft) .mc-wait {
+    margin-top: 32px;
+    font-size: 17px;
+    line-height: 1.5;
+    color: #f6ecd9;
+  }
+  :where(.pg-minecraft) .mc-between {
+    margin-top: 52px;
+  }
+  :where(.pg-minecraft) .mc-between > p {
+    padding-top: 4px;
+    font-size: 17px;
+    line-height: 1.5;
+    color: #f6ecd9;
+  }
+  :where(.pg-minecraft) .mc-kinds {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 30px 34px;
+    margin-top: 22px;
+  }
+  :where(.pg-minecraft) .mc-kinds h4 {
+    padding-bottom: 9px;
+    border-bottom: 4px solid #8d9a86;
+  }
+  :where(.pg-minecraft) .mc-kinds dl {
+    margin: 0;
+  }
+  :where(.pg-minecraft) .mc-kinds dl > div {
+    padding-top: 12px;
+  }
+  :where(.pg-minecraft) .mc-kinds dt {
+    font: 600 17.5px/1.25 var(--display);
+    color: #cfe8b9;
+  }
+  :where(.pg-minecraft) .mc-kinds dd {
+    margin: 0;
+    font-size: 15.5px;
+    line-height: 1.42;
+  }
+  .day :where(.pg-minecraft) .mc-between .mc-blood {
+    margin-top: 28px;
+    padding: 12px 18px 13px;
+    border: 4px solid #2b1a15;
+    border-radius: 12px;
+    background: #7c3a2e;
+    color: #fffaf0;
+  }
+  :where(.pg-minecraft) .mc-blood b {
+    font: 600 19px/1.2 var(--display);
+    margin-right: 6px;
   }
   /* The climb */
   :where(.pg-minecraft) .mc-climb {
@@ -1221,6 +1459,48 @@
       grid-row: 1;
       grid-column: 1;
     }
+    :where(.pg-minecraft) .mc-board,
+    :where(.pg-minecraft) .mc-how,
+    :where(.pg-minecraft) .mc-big-ones {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :where(.pg-minecraft) .mc-board-times {
+      border-left: 0;
+      border-top: 5px solid #2b1a15;
+    }
+    :where(.pg-minecraft) .mc-board table {
+      width: 100%;
+    }
+    :where(.pg-minecraft) .mc-how-cmd {
+      max-width: none;
+    }
+    :where(.pg-minecraft) .mc-kinds {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    /* Each on a floor of its own, with the words beside it. */
+    :where(.pg-minecraft) .mc-bosses {
+      grid-auto-flow: row;
+      grid-template-rows: none;
+      gap: 18px;
+    }
+    :where(.pg-minecraft) .mc-bosses > li {
+      grid-row: auto;
+      grid-template: auto / 200px minmax(0, 1fr);
+      gap: 0 18px;
+      align-items: center;
+    }
+    :where(.pg-minecraft) .mc-bosses > li .mc-boss-art {
+      --tall: 150px;
+      margin: 0;
+      align-self: stretch;
+      min-height: 150px;
+      border: 5px solid #1c261f;
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    :where(.pg-minecraft) .mc-boss-t {
+      padding: 0;
+    }
     :where(.pg-minecraft) .mc-rules li,
     :where(.pg-minecraft) .mc-rules li:nth-child(-n + 3) {
       grid-column: span 6;
@@ -1268,6 +1548,36 @@
     :where(.pg-minecraft) .mc-layer {
       padding-block: 100px 60px;
     }
+    :where(.pg-minecraft) .mc-board-now,
+    :where(.pg-minecraft) .mc-board-times {
+      padding-inline: 18px;
+    }
+    :where(.pg-minecraft) .mc-board td {
+      padding-left: 12px;
+    }
+    :where(.pg-minecraft) .mc-bosses > li {
+      grid-template-columns: 122px minmax(0, 1fr);
+      gap: 0 14px;
+      align-items: start;
+    }
+    :where(.pg-minecraft) .mc-bosses > li .mc-boss-art {
+      --tall: 104px;
+      align-self: start;
+      min-height: 116px;
+      padding: 14px 4px 0;
+    }
+    :where(.pg-minecraft) .mc-big-ones .mc-bosses > li {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+    :where(.pg-minecraft) .mc-big-ones .mc-bosses > li .mc-boss-art {
+      --tall: 230px;
+      align-self: stretch;
+      padding-top: 22px;
+    }
+    :where(.pg-minecraft) .mc-kinds {
+      grid-template-columns: minmax(0, 1fr);
+    }
     :where(.pg-minecraft) .mc-note {
       flex-direction: column;
       align-items: stretch;
@@ -1297,6 +1607,20 @@
     }
     :where(.pg-minecraft) .mc-big {
       font-size: 48px;
+    }
+  }
+  /* The smallest phones: the countdown takes two lines instead of being cut off. */
+  @media (max-width: 374px) {
+    :where(.pg-minecraft) .mc-board table {
+      font-size: 16px;
+    }
+    :where(.pg-minecraft) .mc-board td {
+      padding-left: 9px;
+    }
+    :where(.pg-minecraft) .mc-board td:last-child {
+      font-size: 15px;
+      white-space: normal;
+      text-wrap: balance;
     }
   }
 }
