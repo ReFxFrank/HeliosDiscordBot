@@ -1,6 +1,7 @@
 import {
   AudioLines,
   BarChart3,
+  Clapperboard,
   Coins,
   Gift,
   Hammer,
@@ -62,6 +63,9 @@ export interface DashGroup {
 
 const t = (rest: string) => `/twitch${rest}`;
 
+/** Only for the people it is meant for (lib/editor-access.ts). */
+const EDITOR = t('/editor');
+
 const TWITCH: DashGroup[] = [
   {
     label: 'Stream',
@@ -108,6 +112,12 @@ const TWITCH: DashGroup[] = [
         icon: LayoutGrid,
         words: 'buttons obs scene mods device screen stream deck',
         also: [t('/deck/device')],
+      },
+      {
+        path: EDITOR,
+        label: 'Video editor',
+        icon: Clapperboard,
+        words: 'clip vod cut tiktok youtube shorts captions export',
       },
     ],
   },
@@ -256,9 +266,21 @@ const MODULE_WORDS: Record<string, string> = {
 /**
  * Modules the bot's owner has switched off everywhere are left out completely.
  * `home`: this is the homepage's own server, the only one with a Minecraft server.
+ * `editor`: the video editor is for whoever is signed in.
  */
-export function dashGroups(side: DashSide, off: ReadonlySet<string>, home = false): DashGroup[] {
-  if (side === 'twitch') return TWITCH;
+export function dashGroups(
+  side: DashSide,
+  off: ReadonlySet<string>,
+  home = false,
+  editor = false,
+): DashGroup[] {
+  if (side === 'twitch') {
+    if (editor) return TWITCH;
+    return TWITCH.map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.path !== EDITOR),
+    }));
+  }
   const modules = groupedModuleMeta()
     .filter((entry) => entry.group !== 'Twitch')
     .map((entry): DashGroup => ({
@@ -357,9 +379,9 @@ export interface DashHit extends DashPage {
 }
 
 /** Everything the search can open: each link, and each page that is only a tab. */
-export function findList(off: ReadonlySet<string>, home = false): DashHit[] {
+export function findList(off: ReadonlySet<string>, home = false, editor = false): DashHit[] {
   return (['twitch', 'discord'] as const).flatMap((side) =>
-    dashGroups(side, off, home).flatMap((group) =>
+    dashGroups(side, off, home, editor).flatMap((group) =>
       group.items.flatMap((item): DashHit[] =>
         item.tabs
           ? item.tabs.map((tab) => ({ ...tab, icon: item.icon, where: item.label, side }))

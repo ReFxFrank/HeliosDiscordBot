@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { prisma } from '@refx/database';
 import { guardGuildAccess } from '../../../lib/auth-guards';
+import { canOpenEditor } from '../../../lib/editor-access';
 import { moduleBySlug } from '../../../lib/modules';
 import { DashboardShell } from '../../../components/dashboard-shell';
 import { DashboardLinksProvider } from '../../../components/dashboard-links';
@@ -71,6 +72,7 @@ export default async function GuildLayout({
         current={{ name: currentName, icon: currentIcon }}
         guilds={switchableGuilds}
         globallyOff={globallyOff}
+        editor={canOpenEditor(session)}
         user={{ name: session.user?.name ?? 'Signed in', image: session.user?.image ?? null }}
       >
         {children}

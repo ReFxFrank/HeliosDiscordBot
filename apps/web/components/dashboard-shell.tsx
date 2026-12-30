@@ -24,6 +24,7 @@ export function DashboardShell({
   current,
   guilds,
   globallyOff,
+  editor,
   user,
   mode,
   activeHref,
@@ -36,6 +37,8 @@ export function DashboardShell({
   guilds: ManageableGuild[];
   /** Modules the owner has globally disabled; hidden from the nav entirely. */
   globallyOff: ReadonlySet<string>;
+  /** The video editor is for whoever is signed in. */
+  editor?: boolean;
   /** Who is signed in. */
   user?: { name: string; image: string | null };
   /** Force a sidebar side instead of reading it from the path (dev preview). */
@@ -58,6 +61,7 @@ export function DashboardShell({
           current={current}
           guilds={guilds}
           off={off}
+          editor={editor}
           preview={preview}
           user={user}
           signOut={<SignOutButton compact />}
@@ -66,6 +70,7 @@ export function DashboardShell({
           <Topbar
             guildId={guildId}
             off={off}
+            editor={editor}
             site={homeGuildId() === guildId ? '/' : null}
             preview={preview}
           />

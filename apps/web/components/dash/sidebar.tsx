@@ -27,6 +27,7 @@ export function Sidebar({
   current,
   guilds,
   off,
+  editor,
   preview,
   user,
   signOut,
@@ -37,6 +38,8 @@ export function Sidebar({
   guilds: ManageableGuild[];
   /** Modules switched off everywhere. */
   off: readonly string[];
+  /** The video editor is for this person. */
+  editor?: boolean;
   preview?: { mode?: DashPlace['side']; path?: string };
   user?: { name: string; image: string | null };
   signOut: ReactNode;
@@ -51,7 +54,7 @@ export function Sidebar({
   const [folds, setFolds] = useState<Record<string, boolean>>({});
   useEffect(() => setOpen(false), [pathname]);
 
-  const groups = dashGroups(side, new Set(off), home);
+  const groups = dashGroups(side, new Set(off), home, editor);
   const here = itemFor(groups, rest);
   const isOpen = (group: DashGroup) =>
     folds[group.label] ?? (!group.folds || group.items.some((item) => item === here));

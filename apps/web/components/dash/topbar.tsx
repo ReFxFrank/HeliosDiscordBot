@@ -18,11 +18,14 @@ export const openFind = () => window.dispatchEvent(new Event(FIND));
 export function Topbar({
   guildId,
   off,
+  editor,
   site,
   preview,
 }: {
   guildId: string;
   off: readonly string[];
+  /** The video editor is for this person. */
+  editor?: boolean;
   /** The public site, for the server that has one. */
   site: string | null;
   preview?: { mode?: DashPlace['side']; path?: string };
@@ -139,7 +142,7 @@ export function Topbar({
           </a>
         )}
       </div>
-      {finding && <Find guildId={guildId} off={off} side={side} onClose={close} />}
+      {finding && <Find guildId={guildId} off={off} editor={editor} side={side} onClose={close} />}
     </header>
   );
 }
@@ -162,11 +165,13 @@ function Since({ at }: { at: number }) {
 function Find({
   guildId,
   off,
+  editor,
   side,
   onClose,
 }: {
   guildId: string;
   off: readonly string[];
+  editor?: boolean;
   side: DashPlace['side'];
   onClose: () => void;
 }) {
@@ -177,7 +182,7 @@ function Find({
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => box.current?.focus({ preventScroll: true }), []);
 
-  const list = useMemo(() => findList(new Set(off), home), [off, home]);
+  const list = useMemo(() => findList(new Set(off), home, editor), [off, home, editor]);
   const hits = findPages(list, query, side);
   const keys = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {

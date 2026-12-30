@@ -9,7 +9,7 @@ const PAGES = join(__dirname, '../../app/servers/[id]');
 
 describe('the dashboard’s links', () => {
   it('open pages that exist', () => {
-    for (const hit of findList(NONE, true)) {
+    for (const hit of findList(NONE, true, true)) {
       expect(existsSync(join(PAGES, hit.path, 'page.tsx')), hit.path || 'overview').toBe(true);
     }
   });
@@ -37,6 +37,18 @@ describe('the dashboard’s links', () => {
     );
     expect(itemFor(dashGroups('twitch', NONE, true), '/minecraft')).toBeNull();
     expect(findPages(findList(NONE, true), 'restart', 'discord')[0]?.path).toBe('/minecraft');
+  });
+
+  it('show the video editor only to the people it is for', () => {
+    const has = (editor?: boolean) =>
+      findList(NONE, true, editor).some((hit) => hit.path === '/twitch/editor');
+    expect(has()).toBe(false);
+    expect(has(false)).toBe(false);
+    expect(has(true)).toBe(true);
+    expect(itemFor(dashGroups('twitch', NONE), '/twitch/editor')).toBeNull();
+    expect(itemFor(dashGroups('twitch', NONE, false, true), '/twitch/editor')?.label).toBe(
+      'Video editor',
+    );
   });
 
   it('light the link a page belongs to, tabs and inner pages included', () => {
