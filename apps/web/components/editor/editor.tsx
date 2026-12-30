@@ -28,17 +28,26 @@ import './editor.css';
 export function VideoEditor({
   guildId,
   start = null,
+  news = null,
 }: {
   guildId: string | null;
   start?: EditorTabId | null;
+  /** How connecting Twitch went, when coming back from there. */
+  news?: { ok: boolean; text: string } | null;
 }) {
   const [session, setSession] = useState<Session | null>(null);
   useEffect(() => {
     const made = new Session(guildId ? httpApi(guildId) : memoryApi(), guildId ?? 'preview');
     setSession(made);
     void made.start();
+    if (news) {
+      made.say(news.text, !news.ok);
+      // Said once: not again after a refresh.
+      history.replaceState(history.state, '', location.pathname);
+    }
     // Typed or dragged a moment ago: sent off when the tab is put away.
     return () => made.dispose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `news` is about this one opening.
   }, [guildId]);
   if (!session) return <div className="pg-editor" />;
   return (
@@ -147,8 +156,10 @@ const holds = ({ dataTransfer: { types }, target }: DragEvent): boolean =>
   types.includes('Files') ||
   (types.includes(ASSET_DRAG) && target instanceof Element && target.closest('.ed-work') !== null);
 
+/** Something over the panel is open: Esc is for that. */
 const inQuestion = (target: EventTarget): boolean =>
-  target instanceof Element && target.closest('dialog') !== null;
+  (target instanceof Element && target.closest('dialog') !== null) ||
+  document.querySelector('.ed-pop:popover-open') !== null;
 
 const EXPORTING: LeaveWords = {
   title: 'Stop making the video?',

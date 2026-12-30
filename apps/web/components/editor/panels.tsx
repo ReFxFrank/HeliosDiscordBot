@@ -4,22 +4,21 @@ import type { CSSProperties, ReactNode } from 'react';
 import {
   Crosshair,
   EllipsisVertical,
-  FilePlus2,
   FolderPlus,
   Vibrate,
   Plus,
   ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
-import { BrandIcon } from '../pond/brand-icon';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
 import type { Kind } from '../../lib/editor/model';
 import { setShape } from '../../lib/editor/ops';
 import { ExportPanel, QualityPanel } from './export-panel';
-import { Files, Projects, Room } from './files';
-import { SAMPLE_LAYOUTS, SAMPLE_VODS, type SampleLayout } from './sample';
+import { Files } from './files';
+import { SAMPLE_LAYOUTS, type SampleLayout } from './sample';
 import type { EditorTabId } from './tabs';
 import { useEditor } from './use-editor';
+import { Videos } from './videos';
 
 /** What each tab's panel holds. What isn't built yet shows examples, switched off. */
 
@@ -163,46 +162,6 @@ function Choices({ label, options, on }: { label: string; options: string[]; on:
         ))}
       </div>
     </fieldset>
-  );
-}
-
-function Videos() {
-  const { session } = useEditor();
-  return (
-    <>
-      <Section title="My videos">
-        <Files kind="video" none="Videos you import show up here." />
-        <Room />
-      </Section>
-      <Section title="My projects" hint="Every change is saved by itself.">
-        <button type="button" className="n-btn n-btn-sm" onClick={() => void session.fresh()}>
-          <FilePlus2 aria-hidden className="i" size={16} />
-          New project
-        </button>
-        <Projects />
-      </Section>
-      <Section title="My Twitch VODs">
-        <Soon />
-        <button type="button" className="n-btn n-btn-sm" disabled>
-          <BrandIcon n="twitch" size={15} />
-          Connect Twitch
-          <span className="sr">, coming soon</span>
-        </button>
-        <ul className="ed-list">
-          {SAMPLE_VODS.map((vod, i) => (
-            <li key={vod.title}>
-              <span className="ed-thumb" data-tint={i % 4}>
-                <small className="num">{vod.length}</small>
-              </span>
-              <span className="ed-about">
-                <b>{vod.title}</b>
-                <small>{vod.when}</small>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Section>
-    </>
   );
 }
 

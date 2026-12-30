@@ -613,6 +613,10 @@
   .ed-notice > p {
     flex: 1 1 200px;
   }
+  /* Only its close button: that stays beside the words. */
+  .ed-notice:has(> .n-btn-icon) {
+    flex-wrap: nowrap;
+  }
   .ed-notice[data-bad] {
     border-color: #7d3a3a;
   }
@@ -679,6 +683,227 @@
     line-height: 1.4;
   }
 
+  /* The Videos tab: which list is showing. */
+  .ed-views {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    display: flex;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--sunken);
+    box-shadow: 0 0 0 8px var(--elevated);
+  }
+  .ed-views button {
+    flex: 1 1 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    min-width: 0;
+    padding: 3px 8px;
+    border-radius: 9px;
+    color: var(--text-3);
+    font-size: 13.5px;
+    line-height: 1.2;
+  }
+  .ed-views button:hover {
+    color: var(--text);
+  }
+  .ed-views button[aria-pressed='true'] {
+    background: var(--raised);
+    color: var(--text);
+  }
+  .ed-count {
+    min-width: 18px;
+    padding: 1px 5px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--on-accent, #0b1a10);
+    font-size: 12px;
+    line-height: 16px;
+    text-align: center;
+  }
+  .ed-linked {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--text-3);
+    font-size: 13.5px;
+  }
+  .ed-linked b {
+    font-weight: 500;
+    color: var(--text);
+  }
+  .ed-ask {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+    padding: 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 11px;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .ed-vods {
+    gap: 4px;
+  }
+  .ed-vods > li > button,
+  .ed-projects .ed-open {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    text-align: left;
+  }
+  .ed-vods > li > button {
+    margin-inline: -8px;
+    padding: 6px 8px;
+    border-radius: 11px;
+  }
+  .ed-vods > li > button:hover {
+    background: var(--raised);
+  }
+  .ed-vods .ed-thumb,
+  .ed-projects .ed-thumb {
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: var(--sunken);
+    color: var(--text-4);
+  }
+  .ed-vods img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ed-vods .ed-about b {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .ed-list > .ed-coming {
+    align-items: start;
+    padding: 10px 8px 12px 12px;
+    border-radius: 11px;
+    background: var(--raised);
+  }
+
+  /* Choosing a part of a past stream. */
+  .ed-part {
+    width: min(1040px, calc(100vw - 40px));
+    max-width: none;
+    max-height: none;
+    margin: auto;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+    color: var(--text-2);
+  }
+  .ed-part::backdrop {
+    background: rgba(6, 7, 8, 0.74);
+  }
+  /* The whole card comes in, not only what is on it. */
+  .ed-part > div {
+    display: grid;
+    gap: 18px;
+    max-height: calc(100vh - 32px);
+    padding: 22px;
+    overflow: auto;
+    border: 1px solid var(--line-strong);
+    border-radius: 20px;
+    background: var(--elevated);
+  }
+  .ed-part header {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .ed-part header .n-h2 {
+    overflow-wrap: anywhere;
+  }
+  .ed-part h3 {
+    font: 600 15px/1.3 var(--body-night);
+    color: var(--text);
+  }
+  .ed-part-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 330px;
+    gap: 22px;
+    align-items: start;
+  }
+  .ed-part iframe {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+    border-radius: 12px;
+    background: #000;
+  }
+  /* What is dropped on the player would go to Twitch's page. */
+  .ed-part[data-dropping] iframe {
+    pointer-events: none;
+  }
+  .ed-part[data-dropping] .ed-whole {
+    outline: 2px dashed var(--accent);
+    outline-offset: 8px;
+    border-radius: 4px;
+  }
+  .ed-part-cols > section {
+    display: grid;
+    gap: 13px;
+  }
+  .ed-part-cols h3 + .n-hint {
+    margin-top: -8px;
+  }
+  .ed-ends {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+  .ed-field {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    color: var(--text-2);
+    font-size: 13.5px;
+  }
+  .ed-field .n-input {
+    width: 100%;
+    min-height: 40px;
+  }
+  .ed-length {
+    display: grid;
+    gap: 6px;
+    color: var(--text-3);
+    font-size: 13.5px;
+  }
+  .ed-length[data-bad] {
+    color: #ffc27a;
+  }
+  .ed-length[data-bad] progress::-webkit-progress-value {
+    background: #ffc27a;
+  }
+  .ed-whole {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  .ed-whole > div {
+    flex: 1 1 420px;
+    display: grid;
+    gap: 4px;
+  }
+
   /* Imported files and projects. */
   .ed-files {
     gap: 4px;
@@ -712,9 +937,26 @@
     background: var(--sunken);
     color: var(--text-4);
   }
-  .ed-files canvas {
+  .ed-files canvas,
+  .ed-files img {
     max-width: 58px;
     max-height: 44px;
+  }
+  .ed-projects .ed-open {
+    gap: 4px;
+  }
+  .ed-projects .ed-thumb {
+    width: 80px;
+    height: 62px;
+  }
+  .ed-projects img {
+    max-width: 80px;
+    max-height: 62px;
+  }
+  .ed-projects > li > .n-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
   }
   .ed-open {
     padding: 4px 0;

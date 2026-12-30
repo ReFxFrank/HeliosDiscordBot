@@ -77,8 +77,8 @@ export const answer = (body: unknown, status = 200): Response =>
 /** The biggest JSON body: a project with thousands of clips stays well under it. */
 const MAX_JSON = 2 * 1024 ** 2;
 
-export async function readJson(request: Request): Promise<unknown> {
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_JSON) {
+export async function readBytes(request: Request, most: number): Promise<Uint8Array<ArrayBuffer>> {
+  if (Number(request.headers.get('content-length') ?? 0) > most) {
     throw new EditorError(413, 'That is too much at once.');
   }
   const chunks: Uint8Array[] = [];
@@ -86,12 +86,17 @@ export async function readJson(request: Request): Promise<unknown> {
   if (request.body) {
     for await (const chunk of request.body as unknown as AsyncIterable<Uint8Array>) {
       size += chunk.length;
-      if (size > MAX_JSON) throw new EditorError(413, 'That is too much at once.');
+      if (size > most) throw new EditorError(413, 'That is too much at once.');
       chunks.push(chunk);
     }
   }
+  return new Uint8Array(Buffer.concat(chunks));
+}
+
+export async function readJson(request: Request): Promise<unknown> {
+  const bytes = await readBytes(request, MAX_JSON);
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(Buffer.from(bytes).toString('utf8'));
   } catch {
     throw new EditorError(400, 'That couldn’t be read.');
   }

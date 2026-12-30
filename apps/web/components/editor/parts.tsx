@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
-/** A button that opens a small box right over it. Esc or a press elsewhere closes it. */
+/** A button that opens a small box right over it, or under it near the top of the window. Esc or a press elsewhere closes it. */
 export function Pop({
   button,
   label,
@@ -27,7 +27,9 @@ export function Pop({
     const at = trigger.current?.getBoundingClientRect();
     if (!at || !box.current) return;
     box.current.style.left = `${Math.max(8, at.left)}px`;
-    box.current.style.bottom = `${window.innerHeight - at.top + 8}px`;
+    const under = at.top < window.innerHeight / 2;
+    box.current.style.top = under ? `${at.bottom + 8}px` : 'auto';
+    box.current.style.bottom = under ? 'auto' : `${window.innerHeight - at.top + 8}px`;
   };
   const close = () => box.current?.hidePopover();
   useEffect(() => {

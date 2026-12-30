@@ -14,6 +14,7 @@ import {
   markOf,
   newId,
   PART_SECONDS,
+  PROJECT_NAME_MAX,
   sameDoc,
   TAKES,
   TICKS,
@@ -25,11 +26,13 @@ import {
   type Project,
   type ProjectRow,
   type Stored,
+  type Vod,
 } from './model';
 import { TOO_LOUD } from './mix';
 import * as ops from './ops';
 import { Player, type PlayerState } from './player';
 import { Sources } from './sources';
+import { Streams, type StreamsState } from './streams';
 
 /**
  * Everything that is going on in the open editor. The screen shows `state` and
@@ -67,6 +70,9 @@ export interface State extends PlayerState {
   notice: { text: string; bad: boolean; id: number } | null;
   /** The export that is running, or how the last one went. */
   exporting: ExportState | null;
+  /** Past streams the open project, or another, has pieces of. */
+  edited: ReadonlySet<string>;
+  streams: StreamsState;
 }
 
 const NAME = 'Untitled video';
@@ -101,6 +107,14 @@ export function wantedCells(doc: Doc, asset: Asset): { cells: number[]; tooMuch:
   }
   return { cells: [...cells].sort((a, b) => a - b), tooMuch: cells.size > MOST_PIECES };
 }
+
+const rowOf = (id: string, name: string, updatedAt: string): ProjectRow => ({
+  id,
+  name,
+  updatedAt,
+  exportedAt: null,
+  picture: null,
+});
 
 const copyName = (name: string): string => `${name.slice(0, 73)} (copy)`;
 
@@ -152,6 +166,14 @@ export class Session {
   private sent: string[] = [];
   private readonly ended = new AbortController();
   private readonly exporter: Exporter;
+  readonly streams: Streams;
+  private photo: ReturnType<typeof setTimeout> | null = null;
+  /** The project that is being exported; another one may be open by the time it is done. */
+  private exportOf = '';
+  /** Changing the name of a project that isn't open. Opening one waits for it. */
+  private renaming: Promise<unknown> = Promise.resolve();
+  /** When the open project's picture in the list was last made. */
+  private pictured = 0;
 
   constructor(
     private readonly api: EditorApi,
@@ -162,7 +184,17 @@ export class Session {
       this.setLocal(asset, false);
       this.say('A file on this computer was moved or changed. Find it again under its tab.', true);
     });
-    this.exporter = new Exporter((exporting) => this.set({ exporting }));
+    this.exporter = new Exporter((exporting) => {
+      const made = exporting?.phase === 'done' && this.state.exporting?.phase === 'running';
+      this.set({ exporting });
+      if (made) void this.noteExported();
+    });
+    this.streams = new Streams(
+      api,
+      (streams) => this.set({ streams }),
+      (asset, project) => this.arrived(asset, project),
+      (text, bad) => this.say(text, bad),
+    );
     this.state = {
       phase: 'loading',
       problem: null,
@@ -182,6 +214,8 @@ export class Session {
       importing: 0,
       notice: null,
       exporting: null,
+      edited: new Set(),
+      streams: this.streams.state,
       playing: false,
       waiting: false,
       loud: null,
@@ -243,23 +277,30 @@ export class Session {
     };
   }
 
+  /** Where Twitch asks to approve the connection. */
+  get connectUrl(): string {
+    return this.api.connectUrl;
+  }
+
   // ── Opening ───────────────────────────────────────────────────────────────
 
   async start(): Promise<void> {
     this.set({ phase: 'loading', problem: null });
     try {
       await Promise.race([Session.leaving, new Promise((resolve) => setTimeout(resolve, 3000))]);
-      const { projects, assets, used, limit } = await this.api.library();
+      const { projects, assets, used, limit, edited, imports } = await this.api.library();
       if (this.ended.signal.aborted) return;
+      globalThis.addEventListener?.('pagehide', this.keepSpot, { signal: this.ended.signal });
       this.setAssets(assets);
       // What only this computer has is in the list too, so it can always be opened.
       const kept = this.drafts().filter((draft) => !projects.some((row) => row.id === draft.id));
-      const all = [...kept.map(({ id, name, at }) => ({ id, name, updatedAt: at })), ...projects];
-      this.set({ projects: all, used, limit });
+      const all = [...kept.map(({ id, name, at }) => rowOf(id, name, at)), ...projects];
+      this.set({ projects: all, used, limit, edited: new Set(edited) });
       const last = this.last();
       const wanted = all.find((row) => row.id === last) ?? all[0];
       if (wanted) await this.load(wanted.id);
       this.set({ phase: 'ready' });
+      this.streams.start(imports);
       void this.findFiles();
     } catch (err) {
       this.set({ phase: 'failed', problem: err instanceof Error ? err.message : null });
@@ -297,8 +338,15 @@ export class Session {
 
   private take(project: { id: string; name: string; rev: number }, doc: Doc, dirty: boolean): void {
     if (this.ended.signal.aborted) return;
+    if (this.photo) {
+      // The one that was coming up is of the project that is left now.
+      clearTimeout(this.photo);
+      this.photo = null;
+      void this.takePicture().catch(() => undefined);
+    }
     this.player?.pause();
     this.listening?.abort();
+    this.keepSpot();
     this.rev = project.rev;
     this.sent = [];
     // What it says is about the project that was open.
@@ -316,15 +364,18 @@ export class Session {
     this.last(project.id);
     if (dirty) this.keep();
     this.player?.setDoc(doc);
-    this.seek(0);
+    this.seek(this.spot(project.id));
     if (dirty) this.saveSoon();
     this.piecesSoon();
+    this.pictured = 0;
+    if (!this.state.projects.find((row) => row.id === project.id)?.picture) this.pictureSoon();
   }
 
   /** Opens another project, after saving this one. */
   async open(id: string): Promise<void> {
     if (id === this.state.id || !(await this.saved())) return;
     try {
+      await this.renaming;
       await this.load(id);
     } catch (err) {
       this.sorry(err);
@@ -346,6 +397,8 @@ export class Session {
       await this.saveRun;
       unsaved ||= this.dirty;
       this.dirty = false;
+      if (this.photo) clearTimeout(this.photo);
+      this.photo = null;
     }
     try {
       await this.api.deleteProject(id);
@@ -363,9 +416,131 @@ export class Session {
     this.drop(id);
     const projects = this.state.projects.filter((row) => row.id !== id);
     this.set({ projects });
-    if (id !== this.state.id) return;
-    this.take({ id: newId(), name: NAME, rev: 0 }, blankDoc(), false);
-    if (projects[0]) await this.open(projects[0].id);
+    void this.refreshRoom();
+    if (id === this.state.id) {
+      this.take({ id: newId(), name: NAME, rev: 0 }, blankDoc(), false);
+      if (projects[0]) await this.open(projects[0].id);
+    }
+    this.spot(id, 0);
+  }
+
+  /** Renames any project in the list. */
+  async renameProject(id: string, name: string): Promise<void> {
+    if (id === this.state.id) {
+      this.rename(name);
+      return;
+    }
+    const clean = name.trim().slice(0, PROJECT_NAME_MAX);
+    const row = this.state.projects.find((each) => each.id === id);
+    if (!clean || !row || clean === row.name) return;
+    if (this.draft(id)) {
+      this.say('This project has changes that aren’t saved yet. Open it first.', true);
+      return;
+    }
+    this.renaming = (async () => {
+      try {
+        const { rev } = await this.api.openProject(id);
+        const { updatedAt } = await this.api.saveProject(id, { rev, name: clean });
+        this.putRow({ ...row, name: clean, updatedAt }, true);
+      } catch (err) {
+        this.sorry(err);
+      }
+    })();
+    await this.renaming;
+  }
+
+  /** Puts a copy of a project in the list; the open one stays open. */
+  async duplicate(id: string): Promise<void> {
+    if (id === this.state.id && !(await this.saved())) return;
+    const row = this.state.projects.find((each) => each.id === id);
+    if (!row) return;
+    if (id !== this.state.id && this.draft(id)) {
+      this.say('This project has changes that aren’t saved yet. Open it first.', true);
+      return;
+    }
+    try {
+      const { doc, name } = await this.api.openProject(id);
+      const copy = await this.api.createProject({
+        id: newId(),
+        name: copyName(name),
+        doc,
+        from: id,
+      });
+      // It is there now; only its picture is still asked for.
+      const all = await this.api.library().catch(() => null);
+      this.putRow(
+        all?.projects.find((each) => each.id === copy.id) ??
+          rowOf(copy.id, copy.name, copy.updatedAt),
+        true,
+      );
+      this.say(`“${copy.name}” is in the list.`);
+    } catch (err) {
+      this.sorry(err);
+    }
+  }
+
+  private putRow(row: ProjectRow, first: boolean): void {
+    const { projects } = this.state;
+    this.set({
+      projects: first
+        ? [row, ...projects.filter((each) => each.id !== row.id)]
+        : projects.map((each) => (each.id === row.id ? row : each)),
+    });
+  }
+
+  /** Where the playhead was in a project, on this computer. With a tick: it is there now. */
+  private spot(id: string, tick?: number): number {
+    const key = `video-editor:${this.place}:spot:${id}`;
+    try {
+      if (tick === undefined) return Number(localStorage.getItem(key)) || 0;
+      if (tick > 0) localStorage.setItem(key, String(tick));
+      else localStorage.removeItem(key);
+    } catch {
+      // Storage is off: it opens at its start.
+    }
+    return tick ?? 0;
+  }
+  private readonly keepSpot = (): void => {
+    this.spot(this.state.id, this.at);
+  };
+
+  private async noteExported(): Promise<void> {
+    const id = this.exportOf;
+    try {
+      if (id === this.state.id) await this.save();
+      const { exportedAt } = await this.api.exported(id);
+      const row = this.state.projects.find((each) => each.id === id);
+      if (row) this.putRow({ ...row, exportedAt }, false);
+    } catch {
+      // Only the mark in the list.
+    }
+  }
+
+  /** A moment after a save: a new picture of the project for the list, now and then. */
+  private pictureSoon(tries = 5): void {
+    if (this.photo) clearTimeout(this.photo);
+    if (this.ended.signal.aborted) return;
+    const wait = Math.max(1500, this.pictured + 20_000 - Date.now());
+    this.photo = setTimeout(() => {
+      this.photo = null;
+      const { id } = this.state;
+      this.takePicture()
+        .then((done) => {
+          if (!done && tries > 1 && id === this.state.id) this.pictureSoon(tries - 1);
+        })
+        .catch(() => undefined);
+    }, wait);
+  }
+  /** False when there is nothing to show yet. */
+  private async takePicture(): Promise<boolean> {
+    const { id } = this.state;
+    const picture = this.rev > 0 ? await this.player?.picture() : null;
+    if (!picture) return false;
+    if (id === this.state.id) this.pictured = Date.now();
+    const row = await this.api.setPicture(id, picture);
+    const had = this.state.projects.find((each) => each.id === id);
+    if (had) this.putRow({ ...had, picture: row.picture }, false);
+    return true;
   }
 
   // ── Saving ────────────────────────────────────────────────────────────────
@@ -402,7 +577,7 @@ export class Session {
       try {
         localStorage.setItem(this.draftKey(copy.id), JSON.stringify(copy));
         this.set({
-          projects: [...this.state.projects, { id: copy.id, name: copy.name, updatedAt: copy.at }],
+          projects: [...this.state.projects, rowOf(copy.id, copy.name, copy.at)],
         });
       } catch {
         // No room: the newest changes matter most.
@@ -518,15 +693,27 @@ export class Session {
     if (this.state.id !== id) return;
     this.rev = project.rev;
     this.sent = [];
-    const row = { id, name: project.name, updatedAt: project.updatedAt };
+    const { projects, edited } = this.state;
+    const row = {
+      ...(projects.find((each) => each.id === id) ?? rowOf(id, '', '')),
+      name: project.name,
+      updatedAt: project.updatedAt,
+    };
+    const streams = this.doc.clips.flatMap(
+      (clip) => this.state.assets.get(clip.asset)?.vod?.id ?? [],
+    );
     this.set({
-      projects: [row, ...this.state.projects.filter((each) => each.id !== id)],
+      projects: [row, ...projects.filter((each) => each.id !== id)],
       saving: this.dirty ? 'saving' : 'saved',
+      ...(streams.every((each) => edited.has(each))
+        ? {}
+        : { edited: new Set([...edited, ...streams]) }),
     });
     if (this.dirty) {
       this.changed();
       return;
     }
+    this.pictureSoon();
     // Only what was just saved: another tab may have newer changes to this project.
     const draft = this.draft(id);
     if (draft && draft.name === project.name && sameDoc(draft.doc, project.doc)) this.drop(id);
@@ -561,7 +748,7 @@ export class Session {
       id: newId(),
       name: copyName(this.state.name),
       projects: this.state.projects.map((row) =>
-        row.id === theirs.id ? { id: row.id, name: theirs.name, updatedAt: theirs.updatedAt } : row,
+        row.id === theirs.id ? { ...row, name: theirs.name, updatedAt: theirs.updatedAt } : row,
       ),
       conflict: null,
       history,
@@ -762,7 +949,8 @@ export class Session {
 
   /** Makes the video of the project as it is now; what is changed after this isn't in it. */
   export(): void {
-    if (this.state.phase !== 'ready' || !this.doc.clips.length) return;
+    if (this.state.phase !== 'ready' || !this.doc.clips.length || this.exporter.running) return;
+    this.exportOf = this.state.id;
     this.pause();
     const used = new Set(this.doc.clips.map((clip) => clip.asset));
     void this.exporter.start(this.state.name, {
@@ -846,6 +1034,8 @@ export class Session {
   async import(
     picked: readonly Picked[],
     where: { line: Line | null; at: number | null } | null,
+    /** The past stream these are the recording of. */
+    vod?: Vod,
   ): Promise<void> {
     if (!picked.length || this.state.phase !== 'ready') return;
     this.hush();
@@ -879,6 +1069,13 @@ export class Session {
           if (place.at !== null && clip?.asset === asset.id)
             place = { ...place, at: clip.start + clip.len };
         }
+        if (vod) {
+          const { id, title, at } = vod;
+          const linked = await this.api.linkAsset(asset.id, { id, title, at, from: null });
+          // Its upload is going on meanwhile.
+          const now = this.state.assets.get(asset.id);
+          if (now) this.putAsset({ ...now, vod: linked.vod });
+        }
       } catch (err) {
         if (err instanceof MediaError || err instanceof ApiError) this.sorry(err);
         else this.say(`“${file.name}” couldn’t be read.`, true);
@@ -889,10 +1086,23 @@ export class Session {
     void this.refreshRoom();
   }
 
+  /** A part of a past stream came in. */
+  private arrived(asset: Asset, project: string | null): void {
+    this.putAsset(asset);
+    const here = project === this.state.id && this.state.phase === 'ready';
+    if (here) this.add(asset.id, { line: null, at: null });
+    this.say(
+      here
+        ? `“${asset.name}” is in. You find it at the end of the timeline.`
+        : `“${asset.name}” is in. You find it under Videos, in My files.`,
+    );
+    void this.refreshRoom();
+  }
+
   private async refreshRoom(): Promise<void> {
     try {
-      const { used, limit } = await this.api.library();
-      this.set({ used, limit });
+      const { used, limit, edited } = await this.api.library();
+      this.set({ used, limit, edited: new Set(edited) });
     } catch {
       // Only the meter.
     }
@@ -1108,6 +1318,9 @@ export class Session {
     if ((this.dirty || this.saveRun) && !this.state.conflict) Session.leaving = this.save();
     this.listening?.abort();
     this.exporter.dispose();
+    this.streams.dispose();
+    this.keepSpot();
+    if (this.photo) clearTimeout(this.photo);
     if (this.timer) clearTimeout(this.timer);
     if (this.pieces) clearTimeout(this.pieces);
     this.ended.abort();

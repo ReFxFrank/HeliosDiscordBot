@@ -163,6 +163,11 @@ function Row({ asset }: { asset: Asset }) {
           {asset.kind !== 'image' && `${clock(duration * TICKS, duration < 10)} · `}
           {readable(asset.size)}
         </small>
+        {asset.vod && (
+          <small className="cut" title={asset.vod.title}>
+            From “{asset.vod.title}”
+          </small>
+        )}
         <Status asset={asset} />
       </span>
       <button
@@ -232,62 +237,5 @@ export function Room() {
       <progress max={100} value={percent} aria-label="Storage used" />
       {readable(state.used)} of {readable(state.limit)} used
     </p>
-  );
-}
-
-const day = (iso: string): string => {
-  const then = new Date(iso);
-  const days = Math.round(
-    (new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86_400_000,
-  );
-  if (days <= 0) return 'Edited today';
-  if (days === 1) return 'Edited yesterday';
-  return `Edited ${then.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
-};
-
-export function Projects() {
-  const { session, state } = useEditor();
-  const [asking, setAsking] = useState<{ id: string; name: string } | null>(null);
-  return (
-    <ul className="ed-list ed-files">
-      {state.projects.map((project) => {
-        const open = project.id === state.id;
-        return (
-          <li key={project.id} data-on={open ? '' : undefined}>
-            <button
-              type="button"
-              className="ed-about ed-open"
-              aria-current={open ? 'true' : undefined}
-              onClick={() => void session.open(project.id)}
-            >
-              <b className="cut">{open ? state.name : project.name}</b>
-              <small>{open ? 'Open now' : day(project.updatedAt)}</small>
-            </button>
-            <button
-              type="button"
-              className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
-              title="Delete"
-              aria-label={`Delete the project ${project.name}`}
-              onClick={() => setAsking(project)}
-            >
-              <Trash2 aria-hidden className="i" size={16} />
-            </button>
-          </li>
-        );
-      })}
-      {asking && (
-        <Confirm
-          title="Delete this project?"
-          yes="Delete"
-          onYes={() => {
-            void session.deleteProject(asking.id);
-            setAsking(null);
-          }}
-          onNo={() => setAsking(null)}
-        >
-          <p>“{asking.name}” is gone for good. The videos and sounds in it stay in the editor.</p>
-        </Confirm>
-      )}
-    </ul>
   );
 }

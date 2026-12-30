@@ -82,8 +82,13 @@ const HOMEPAGE_CSP = contentSecurityPolicy({
   images: ['https://clips-media-assets2.twitch.tv', MINECRAFT_HEADS],
 });
 
-// The dashboard shows players' heads too, on its Minecraft server page.
-const DASHBOARD_CSP = contentSecurityPolicy({ images: [MINECRAFT_HEADS] });
+// The dashboard shows players' heads too, on its Minecraft server page, and
+// Twitch's player in the video editor, to pick a part of a past stream.
+const TWITCH_PLAYER = 'https://player.twitch.tv';
+const DASHBOARD_CSP = contentSecurityPolicy({
+  images: [MINECRAFT_HEADS],
+  frames: ["'self'", TWITCH_PLAYER],
+});
 
 // A linked player's head on /rewards/me. Every page of the site that can lead
 // there by clicking has it too, because clicking through keeps the policy of the
@@ -104,7 +109,7 @@ const MINECRAFT_CSP = contentSecurityPolicy({ images: [MINECRAFT_HEADS], frames:
 // only adds to the default policy, and is never part of a production build.
 const DEV_PREVIEW_CSP = contentSecurityPolicy({
   images: ['https://clips-media-assets2.twitch.tv', MINECRAFT_HEADS],
-  frames: [MINECRAFT_MAP],
+  frames: [MINECRAFT_MAP, TWITCH_PLAYER],
 });
 const DEV_PREVIEW_HEADERS =
   process.env.NODE_ENV === 'development'

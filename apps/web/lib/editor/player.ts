@@ -201,6 +201,28 @@ export class Player {
     if (!this.state.playing) this.still();
   }
 
+  /** A small JPEG of what is showing; null when that is nothing much, or isn't there yet. */
+  async picture(): Promise<Blob | null> {
+    const at = Math.min(this.at, docEnd(this.doc) - 1);
+    const shows = this.doc.clips.some(
+      (clip) => clip.line === 'video' && clip.start <= at && at < endOf(clip),
+    );
+    if (!shows || this.stillBusy || this.state.waiting || this.state.missing) return null;
+    const small = document.createElement('canvas');
+    const scale = 320 / Math.max(this.canvas.width, this.canvas.height);
+    small.width = Math.round(this.canvas.width * scale);
+    small.height = Math.round(this.canvas.height * scale);
+    const ctx = small.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(this.canvas, 0, 0, small.width, small.height);
+    // A video that fades in is black at its start: that says nothing about it.
+    const { data } = ctx.getImageData(0, 0, small.width, small.height);
+    let light = 0;
+    for (let i = 0; i < data.length; i += 4) light += data[i]! + data[i + 1]! + data[i + 2]!;
+    if (light / (data.length / 4) < 3 * 10) return null;
+    return new Promise((resolve) => small.toBlob(resolve, 'image/jpeg', 0.8));
+  }
+
   setVolume(volume: number): void {
     this.volume = volume;
     if (this.audio) this.volumeNode?.gain.setTargetAtTime(volume, this.audio.currentTime, 0.01);

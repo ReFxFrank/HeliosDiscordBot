@@ -156,9 +156,10 @@ function PublicFooter({ site, links }: { site: PondSite; links: PondNavLink[] })
               : `Powered by ${BRAND.name}.`}
           </span>
           {site.dashboardHref && (
-            <Link href={site.dashboardHref} prefetch={false} rel="nofollow">
+            // A plain link: the dashboard needs its own page policy (next.config.ts).
+            <a href={site.dashboardHref} rel="nofollow">
               Streamer dashboard
-            </Link>
+            </a>
           )}
         </div>
       </div>

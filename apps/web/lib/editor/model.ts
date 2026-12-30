@@ -133,6 +133,63 @@ export interface Asset {
   /** `parts`: the original stays on the PC, only the pieces in use are saved. */
   stored: 'whole' | 'parts';
   files: Stored[];
+  /** The past stream it came from. */
+  vod: VodLink | null;
+}
+
+/** A past stream on Twitch. */
+export interface Vod {
+  id: string;
+  title: string;
+  /** When it was streamed. */
+  at: string;
+  seconds: number;
+  thumb: string | null;
+}
+
+/** What is kept of a past stream, for when Twitch has deleted it. */
+export interface VodLink {
+  id: string;
+  title: string;
+  at: string;
+  /** Where in the stream it begins, in seconds; null for the whole stream. */
+  from: number | null;
+}
+
+/** How long a clip on Twitch can be, in seconds. */
+export const CLIP_MIN = 5;
+export const CLIP_MAX = 60;
+export const CLIP_TITLE_MAX = 100;
+
+/** The editor's side of the Twitch connection. */
+export interface Twitch {
+  /**
+   * on: connected. off: disconnected in the editor only. none: the channel
+   * was never connected. lost: Twitch doesn't take the connection any more.
+   * setup: the dashboard has no channel, or no Twitch app, to connect.
+   */
+  state: 'on' | 'off' | 'none' | 'lost' | 'setup';
+  name: string | null;
+  /** The channel's name in addresses. */
+  login: string | null;
+  /** Whether it was allowed to make and download clips. */
+  clips: boolean;
+}
+
+/** A part of a past stream on its way in. */
+export interface ClipImport {
+  id: string;
+  vod: VodLink;
+  length: number;
+  title: string;
+  state: 'asking' | 'waiting' | 'saving' | 'done' | 'failed';
+  /** While saving: how much is here, 0 to 1. */
+  done: number;
+  message: string | null;
+  /** The clip on Twitch, once there is one. */
+  clip: string | null;
+  /** When it is done. */
+  asset: Asset | null;
 }
 
 export const WHOLE = -1;
@@ -152,12 +209,19 @@ export interface ProjectRow {
   id: string;
   name: string;
   updatedAt: string;
+  exportedAt: string | null;
+  /** The address of a small picture of it. */
+  picture: string | null;
 }
 
 /** Everything the editor needs when it opens. */
 export interface Library {
   projects: ProjectRow[];
   assets: Asset[];
+  /** Past streams that projects have pieces of. */
+  edited: string[];
+  /** Parts of past streams that are still coming in, or didn't. */
+  imports: ClipImport[];
   /** Bytes the editor's files take, and how many they may. */
   used: number;
   limit: number;

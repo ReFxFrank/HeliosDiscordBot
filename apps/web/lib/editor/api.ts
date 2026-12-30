@@ -3,20 +3,30 @@ import {
   WHOLE,
   WHOLE_MAX_BYTES,
   type Asset,
+  type ClipImport,
   type Doc,
   type Kind,
   type Library,
   type Meta,
   type Project,
+  type ProjectRow,
+  type Twitch,
+  type Vod,
+  type VodLink,
 } from './model';
 
 /** What the editor asks of the server. */
 export interface EditorApi {
   library(): Promise<Library>;
-  createProject(project: { id: string; name: string; doc: Doc }): Promise<Project>;
+  /** `from`: the project it is a copy of. */
+  createProject(project: { id: string; name: string; doc: Doc; from?: string }): Promise<Project>;
   openProject(id: string): Promise<Project>;
   saveProject(id: string, change: { rev: number; name?: string; doc?: Doc }): Promise<Project>;
   deleteProject(id: string): Promise<void>;
+  /** Notes that a video was made of it. */
+  exported(id: string): Promise<ProjectRow>;
+  /** Keeps a small picture of it for the list. */
+  setPicture(id: string, picture: Blob): Promise<ProjectRow>;
   addAsset(asset: {
     id: string;
     kind: Kind;
@@ -26,11 +36,29 @@ export interface EditorApi {
   }): Promise<Asset>;
   addPart(asset: string, part: { cell: number; from: number; size: number }): Promise<Asset>;
   deleteAsset(id: string, sure: boolean): Promise<void>;
+  /** Notes which past stream a file is the recording of. */
+  linkAsset(id: string, vod: VodLink): Promise<Asset>;
   /** Sends the next bytes of a file; gives back how many the server has. */
   send(file: string, at: number, data: Blob, signal: AbortSignal): Promise<number>;
   url(file: string): string;
   /** Whether the channel is live right now. */
   live(): Promise<boolean>;
+  /** Where Twitch asks to approve the connection; it comes back to the editor. */
+  connectUrl: string;
+  twitch(): Promise<Twitch>;
+  setTwitch(on: boolean): Promise<Twitch>;
+  vods(after: string | null): Promise<{ vods: Vod[]; next: string | null }>;
+  /** Makes a public clip on the channel. The same id never makes a second one. */
+  startImport(part: {
+    id: string;
+    vod: string;
+    from: number;
+    length: number;
+    title: string;
+  }): Promise<ClipImport>;
+  getImport(id: string): Promise<ClipImport>;
+  retryImport(id: string): Promise<ClipImport>;
+  dropImport(id: string): Promise<void>;
 }
 
 /** The server said no. Status 0: it couldn't be reached. */
@@ -83,9 +111,12 @@ export function httpApi(guildId: string): EditorApi {
     openProject: (id) => ask('GET', `/projects/${id}`),
     saveProject: (id, change) => ask('PUT', `/projects/${id}`, json(change)),
     deleteProject: (id) => ask('DELETE', `/projects/${id}`),
+    exported: (id) => ask('POST', `/projects/${id}/exported`),
+    setPicture: (id, picture) => ask('PUT', `/projects/${id}/picture`, { body: picture }),
     addAsset: (asset) => ask('POST', '/assets', json(asset)),
     addPart: (asset, part) => ask('POST', `/assets/${asset}`, json(part)),
     deleteAsset: (id, sure) => ask('DELETE', `/assets/${id}${sure ? '?sure=1' : ''}`),
+    linkAsset: (id, vod) => ask('PUT', `/assets/${id}`, json({ vod })),
     send: async (file, at, data, signal) => {
       const path = `/files/${file}?at=${at}&size=${data.size}`;
       const type = { 'Content-Type': 'application/octet-stream' };
@@ -101,11 +132,45 @@ export function httpApi(guildId: string): EditorApi {
       const res = await fetch(`/api/servers/${guildId}/status`, { cache: 'no-store' });
       return res.ok && ((await res.json()) as { live?: boolean }).live === true;
     },
+    connectUrl: `/api/twitch/connect?guild=${guildId}&role=broadcaster&from=editor`,
+    twitch: () => ask('GET', '/twitch'),
+    setTwitch: (on) => ask('PUT', '/twitch', json({ on })),
+    vods: (after) =>
+      ask('GET', `/twitch/vods${after ? `?after=${encodeURIComponent(after)}` : ''}`),
+    startImport: (part) => ask('POST', '/twitch/imports', json(part)),
+    getImport: (id) => ask('GET', `/twitch/imports/${id}`),
+    retryImport: (id) => ask('POST', `/twitch/imports/${id}`),
+    dropImport: (id) => ask('DELETE', `/twitch/imports/${id}`),
   };
 }
 
+/** Made-up past streams, for the design preview. */
+const madeUp = (n: number): Vod => ({
+  id: String(2_000_000_000 - n),
+  title: ['Spooky swamp night, come hang', 'Minecraft Monday with chat', 'Cozy farm and yapping'][
+    n % 3
+  ]!,
+  at: new Date(Date.UTC(2026, 11, 28, 20) - n * 2 * 86_400_000).toISOString(),
+  seconds: 7200 + ((n * 2711) % 9000),
+  thumb: null,
+});
+const MADE_UP = 70;
+
 /** Keeps everything in this tab only: for the design preview and the tests. */
 export function memoryApi(): EditorApi {
+  const cards = new Map<string, { exportedAt: string | null; picture: string | null }>();
+  let twitch: Twitch = { state: 'on', name: 'Sample', login: 'sample', clips: true };
+  const row = ({ id, name, updatedAt }: Project): ProjectRow => ({
+    id,
+    name,
+    updatedAt,
+    ...(cards.get(id) ?? { exportedAt: null, picture: null }),
+  });
+  const card = (id: string, change: Partial<Pick<ProjectRow, 'exportedAt' | 'picture'>>) => {
+    const { exportedAt, picture } = row(project(id));
+    cards.set(id, { exportedAt, picture, ...change });
+    return row(project(id));
+  };
   const projects = new Map<string, Project>();
   const assets = new Map<string, Asset>();
   const gone = () => new ApiError(404, 'That isn’t here any more.');
@@ -127,15 +192,20 @@ export function memoryApi(): EditorApi {
       answer(work(...args));
   return {
     library: run(() => ({
-      projects: [...projects.values()].reverse(),
+      projects: [...projects.values()].reverse().map(row),
       assets: [...assets.values()].reverse(),
+      edited: [...projects.values()].flatMap((p) =>
+        p.doc.clips.flatMap((clip) => assets.get(clip.asset)?.vod?.id ?? []),
+      ),
+      imports: [],
       used: [...assets.values()].flatMap((a) => a.files).reduce((sum, f) => sum + f.size, 0),
       limit: 25 * 1024 ** 3,
     })),
-    createProject: run((made) => {
-      const row = { ...made, rev: 1, updatedAt: new Date().toISOString() };
-      projects.set(made.id, row);
-      return row;
+    createProject: run(({ from, ...made }) => {
+      const now = { ...made, rev: 1, updatedAt: new Date().toISOString() };
+      projects.set(made.id, now);
+      if (from) card(made.id, { picture: cards.get(from)?.picture ?? null });
+      return now;
     }),
     openProject: run(project),
     saveProject: run((id, { rev, ...change }) => {
@@ -147,10 +217,17 @@ export function memoryApi(): EditorApi {
       return now;
     }),
     deleteProject: run((id) => void projects.delete(id)),
+    exported: run((id) => card(id, { exportedAt: new Date().toISOString() })),
+    setPicture: async (id, picture) => {
+      const bytes = new Uint8Array(await picture.arrayBuffer());
+      const text = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+      return answer(card(id, { picture: `data:image/jpeg;base64,${btoa(text)}` }));
+    },
     addAsset: run((made) => {
       const whole = made.size <= WHOLE_MAX_BYTES;
       const row: Asset = {
         ...made,
+        vod: null,
         stored: whole ? 'whole' : 'parts',
         files: whole ? [{ id: newId(), cell: WHOLE, from: 0, size: made.size, received: 0 }] : [],
       };
@@ -170,6 +247,7 @@ export function memoryApi(): EditorApi {
         throw new ApiError(409, 'A project uses this file.', { projects: uses });
       assets.delete(id);
     }),
+    linkAsset: run((id, vod) => Object.assign(asset(id), { vod })),
     send: run((id, at, data) => {
       const file = [...assets.values()].flatMap((a) => a.files).find((f) => f.id === id);
       if (!file) throw gone();
@@ -179,5 +257,21 @@ export function memoryApi(): EditorApi {
     }),
     url: (file) => file,
     live: () => Promise.resolve(false),
+    connectUrl: '#',
+    twitch: run(() => twitch),
+    setTwitch: run((on) => (twitch = { ...twitch, state: on ? 'on' : 'off' })),
+    vods: run((after) => {
+      const at = Number(after ?? 0);
+      const count = Math.min(30, MADE_UP - at);
+      return {
+        vods: Array.from({ length: count }, (_, i) => madeUp(at + i)),
+        next: at + count < MADE_UP ? String(at + count) : null,
+      };
+    }),
+    startImport: () =>
+      Promise.reject(new ApiError(400, 'This is a preview, so nothing is asked of Twitch.')),
+    getImport: () => Promise.reject(gone()),
+    retryImport: () => Promise.reject(gone()),
+    dropImport: () => Promise.resolve(),
   };
 }

@@ -1,11 +1,5 @@
 /** Made-up content for the screens, until the real parts are built. */
 
-export const SAMPLE_VODS = [
-  { title: 'Spooky swamp night, come hang', when: 'Dec 28', length: '4:12:08' },
-  { title: 'Minecraft Monday with chat', when: 'Dec 28', length: '3:40:51' },
-  { title: 'Cozy farm and yapping', when: 'Dec 26', length: '2:58:17' },
-];
-
 /** An area of a layout, in percent of the picture. */
 export interface Area {
   of: 'game' | 'cam';

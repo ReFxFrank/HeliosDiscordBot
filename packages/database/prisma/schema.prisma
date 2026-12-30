@@ -173,6 +173,8 @@ model Guild {
   overlayLinks            OverlayLink[]
   editorProjects          EditorProject[]
   editorAssets            EditorAsset[]
+  editorImports           EditorImport[]
+  editorSettings          EditorSettings?
 
   @@index([ownerId])
 }
@@ -1413,8 +1415,21 @@ model EditorProject {
 
   guild Guild                @relation(fields: [guildId], references: [id], onDelete: Cascade)
   uses  EditorProjectAsset[]
+  card  EditorProjectCard?
 
   @@index([guildId, updatedAt])
+}
+
+/// What the list shows of a project. Apart from it, because a new picture or an
+/// export isn't an edit: the project's updatedAt stays as it is.
+model EditorProjectCard {
+  projectId  String    @id
+  /// A small JPEG of the video.
+  picture    Bytes?
+  pictureAt  DateTime?
+  exportedAt DateTime?
+
+  project EditorProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
 }
 
 /// A video, sound or picture brought into the video editor. Never changed.
@@ -1430,6 +1445,12 @@ model EditorAsset {
   meta      Json
   /// whole: saved here as it is. parts: too big, so only the pieces in use are.
   stored    String
+  /// The past stream on Twitch it came from. Kept here, because Twitch deletes those.
+  vodId     String?
+  vodTitle  String?
+  vodAt     DateTime?
+  /// Where in that stream it begins, in seconds; null for the whole stream.
+  vodFrom   Float?
   createdBy String
   createdAt DateTime @default(now())
 
@@ -1438,6 +1459,44 @@ model EditorAsset {
   uses  EditorProjectAsset[]
 
   @@index([guildId, createdAt])
+  @@index([guildId, vodId])
+}
+
+/// A part of a past stream on its way in: Twitch makes a clip of it, which is
+/// then saved here. Kept, so a restart goes on with the clip that was made.
+model EditorImport {
+  id        String   @id
+  guildId   String
+  vodId     String
+  vodTitle  String
+  vodAt     DateTime
+  /// Where the part begins in the stream, and how long it is, in seconds.
+  from      Int
+  length    Int
+  title     String
+  /// asking: Twitch was asked for the clip. waiting: Twitch is making it.
+  /// saving: it is being saved here. done, or failed with `message`.
+  state     String
+  clipId    String?
+  message   String?
+  assetId   String?
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, createdAt])
+}
+
+/// The video editor's own settings for a server.
+model EditorSettings {
+  guildId   String  @id
+  /// Disconnected in the editor. The channel's Twitch connection itself stays,
+  /// because alerts and rewards run on it.
+  twitchOff Boolean @default(false)
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
 }
 
 /// A file in the editor's private folder, named by its id: a whole asset, or a

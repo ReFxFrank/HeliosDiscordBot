@@ -21,8 +21,10 @@ import {
   TWITCH_OAUTH_COOKIE,
   dashboardBase,
   twitchRedirectUri,
+  twitchReturnPath,
 } from '../../../../lib/twitch-oauth';
 import { dashboardHref } from '../../../../lib/dashboard-paths';
+import { setEditorTwitch } from '../../../../lib/editor/server/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +38,7 @@ function sameState(a: string, b: string): boolean {
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const jar = await cookies();
-  const [expected = '', rawGuildId = '', rawRole = 'bot'] = (
+  const [expected = '', rawGuildId = '', rawRole = 'bot', from] = (
     jar.get(TWITCH_OAUTH_COOKIE)?.value ?? ''
   ).split('.');
   // The cookie is ours, but its value can be edited in the browser: only a
@@ -46,7 +48,9 @@ export async function GET(request: Request): Promise<Response> {
   const base = dashboardBase(request);
   const back = (result: string) => {
     const response = NextResponse.redirect(
-      guildId ? `${base}${dashboardHref(guildId, `/twitch?twitch=${role}-${result}`)}` : `${base}/`,
+      guildId
+        ? `${base}${dashboardHref(guildId, `${twitchReturnPath(from)}?twitch=${role}-${result}`)}`
+        : `${base}/`,
     );
     response.cookies.set(TWITCH_OAUTH_COOKIE, '', { path: '/api/twitch', maxAge: 0 });
     return response;
@@ -128,6 +132,8 @@ export async function GET(request: Request): Promise<Response> {
       return true;
     });
     if (!saved) return back('taken');
+    // Connected from the editor: that is where it is wanted.
+    if (from === 'editor') await setEditorTwitch(guildId, true).catch(() => undefined);
   } else {
     // The bot's own account is instance-wide, never bound to one server.
     await saveTwitchAccount(prisma, { ...account, guildId: null });

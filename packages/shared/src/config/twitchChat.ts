@@ -3673,6 +3673,13 @@ export const TWITCH_BROADCASTER_VIEWER_SITE_SCOPES = ['moderation:read', 'channe
  */
 export const TWITCH_BROADCASTER_GOAL_SCOPES = ['channel:read:goals'] as const;
 
+/**
+ * Broadcaster scope for the video editor: making a clip from a past stream and
+ * downloading it. Asked for on connect but not required: without it the
+ * editor's Videos tab asks to connect once more.
+ */
+export const TWITCH_BROADCASTER_CLIP_SCOPES = ['channel:manage:clips'] as const;
+
 /** Readable problems for the dashboard (the schema covers the rest). */
 export function twitchChatConfigProblems(config: unknown): string[] {
   const parsed = twitchChatConfigSchema.safeParse(config);

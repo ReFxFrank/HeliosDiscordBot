@@ -28,8 +28,13 @@ const STUCK = 24;
 
 const lockOf = (name: string) => `video-export:${name}`;
 
-/** Clears away finished videos no open tab needs any more. They were downloaded long ago. */
-async function sweep(): Promise<void> {
+/**
+ * Clears away finished videos no open tab needs any more. They were downloaded long ago.
+ * The browser lets go of the file of an export that was called off a moment later: `tries` is
+ * how often to look again for it.
+ */
+async function sweep(tries = 0): Promise<void> {
+  let kept = false;
   try {
     const root = await navigator.storage.getDirectory();
     const folder = await root.getDirectoryHandle(EXPORTS);
@@ -39,12 +44,13 @@ async function sweep(): Promise<void> {
     }
     for (const name of names) {
       await navigator.locks.request(lockOf(name), { ifAvailable: true }, async (lock) => {
-        if (lock) await folder.removeEntry(name).catch(() => undefined);
+        if (lock) await folder.removeEntry(name).catch(() => (kept = true));
       });
     }
   } catch {
     // There are none, or this browser has no such storage.
   }
+  if (kept && tries > 0) setTimeout(() => void sweep(tries - 1), 500);
 }
 
 /** Says this tab needs a file; call what it gives back once it doesn't. */
@@ -172,7 +178,7 @@ export class Exporter {
     this.release?.();
     this.release = null;
     if (this.state) this.set({ ...this.state, phase: 'failed', left: null, message });
-    void sweep();
+    void sweep(20);
   }
 
   cancel(): void {
@@ -181,7 +187,7 @@ export class Exporter {
     this.release?.();
     this.release = null;
     this.set(null);
-    void sweep();
+    void sweep(20);
   }
 
   /** Puts away the last one: what it said, and its file. */

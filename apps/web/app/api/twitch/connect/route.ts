@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import {
   TWITCH_BOT_SCOPES,
+  TWITCH_BROADCASTER_CLIP_SCOPES,
   TWITCH_BROADCASTER_GOAL_SCOPES,
   TWITCH_BROADCASTER_OPTIONAL_SCOPES,
   TWITCH_BROADCASTER_SCOPES,
@@ -17,6 +18,7 @@ import {
   dashboardBase,
   twitchConfigured,
   twitchRedirectUri,
+  twitchReturnPath,
 } from '../../../../lib/twitch-oauth';
 import { dashboardHref } from '../../../../lib/dashboard-paths';
 
@@ -26,12 +28,14 @@ export const dynamic = 'force-dynamic';
  * Start connecting a Twitch account: the bot's own account (`role=bot`) or
  * the streamer's (`role=broadcaster`, for sub/bits/hype alerts and
  * !settitle). `force_verify` makes Twitch show which account is signing in.
+ * `from=editor`: come back to the video editor instead of the Twitch page.
  */
 export async function GET(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const guildId = params.get('guild') ?? '';
   const role = params.get('role') === 'broadcaster' ? 'broadcaster' : 'bot';
-  const back = `${dashboardBase(request)}${dashboardHref(guildId, '/twitch')}`;
+  const from = role === 'broadcaster' && params.get('from') === 'editor' ? 'editor' : '';
+  const back = `${dashboardBase(request)}${dashboardHref(guildId, twitchReturnPath(from))}`;
   if (!/^\d{17,20}$/.test(guildId)) return new Response('Missing server', { status: 400 });
   try {
     const session = await requireSession();
@@ -60,6 +64,7 @@ export async function GET(request: Request): Promise<Response> {
           ...TWITCH_BROADCASTER_OPTIONAL_SCOPES,
           ...TWITCH_BROADCASTER_VIEWER_SITE_SCOPES,
           ...TWITCH_BROADCASTER_GOAL_SCOPES,
+          ...TWITCH_BROADCASTER_CLIP_SCOPES,
         ]
     ).join(' '),
     state,
@@ -67,7 +72,7 @@ export async function GET(request: Request): Promise<Response> {
   }).toString();
 
   const response = NextResponse.redirect(authorize.toString());
-  response.cookies.set(TWITCH_OAUTH_COOKIE, `${state}.${guildId}.${role}`, {
+  response.cookies.set(TWITCH_OAUTH_COOKIE, `${state}.${guildId}.${role}.${from}`, {
     httpOnly: true,
     secure: dashboardBase(request).startsWith('https://'),
     sameSite: 'lax',

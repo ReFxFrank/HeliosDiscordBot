@@ -19,7 +19,9 @@ import {
   type Library,
   type Meta,
   type Project,
+  type ProjectRow,
   type Stored,
+  type VodLink,
 } from '../model';
 import { SNIFF_BYTES, sniffMedia } from '../sniff';
 import { EditorError, notFound } from './access';
@@ -27,7 +29,7 @@ import { assertDiskSpace, maxBytes, readStart, removeFile, strays, writeAt } fro
 
 /** The editor's projects and files in the database. Everything is asked for by server too. */
 
-const text = (max: number) =>
+export const text = (max: number) =>
   z
     .string()
     // Line breaks and other control characters have no place in a name.
@@ -39,7 +41,7 @@ const text = (max: number) =>
     )
     .refine((s) => s.length > 0);
 
-function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): T {
+export function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new EditorError(400, 'That couldn’t be read.');
   return result.data;
@@ -56,7 +58,7 @@ const asStored = (row: FileRow): Stored => ({
   received: Number(row.received),
 });
 
-const asAsset = (row: AssetRow): Asset => ({
+export const asAsset = (row: AssetRow): Asset => ({
   id: row.id,
   kind: row.kind as Kind,
   name: row.name,
@@ -64,6 +66,14 @@ const asAsset = (row: AssetRow): Asset => ({
   meta: row.meta as Meta,
   stored: row.stored as Asset['stored'],
   files: row.files.map(asStored).sort((a, b) => a.cell - b.cell),
+  vod: row.vodId
+    ? {
+        id: row.vodId,
+        title: row.vodTitle ?? '',
+        at: (row.vodAt ?? row.createdAt).toISOString(),
+        from: row.vodFrom,
+      }
+    : null,
 });
 
 const asProject = (row: Prisma.EditorProjectGetPayload<object>): Project => ({
@@ -74,18 +84,36 @@ const asProject = (row: Prisma.EditorProjectGetPayload<object>): Project => ({
   updatedAt: row.updatedAt.toISOString(),
 });
 
+const cardSelect = { select: { pictureAt: true, exportedAt: true } } as const;
+const asRow = (row: {
+  id: string;
+  guildId: string;
+  name: string;
+  updatedAt: Date;
+  card: { pictureAt: Date | null; exportedAt: Date | null } | null;
+}): ProjectRow => ({
+  id: row.id,
+  name: row.name,
+  updatedAt: row.updatedAt.toISOString(),
+  exportedAt: row.card?.exportedAt?.toISOString() ?? null,
+  // A new picture has a new address, so the browser can keep each for good.
+  picture: row.card?.pictureAt
+    ? `/api/servers/${row.guildId}/editor/projects/${row.id}/picture?v=${row.card.pictureAt.getTime()}`
+    : null,
+});
+
 /** What the files take, counting ones still on their way at their full size. */
 async function usedBytes(db: Prisma.TransactionClient = prisma): Promise<number> {
   const sum = await db.editorFile.aggregate({ _sum: { size: true } });
   return Number(sum._sum.size ?? 0);
 }
 
-export async function library(guildId: string): Promise<Library> {
+export async function library(guildId: string): Promise<Omit<Library, 'imports'>> {
   void sweep();
-  const [projects, assets, used] = await Promise.all([
+  const [projects, assets, used, edited] = await Promise.all([
     prisma.editorProject.findMany({
       where: { guildId },
-      select: { id: true, name: true, updatedAt: true },
+      select: { id: true, guildId: true, name: true, updatedAt: true, card: cardSelect },
       orderBy: { updatedAt: 'desc' },
       take: 500,
     }),
@@ -96,10 +124,16 @@ export async function library(guildId: string): Promise<Library> {
       take: 2000,
     }),
     usedBytes(),
+    prisma.editorAsset.findMany({
+      where: { guildId, vodId: { not: null }, uses: { some: {} } },
+      select: { vodId: true },
+      distinct: ['vodId'],
+    }),
   ]);
   return {
-    projects: projects.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })),
+    projects: projects.map(asRow),
     assets: assets.map(asAsset),
+    edited: edited.flatMap((row) => row.vodId ?? []),
     used,
     limit: maxBytes(),
   };
@@ -128,7 +162,13 @@ async function sweep(): Promise<void> {
 
 // The browser picks the id, so asking again after a lost answer can't make a second one.
 const createSchema = z
-  .object({ id: idSchema, name: text(PROJECT_NAME_MAX), doc: docSchema })
+  .object({
+    id: idSchema,
+    name: text(PROJECT_NAME_MAX),
+    doc: docSchema,
+    /** The project it is a copy of. */
+    from: idSchema.optional(),
+  })
   .strict();
 const saveSchema = z
   .object({
@@ -163,7 +203,7 @@ export async function createProject(
   userId: string,
   body: unknown,
 ): Promise<Project> {
-  const { id, name, doc } = parse(createSchema, body);
+  const { id, name, doc, from } = parse(createSchema, body);
   await ensureGuildRow(guildId);
   const had = await prisma.editorProject.findUnique({ where: { id } });
   if (had?.guildId === guildId) return asProject(had);
@@ -172,8 +212,58 @@ export async function createProject(
       data: { id, guildId, name, doc, createdBy: userId },
     });
     await noteUses(db, guildId, row.id, doc);
+    const card =
+      from &&
+      (await db.editorProjectCard.findFirst({
+        where: { projectId: from, project: { guildId } },
+        select: { picture: true, pictureAt: true },
+      }));
+    if (card) await db.editorProjectCard.create({ data: { ...card, projectId: row.id } });
     return asProject(row);
   });
+}
+
+async function setCard(
+  guildId: string,
+  projectId: string,
+  data: { picture: Uint8Array<ArrayBuffer>; pictureAt: Date } | { exportedAt: Date },
+): Promise<ProjectRow> {
+  const where = { id: projectId, guildId };
+  if (!(await prisma.editorProject.count({ where }))) {
+    throw notFound('That project isn’t here any more.');
+  }
+  await prisma.editorProjectCard.upsert({
+    where: { projectId },
+    create: { projectId, ...data },
+    update: data,
+  });
+  const row = await prisma.editorProject.findFirst({ where, include: { card: cardSelect } });
+  if (!row) throw notFound('That project isn’t here any more.');
+  return asRow(row);
+}
+
+export const noteExported = (guildId: string, id: string): Promise<ProjectRow> =>
+  setCard(guildId, id, { exportedAt: new Date() });
+
+/** Keeps a small picture of the project, for the list. */
+export async function setPicture(
+  guildId: string,
+  id: string,
+  picture: Uint8Array<ArrayBuffer>,
+): Promise<ProjectRow> {
+  if (sniffMedia(picture)?.type !== 'image/jpeg') {
+    throw new EditorError(415, 'That isn’t a picture the editor can use.');
+  }
+  return setCard(guildId, id, { picture, pictureAt: new Date() });
+}
+
+export async function getPicture(guildId: string, id: string): Promise<Uint8Array<ArrayBuffer>> {
+  const card = await prisma.editorProjectCard.findFirst({
+    where: { projectId: id, project: { guildId } },
+    select: { picture: true },
+  });
+  if (!card?.picture) throw notFound();
+  return card.picture;
 }
 
 export async function getProject(guildId: string, id: string): Promise<Project> {
@@ -240,21 +330,53 @@ const partSchema = z
 
 const readable = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
+const vodSchema = z
+  .object({
+    vod: z
+      .object({
+        id: z.string().regex(/^\d{1,20}$/),
+        title: text(300),
+        at: z.string().datetime(),
+        from: z.null(),
+      })
+      .strict(),
+  })
+  .strict();
+
+/** Notes that a file is the recording of a past stream. */
+export async function linkAsset(guildId: string, id: string, body: unknown): Promise<Asset> {
+  const { vod } = parse(vodSchema, body);
+  await prisma.editorAsset.updateMany({ where: { id, guildId }, data: vodData(vod) });
+  return asAsset(await assetOf(guildId, id));
+}
+
+export const vodData = (vod: VodLink) => ({
+  vodId: vod.id,
+  vodTitle: vod.title,
+  vodAt: new Date(vod.at),
+  vodFrom: vod.from,
+});
+
+/** Refuses when there is no room for this much more. */
+export async function assertRoom(bytes: number, db?: Prisma.TransactionClient): Promise<void> {
+  const used = await usedBytes(db);
+  if (used + bytes > maxBytes()) {
+    throw new EditorError(
+      507,
+      `There is no room for this file: ${readable(used)} of ${readable(maxBytes())} is in use. Delete files you no longer need and try again.`,
+    );
+  }
+}
+
 /** Makes room for a file. One at a time, so two together can't both take the last of it. */
-async function reserve(
+export async function reserve(
   bytes: number,
   make: (db: Prisma.TransactionClient) => Promise<AssetRow>,
 ): Promise<Asset> {
   await assertDiskSpace(bytes);
   return prisma.$transaction(async (db) => {
     await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('editor-files'))`;
-    const used = await usedBytes(db);
-    if (used + bytes > maxBytes()) {
-      throw new EditorError(
-        507,
-        `There is no room for this file: ${readable(used)} of ${readable(maxBytes())} is in use. Delete files you no longer need and try again.`,
-      );
-    }
+    await assertRoom(bytes, db);
     return asAsset(await make(db));
   });
 }
