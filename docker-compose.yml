@@ -198,6 +198,10 @@ services:
       AUTH_URL: ${AUTH_URL:-http://localhost:3000}
       # Piper voice engine, for the dashboard's voice preview (offline is fine).
       TTS_URL: ${TTS_URL:-http://tts:5000}
+      # The video editor's private files (limits: EDITOR_MAX_GB, EDITOR_MIN_FREE_GB).
+      EDITOR_FILES_DIR: /data/editor
+    volumes:
+      - editor-files:/data/editor
     ports:
       - '${WEB_PORT:-3000}:3000'
     # Runs as the unprivileged `node` user on port 3000: no capability needed.
@@ -230,3 +234,4 @@ volumes:
   postgres-data:
   postgres-backups:
   redis-data:
+  editor-files:

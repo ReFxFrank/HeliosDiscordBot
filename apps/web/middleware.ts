@@ -136,7 +136,11 @@ export const config = {
   // Uploads (/api/servers/<id>/media) stay out too: Next copies the body of
   // every request it runs middleware for, and doesn't wait for the copy, so a
   // file still arriving reached the upload route without its first part.
+  // The video editor's routes (/api/servers/<id>/editor) take files too, and
+  // check the sign-in by themselves.
   // The Minecraft agent's endpoint (/api/mc-agent) stays out for the same
   // reason; its route turns the old addresses away by itself.
-  matcher: ['/((?!_next/|api/servers/[^/]+/media$|api/mc-agent/|.*\\..*).*)'],
+  matcher: [
+    '/((?!_next/|api/servers/[^/]+/media$|api/servers/[^/]+/editor(?:/|$)|api/mc-agent/|.*\\..*).*)',
+  ],
 };

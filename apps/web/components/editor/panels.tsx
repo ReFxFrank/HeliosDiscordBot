@@ -1,44 +1,54 @@
+'use client';
+
 import type { CSSProperties, ReactNode } from 'react';
 import {
   Crosshair,
   EllipsisVertical,
   Download,
+  FilePlus2,
   FolderPlus,
   Vibrate,
-  Play,
   Plus,
   ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
-import { Art } from '../pond/art';
 import { BrandIcon } from '../pond/brand-icon';
-import {
-  SAMPLE_AUDIOS,
-  SAMPLE_COLLECTIONS,
-  SAMPLE_ELEMENTS,
-  SAMPLE_LAYOUTS,
-  SAMPLE_PROJECTS,
-  SAMPLE_VODS,
-  type SampleLayout,
-} from './sample';
+import { ACCEPT, pickFiles } from '../../lib/editor/handles';
+import type { Kind } from '../../lib/editor/model';
+import { setShape } from '../../lib/editor/ops';
+import { Files, Projects, Room } from './files';
+import { SAMPLE_LAYOUTS, SAMPLE_VODS, type SampleLayout } from './sample';
 import type { EditorTabId } from './tabs';
+import { useEditor } from './use-editor';
 
-/** What each tab's panel holds. Phase 1: examples, with every control switched off. */
+/** What each tab's panel holds. What isn't built yet shows examples, switched off. */
 
 function SoonButton({
   icon: Icon,
   children,
   go,
+  says,
 }: {
   icon?: LucideIcon;
   children: ReactNode;
   go?: boolean;
+  /** Says so on the button, where nothing around it does. */
+  says?: boolean;
 }) {
   return (
     <button type="button" className={`n-btn n-btn-sm ${go ? 'n-btn-go' : ''}`} disabled>
       {Icon && <Icon aria-hidden className="i" size={16} />}
-      {children}
-      <span className="sr">, coming soon</span>
+      {says ? (
+        <span className="ed-says">
+          {children}
+          <small>(coming soon)</small>
+        </span>
+      ) : (
+        <>
+          {children}
+          <span className="sr">, coming soon</span>
+        </>
+      )}
     </button>
   );
 }
@@ -57,33 +67,60 @@ function More({ name }: { name: string }) {
   );
 }
 
+function ImportButton({ kind, children }: { kind: Kind; children: ReactNode }) {
+  const { session } = useEditor();
+  return (
+    <button
+      type="button"
+      className="n-btn n-btn-sm"
+      onClick={() =>
+        void pickFiles(ACCEPT[kind]).then((files) =>
+          // A video is there to be edited; sounds and stickers are kept for when they're needed.
+          session.import(files, kind === 'video' ? { line: null, at: null } : null),
+        )
+      }
+    >
+      <Plus aria-hidden className="i" size={16} />
+      {children}
+    </button>
+  );
+}
+
+const EXAMPLES: readonly EditorTabId[] = ['vfx', 'captions', 'quality', 'export'];
+
 /** The part of a panel that stays put over the scrolling part. */
 export function PanelTop({ id }: { id: EditorTabId }) {
-  const saved = id === 'layout' || id === 'elements' || id === 'audios' || id === 'vfx';
   return (
     <>
-      <p className="ed-soon">
-        <span className="n-badge">Coming soon</span>
-        These are examples.
-      </p>
+      {EXAMPLES.includes(id) && <Soon />}
       {id === 'videos' && (
         <div className="ed-row">
-          <button type="button" className="n-btn n-btn-sm" disabled>
-            <BrandIcon n="twitch" size={15} />
-            Connect Twitch
-            <span className="sr">, coming soon</span>
-          </button>
-          <SoonButton icon={Plus}>Import a video</SoonButton>
+          <ImportButton kind="video">Import a video</ImportButton>
         </div>
       )}
-      {saved && (
+      {(id === 'elements' || id === 'audios') && (
+        <div className="ed-row">
+          <ImportButton kind={id === 'elements' ? 'image' : 'audio'}>Import</ImportButton>
+          <SoonButton says icon={FolderPlus}>
+            Create collection
+          </SoonButton>
+        </div>
+      )}
+      {id === 'vfx' && (
         <div className="ed-row">
           <SoonButton icon={FolderPlus}>Create collection</SoonButton>
-          {id === 'layout' && <SoonButton icon={Plus}>Create a layout</SoonButton>}
-          {(id === 'elements' || id === 'audios') && <SoonButton icon={Plus}>Import</SoonButton>}
         </div>
       )}
     </>
+  );
+}
+
+function Soon() {
+  return (
+    <p className="ed-soon">
+      <span className="n-badge">Coming soon</span>
+      These are examples.
+    </p>
   );
 }
 
@@ -94,26 +131,6 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       {hint && <p className="n-hint">{hint}</p>}
       {children}
     </section>
-  );
-}
-
-function Collections({ all, list }: { all: number; list: { name: string; count: number }[] }) {
-  return (
-    <ul className="ed-chips" aria-label="Collections">
-      {[{ name: 'All', count: all }, ...list].map((item, i) => (
-        <li key={item.name}>
-          <button
-            type="button"
-            disabled
-            data-on={i === 0 ? '' : undefined}
-            title={`${item.name}: coming soon`}
-          >
-            {item.name} <span>{item.count}</span>
-            <span className="sr">, coming soon</span>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -150,9 +167,27 @@ function Choices({ label, options, on }: { label: string; options: string[]; on:
 }
 
 function Videos() {
+  const { session } = useEditor();
   return (
     <>
-      <Section title="My Twitch VODs" hint="Newest first">
+      <Section title="My videos">
+        <Files kind="video" none="Videos you import show up here." />
+        <Room />
+      </Section>
+      <Section title="My projects" hint="Every change is saved by itself.">
+        <button type="button" className="n-btn n-btn-sm" onClick={() => void session.fresh()}>
+          <FilePlus2 aria-hidden className="i" size={16} />
+          New project
+        </button>
+        <Projects />
+      </Section>
+      <Section title="My Twitch VODs">
+        <Soon />
+        <button type="button" className="n-btn n-btn-sm" disabled>
+          <BrandIcon n="twitch" size={15} />
+          Connect Twitch
+          <span className="sr">, coming soon</span>
+        </button>
         <ul className="ed-list">
           {SAMPLE_VODS.map((vod, i) => (
             <li key={vod.title}>
@@ -161,28 +196,8 @@ function Videos() {
               </span>
               <span className="ed-about">
                 <b>{vod.title}</b>
-                <small>
-                  {vod.when}
-                  {vod.edited && <span className="n-badge">Edited</span>}
-                </small>
+                <small>{vod.when}</small>
               </span>
-            </li>
-          ))}
-        </ul>
-      </Section>
-      <Section title="Previously edited">
-        <ul className="ed-list">
-          {SAMPLE_PROJECTS.map((project, i) => (
-            <li key={project.title}>
-              <span className="ed-thumb ed-thumb-tall" data-tint={(i + 1) % 4} />
-              <span className="ed-about">
-                <b>{project.title}</b>
-                <small>
-                  {project.when}
-                  {project.exported && <span className="n-badge">Exported</span>}
-                </small>
-              </span>
-              <More name={project.title} />
             </li>
           ))}
         </ul>
@@ -211,6 +226,30 @@ function LayoutPicture({ layout }: { layout: SampleLayout }) {
   );
 }
 
+/** The one part of Layout that works already: which way up the video is. */
+function Shape() {
+  const { session, state } = useEditor();
+  const doc = state.history.now;
+  return (
+    <fieldset className="ed-choices ed-live">
+      <legend>Video shape</legend>
+      <div>
+        {(['tall', 'wide'] as const).map((shape) => (
+          <button
+            key={shape}
+            type="button"
+            className="n-pick"
+            aria-pressed={doc.shape === shape}
+            onClick={() => session.apply(setShape(doc, shape))}
+          >
+            {shape === 'tall' ? 'Vertical 9:16' : 'Horizontal 16:9'}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function Layouts() {
   const grid = (wide: boolean) => (
     <ul className="ed-grid" data-wide={wide ? '' : undefined}>
@@ -224,12 +263,15 @@ function Layouts() {
   );
   return (
     <>
+      <Shape />
+      <Soon />
       <p className="ed-key">
         <span data-of="cam" /> Facecam <span data-of="game" /> Gameplay
       </p>
       <Section title="Vertical">{grid(false)}</Section>
       <Section title="Horizontal">{grid(true)}</Section>
       <Section title="My layouts" hint="New projects start with the default one.">
+        <SoonButton icon={Plus}>Create a layout</SoonButton>
         <div className="ed-mine">
           <LayoutPicture layout={SAMPLE_LAYOUTS[2]!} />
           <span className="ed-about">
@@ -254,57 +296,11 @@ function Layouts() {
 }
 
 function Elements() {
-  return (
-    <>
-      <Collections all={43} list={SAMPLE_COLLECTIONS} />
-      <ul className="ed-grid ed-grid-art">
-        {SAMPLE_ELEMENTS.map((item) => (
-          <li key={item.name}>
-            <span className="ed-art">
-              <Art n={item.art} still h={54} />
-              <More name={item.name} />
-            </span>
-            <span className="cut">{item.name}</span>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
+  return <Files kind="image" none="Stickers and pictures you import show up here." />;
 }
 
 function Audios() {
-  return (
-    <>
-      <Collections
-        all={9}
-        list={[
-          { name: 'Transitions', count: 3 },
-          { name: 'Funny', count: 4 },
-          { name: 'Music', count: 1 },
-        ]}
-      />
-      <ul className="ed-list ed-list-tight">
-        {SAMPLE_AUDIOS.map((audio) => (
-          <li key={audio.name}>
-            <button
-              type="button"
-              className="n-btn n-btn-sm n-btn-icon"
-              disabled
-              title="Listen: coming soon"
-              aria-label={`Listen to ${audio.name}, coming soon`}
-            >
-              <Play aria-hidden className="i" size={16} />
-            </button>
-            <span className="ed-about">
-              <b>{audio.name}</b>
-              <small className="num">{audio.length}</small>
-            </span>
-            <More name={audio.name} />
-          </li>
-        ))}
-      </ul>
-    </>
-  );
+  return <Files kind="audio" none="Sounds and music you import show up here." />;
 }
 
 const EFFECTS: { name: string; about: string; icon: LucideIcon }[] = [

@@ -171,6 +171,8 @@ model Guild {
   twitchFrogs             TwitchFrog[]
   twitchFrogChanges       TwitchFrogChange[]
   overlayLinks            OverlayLink[]
+  editorProjects          EditorProject[]
+  editorAssets            EditorAsset[]
 
   @@index([ownerId])
 }
@@ -1393,4 +1395,80 @@ model MinecraftLink {
 
   @@id([guildId, twitchUserId])
   @@unique([guildId, minecraftUuid])
+}
+
+/// A video being edited: a list of which part of which file plays when. The
+/// shape of `doc` is docSchema in apps/web/lib/editor/model.ts.
+model EditorProject {
+  id        String   @id
+  guildId   String
+  name      String
+  /// Goes up by one with every save, so two open tabs can't overwrite each other.
+  rev       Int      @default(1)
+  doc       Json
+  /// Discord user id of who made it.
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  guild Guild                @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  uses  EditorProjectAsset[]
+
+  @@index([guildId, updatedAt])
+}
+
+/// A video, sound or picture brought into the video editor. Never changed.
+model EditorAsset {
+  id        String   @id
+  guildId   String
+  /// video, audio or image.
+  kind      String
+  name      String
+  /// Bytes of the original.
+  size      BigInt
+  /// Length, picture size and whether it has sound (metaSchema in model.ts).
+  meta      Json
+  /// whole: saved here as it is. parts: too big, so only the pieces in use are.
+  stored    String
+  createdBy String
+  createdAt DateTime @default(now())
+
+  guild Guild                @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  files EditorFile[]
+  uses  EditorProjectAsset[]
+
+  @@index([guildId, createdAt])
+}
+
+/// A file in the editor's private folder, named by its id: a whole asset, or a
+/// piece of one that is too big to save whole.
+model EditorFile {
+  id          String   @id
+  assetId     String
+  /// Which stretch of the recording; -1 for a whole file.
+  cell        Int      @default(-1)
+  /// The recording's time, in seconds, where a piece begins.
+  from        Float    @default(0)
+  size        BigInt
+  /// Bytes that arrived so far. It is complete when this reaches `size`.
+  received    BigInt   @default(0)
+  /// Read from the first bytes, never taken from the browser.
+  contentType String?
+  createdAt   DateTime @default(now())
+
+  asset EditorAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, cell])
+}
+
+/// Which files a project uses, so deleting one can say what it would break.
+model EditorProjectAsset {
+  projectId String
+  assetId   String
+
+  project EditorProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  asset   EditorAsset   @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, assetId])
+  @@index([assetId])
 }

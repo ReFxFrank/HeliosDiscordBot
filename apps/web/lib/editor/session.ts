@@ -1,0 +1,1051 @@
+import { ApiError, type EditorApi } from './api';
+import { forgetHandle, recall, remember, type Picked } from './handles';
+import { change, redo, rewrite, settle, startHistory, undo, type History } from './history';
+import { cellsFor, cutPiece, MediaError, probe } from './media';
+import {
+  blankDoc,
+  docEnd,
+  gainOf,
+  isComplete,
+  MAX_CLIPS,
+  MAX_TICKS,
+  lengthOf,
+  markOf,
+  newId,
+  PART_SECONDS,
+  sameDoc,
+  TAKES,
+  TICKS,
+  type Asset,
+  type Clip,
+  type Doc,
+  type Kind,
+  type Line,
+  type Project,
+  type ProjectRow,
+  type Stored,
+} from './model';
+import { TOO_LOUD } from './mix';
+import * as ops from './ops';
+import { Player, type PlayerState } from './player';
+import { Sources } from './sources';
+
+/**
+ * Everything that is going on in the open editor. The screen shows `state` and
+ * calls these methods; nothing in here knows about the screen.
+ */
+
+export interface Job {
+  state: 'waiting' | 'sending' | 'stopped';
+  done: number;
+  size: number;
+  /** Why it stopped. */
+  message?: string;
+}
+
+export interface State extends PlayerState {
+  phase: 'loading' | 'ready' | 'failed';
+  problem: string | null;
+  projects: ProjectRow[];
+  assets: ReadonlyMap<string, Asset>;
+  used: number;
+  limit: number;
+  id: string;
+  name: string;
+  history: History;
+  selected: string | null;
+  copied: Clip | null;
+  /** `held`: the server can't be reached; the changes are kept on this computer meanwhile. */
+  saving: 'saved' | 'saving' | 'held';
+  /** The newer version somebody else, or another tab, saved. */
+  conflict: Project | null;
+  jobs: ReadonlyMap<string, Job>;
+  /** Files that can be read from this computer. */
+  local: ReadonlySet<string>;
+  importing: number;
+  notice: { text: string; bad: boolean; id: number } | null;
+}
+
+const NAME = 'Untitled video';
+const SAVE_AFTER = 800;
+/** Paused, this much of each clip that was turned up is checked for distortion. */
+const LISTEN = 900;
+const CHUNK = 8 * 1024 ** 2;
+const IMAGE_TICKS = 5 * TICKS;
+/** Of a recording too big to save whole, at most this much of it. */
+export const MOST_PIECES = 20;
+export const MOST_PIECES_MINUTES = (MOST_PIECES * PART_SECONDS) / 60;
+/** Sounds shorter than this go on the Sounds line, longer ones on Audios. */
+const SHORT_SOUND = 10;
+
+const DEFAULT_LINE = (kind: Kind, seconds: number): Line =>
+  kind === 'video'
+    ? 'video'
+    : kind === 'image'
+      ? 'element'
+      : seconds < SHORT_SOUND
+        ? 'sound'
+        : 'audio';
+
+/** The recording is bigger than what is saved whole and this project still uses a lot of it. */
+export function wantedCells(doc: Doc, asset: Asset): { cells: number[]; tooMuch: boolean } {
+  const cells = new Set<number>();
+  for (const clip of doc.clips) {
+    if (clip.asset !== asset.id) continue;
+    const from = clip.in / TICKS;
+    for (const cell of cellsFor(from, from + clip.len / TICKS, asset.meta.duration))
+      cells.add(cell);
+  }
+  return { cells: [...cells].sort((a, b) => a - b), tooMuch: cells.size > MOST_PIECES };
+}
+
+const copyName = (name: string): string => `${name.slice(0, 73)} (copy)`;
+
+/** What the server wouldn't save, in words; null when it's fine. */
+function tooMuch(doc: Doc): string | null {
+  if (doc.clips.length > MAX_CLIPS) return `A project can hold ${MAX_CLIPS} pieces at most.`;
+  if (docEnd(doc) > MAX_TICKS || doc.clips.some((clip) => clip.in > MAX_TICKS)) {
+    return 'A project can be 12 hours long at most.';
+  }
+  return null;
+}
+
+interface Draft {
+  /** When it was kept, and by which open editor. */
+  at: string;
+  by: string;
+  /** Marks of what was sent to the server without an answer yet. */
+  sent: string[];
+  id: string;
+  rev: number;
+  name: string;
+  doc: Doc;
+}
+
+export class Session {
+  /** The last save of an editor that was just left. The next one waits for it. */
+  private static leaving: Promise<unknown> = Promise.resolve();
+
+  state: State;
+  readonly sources: Sources;
+  private readonly listeners = new Set<() => void>();
+  private readonly tickers = new Set<(tick: number) => void>();
+  private player: Player | null = null;
+  private at = 0;
+  private volume = 1;
+  /** 0: this project was never saved. */
+  private rev = 0;
+  private dirty = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private pieces: ReturnType<typeof setTimeout> | null = null;
+  private saveRun: Promise<void> | null = null;
+  private wait = 2000;
+  private queue: { asset: string; file: Stored; data: () => Promise<Blob> }[] = [];
+  private sending = false;
+  private cutting = false;
+  private listening: AbortController | null = null;
+  private readonly me = newId();
+  /** Marks of what was sent without an answer: the server may have it, so it isn't someone else's. */
+  private sent: string[] = [];
+  private readonly ended = new AbortController();
+
+  constructor(
+    private readonly api: EditorApi,
+    /** Where this browser keeps its notes for this server. */
+    private readonly place: string,
+  ) {
+    this.sources = new Sources(api.url, (asset) => {
+      this.setLocal(asset, false);
+      this.say('A file on this computer was moved or changed. Find it again under its tab.', true);
+    });
+    this.state = {
+      phase: 'loading',
+      problem: null,
+      projects: [],
+      assets: new Map(),
+      used: 0,
+      limit: 0,
+      id: newId(),
+      name: NAME,
+      history: startHistory(blankDoc()),
+      selected: null,
+      copied: null,
+      saving: 'saved',
+      conflict: null,
+      jobs: new Map(),
+      local: new Set(),
+      importing: 0,
+      notice: null,
+      playing: false,
+      waiting: false,
+      loud: null,
+      missing: false,
+    };
+  }
+
+  // ── For the screen ────────────────────────────────────────────────────────
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+  readonly snapshot = (): State => this.state;
+  /** Follows the playhead without redrawing the whole screen. Called at once with where it is. */
+  readonly onTick = (ticker: (tick: number) => void): (() => void) => {
+    this.tickers.add(ticker);
+    ticker(this.at);
+    return () => this.tickers.delete(ticker);
+  };
+
+  private set(patch: Partial<State>): void {
+    if (this.ended.signal.aborted) return;
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+
+  get doc(): Doc {
+    return this.state.history.now;
+  }
+  get tick(): number {
+    return this.at;
+  }
+
+  say(text: string, bad = false): void {
+    this.set({ notice: { text, bad, id: (this.state.notice?.id ?? 0) + 1 } });
+  }
+  hush(): void {
+    if (this.state.notice) this.set({ notice: null });
+  }
+
+  attach(canvas: HTMLCanvasElement): () => void {
+    const player = new Player(
+      canvas,
+      this.sources,
+      this.doc,
+      (tick) => {
+        this.at = tick;
+        for (const ticker of this.tickers) ticker(tick);
+      },
+      (state) => this.set(state),
+    );
+    this.player = player;
+    player.setVolume(this.volume);
+    player.seek(this.at);
+    return () => {
+      if (this.player === player) this.player = null;
+      player.dispose();
+    };
+  }
+
+  // ── Opening ───────────────────────────────────────────────────────────────
+
+  async start(): Promise<void> {
+    this.set({ phase: 'loading', problem: null });
+    try {
+      await Promise.race([Session.leaving, new Promise((resolve) => setTimeout(resolve, 3000))]);
+      const { projects, assets, used, limit } = await this.api.library();
+      if (this.ended.signal.aborted) return;
+      this.setAssets(assets);
+      // What only this computer has is in the list too, so it can always be opened.
+      const kept = this.drafts().filter((draft) => !projects.some((row) => row.id === draft.id));
+      const all = [...kept.map(({ id, name, at }) => ({ id, name, updatedAt: at })), ...projects];
+      this.set({ projects: all, used, limit });
+      const last = this.last();
+      const wanted = all.find((row) => row.id === last) ?? all[0];
+      if (wanted) await this.load(wanted.id);
+      this.set({ phase: 'ready' });
+      void this.findFiles();
+    } catch (err) {
+      this.set({ phase: 'failed', problem: err instanceof Error ? err.message : null });
+    }
+  }
+
+  private async load(id: string): Promise<void> {
+    const project = await this.api.openProject(id).catch((err: unknown) => {
+      if (err instanceof ApiError && err.status === 404 && this.draft(id)) return null;
+      throw err;
+    });
+    // Whatever was changed in the open project while this one was on its way.
+    if ((this.dirty || this.saveRun) && !(await this.saved())) return;
+    if (this.ended.signal.aborted) return;
+    const draft = this.draft(id);
+    if (!project) {
+      if (!draft) return;
+      // Never saved, or deleted somewhere else: what is on this computer lives on as a new one.
+      const fresh = draft.rev ? newId() : id;
+      this.drop(id);
+      this.set({ projects: this.state.projects.filter((row) => row.id !== id) });
+      this.take({ ...draft, id: fresh, rev: 0 }, draft.doc, true);
+    } else if (draft && !(sameDoc(draft.doc, project.doc) && draft.name === project.name)) {
+      // Changes that never reached the server, from before a refresh or a crash.
+      const ours =
+        draft.rev === project.rev || draft.sent.includes(markOf(project.name, project.doc));
+      this.drop(id);
+      this.take({ ...draft, rev: ours ? project.rev : draft.rev }, draft.doc, true);
+      if (!ours) this.set({ conflict: project });
+    } else {
+      this.drop(id);
+      this.take(project, project.doc, false);
+    }
+  }
+
+  private take(project: { id: string; name: string; rev: number }, doc: Doc, dirty: boolean): void {
+    if (this.ended.signal.aborted) return;
+    this.player?.pause();
+    this.listening?.abort();
+    this.rev = project.rev;
+    this.sent = [];
+    this.set({
+      id: project.id,
+      name: project.name,
+      history: startHistory(doc),
+      selected: null,
+      conflict: null,
+      saving: dirty ? 'saving' : 'saved',
+      loud: null,
+    });
+    this.dirty = dirty;
+    this.last(project.id);
+    if (dirty) this.keep();
+    this.player?.setDoc(doc);
+    this.seek(0);
+    if (dirty) this.saveSoon();
+    this.piecesSoon();
+  }
+
+  /** Opens another project, after saving this one. */
+  async open(id: string): Promise<void> {
+    if (id === this.state.id || !(await this.saved())) return;
+    try {
+      await this.load(id);
+    } catch (err) {
+      this.sorry(err);
+    }
+  }
+
+  async fresh(): Promise<void> {
+    if (!(await this.saved())) return;
+    this.take({ id: newId(), name: NAME, rev: 0 }, blankDoc(), false);
+  }
+
+  async deleteProject(id: string): Promise<void> {
+    let unsaved = false;
+    if (id === this.state.id) {
+      unsaved = this.dirty;
+      // Nothing may save it again after this.
+      this.dirty = false;
+      if (this.timer) clearTimeout(this.timer);
+      await this.saveRun;
+      unsaved ||= this.dirty;
+      this.dirty = false;
+    }
+    try {
+      await this.api.deleteProject(id);
+    } catch (err) {
+      // Not there any more is fine: it was deleted elsewhere, or never saved.
+      if (!(err instanceof ApiError && err.status === 404)) {
+        this.sorry(err);
+        if (unsaved && id === this.state.id) {
+          this.dirty = true;
+          this.saveSoon();
+        }
+        return;
+      }
+    }
+    this.drop(id);
+    const projects = this.state.projects.filter((row) => row.id !== id);
+    this.set({ projects });
+    if (id !== this.state.id) return;
+    this.take({ id: newId(), name: NAME, rev: 0 }, blankDoc(), false);
+    if (projects[0]) await this.open(projects[0].id);
+  }
+
+  // ── Saving ────────────────────────────────────────────────────────────────
+
+  /** Which project was open: in this tab, else in this browser. With an id: it is this one now. */
+  private last(id?: string): string | null {
+    const key = `video-editor:${this.place}:last`;
+    let found: string | null = null;
+    for (const store of ['localStorage', 'sessionStorage'] as const) {
+      try {
+        if (id) globalThis[store].setItem(key, id);
+        else found = globalThis[store].getItem(key) ?? found;
+      } catch {
+        // Storage is off or full: the newest project opens.
+      }
+    }
+    return found;
+  }
+
+  /** Every project has its own, so tabs and projects never take each other's away. */
+  private draftKey(id: string): string {
+    return `video-editor:${this.place}:draft:${id}`;
+  }
+  /** Keeps the open project on this computer. */
+  private keep(): void {
+    const { id, name } = this.state;
+    const at = new Date().toISOString();
+    const { me: by, rev, sent, doc } = this;
+    const draft: Draft = { at, by, sent, id, rev, name, doc };
+    const other = this.draft(id);
+    if (other && other.by !== by) {
+      // Another tab's unsaved changes to this same project: they go on as a copy.
+      const copy = { ...other, id: newId(), rev: 0, sent: [], name: copyName(other.name) };
+      try {
+        localStorage.setItem(this.draftKey(copy.id), JSON.stringify(copy));
+        this.set({
+          projects: [...this.state.projects, { id: copy.id, name: copy.name, updatedAt: copy.at }],
+        });
+      } catch {
+        // No room: the newest changes matter most.
+      }
+    }
+    try {
+      localStorage.setItem(this.draftKey(id), JSON.stringify(draft));
+    } catch {
+      // Storage is off or full: the server still has it a moment later.
+    }
+  }
+  private drop(id: string): void {
+    try {
+      localStorage.removeItem(this.draftKey(id));
+    } catch {
+      // Then there was none.
+    }
+  }
+  private draft(id: string): Draft | null {
+    try {
+      return JSON.parse(localStorage.getItem(this.draftKey(id)) ?? 'null') as Draft | null;
+    } catch {
+      return null;
+    }
+  }
+  private drafts(): Draft[] {
+    const start = this.draftKey('');
+    const ids: string[] = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(start)) ids.push(key.slice(start.length));
+      }
+    } catch {
+      // Storage is off.
+    }
+    return ids
+      .map((id) => this.draft(id))
+      .filter((draft) => draft !== null)
+      .sort((a, b) => b.at.localeCompare(a.at));
+  }
+
+  /** Called with every change: kept on this computer at once, on the server a moment later. */
+  private changed(): void {
+    this.dirty = true;
+    this.keep();
+    if (this.state.saving === 'saved') this.set({ saving: 'saving' });
+    this.saveSoon();
+  }
+
+  private saveSoon(after = SAVE_AFTER): void {
+    if (this.timer) clearTimeout(this.timer);
+    // An editor that was left has had its last save; the next one goes on.
+    if (this.ended.signal.aborted) return;
+    this.timer = setTimeout(() => void this.save(), after);
+  }
+
+  private save(): Promise<void> {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.saveRun ??= this.saveNow().finally(() => {
+      this.saveRun = null;
+    });
+    return this.saveRun;
+  }
+
+  private async saveNow(): Promise<void> {
+    while (this.dirty && !this.state.conflict) {
+      this.dirty = false;
+      const { id, name } = this.state;
+      const { doc } = this;
+      this.sent = [...this.sent, markOf(name, doc)].slice(-20);
+      this.keep();
+      try {
+        const project =
+          this.rev === 0
+            ? await this.api.createProject({ id, name, doc })
+            : await this.api.saveProject(id, { rev: this.rev, name, doc });
+        // An earlier first save did arrive, only its answer didn't: what changed since goes next.
+        if (!sameDoc(project.doc, doc) || project.name !== name) this.dirty = true;
+        this.noteSaved(project, id);
+      } catch (err) {
+        const theirs = err instanceof ApiError ? err.more.project : undefined;
+        if (theirs) {
+          // The answer to our own save got lost: it is what we sent.
+          if (sameDoc(theirs.doc, doc) && theirs.name === name) {
+            this.noteSaved(theirs, id);
+            continue;
+          }
+          // Or an earlier one did: go on from there.
+          if (this.sent.includes(markOf(theirs.name, theirs.doc))) {
+            this.rev = theirs.rev;
+            this.dirty = true;
+            continue;
+          }
+          this.dirty = true;
+          this.set({ conflict: theirs });
+          return;
+        }
+        this.dirty = true;
+        this.set({ saving: 'held' });
+        if (err instanceof ApiError && err.passing) {
+          this.saveSoon(this.wait);
+          this.wait = Math.min(30_000, this.wait * 2);
+        } else this.sorry(err);
+        return;
+      }
+    }
+  }
+
+  private noteSaved(project: Project, id: string): void {
+    this.wait = 2000;
+    if (this.state.id !== id) return;
+    this.rev = project.rev;
+    this.sent = [];
+    const row = { id, name: project.name, updatedAt: project.updatedAt };
+    this.set({
+      projects: [row, ...this.state.projects.filter((each) => each.id !== id)],
+      saving: this.dirty ? 'saving' : 'saved',
+    });
+    if (this.dirty) {
+      this.changed();
+      return;
+    }
+    // Only what was just saved: another tab may have newer changes to this project.
+    const draft = this.draft(id);
+    if (draft && draft.name === project.name && sameDoc(draft.doc, project.doc)) this.drop(id);
+  }
+
+  /** Saves what is left; false when that didn't work. */
+  private async saved(): Promise<boolean> {
+    while (this.dirty || this.saveRun) {
+      await this.save();
+      if (this.state.saving === 'held' || this.state.conflict) {
+        this.say('This project isn’t saved yet, so it stays open. Try again in a moment.', true);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** After a conflict: go on with the other version, or keep this one as a project of its own. */
+  settleConflict(keep: 'theirs' | 'mine'): void {
+    const theirs = this.state.conflict;
+    if (!theirs) return;
+    // From here on this one is a project of its own, or gone.
+    this.drop(this.state.id);
+    if (keep === 'theirs') {
+      this.take(theirs, theirs.doc, false);
+      return;
+    }
+    const { history } = this.state;
+    this.rev = 0;
+    this.sent = [];
+    this.set({
+      id: newId(),
+      name: copyName(this.state.name),
+      projects: this.state.projects.map((row) =>
+        row.id === theirs.id ? { id: row.id, name: theirs.name, updatedAt: theirs.updatedAt } : row,
+      ),
+      conflict: null,
+      history,
+    });
+    this.last(this.state.id);
+    this.changed();
+  }
+
+  private sorry(err: unknown): void {
+    this.say(err instanceof Error ? err.message : 'Something went wrong.', true);
+  }
+
+  // ── Editing ───────────────────────────────────────────────────────────────
+
+  /** Puts a changed project in place. Changes with the same key are one step to undo. */
+  apply(doc: Doc, key: string | null = null): void {
+    if (doc === this.doc || this.state.phase !== 'ready') return;
+    const full = tooMuch(doc);
+    if (full) {
+      this.say(full, true);
+      return;
+    }
+    this.toHistory(change(this.state.history, doc, key));
+  }
+  settle(): void {
+    const history = settle(this.state.history);
+    if (history !== this.state.history) this.set({ history });
+  }
+  undo(): void {
+    this.toHistory(undo(this.state.history));
+  }
+  redo(): void {
+    this.toHistory(redo(this.state.history));
+  }
+
+  private toHistory(history: History): void {
+    if (history === this.state.history || this.state.phase !== 'ready') return;
+    const { selected } = this.state;
+    const there = history.now.clips.some((clip) => clip.id === selected);
+    this.set({ history, selected: there ? selected : null });
+    this.player?.setDoc(history.now);
+    if (this.at > docEnd(history.now)) this.seek(docEnd(history.now));
+    this.changed();
+    this.piecesSoon();
+    this.listen();
+  }
+
+  /**
+   * While paused: whether something that was turned up is so loud now that it
+   * distorts. While playing, the player notices by itself.
+   */
+  private listen(): void {
+    this.listening?.abort();
+    const stop = new AbortController();
+    this.listening = stop;
+    this.set({ loud: null });
+    const { doc } = this;
+    const up = doc.clips.filter((clip) => gainOf(doc, clip) > 1);
+    if (!up.length) return;
+    setTimeout(() => {
+      void (async () => {
+        for (const clip of up.sort((a, b) => a.start - b.start)) {
+          if (stop.signal.aborted || this.ended.signal.aborted || this.state.playing) return;
+          await this.player?.sound.loudest(
+            clip,
+            stop.signal,
+            (peak, second) => {
+              if (peak * gainOf(doc, clip) <= TOO_LOUD || stop.signal.aborted) return;
+              stop.abort();
+              if (this.state.playing) return;
+              this.set({ loud: Math.max(clip.start, clip.start + second * TICKS - clip.in) });
+            },
+            LISTEN,
+          );
+        }
+      })();
+    }, 700);
+  }
+
+  rename(name: string): void {
+    const clean = name.trim().slice(0, 80) || NAME;
+    if (clean === this.state.name || this.state.phase !== 'ready') return;
+    this.set({ name: clean });
+    this.changed();
+  }
+
+  select(id: string | null): void {
+    if (id !== this.state.selected) this.set({ selected: id });
+  }
+  get selected(): Clip | null {
+    return this.doc.clips.find((clip) => clip.id === this.state.selected) ?? null;
+  }
+
+  copy(): void {
+    if (this.selected) this.set({ copied: this.selected });
+  }
+  paste(): void {
+    const { copied } = this.state;
+    if (!copied) return;
+    if (!this.state.assets.has(copied.asset)) {
+      this.say('That file was deleted, so it can’t be pasted.', true);
+      return;
+    }
+    this.insert({ ...copied, id: newId() }, this.at);
+  }
+  cut(): void {
+    const clip = ops.cutTarget(this.doc, this.state.selected, this.at);
+    if (clip) this.apply(ops.split(this.doc, clip.id, this.at, newId()));
+  }
+  remove(): void {
+    if (this.state.selected) this.apply(ops.remove(this.doc, this.state.selected));
+  }
+
+  private insert(clip: Clip, at: number): void {
+    this.putIn(ops.insert(this.doc, clip, at, newId()), clip);
+  }
+  private putIn(doc: Doc, clip: Clip): void {
+    this.apply(doc);
+    if (this.doc === doc) this.select(clip.id);
+  }
+
+  private clipOf(asset: Asset, line: Line): Clip {
+    return {
+      id: newId(),
+      line,
+      asset: asset.id,
+      start: 0,
+      len: asset.kind === 'image' ? IMAGE_TICKS : Math.min(MAX_TICKS, lengthOf(asset)),
+      in: 0,
+      volume: 1,
+      muted: false,
+    };
+  }
+
+  /** Puts a file on the timeline. Without a place, videos go at the end and the rest at the playhead. */
+  add(id: string, where?: { line: Line | null; at: number | null }): void {
+    const asset = this.state.assets.get(id);
+    if (!asset) return;
+    const fits = where?.line && TAKES[where.line].includes(asset.kind);
+    const line = fits ? where.line! : DEFAULT_LINE(asset.kind, asset.meta.duration);
+    const clip = this.clipOf(asset, line);
+    if (line === 'video' && (where?.at ?? null) === null) {
+      this.putIn(ops.append(this.doc, clip), clip);
+    } else this.insert(clip, where?.at ?? this.at);
+  }
+
+  /** How much of a clip's file there is, in ticks. */
+  fileLength(clip: Clip): number {
+    const asset = this.state.assets.get(clip.asset);
+    return asset ? Math.min(MAX_TICKS, lengthOf(asset)) : clip.in + clip.len;
+  }
+
+  // ── Playing ───────────────────────────────────────────────────────────────
+
+  toggle(): void {
+    this.player?.toggle();
+  }
+  play(): void {
+    void this.player?.play();
+  }
+  pause(): void {
+    this.player?.pause();
+  }
+  seek(tick: number): void {
+    if (this.player) this.player.seek(tick);
+    else {
+      this.at = Math.max(0, Math.min(docEnd(this.doc), Math.round(tick)));
+      for (const ticker of this.tickers) ticker(this.at);
+    }
+  }
+  /** Only what is heard here; never part of the project. */
+  setPreviewVolume(volume: number): void {
+    this.volume = volume;
+    this.player?.setVolume(volume);
+  }
+  /** Goes through a clip's sound, telling the loudest level found so far. */
+  loudest(clip: Clip, signal: AbortSignal, report: (peak: number) => void): void {
+    void this.player?.sound.loudest(clip, signal, report);
+  }
+
+  // ── Files ─────────────────────────────────────────────────────────────────
+
+  private setAssets(all: Iterable<Asset>): void {
+    const assets = new Map([...all].map((asset) => [asset.id, asset]));
+    this.sources.assets = assets;
+    this.set({ assets });
+  }
+  private putAsset(asset: Asset): void {
+    const rest = [...this.state.assets.values()];
+    const had = this.state.assets.has(asset.id);
+    this.setAssets(
+      had ? rest.map((each) => (each.id === asset.id ? asset : each)) : [asset, ...rest],
+    );
+  }
+  private setLocal(asset: string, here: boolean): void {
+    const local = new Set(this.state.local);
+    if (here) local.add(asset);
+    else local.delete(asset);
+    this.set({ local });
+  }
+  private setJob(asset: string, job: Job | null): void {
+    const jobs = new Map(this.state.jobs);
+    if (job) jobs.set(asset, job);
+    else jobs.delete(asset);
+    this.set({ jobs });
+  }
+
+  private connect(asset: Asset, file: File): void {
+    this.sources.forget(asset.id);
+    this.sources.setLocal(asset.id, file);
+    this.setLocal(asset.id, true);
+    this.player?.forget(asset.id);
+    this.sendWhole(asset);
+    this.piecesSoon();
+  }
+
+  /**
+   * Brings files in: looks at them, tells the server and starts saving them. They
+   * can be used at once, from this computer. `where`: also put them on the
+   * timeline; null leaves them in their tab.
+   */
+  async import(
+    picked: readonly Picked[],
+    where: { line: Line | null; at: number | null } | null,
+  ): Promise<void> {
+    if (!picked.length || this.state.phase !== 'ready') return;
+    this.hush();
+    this.set({ importing: this.state.importing + picked.length });
+    let place = where;
+    for (const { file, handle } of picked) {
+      try {
+        const { kind, meta } = await probe(file);
+        // The same file again: nothing to send twice.
+        const had = [...this.state.assets.values()].find(
+          (each) =>
+            each.size === file.size &&
+            each.name === file.name.trim() &&
+            each.kind === kind &&
+            Math.abs(each.meta.duration - meta.duration) < 0.01,
+        );
+        const asset =
+          had ??
+          (await this.api.addAsset({ id: newId(), kind, name: file.name, size: file.size, meta }));
+        if (this.ended.signal.aborted) return;
+        if (!had) this.putAsset(asset);
+        void remember(asset.id, handle);
+        this.connect(asset, file);
+        if (place) {
+          if (place.line && !TAKES[place.line].includes(kind)) {
+            this.say(`“${file.name}” doesn’t go on that line, so it went on its own.`);
+          }
+          this.add(asset.id, place);
+          // The next one goes right after it.
+          const clip = this.selected;
+          if (place.at !== null && clip?.asset === asset.id)
+            place = { ...place, at: clip.start + clip.len };
+        }
+      } catch (err) {
+        if (err instanceof MediaError || err instanceof ApiError) this.sorry(err);
+        else this.say(`“${file.name}” couldn’t be read.`, true);
+      } finally {
+        this.set({ importing: this.state.importing - 1 });
+      }
+    }
+    void this.refreshRoom();
+  }
+
+  private async refreshRoom(): Promise<void> {
+    try {
+      const { used, limit } = await this.api.library();
+      this.set({ used, limit });
+    } catch {
+      // Only the meter.
+    }
+  }
+
+  /** Whether something of this file still has to come from this computer. */
+  needsFile(asset: Asset): boolean {
+    if (this.state.local.has(asset.id)) return false;
+    if (asset.stored === 'whole') return !asset.files.some(isComplete);
+    const { cells } = wantedCells(this.doc, asset);
+    return cells.some(
+      (cell) => !asset.files.some((file) => file.cell === cell && isComplete(file)),
+    );
+  }
+
+  /** After a refresh: picks up files on this computer the browser lets us open without asking. */
+  private async findFiles(): Promise<void> {
+    for (const asset of this.state.assets.values()) {
+      if (asset.stored === 'whole' && asset.files.some(isComplete)) continue;
+      const file = await recall(asset.id, false);
+      if (this.ended.signal.aborted) return;
+      if (file?.size === asset.size) this.connect(asset, file);
+    }
+  }
+
+  /** From a click: the browser may ask. False when the person has to pick the file themself. */
+  async findAgain(id: string): Promise<boolean> {
+    const asset = this.state.assets.get(id);
+    const file = await recall(id, true);
+    if (!asset || file?.size !== asset.size) return false;
+    this.connect(asset, file);
+    return true;
+  }
+  /** Tries a stopped upload again. False when the file has to be picked first. */
+  async retry(id: string): Promise<boolean> {
+    const asset = this.state.assets.get(id);
+    if (!asset || !this.sources.local(id)) return this.findAgain(id);
+    this.setJob(id, null);
+    this.sendWhole(asset);
+    this.piecesSoon();
+    return true;
+  }
+  async reconnect(id: string, picked: Picked | undefined): Promise<void> {
+    const asset = this.state.assets.get(id);
+    if (!asset || !picked) return;
+    if (picked.file.size !== asset.size) {
+      this.say(`That is another file than “${asset.name}”.`, true);
+      return;
+    }
+    await remember(id, picked.handle);
+    this.connect(asset, picked.file);
+  }
+
+  /** Deletes a file. Gives back the other projects that use it, unless `sure`. */
+  async deleteAsset(id: string, sure: boolean): Promise<{ id: string; name: string }[] | null> {
+    if (!(await this.saved())) return null;
+    try {
+      await this.api.deleteAsset(id, sure);
+    } catch (err) {
+      if (err instanceof ApiError && err.more.projects) return err.more.projects;
+      this.sorry(err);
+      return null;
+    }
+    this.queue = this.queue.filter((each) => each.asset !== id);
+    this.setJob(id, null);
+    this.setLocal(id, false);
+    this.setAssets([...this.state.assets.values()].filter((each) => each.id !== id));
+    this.sources.forget(id);
+    this.player?.forget(id);
+    void forgetHandle(id);
+    this.forgetClips(id);
+    void this.refreshRoom();
+    return null;
+  }
+
+  /** A file is gone for good, so undo doesn't bring back pieces of it either. */
+  private forgetClips(asset: string): void {
+    const history = rewrite(this.state.history, (doc) => ops.forgetAsset(doc, asset));
+    if (!sameDoc(history.now, this.doc)) this.toHistory(history);
+    else this.set({ history: { ...history, now: this.doc } });
+  }
+
+  // ── Sending files ─────────────────────────────────────────────────────────
+
+  get busySending(): boolean {
+    return [...this.state.jobs.values()].some((job) => job.state !== 'stopped');
+  }
+
+  private sendWhole(asset: Asset): void {
+    const file = asset.files[0];
+    if (asset.stored !== 'whole' || !file || isComplete(file)) return;
+    this.enqueue(asset, file, () => Promise.resolve(this.sources.local(asset.id)!));
+  }
+
+  private enqueue(asset: Asset, file: Stored, data: () => Promise<Blob>): void {
+    if (this.queue.some((each) => each.file.id === file.id)) return;
+    this.queue.push({ asset: asset.id, file, data });
+    this.setJob(asset.id, { state: 'waiting', done: file.received, size: file.size });
+    void this.pump();
+  }
+
+  private async pump(): Promise<void> {
+    if (this.sending) return;
+    this.sending = true;
+    for (let next = this.queue[0]; next; next = this.queue[0]) {
+      const { asset, file } = next;
+      try {
+        await this.sendFile(asset, file, await next.data());
+        this.setJob(asset, null);
+      } catch (err) {
+        if (this.ended.signal.aborted) return;
+        if (this.state.assets.has(asset)) {
+          const message =
+            err instanceof ApiError ? err.message : 'The file couldn’t be read any more.';
+          this.setJob(asset, { state: 'stopped', done: file.received, size: file.size, message });
+          if (err instanceof ApiError && err.status === 415) {
+            this.setAssets([...this.state.assets.values()].filter((each) => each.id !== asset));
+            this.forgetClips(asset);
+          }
+          this.say(message, true);
+        }
+      }
+      this.queue = this.queue.filter((each) => each !== next);
+    }
+    this.sending = false;
+  }
+
+  private async sendFile(id: string, file: Stored, data: Blob): Promise<void> {
+    let at = file.received;
+    let wait = 1000;
+    const { signal } = this.ended;
+    while (at < file.size) {
+      // Deleted while it was on its way.
+      if (!this.state.assets.has(id)) return;
+      this.setJob(id, { state: 'sending', done: at, size: file.size });
+      try {
+        at = await this.api.send(file.id, at, data.slice(at, at + CHUNK), signal);
+        wait = 1000;
+      } catch (err) {
+        if (signal.aborted || !(err instanceof ApiError)) throw err;
+        if (err.more.received !== undefined) at = err.more.received;
+        else if (!err.passing) throw err;
+        // Connection gone: go on from the same place once it is back.
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        wait = Math.min(30_000, wait * 2);
+      }
+    }
+    const asset = this.state.assets.get(id);
+    if (!asset) return;
+    const files = asset.files.map((each) =>
+      each.id === file.id ? { ...each, received: at } : each,
+    );
+    this.putAsset({ ...asset, files });
+  }
+
+  /** A few seconds after the last change: saves the pieces of big recordings that are in use. */
+  private piecesSoon(): void {
+    if (this.pieces) clearTimeout(this.pieces);
+    this.pieces = setTimeout(() => void this.sendPieces(), 4000);
+  }
+
+  private async sendPieces(): Promise<void> {
+    if (this.cutting) {
+      this.piecesSoon();
+      return;
+    }
+    this.cutting = true;
+    try {
+      for (const { id } of this.state.assets.values()) {
+        const tried = new Set<number>();
+        for (;;) {
+          // Looked at again for every piece: the project may have changed meanwhile.
+          const asset = this.state.assets.get(id);
+          const local = this.sources.local(id);
+          if (asset?.stored !== 'parts' || !local || this.ended.signal.aborted) break;
+          const { cells, tooMuch } = wantedCells(this.doc, asset);
+          const cell = cells.find(
+            (each) =>
+              !tried.has(each) &&
+              !asset.files.some((file) => file.cell === each && isComplete(file)),
+          );
+          if (tooMuch || cell === undefined) break;
+          tried.add(cell);
+          this.setJob(id, { state: 'waiting', done: 0, size: 1 });
+          const { data, from } = await cutPiece(local, cell);
+          const updated = await this.api.addPart(id, { cell, from, size: data.size });
+          this.putAsset(updated);
+          const file = updated.files.find((each) => each.cell === cell);
+          if (!file) break;
+          await this.sendFile(id, file, data);
+          this.setJob(id, null);
+        }
+      }
+    } catch (err) {
+      if (this.ended.signal.aborted) return;
+      for (const [id, job] of this.state.jobs) {
+        if (this.state.assets.get(id)?.stored !== 'parts') continue;
+        const message =
+          err instanceof ApiError || err instanceof MediaError
+            ? err.message
+            : 'A piece of this recording couldn’t be saved.';
+        this.setJob(id, { ...job, state: 'stopped', message });
+        this.say(message, true);
+      }
+    } finally {
+      this.cutting = false;
+      void this.refreshRoom();
+    }
+  }
+
+  /** Leaving: one last save. What doesn't make it is on this computer and goes next time. */
+  dispose(): void {
+    if ((this.dirty || this.saveRun) && !this.state.conflict) Session.leaving = this.save();
+    this.listening?.abort();
+    if (this.timer) clearTimeout(this.timer);
+    if (this.pieces) clearTimeout(this.pieces);
+    this.ended.abort();
+    this.player?.dispose();
+    this.player = null;
+    this.sources.dispose();
+    this.listeners.clear();
+    this.tickers.clear();
+  }
+}

@@ -9,5 +9,5 @@ export default async function VideoEditorPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const { session } = await guardGuildAccess(id);
   if (!canOpenEditor(session)) notFound();
-  return <VideoEditor />;
+  return <VideoEditor guildId={id} />;
 }

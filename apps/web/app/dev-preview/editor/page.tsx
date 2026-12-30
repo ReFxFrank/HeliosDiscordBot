@@ -5,9 +5,9 @@ import { VideoEditor } from '../../../components/editor/editor';
 import { EDITOR_TABS } from '../../../components/editor/tabs';
 
 /**
- * DEV ONLY: the video editor's screen without a sign-in or a database. The
- * same gate as /dev-preview. Options: ?wide=1 (a 16:9 video), ?tab=layout
- * (start with that tab open).
+ * DEV ONLY: the video editor without a sign-in or a database: it works, but
+ * keeps everything in the open tab. The same gate as /dev-preview. Option:
+ * ?tab=layout (start with that tab open).
  */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Video editor preview', robots: { index: false } };
@@ -32,7 +32,7 @@ export default async function EditorPreview({
       activeHref={`/servers/${GUILD_ID}/twitch/editor`}
     >
       <VideoEditor
-        wide={query.wide === '1'}
+        guildId={null}
         start={EDITOR_TABS.find((tab) => tab.id === query.tab)?.id ?? null}
       />
     </DashboardShell>

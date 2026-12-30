@@ -1,4 +1,14 @@
-import type { CSSProperties } from 'react';
+'use client';
+
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type PointerEvent as PointerDown,
+} from 'react';
 import {
   AudioLines,
   Bell,
@@ -13,105 +23,450 @@ import {
   ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
-import { SAMPLE_AT, SAMPLE_LINES, SAMPLE_SECONDS, type LineKind } from './sample';
-import { clock } from './control-row';
+import { ACCEPT, dropped, pickFiles } from '../../lib/editor/handles';
+import {
+  clock,
+  docEnd,
+  endOf,
+  isHeard,
+  lineClips,
+  newId,
+  TAKES,
+  TICKS,
+  type Clip,
+  type Line,
+} from '../../lib/editor/model';
+import { closeGap, gaps, move, patchLevel, snap, toLine, trim } from '../../lib/editor/ops';
+import { volumeOf } from './control-row';
+import { Pop } from './parts';
+import { useEditor } from './use-editor';
 
-const ICONS: Record<LineKind, LucideIcon> = {
-  captions: Captions,
-  effects: WandSparkles,
-  elements: Sticker,
-  alerts: Bell,
-  video: Clapperboard,
-  'video-sound': Volume2,
-  audios: AudioLines,
-  sounds: Drum,
+interface Lane {
+  kind: string;
+  label: string;
+  icon: LucideIcon;
+  /** Not there yet for captions and effects. */
+  line?: Line;
+  /** Shows the videos' own sound: the same clips again. */
+  sound?: boolean;
+}
+const LANES: readonly Lane[] = [
+  { kind: 'captions', label: 'Captions', icon: Captions },
+  { kind: 'effects', label: 'Effects', icon: WandSparkles },
+  { kind: 'elements', label: 'Elements', icon: Sticker, line: 'element' },
+  { kind: 'alerts', label: 'Alerts', icon: Bell, line: 'alert' },
+  { kind: 'video', label: 'Video', icon: Clapperboard, line: 'video' },
+  { kind: 'video-sound', label: 'Video sound', icon: Volume2, line: 'video', sound: true },
+  { kind: 'audios', label: 'Audios', icon: AudioLines, line: 'audio' },
+  { kind: 'sounds', label: 'Sounds', icon: Drum, line: 'sound' },
+];
+const IMPORTS = [
+  { label: 'Video', line: 'video', accept: ACCEPT.video, icon: Clapperboard },
+  { label: 'Sticker or picture', line: 'element', accept: ACCEPT.image, icon: Sticker },
+  { label: 'Alert', line: 'alert', accept: ACCEPT.alert, icon: Bell },
+  { label: 'Audio or music', line: 'audio', accept: ACCEPT.audio, icon: AudioLines },
+  { label: 'Sound effect', line: 'sound', accept: ACCEPT.audio, icon: Drum },
+] as const;
+
+/** What a file from the editor's own lists carries while it's dragged. */
+export const ASSET_DRAG = 'application/x-editor-file';
+
+/** Pixels per second the timeline can be zoomed in to. */
+const CLOSEST = 300;
+const RULER = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+/** Lengths, in seconds, the unzoomed timeline steps through, so it doesn't resize with every edit. */
+const SPANS = RULER.slice(6).flatMap((s) => [s, s * 1.5]);
+
+const spanFor = (end: number): number => {
+  const seconds = (end / TICKS) * 1.04;
+  return (SPANS.find((span) => span >= seconds) ?? seconds) * TICKS;
 };
 
-const at = (seconds: number) => `${(seconds / SAMPLE_SECONDS) * 100}%`;
-const TICKS = Array.from({ length: Math.floor(SAMPLE_SECONDS / 5) + 1 }, (_, i) => i * 5);
+type Mode = 'move' | 'start' | 'end';
 
 /** One line for each kind of thing, under a ruler. The lines with sound have a volume of their own. */
 export function Timeline() {
+  const { session, state } = useEditor();
+  const doc = state.history.now;
+  const box = useRef<HTMLElement>(null);
+  const names = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLElement>(null);
+  const [room, setRoom] = useState(800);
+  const [left, setLeft] = useState(0);
+  const [zoom, setZoom] = useState(0);
+  /** While something is dragged the scale stays as it is. */
+  const [held, setHeld] = useState<number | null>(null);
+  const [over, setOver] = useState<{ line: Line | null; at: number } | null>(null);
+
+  const span = held ?? spanFor(docEnd(doc));
+  const fit = room / span;
+  const px = fit * Math.max(1, CLOSEST / TICKS / fit) ** (zoom / 100);
+  const width = span * px;
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      setRoom(Math.max(100, el.clientWidth - (names.current?.offsetWidth ?? 208) - 14));
+    };
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
+  // The playhead moves without redrawing anything, and the timeline follows it.
+  const scale = useRef(px);
+  useEffect(
+    () =>
+      session.onTick((tick) => {
+        const x = tick * scale.current;
+        if (head.current) head.current.style.transform = `translateX(${x}px)`;
+        const el = box.current;
+        if (!el) return;
+        const view = el.clientWidth - (names.current?.offsetWidth ?? 208) - 14;
+        if (x > el.scrollLeft + view + 1 || x < el.scrollLeft - 1) {
+          el.scrollLeft = Math.max(0, x - view * 0.1);
+        }
+      }),
+    [session],
+  );
+  // Zooming keeps the playhead where it is on the screen.
+  useLayoutEffect(() => {
+    const was = scale.current;
+    scale.current = px;
+    const el = box.current;
+    if (!el || was === px) return;
+    if (head.current) head.current.style.transform = `translateX(${session.tick * px}px)`;
+    el.scrollLeft += session.tick * (px - was);
+  }, [px, session]);
+
+  /** The tick under a point of the screen. */
+  const tickAt = (x: number): number => {
+    const el = box.current;
+    if (!el) return 0;
+    const start = el.getBoundingClientRect().left + (names.current?.offsetWidth ?? 208);
+    return Math.max(0, Math.round((x - start + el.scrollLeft) / px));
+  };
+  const lineAt = (y: number): Line | null => {
+    for (const lane of box.current?.querySelectorAll<HTMLElement>('.ed-lane[data-line]') ?? []) {
+      const { top, bottom } = lane.getBoundingClientRect();
+      if (y >= top && y < bottom) return lane.dataset.line as Line;
+    }
+    return null;
+  };
+
+  /** Follows the mouse until it lets go. */
+  const follow = (move: (event: PointerEvent) => void, done: (cancelled: boolean) => void) => {
+    const stop = (cancelled: boolean) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', up);
+      window.removeEventListener('keydown', key, true);
+      done(cancelled);
+    };
+    const up = () => stop(false);
+    const cancel = () => stop(true);
+    const key = (event: KeyboardEvent) => {
+      // Nothing else happens to the project halfway a drag.
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') stop(true);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', up);
+    window.addEventListener('keydown', key, true);
+  };
+
+  const scrub = (event: PointerDown) => {
+    if (event.button !== 0) return;
+    session.seek(tickAt(event.clientX));
+    follow(
+      (at) => session.seek(tickAt(at.clientX)),
+      () => undefined,
+    );
+  };
+
+  const drag = (event: PointerDown, clip: Clip, mode: Mode) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    session.select(clip.id);
+    const base = session.doc;
+    const key = `drag:${newId()}`;
+    const cutId = newId();
+    const from = { x: event.clientX, y: event.clientY, tick: tickAt(event.clientX) };
+    const kind = state.assets.get(clip.asset)?.kind;
+    const fileLen = session.fileLength(clip);
+    let moving = false;
+    follow(
+      (at) => {
+        if (!moving) {
+          if (Math.abs(at.clientX - from.x) < 4 && Math.abs(at.clientY - from.y) < 8) return;
+          moving = true;
+          setHeld(span);
+        }
+        const el = box.current;
+        if (el) {
+          const { left: a, right: b } = el.getBoundingClientRect();
+          if (at.clientX > b - 24) el.scrollLeft += 14;
+          else if (at.clientX < a + (names.current?.offsetWidth ?? 208) + 24) el.scrollLeft -= 14;
+        }
+        const by = tickAt(at.clientX) - from.tick;
+        const reach = Math.round(8 / px);
+        if (mode === 'move') {
+          let to = clip.start + by;
+          to += snap(base, clip.id, [to, to + clip.len], session.tick, reach);
+          const line = lineAt(at.clientY);
+          const other = line && line !== clip.line && kind && TAKES[line].includes(kind);
+          session.apply(
+            other ? toLine(base, clip.id, line, to, cutId) : move(base, clip.id, to),
+            key,
+          );
+        } else {
+          let to = (mode === 'start' ? clip.start : endOf(clip)) + by;
+          to += snap(base, clip.id, [to], session.tick, reach);
+          session.apply(trim(base, clip.id, mode, to, fileLen), key);
+        }
+      },
+      (cancelled) => {
+        if (cancelled && moving) session.apply(base, key);
+        session.settle();
+        setHeld(null);
+      },
+    );
+  };
+
+  const isFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
+  const isAsset = (event: DragEvent) => event.dataTransfer.types.includes(ASSET_DRAG);
+  const dragOver = (event: DragEvent) => {
+    if (!isFiles(event) && !isAsset(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'copy';
+    const next = { line: lineAt(event.clientY), at: tickAt(event.clientX) };
+    if (next.line !== over?.line || next.at !== over.at) setOver(next);
+  };
+  const drop = (event: DragEvent) => {
+    if (!isFiles(event) && !isAsset(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOver(null);
+    // Dropping the very first thing: it starts at the beginning, not somewhere in the empty space.
+    const first = session.doc.clips.length === 0;
+    const where = { line: lineAt(event.clientY), at: first ? 0 : tickAt(event.clientX) };
+    if (isAsset(event)) session.add(event.dataTransfer.getData(ASSET_DRAG), where);
+    else void dropped(event.dataTransfer).then((files) => session.import(files, where));
+  };
+
+  const step = (RULER.find((s) => s * TICKS * px >= 64) ?? 3600) * TICKS;
+  const firstMark = Math.floor(left / px / step);
+  const marks = Array.from(
+    { length: Math.ceil(room / px / step) + 2 },
+    (_, i) => (firstMark + i) * step,
+  ).filter((mark) => mark * px <= width - 20);
+
+  const empty = gaps(doc);
+
   return (
-    <section className="ed-time" aria-label="Timeline">
-      <div className="ed-time-top">
-        <button
-          type="button"
+    <section
+      className="ed-time"
+      aria-label="Timeline"
+      ref={box}
+      style={{ '--w': `${width}px` } as CSSProperties}
+      onScroll={(event) => setLeft(event.currentTarget.scrollLeft)}
+      onDragOver={dragOver}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null);
+      }}
+      onDrop={drop}
+    >
+      <div className="ed-time-top" ref={names}>
+        <Pop
+          label="Import"
           className="n-btn n-btn-sm"
-          disabled
-          title="Import: coming soon"
-          aria-label="Import, coming soon"
+          button={
+            <>
+              <Plus aria-hidden className="i" size={16} />
+              Import
+            </>
+          }
         >
-          <Plus aria-hidden className="i" size={16} />
-          Import
-        </button>
-        <label className="ed-zoom" title="Timeline zoom: coming soon">
+          {(close) => (
+            <ul className="ed-menu">
+              {IMPORTS.map(({ label, line, accept, icon: Icon }) => (
+                <li key={line}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      void pickFiles(accept).then((files) =>
+                        session.import(files, { line, at: null }),
+                      );
+                    }}
+                  >
+                    <Icon aria-hidden className="i" size={17} />
+                    {label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Pop>
+        <label className="ed-zoom" title="Timeline zoom">
           <ZoomIn aria-hidden className="i" size={16} />
           <input
             type="range"
             className="n-range"
-            defaultValue={0}
-            disabled
-            aria-label="Timeline zoom, coming soon"
-            style={{ '--v': '0%' } as CSSProperties}
+            min={0}
+            max={100}
+            value={zoom}
+            aria-label="Timeline zoom"
+            style={{ '--v': `${zoom}%` } as CSSProperties}
+            onChange={(event) => setZoom(Number(event.target.value))}
           />
         </label>
       </div>
-      <div className="ed-ruler" aria-hidden>
-        {TICKS.map((tick) => (
-          <span key={tick} style={{ left: at(tick) }}>
-            {clock(tick)}
+      <div className="ed-ruler" aria-hidden onPointerDown={scrub}>
+        {marks.map((mark) => (
+          <span key={mark} style={{ left: mark * px }}>
+            {clock(mark, step < TICKS)}
           </span>
         ))}
       </div>
 
-      {SAMPLE_LINES.map((line) => {
-        const Icon = ICONS[line.kind];
+      {LANES.map((lane) => {
+        const Icon = lane.icon;
+        const { line } = lane;
+        // The videos' sound has its volume on its own line, not on the pictures' one.
+        const heard = line && isHeard(line) && (line !== 'video' || lane.sound) ? line : null;
+        const level = heard && doc.levels[heard];
+        const takes = over?.line === line && line !== undefined;
         return (
-          <div className="ed-line" key={line.kind} data-kind={line.kind}>
+          <div className="ed-line" key={lane.kind} data-kind={lane.kind}>
             <div className="ed-line-name">
               <Icon aria-hidden className="i" size={15} />
-              <span className="cut">{line.label}</span>
-              {line.heard && (
+              <span className="cut">{lane.label}</span>
+              {heard && level && (
                 <>
                   <input
                     type="range"
                     className="n-range"
-                    defaultValue={50}
-                    disabled
-                    title={`${line.label} volume (changes your export): coming soon`}
-                    aria-label={`${line.label} volume (changes your export), coming soon`}
-                    style={{ '--v': '50%' } as CSSProperties}
+                    min={0}
+                    max={200}
+                    value={Math.round(level.volume * 100)}
+                    title={`${lane.label} volume (changes your export): ${Math.round(level.volume * 100)}%. Double-click for 100%.`}
+                    aria-label={`${lane.label} volume (changes your export)`}
+                    aria-valuetext={`${Math.round(level.volume * 100)}%`}
+                    data-mute={level.muted ? '' : undefined}
+                    style={{ '--v': `${level.volume * 50}%` } as CSSProperties}
+                    onChange={(event) =>
+                      session.apply(
+                        patchLevel(session.doc, heard, {
+                          volume: volumeOf(event.target),
+                          muted: false,
+                        }),
+                        `level:${heard}`,
+                      )
+                    }
+                    onDoubleClick={() => session.apply(patchLevel(doc, heard, { volume: 1 }))}
+                    onPointerUp={() => session.settle()}
+                    onBlur={() => session.settle()}
                   />
                   <button
                     type="button"
                     className="n-btn n-btn-icon ed-mute"
-                    disabled
-                    title={`Mute ${line.label.toLowerCase()}: coming soon`}
-                    aria-label={`Mute ${line.label.toLowerCase()}, coming soon`}
+                    aria-pressed={level.muted}
+                    title={`${level.muted ? 'Unmute' : 'Mute'} ${lane.label.toLowerCase()} (changes your export)`}
+                    aria-label={`Mute ${lane.label.toLowerCase()} (changes your export)`}
+                    onClick={() => session.apply(patchLevel(doc, heard, { muted: !level.muted }))}
                   >
-                    <VolumeX aria-hidden className="i" size={14} />
+                    {level.muted ? (
+                      <VolumeX aria-hidden className="i" size={15} />
+                    ) : (
+                      <Volume2 aria-hidden className="i" size={15} />
+                    )}
                   </button>
                 </>
               )}
             </div>
-            <ul className="ed-lane" aria-label={line.label}>
-              {line.items.map((item) => (
-                <li
-                  key={item.name}
-                  className="ed-item"
-                  style={{ left: at(item.from), width: at(item.to - item.from) }}
-                  title={item.name}
-                >
-                  <span className="cut">{item.name}</span>
-                </li>
-              ))}
-            </ul>
+            {line ? (
+              <ul
+                className="ed-lane"
+                aria-label={lane.label}
+                data-line={line}
+                data-over={takes ? '' : undefined}
+                onPointerDown={(event) => {
+                  if (event.button === 0) session.select(null);
+                  scrub(event);
+                }}
+              >
+                {lineClips(doc, line).map((clip) => {
+                  const asset = state.assets.get(clip.asset);
+                  if (lane.sound && asset && !asset.meta.sound) return null;
+                  const name = asset?.name ?? 'Deleted file';
+                  const quiet = clip.muted || Boolean(level?.muted);
+                  const shows = line !== 'video' || lane.sound;
+                  const changed = shows && isHeard(line) && clip.volume !== 1 && !clip.muted;
+                  return (
+                    <li
+                      key={clip.id}
+                      className="ed-item"
+                      style={{ left: clip.start * px, width: Math.max(3, clip.len * px) }}
+                      data-on={clip.id === state.selected ? '' : undefined}
+                      data-gone={session.sources.has(clip) ? undefined : ''}
+                      data-mute={shows && quiet ? '' : undefined}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={clip.id === state.selected}
+                        aria-label={`${name}, ${lane.label}, from ${clock(clip.start, true)} to ${clock(endOf(clip), true)}`}
+                        title={session.sources.has(clip) ? name : `${name}: this file isn’t here`}
+                        onPointerDown={(event) => drag(event, clip, 'move')}
+                        onClick={() => session.select(clip.id)}
+                      >
+                        <span>
+                          {shows && clip.muted && <VolumeX aria-hidden className="i" size={13} />}
+                          <span className="cut">{name}</span>
+                          {changed && <small>{Math.round(clip.volume * 100)}%</small>}
+                        </span>
+                      </button>
+                      <i data-edge="start" onPointerDown={(event) => drag(event, clip, 'start')} />
+                      <i data-edge="end" onPointerDown={(event) => drag(event, clip, 'end')} />
+                    </li>
+                  );
+                })}
+                {lane.kind === 'video' &&
+                  empty.map((gap) => (
+                    <li
+                      key={`gap${gap.start}`}
+                      className="ed-gap"
+                      style={{ left: gap.start * px, width: (gap.end - gap.start) * px }}
+                    >
+                      <button
+                        type="button"
+                        title="Close this gap"
+                        aria-label={`Close the gap at ${clock(gap.start, true)}`}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={() => session.apply(closeGap(doc, gap.start))}
+                      >
+                        Close gap
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <p className="ed-lane ed-later">
+                <span>Coming soon</span>
+              </p>
+            )}
           </div>
         );
       })}
       <div className="ed-head" aria-hidden>
-        <i style={{ left: at(SAMPLE_AT) }} />
+        <i ref={head} />
+        {over && <b style={{ left: over.at * px }} />}
       </div>
     </section>
   );

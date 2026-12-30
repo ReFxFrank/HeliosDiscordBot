@@ -1,0 +1,215 @@
+import { z } from 'zod';
+
+/**
+ * What a video project is. All times are whole numbers of ticks, 60 to a
+ * second, so cutting and moving never leaves a rounding gap and the picture
+ * and sound of a clip can't drift apart. Files are never changed: a clip only
+ * says which part of a file plays when, and how loud.
+ */
+
+export const TICKS = 60;
+export const RATE = 48_000;
+export const SAMPLES_PER_TICK = RATE / TICKS;
+/** A clip can't get shorter than a tenth of a second: smaller can't be grabbed any more. */
+export const MIN_LEN = 6;
+export const MAX_TICKS = 12 * 60 * 60 * TICKS;
+export const MAX_CLIPS = 2000;
+export const MAX_VOLUME = 2;
+
+/** The lines things can be put on. A video's own sound is part of its clip. */
+export const LINES = ['video', 'element', 'alert', 'audio', 'sound'] as const;
+export type Line = (typeof LINES)[number];
+/** The lines that make sound, each with a volume of its own. */
+export const HEARD = ['video', 'alert', 'audio', 'sound'] as const;
+export type Heard = (typeof HEARD)[number];
+export const isHeard = (line: Line): line is Heard => line !== 'element';
+
+export type Kind = 'video' | 'audio' | 'image';
+/** What each line takes. */
+export const TAKES: Record<Line, readonly Kind[]> = {
+  video: ['video'],
+  element: ['image'],
+  alert: ['video', 'image', 'audio'],
+  audio: ['audio'],
+  sound: ['audio'],
+};
+
+export const idSchema = z.string().regex(/^[a-z0-9]{6,40}$/);
+const ticks = z.number().int().min(0).max(MAX_TICKS);
+const volume = z.number().min(0).max(MAX_VOLUME);
+const levelSchema = z.object({ volume, muted: z.boolean() }).strict();
+
+const clipSchema = z
+  .object({
+    id: idSchema,
+    line: z.enum(LINES),
+    asset: idSchema,
+    /** Where it starts on the timeline. */
+    start: ticks,
+    len: ticks.refine((n) => n >= 1),
+    /** Where in the file it starts. */
+    in: ticks,
+    volume,
+    muted: z.boolean(),
+  })
+  .strict();
+
+export const docSchema = z
+  .object({
+    v: z.literal(1),
+    shape: z.enum(['tall', 'wide']),
+    clips: z.array(clipSchema).max(MAX_CLIPS),
+    levels: z
+      .object({ video: levelSchema, alert: levelSchema, audio: levelSchema, sound: levelSchema })
+      .strict(),
+  })
+  .strict()
+  .refine((doc) => new Set(doc.clips.map((clip) => clip.id)).size === doc.clips.length, {
+    message: 'Two clips have the same id.',
+  });
+
+export type Clip = z.infer<typeof clipSchema>;
+export type Level = z.infer<typeof levelSchema>;
+export type Doc = z.infer<typeof docSchema>;
+
+const level = (): Level => ({ volume: 1, muted: false });
+
+export const blankDoc = (): Doc => ({
+  v: 1,
+  shape: 'tall',
+  clips: [],
+  levels: { video: level(), alert: level(), audio: level(), sound: level() },
+});
+
+export const SIZE = { tall: { w: 1080, h: 1920 }, wide: { w: 1920, h: 1080 } } as const;
+
+/** What the browser found out about a file when it was imported. */
+export const metaSchema = z
+  .object({
+    /** In seconds; 0 for a picture. */
+    duration: z
+      .number()
+      .min(0)
+      .max(24 * 60 * 60),
+    width: z.number().int().min(0).max(16_384),
+    height: z.number().int().min(0).max(16_384),
+    sound: z.boolean(),
+  })
+  .strict();
+export type Meta = z.infer<typeof metaSchema>;
+
+/** A file the server keeps: a whole asset, or a piece of one that is too big to save whole. */
+export interface Stored {
+  id: string;
+  /** Which stretch of the recording (PART_SECONDS each); -1 for a whole file. */
+  cell: number;
+  /** The recording's time, in seconds, at which this piece's own time 0 is. */
+  from: number;
+  size: number;
+  /** Bytes the server has; it is complete at `size`. */
+  received: number;
+}
+
+export interface Asset {
+  id: string;
+  kind: Kind;
+  name: string;
+  size: number;
+  meta: Meta;
+  /** `parts`: the original stays on the PC, only the pieces in use are saved. */
+  stored: 'whole' | 'parts';
+  files: Stored[];
+}
+
+export const WHOLE = -1;
+export const isComplete = (file: Pick<Stored, 'size' | 'received'>): boolean =>
+  file.received >= file.size;
+
+export interface Project {
+  id: string;
+  name: string;
+  /** Goes up by one with every save. */
+  rev: number;
+  doc: Doc;
+  updatedAt: string;
+}
+
+export interface ProjectRow {
+  id: string;
+  name: string;
+  updatedAt: string;
+}
+
+/** Everything the editor needs when it opens. */
+export interface Library {
+  projects: ProjectRow[];
+  assets: Asset[];
+  /** Bytes the editor's files take, and how many they may. */
+  used: number;
+  limit: number;
+}
+
+export const PROJECT_NAME_MAX = 80;
+export const ASSET_NAME_MAX = 160;
+/** Files up to this size are saved whole; of bigger ones, only the pieces in use. */
+export const WHOLE_MAX_BYTES = 1024 ** 3;
+export const PART_SECONDS = 30;
+/** One upload request. Cloudflare lets at most 100 MB through. */
+export const CHUNK_BYTES = 16 * 1024 ** 2;
+
+/** The database hands the parts of a project back in another order; this looks past that. */
+export function sameDoc(a: unknown, b: unknown): boolean {
+  const plain = (value: unknown) =>
+    JSON.stringify(value, (_, v: unknown) =>
+      v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1)))
+        : v,
+    );
+  return plain(a) === plain(b);
+}
+
+/** A short mark of a project's name and content: the same for the same, however it was written down. */
+export function markOf(name: string, doc: Doc): string {
+  const text = JSON.stringify([
+    name,
+    doc.shape,
+    HEARD.map((line) => [doc.levels[line].volume, doc.levels[line].muted]),
+    doc.clips.map((c) => [c.id, c.line, c.asset, c.start, c.len, c.in, c.volume, c.muted]),
+  ]);
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 2654435761);
+    b = Math.imul(b ^ text.charCodeAt(i), 1597334677);
+  }
+  return `${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}-${text.length}`;
+}
+
+export const newId = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => (n % 36).toString(36)).join('');
+
+/** The file's length in whole ticks. A picture has no end of its own. */
+export const lengthOf = (asset: Pick<Asset, 'kind' | 'meta'>): number =>
+  asset.kind === 'image' ? MAX_TICKS : Math.max(1, Math.floor(asset.meta.duration * TICKS + 0.01));
+
+export const endOf = (clip: Pick<Clip, 'start' | 'len'>): number => clip.start + clip.len;
+export const docEnd = (doc: Doc): number =>
+  doc.clips.reduce((end, clip) => Math.max(end, endOf(clip)), 0);
+export const lineClips = (doc: Doc, line: Line): Clip[] =>
+  doc.clips.filter((clip) => clip.line === line).sort((a, b) => a.start - b.start);
+
+/** How loud a clip ends up in the video: its own volume times its line's. */
+export function gainOf(doc: Doc, clip: Clip): number {
+  if (!isHeard(clip.line)) return 0;
+  const line = doc.levels[clip.line];
+  return clip.muted || line.muted ? 0 : clip.volume * line.volume;
+}
+
+export const clock = (at: number, exact = false): string => {
+  const whole = Math.max(0, Math.floor(at / TICKS));
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor(whole / 60) % 60;
+  const two = (n: number) => String(n).padStart(2, '0');
+  const base = h ? `${h}:${two(m)}:${two(whole % 60)}` : `${m}:${two(whole % 60)}`;
+  return exact ? `${base}.${Math.floor(((at % TICKS) / TICKS) * 10)}` : base;
+};

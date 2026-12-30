@@ -1,0 +1,497 @@
+import { drawFrame, seenAt, type Picture } from './draw';
+import { mix, TOO_LOUD } from './mix';
+import {
+  docEnd,
+  endOf,
+  gainOf,
+  RATE,
+  SAMPLES_PER_TICK,
+  SIZE,
+  TICKS,
+  type Clip,
+  type Doc,
+} from './model';
+import type { Frame } from './media';
+import { Missing, Sound, type Sources } from './sources';
+
+/**
+ * Plays a project: the sound sets the pace and the picture follows it. Paused,
+ * it shows the exact picture; playing, it may skip one when the computer can't
+ * keep up. The picture and the sound come from drawFrame and mix, the same two
+ * the export uses.
+ */
+
+const BLOCK = RATE / 20;
+/** How far ahead sound is handed over. Short, so a volume change is heard at once. */
+const AHEAD = RATE / 5;
+/** How far ahead files are read. */
+const READ_AHEAD = 3 * RATE;
+const QUEUE = 6;
+
+export interface PlayerState {
+  playing: boolean;
+  /** Playing, but held up by a file that is still being read. */
+  waiting: boolean;
+  /** The last place (in ticks) that was too loud, so it distorts. */
+  loud: number | null;
+  /** Something that should be on the picture is neither here nor on the server. */
+  missing: boolean;
+}
+
+/** The file time of a clip's picture at a tick. A quarter tick in, so rounding can't pick the one before. */
+export const fileTime = (clip: Clip, tick: number): number =>
+  (clip.in + tick - clip.start + 0.25) / TICKS;
+
+const asPicture = ({ sample }: Pick<Frame, 'sample'>): Picture => ({
+  width: sample.displayWidth,
+  height: sample.displayHeight,
+  draw: (ctx, x, y, w, h) => sample.draw(ctx, x, y, w, h),
+});
+const asStill = (picture: ImageBitmap): Picture => ({
+  width: picture.width,
+  height: picture.height,
+  draw: (ctx, x, y, w, h) => ctx.drawImage(picture, x, y, w, h),
+});
+
+/** Decodes one clip's pictures a little ahead of when they're shown. */
+class Reader {
+  private readonly queue: Frame[] = [];
+  private wake: (() => void) | null = null;
+  private stopped = false;
+  done = false;
+  missing = false;
+  /** When it broke off: the connection went, or its file was found again meanwhile. */
+  failed: number | null = null;
+
+  constructor(
+    private readonly sources: Sources,
+    readonly asset: string,
+    /** Clip start minus file start, in ticks: the same while a clip only gets trimmed. */
+    readonly offset: number,
+    from: number,
+    /** What the one before it found, until this one knows better. */
+    missing = false,
+  ) {
+    this.missing = missing;
+    void this.run(from);
+  }
+
+  private async run(from: number): Promise<void> {
+    let time = from;
+    try {
+      for (;;) {
+        const { media, until } = await this.sources.at(this.asset, time);
+        for await (const frame of media.frames(time, until)) {
+          if (this.stopped) {
+            frame.sample.close();
+            return;
+          }
+          this.missing = false;
+          this.queue.push(frame);
+          while (this.queue.length >= QUEUE && !this.stopped) {
+            await new Promise<void>((resolve) => (this.wake = resolve));
+          }
+          if (this.stopped) return;
+        }
+        if (until === Infinity) break;
+        time = until;
+      }
+    } catch (err) {
+      this.missing = err instanceof Missing;
+      this.failed = performance.now();
+    } finally {
+      this.done = true;
+    }
+  }
+
+  /** The picture showing at a file time; earlier ones are let go. */
+  take(time: number): Frame | null {
+    while ((this.queue[1]?.time ?? Infinity) <= time) this.queue.shift()?.sample.close();
+    if (this.queue.length < QUEUE) {
+      this.wake?.();
+      this.wake = null;
+    }
+    const first = this.queue[0];
+    return first && first.time <= time ? first : null;
+  }
+
+  /** Whether playing can go on at a file time without the picture falling far behind. */
+  ready(time: number, slack: number): boolean {
+    const last = this.queue.at(-1);
+    return (
+      this.done || this.queue.length >= QUEUE || (last !== undefined && last.time >= time - slack)
+    );
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.wake?.();
+    for (const frame of this.queue.splice(0)) frame.sample.close();
+  }
+}
+
+export class Player {
+  readonly sound: Sound;
+  private readonly ctx: CanvasRenderingContext2D | null;
+  private audio: AudioContext | null = null;
+  private volumeNode: GainNode | null = null;
+  private volume = 1;
+
+  private state: PlayerState = { playing: false, waiting: false, loud: null, missing: false };
+  private at = 0;
+
+  /** While playing: timeline sample `anchor.pos` is heard at `anchor.time`. */
+  private anchor = { pos: 0, time: 0 };
+  /** Up to which timeline sample sound was handed over. */
+  private cursor = 0;
+  private handed: { source: AudioBufferSourceNode; pos: number; time: number }[] = [];
+  private readonly readers = new Map<string, Reader>();
+  private pumping: ReturnType<typeof setInterval> | null = null;
+  private drawing = 0;
+  private stillWanted = false;
+  private stillBusy = false;
+  private disposed = false;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly sources: Sources,
+    private doc: Doc,
+    /** Called with every step of the playhead; it must be cheap. */
+    private readonly onTick: (tick: number) => void,
+    private readonly onState: (state: PlayerState) => void,
+  ) {
+    this.sound = new Sound(sources);
+    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.size();
+    this.still();
+  }
+
+  get tick(): number {
+    return this.at;
+  }
+
+  private set(patch: Partial<PlayerState>): void {
+    const next = { ...this.state, ...patch };
+    if ((Object.keys(patch) as (keyof PlayerState)[]).every((k) => this.state[k] === next[k]))
+      return;
+    this.state = next;
+    this.onState(next);
+  }
+
+  private size(): void {
+    const { w, h } = SIZE[this.doc.shape];
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;
+  }
+
+  /** The project changed. While playing, the sound that wasn't heard yet is mixed again. */
+  setDoc(doc: Doc): void {
+    if (doc === this.doc) return;
+    this.doc = doc;
+    this.size();
+    this.set({ loud: null });
+    if (!this.state.playing) {
+      this.still();
+      return;
+    }
+    for (const [id, reader] of this.readers) {
+      const clip = doc.clips.find((each) => each.id === id);
+      if (clip?.asset === reader.asset && clip.start - clip.in === reader.offset) continue;
+      reader.stop();
+      this.readers.delete(id);
+    }
+    this.takeBack();
+    this.pump();
+  }
+
+  /** What a file consists of changed (it arrived, or was found again): try again. */
+  refresh(asset: string): void {
+    this.sound.forget(asset);
+    for (const [id, reader] of this.readers) {
+      if (reader.asset !== asset) continue;
+      reader.stop();
+      this.readers.delete(id);
+    }
+    if (!this.state.playing) this.still();
+  }
+
+  setVolume(volume: number): void {
+    this.volume = volume;
+    if (this.audio) this.volumeNode?.gain.setTargetAtTime(volume, this.audio.currentTime, 0.01);
+  }
+
+  // ── Playing ───────────────────────────────────────────────────────────────
+
+  async play(): Promise<void> {
+    if (this.state.playing || this.disposed) return;
+    const end = docEnd(this.doc);
+    if (end === 0) return;
+    if (this.at >= end) this.go(0);
+    if (!this.audio) {
+      this.audio = new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' });
+      this.volumeNode = this.audio.createGain();
+      this.volumeNode.gain.value = this.volume;
+      this.volumeNode.connect(this.audio.destination);
+    }
+    this.set({ playing: true, waiting: true, loud: null });
+    await this.audio.resume();
+    // Pressed twice while the sound was starting: the other press already goes on.
+    if (!this.state.playing || this.disposed || this.pumping) return;
+    this.cursor = this.at * SAMPLES_PER_TICK;
+    this.anchor = { pos: this.cursor, time: this.audio.currentTime };
+    this.pumping = setInterval(() => this.pump(), 30);
+    this.pump();
+    this.drawing = requestAnimationFrame(this.frame);
+  }
+
+  pause(): void {
+    if (!this.state.playing) return;
+    if (this.pumping) clearInterval(this.pumping);
+    this.pumping = null;
+    cancelAnimationFrame(this.drawing);
+    for (const { source } of this.handed.splice(0)) source.stop();
+    for (const reader of this.readers.values()) reader.stop();
+    this.readers.clear();
+    this.set({ playing: false, waiting: false });
+    this.still();
+  }
+
+  toggle(): void {
+    if (this.state.playing) this.pause();
+    else void this.play();
+  }
+
+  seek(tick: number): void {
+    const to = Math.max(0, Math.min(docEnd(this.doc), Math.round(tick)));
+    if (this.state.playing) {
+      for (const { source } of this.handed.splice(0)) source.stop();
+      for (const reader of this.readers.values()) reader.stop();
+      this.readers.clear();
+      this.cursor = to * SAMPLES_PER_TICK;
+      this.anchor = { pos: this.cursor, time: this.audio?.currentTime ?? 0 };
+      this.go(to);
+      this.pump();
+    } else {
+      this.go(to);
+      this.still();
+    }
+  }
+
+  private go(tick: number): void {
+    this.at = tick;
+    this.onTick(tick);
+  }
+
+  /** The timeline sample that is heard right now. */
+  private heard(): number {
+    if (!this.audio) return this.anchor.pos;
+    const late = this.audio.outputLatency || 0;
+    const passed = Math.max(0, this.audio.currentTime - late - this.anchor.time) * RATE;
+    return Math.min(this.cursor, this.anchor.pos + passed);
+  }
+
+  /** Takes back sound that was handed over but won't be heard for a moment yet. */
+  private takeBack(): void {
+    if (!this.audio) return;
+    const soon = this.audio.currentTime + 0.02;
+    const keep = this.handed.filter((each) => each.time <= soon);
+    const back = this.handed.filter((each) => each.time > soon);
+    this.handed = keep;
+    for (const each of back) {
+      each.source.stop();
+      this.cursor = Math.min(this.cursor, each.pos);
+    }
+  }
+
+  /** Whether everything that is heard and seen from a timeline sample on has been read. */
+  private ready(pos: number): boolean {
+    let ready = true;
+    for (const clip of this.doc.clips) {
+      if (gainOf(this.doc, clip) === 0) continue;
+      const begin = clip.start * SAMPLES_PER_TICK;
+      const end = endOf(clip) * SAMPLES_PER_TICK;
+      for (let at = pos; at < pos + READ_AHEAD; at += RATE / 2) {
+        const a = Math.max(at, begin);
+        const b = Math.min(at + RATE / 2, end);
+        if (a >= b) continue;
+        const from = clip.in * SAMPLES_PER_TICK + (a - begin);
+        const ok = this.sound.ready(clip, from, b - a);
+        if (!ok && a < pos + BLOCK) ready = false;
+      }
+    }
+    const tick = Math.floor(pos / SAMPLES_PER_TICK);
+    // After a hold-up the picture has to be there; while playing it may lag a little.
+    const slack = this.state.waiting ? 0.02 : 0.4;
+    for (const clip of this.videoAt(tick)) {
+      if (!this.reader(clip, tick).ready(fileTime(clip, tick), slack)) ready = false;
+    }
+    return ready;
+  }
+
+  private videoAt(tick: number): Clip[] {
+    return seenAt(this.doc, tick).filter(
+      (clip) => this.sources.assets.get(clip.asset)?.kind === 'video',
+    );
+  }
+
+  private reader(clip: Clip, tick: number): Reader {
+    const had = this.readers.get(clip.id);
+    // One that broke off is tried again after a moment.
+    if (had && (had.failed === null || performance.now() - had.failed < 1500)) return had;
+    had?.stop();
+    const from = fileTime(clip, Math.max(tick, clip.start));
+    const reader = new Reader(this.sources, clip.asset, clip.start - clip.in, from, had?.missing);
+    this.readers.set(clip.id, reader);
+    return reader;
+  }
+
+  /** Mixes and hands over the next bits of sound. */
+  private pump(): void {
+    const { audio, volumeNode } = this;
+    if (!audio || !volumeNode || !this.state.playing) return;
+    const end = docEnd(this.doc) * SAMPLES_PER_TICK;
+    this.handed = this.handed.filter((each) => each.time + BLOCK / RATE > audio.currentTime);
+    let heard = this.anchor.pos + (audio.currentTime - this.anchor.time) * RATE;
+    while (this.cursor < Math.min(end, heard + AHEAD)) {
+      if (!this.ready(this.cursor)) {
+        // Only a hold-up once what was handed over has run out.
+        if (heard >= this.cursor) this.set({ waiting: true });
+        return;
+      }
+      if (heard > this.cursor || this.state.waiting) {
+        // Starting, or going on after a hold-up: from here on, from now.
+        this.anchor = { pos: this.cursor, time: audio.currentTime + 0.03 };
+        heard = this.cursor;
+        this.set({ waiting: false });
+      }
+      const frames = Math.min(BLOCK, end - this.cursor);
+      const buffer = audio.createBuffer(2, frames, RATE);
+      const out = { l: buffer.getChannelData(0), r: buffer.getChannelData(1) };
+      const peak = mix(this.doc, this.cursor, frames, this.sound.read, out);
+      if (peak > TOO_LOUD) this.set({ loud: Math.floor(this.cursor / SAMPLES_PER_TICK) });
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.connect(volumeNode);
+      const time = this.anchor.time + (this.cursor - this.anchor.pos) / RATE;
+      source.start(time);
+      this.handed.push({ source, pos: this.cursor, time });
+      this.cursor += frames;
+    }
+  }
+
+  private readonly frame = (): void => {
+    if (!this.state.playing) return;
+    this.drawing = requestAnimationFrame(this.frame);
+    const end = docEnd(this.doc);
+    const tick = Math.min(end, Math.floor(this.heard() / SAMPLES_PER_TICK));
+    if (tick >= end) {
+      this.go(end);
+      this.pause();
+      return;
+    }
+    if (tick !== this.at) this.go(tick);
+    if (this.state.waiting) return;
+
+    for (const clip of this.doc.clips) {
+      if (clip.line !== 'video' && clip.line !== 'alert') continue;
+      // The next one starts reading a second before its turn, so a cut plays through.
+      const soon = clip.start - tick;
+      if (endOf(clip) <= tick || soon > TICKS) {
+        this.readers.get(clip.id)?.stop();
+        this.readers.delete(clip.id);
+      } else if (soon > 0 && this.sources.assets.get(clip.asset)?.kind === 'video') {
+        this.reader(clip, tick);
+      }
+    }
+    if (!this.ctx) return;
+    let late = false;
+    let missing = false;
+    const pictures = new Map<string, Picture>();
+    for (const clip of seenAt(this.doc, tick)) {
+      const kind = this.sources.assets.get(clip.asset)?.kind;
+      if (kind === 'video') {
+        const reader = this.reader(clip, tick);
+        const frame = reader.take(fileTime(clip, tick));
+        if (frame) pictures.set(clip.id, asPicture(frame));
+        else if (!reader.done && !reader.missing) late = true;
+        missing ||= reader.missing && !frame;
+      } else if (kind === 'image') {
+        const picture = this.stills.get(clip.asset);
+        if (picture) pictures.set(clip.id, asStill(picture));
+        else void this.loadStill(clip.asset);
+      } else if (!kind) missing = true;
+    }
+    // Rather the last picture a moment longer than a black flash.
+    if (!late) drawFrame(this.ctx, this.doc, tick, (clip) => pictures.get(clip.id) ?? null);
+    this.set({ missing });
+  };
+
+  private readonly stills = new Map<string, ImageBitmap>();
+  private async loadStill(asset: string): Promise<ImageBitmap | null> {
+    try {
+      const picture = await this.sources.picture(asset);
+      this.stills.set(asset, picture);
+      return picture;
+    } catch {
+      return null;
+    }
+  }
+  forget(asset: string): void {
+    this.stills.delete(asset);
+    this.refresh(asset);
+  }
+
+  // ── Paused ────────────────────────────────────────────────────────────────
+
+  /** Draws the exact picture at the playhead. While that is busy, only the latest wish counts. */
+  private still(): void {
+    this.stillWanted = true;
+    if (this.stillBusy) return;
+    this.stillBusy = true;
+    void (async () => {
+      while (this.stillWanted && !this.state.playing && !this.disposed) {
+        this.stillWanted = false;
+        await this.drawStill(this.doc, Math.min(this.at, Math.max(0, docEnd(this.doc) - 1)));
+      }
+      this.stillBusy = false;
+    })();
+  }
+
+  private async drawStill(doc: Doc, tick: number): Promise<void> {
+    let missing = false;
+    const pictures = new Map<string, Picture>();
+    const samples: { close(): void }[] = [];
+    await Promise.all(
+      seenAt(doc, tick).map(async (clip) => {
+        const kind = this.sources.assets.get(clip.asset)?.kind;
+        try {
+          if (kind === 'video') {
+            const time = fileTime(clip, tick);
+            const { media } = await this.sources.at(clip.asset, time);
+            const sample = await media.frameAt(time);
+            if (!sample) return;
+            samples.push(sample);
+            pictures.set(clip.id, asPicture({ sample }));
+          } else if (kind === 'image') {
+            const picture = await this.loadStill(clip.asset);
+            if (picture) pictures.set(clip.id, asStill(picture));
+            else missing = true;
+          } else if (!kind) missing = true;
+        } catch (err) {
+          missing ||= err instanceof Missing;
+        }
+      }),
+    );
+    if (this.ctx && !this.state.playing && !this.disposed) {
+      drawFrame(this.ctx, doc, tick, (clip) => pictures.get(clip.id) ?? null);
+      this.set({ missing });
+    }
+    for (const sample of samples) sample.close();
+  }
+
+  dispose(): void {
+    this.pause();
+    this.disposed = true;
+    void this.audio?.close();
+  }
+}

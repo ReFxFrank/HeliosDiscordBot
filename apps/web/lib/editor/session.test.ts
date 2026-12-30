@@ -1,0 +1,438 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, memoryApi, type EditorApi } from './api';
+import { blankDoc, isComplete, type Asset, type Clip, type Meta } from './model';
+import { MOST_PIECES, Session, wantedCells } from './session';
+
+const meta: Meta = { duration: 20, width: 1920, height: 1080, sound: true };
+const probe = vi.hoisted(() => vi.fn());
+vi.mock('./media', async (original) => ({ ...(await original<object>()), probe }));
+
+const notes = new Map<string, string>();
+beforeEach(() => {
+  vi.useFakeTimers();
+  notes.clear();
+  probe.mockReset().mockResolvedValue({ kind: 'video', meta });
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => notes.get(key) ?? null,
+    setItem: (key: string, value: string) => void notes.set(key, value),
+    removeItem: (key: string) => void notes.delete(key),
+    key: (i: number) => [...notes.keys()][i] ?? null,
+    get length() {
+      return notes.size;
+    },
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const later = (ms = 1000) => vi.advanceTimersByTimeAsync(ms);
+const open = async (api: EditorApi) => {
+  const session = new Session(api, 'here');
+  await session.start();
+  return session;
+};
+const file = (name = 'clip.mp4', size = 1000) => ({
+  file: new File([new Uint8Array(size)], name),
+  handle: null,
+});
+const atEnd = { line: null, at: null };
+
+describe('importing', () => {
+  it('puts a video on the timeline and saves the file and the project', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    await session.import([file()], atEnd);
+    expect(session.doc.clips).toMatchObject([{ line: 'video', start: 0, len: 1200 }]);
+    await later();
+    const { assets, projects } = await api.library();
+    expect(assets[0]?.files.every(isComplete)).toBe(true);
+    expect(projects).toHaveLength(1);
+    expect(session.state.saving).toBe('saved');
+    expect(session.state.jobs.size).toBe(0);
+  });
+
+  it('doesn’t send the same file twice', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    await session.import([file(), file()], atEnd);
+    expect(session.state.assets.size).toBe(1);
+    expect(session.doc.clips.map((clip) => clip.start)).toEqual([0, 1200]);
+  });
+
+  it('goes on after a dropped connection, from where it was', async () => {
+    const api = memoryApi();
+    const at: number[] = [];
+    const { send } = api;
+    let calls = 0;
+    api.send = (id, from, data, signal) => {
+      at.push(from);
+      if (++calls === 2) return Promise.reject(new ApiError(0, 'gone'));
+      return send(id, from, data, signal);
+    };
+    const session = await open(api);
+    const mb = 1024 ** 2;
+    await session.import([file('big.mp4', 20 * mb)], atEnd);
+    await later(5000);
+    expect(at).toEqual([0, 8 * mb, 8 * mb, 16 * mb]);
+    expect([...session.state.assets.values()][0]?.files.every(isComplete)).toBe(true);
+  });
+
+  it('takes a file the server refuses off the timeline again', async () => {
+    const api = memoryApi();
+    api.send = () => Promise.reject(new ApiError(415, 'Not a video.'));
+    const session = await open(api);
+    await session.import([file()], atEnd);
+    await later();
+    expect(session.doc.clips).toEqual([]);
+    expect(session.state.notice).toMatchObject({ text: 'Not a video.', bad: true });
+  });
+
+  it('puts short sounds, long sounds and pictures each on their own line', async () => {
+    const session = await open(memoryApi());
+    const kinds = [
+      ['audio', 2, 'sound'],
+      ['audio', 90, 'audio'],
+      ['image', 0, 'element'],
+    ] as const;
+    for (const [kind, duration, line] of kinds) {
+      probe.mockResolvedValueOnce({ kind, meta: { ...meta, duration } });
+      await session.import([file(`${line}.x`)], atEnd);
+      expect(session.selected?.line).toBe(line);
+    }
+  });
+});
+
+describe('saving', () => {
+  it('a refresh right after a change loses nothing', async () => {
+    const api = memoryApi();
+    const first = await open(api);
+    await first.import([file()], atEnd);
+    await later();
+    first.seek(300);
+    first.cut();
+    expect(first.doc.clips).toHaveLength(2);
+    // Gone before the save went out.
+    const second = await open(api);
+    expect(second.doc.clips).toHaveLength(2);
+    await later();
+    expect((await api.openProject(second.state.id)).doc.clips).toHaveLength(2);
+  });
+
+  it('keeps trying while the server is away', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    const { createProject } = api;
+    api.createProject = () => Promise.reject(new ApiError(0, 'gone'));
+    session.rename('Frogs');
+    await later();
+    expect(session.state.saving).toBe('held');
+    api.createProject = createProject;
+    await later(10_000);
+    expect(session.state.saving).toBe('saved');
+    expect((await api.library()).projects[0]?.name).toBe('Frogs');
+  });
+
+  it('is not fooled when only the answer got lost', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    session.rename('One');
+    await later();
+    const { saveProject } = api;
+    api.saveProject = async (id, change) => {
+      await saveProject(id, change);
+      api.saveProject = saveProject;
+      throw new ApiError(0, 'gone');
+    };
+    session.rename('Two');
+    await later(10_000);
+    expect(session.state).toMatchObject({ saving: 'saved', conflict: null });
+  });
+
+  it('never overwrites another tab, and can keep both', async () => {
+    const api = memoryApi();
+    const one = await open(api);
+    one.rename('Mine');
+    await later();
+    const { id } = one.state;
+    await api.saveProject(id, { rev: 1, name: 'Theirs' });
+    one.rename('Mine, later');
+    await later();
+    expect(one.state.conflict?.name).toBe('Theirs');
+    one.settleConflict('mine');
+    await later();
+    const names = (await api.library()).projects.map((row) => row.name).sort();
+    expect(names).toEqual(['Mine, later (copy)', 'Theirs']);
+  });
+
+  it('a draft of a project deleted elsewhere lives on', async () => {
+    const api = memoryApi();
+    const one = await open(api);
+    one.rename('Kept');
+    await later();
+    one.rename('Kept too');
+    await api.deleteProject(one.state.id);
+    const two = await open(api);
+    expect(two.state.name).toBe('Kept too');
+    await later();
+    expect((await api.library()).projects.map((row) => row.name)).toEqual(['Kept too']);
+  });
+
+  it('two tabs with two projects never lose each other’s unsaved changes', async () => {
+    const api = memoryApi();
+    const one = await open(api);
+    one.rename('One');
+    await later();
+    const { saveProject } = api;
+    api.saveProject = () => Promise.reject(new ApiError(0, 'gone'));
+    one.rename('One, changed');
+    await later();
+    expect(one.state.saving).toBe('held');
+    api.saveProject = saveProject;
+    // The other tab: opens something else, changes and saves it.
+    const two = await open(api);
+    await two.fresh();
+    two.rename('Two');
+    await later();
+    one.dispose();
+    const three = await open(api);
+    await three.open(one.state.id);
+    expect(three.state.name).toBe('One, changed');
+  });
+
+  it('two tabs with the same project both keep their unsaved changes', async () => {
+    const api = memoryApi();
+    const one = await open(api);
+    one.rename('Pond');
+    await later();
+    const two = await open(api);
+    two.rename('Pond B');
+    await later();
+    one.rename('Pond A');
+    await later();
+    expect(one.state.conflict).not.toBeNull();
+    // Before that is answered, the other tab goes on, and this one is refreshed.
+    two.rename('Pond B2');
+    await later();
+    const three = await open(api);
+    expect(three.state.projects.map((row) => row.name).sort()).toEqual([
+      'Pond A (copy)',
+      'Pond B2',
+    ]);
+    await three.open(three.state.projects.find((row) => row.name === 'Pond A (copy)')!.id);
+    await later();
+    const names = (await api.library()).projects.map((row) => row.name).sort();
+    expect(names).toEqual(['Pond A (copy)', 'Pond B2']);
+  });
+
+  it('knows its own save again when the answer got lost and more changed since', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    session.rename('One');
+    await later();
+    const { saveProject } = api;
+    api.saveProject = async (id, to) => {
+      await saveProject(id, to);
+      throw new ApiError(0, 'gone');
+    };
+    session.rename('Two');
+    await later();
+    api.saveProject = saveProject;
+    session.rename('Three');
+    await later(5000);
+    expect(session.state).toMatchObject({ saving: 'saved', conflict: null, name: 'Three' });
+    expect((await api.library()).projects[0]?.name).toBe('Three');
+    // The same, with a refresh before the answer came.
+    api.saveProject = async (id, to) => {
+      await saveProject(id, to);
+      return new Promise(() => undefined);
+    };
+    session.rename('Four');
+    await later();
+    session.rename('Five');
+    api.saveProject = saveProject;
+    const next = await open(api);
+    await later();
+    expect(next.state).toMatchObject({ saving: 'saved', conflict: null, name: 'Five' });
+  });
+
+  it('waits for a save on its way before it shows another project', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    session.rename('One');
+    await later();
+    const one = session.state.id;
+    await session.fresh();
+    session.rename('Two');
+    await later();
+    const { openProject, saveProject } = api;
+    api.openProject = async (id) => {
+      session.rename('Two, changed');
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      return openProject(id);
+    };
+    api.saveProject = async (id, to) => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      return saveProject(id, { ...to, rev: 99 });
+    };
+    void session.open(one);
+    await later(10_000);
+    // Changed elsewhere meanwhile: that is asked about the right project.
+    expect(session.state.name).toBe('Two, changed');
+    expect(session.state.conflict?.name).toBe('Two');
+  });
+
+  it('an editor that was left stops saving', async () => {
+    const api = memoryApi();
+    const one = await open(api);
+    one.rename('One');
+    await later();
+    const { saveProject } = api;
+    api.saveProject = () => Promise.reject(new ApiError(0, 'gone'));
+    one.rename('Old');
+    one.dispose();
+    await later();
+    let saves = 0;
+    api.saveProject = (id, to) => {
+      saves++;
+      return saveProject(id, to);
+    };
+    await later(120_000);
+    expect(saves).toBe(0);
+    const two = await open(api);
+    expect(two.state.name).toBe('Old');
+    two.rename('New');
+    await later();
+    expect(two.state).toMatchObject({ saving: 'saved', conflict: null, name: 'New' });
+  });
+
+  it('left while still opening, it makes nothing up and keeps the draft', async () => {
+    const api = memoryApi();
+    const { createProject } = api;
+    api.createProject = () => Promise.reject(new ApiError(0, 'gone'));
+    const one = await open(api);
+    one.rename('Mine');
+    await later();
+    one.dispose();
+    api.createProject = createProject;
+    const two = new Session(api, 'here');
+    const starting = two.start();
+    two.dispose();
+    await starting;
+    await later();
+    expect((await api.library()).projects).toEqual([]);
+    expect((await open(api)).state.name).toBe('Mine');
+  });
+
+  it('keeps the changes when deleting the project didn’t work', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    session.rename('One');
+    await later();
+    api.deleteProject = () => Promise.reject(new ApiError(0, 'gone'));
+    session.rename('One, changed');
+    await session.deleteProject(session.state.id);
+    await later();
+    expect((await api.library()).projects[0]?.name).toBe('One, changed');
+  });
+
+  it('saves what was changed while another project was opening', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    session.rename('One');
+    await later();
+    const one = session.state.id;
+    await session.fresh();
+    session.rename('Two');
+    await later();
+    const { openProject } = api;
+    api.openProject = async (id) => {
+      session.rename('Two, changed');
+      return openProject(id);
+    };
+    await session.open(one);
+    expect(session.state.name).toBe('One');
+    const names = (await api.library()).projects.map((row) => row.name).sort();
+    expect(names).toEqual(['One', 'Two, changed']);
+  });
+
+  it('nothing can be changed, and no draft lost, while the server can’t be reached at first', async () => {
+    const api = memoryApi();
+    const one = await open(api);
+    one.rename('One');
+    await later();
+    one.rename('One, changed');
+    const { library } = api;
+    api.library = () => Promise.reject(new ApiError(0, 'gone'));
+    const two = await open(api);
+    expect(two.state.phase).toBe('failed');
+    two.rename('Blank');
+    api.library = library;
+    await two.start();
+    expect(two.state.name).toBe('One, changed');
+  });
+
+  it('never gets longer than what can be saved', async () => {
+    probe.mockResolvedValue({ kind: 'video', meta: { ...meta, duration: 5 * 3600 } });
+    const session = await open(memoryApi());
+    for (let i = 0; i < 4; i++) await session.import([file()], atEnd);
+    expect(session.doc.clips).toHaveLength(2);
+    expect(session.state.notice?.text).toMatch(/12 hours/);
+    await later();
+    expect(session.state.saving).toBe('saved');
+  });
+
+  it('a deleted project stays deleted', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    session.rename('Gone');
+    await later();
+    session.rename('Gone soon');
+    await session.deleteProject(session.state.id);
+    await later(5000);
+    expect((await api.library()).projects).toEqual([]);
+  });
+});
+
+describe('deleting a file', () => {
+  it('names the projects that use it first', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    await session.import([file()], atEnd);
+    await later();
+    const id = [...session.state.assets.keys()][0]!;
+    expect(await session.deleteAsset(id, false)).toHaveLength(1);
+    expect(session.doc.clips).toHaveLength(1);
+    expect(await session.deleteAsset(id, true)).toBeNull();
+    expect(session.doc.clips).toEqual([]);
+    // Gone for good: undo doesn't bring back pieces of it.
+    while (session.state.history.past.length) session.undo();
+    expect(session.doc.clips).toEqual([]);
+    session.redo();
+    expect(session.doc.clips).toEqual([]);
+  });
+});
+
+describe('big recordings', () => {
+  const asset = { id: 'bigone', meta: { ...meta, duration: 7200 } } as Asset;
+  const clip = (from: number, seconds: number): Clip => ({
+    id: `c${from}aaaaa`,
+    line: 'video',
+    asset: 'bigone',
+    start: from * 60,
+    in: from * 60,
+    len: seconds * 60,
+    volume: 1,
+    muted: false,
+  });
+  it('saves only the pieces in use, with a few seconds around them', () => {
+    const doc = { ...blankDoc(), clips: [clip(61, 20), clip(3601, 5)] };
+    expect(wantedCells(doc, asset)).toEqual({ cells: [1, 2, 119, 120], tooMuch: false });
+  });
+  it('waits while the whole recording is still on the timeline', () => {
+    const { cells, tooMuch } = wantedCells({ ...blankDoc(), clips: [clip(0, 7200)] }, asset);
+    expect(cells.length).toBeGreaterThan(MOST_PIECES);
+    expect(tooMuch).toBe(true);
+  });
+});

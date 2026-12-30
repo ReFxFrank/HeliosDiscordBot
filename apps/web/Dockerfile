@@ -52,6 +52,9 @@ RUN pnpm install --frozen-lockfile \
   && chmod -R g=u apps/web/.next \
   && mkdir -p /corepack && chmod -R a+rX /corepack
 
+# The video editor's files: a new volume here takes over this folder's owner.
+RUN mkdir -p /data/editor && chown node:0 /data/editor && chmod 770 /data/editor
+
 ENV NODE_ENV=production
 # No anonymous usage pings to Vercel (and no writes to the home directory).
 ENV NEXT_TELEMETRY_DISABLED=1

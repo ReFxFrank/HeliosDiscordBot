@@ -16,6 +16,13 @@ describe('which addresses it runs for', () => {
     expect(runs('/api/servers/123/media?kind=music')).toBe(false);
   });
 
+  it('leaves the video editor’s files alone for the same reason', () => {
+    expect(runs('/api/servers/123/editor')).toBe(false);
+    expect(runs('/api/servers/123/editor/files/abc?at=0&size=9')).toBe(false);
+    expect(runs('/api/servers/123/editors')).toBe(true);
+    expect(runs('/servers/123/twitch/editor')).toBe(true);
+  });
+
   it('leaves the Minecraft agent alone too, whose body would lose its start the same way', () => {
     expect(runs('/api/mc-agent/v1/sync')).toBe(false);
     expect(runs('/api/mc-agents')).toBe(true);
