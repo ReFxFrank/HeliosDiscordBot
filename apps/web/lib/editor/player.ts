@@ -1,4 +1,4 @@
-import { drawFrame, seenAt, type Picture } from './draw';
+import { asPicture, asStill, drawFrame, fileTime, seenAt, type Picture } from './draw';
 import { mix, TOO_LOUD } from './mix';
 import {
   docEnd,
@@ -38,21 +38,6 @@ export interface PlayerState {
   missing: boolean;
 }
 
-/** The file time of a clip's picture at a tick. A quarter tick in, so rounding can't pick the one before. */
-export const fileTime = (clip: Clip, tick: number): number =>
-  (clip.in + tick - clip.start + 0.25) / TICKS;
-
-const asPicture = ({ sample }: Pick<Frame, 'sample'>): Picture => ({
-  width: sample.displayWidth,
-  height: sample.displayHeight,
-  draw: (ctx, x, y, w, h) => sample.draw(ctx, x, y, w, h),
-});
-const asStill = (picture: ImageBitmap): Picture => ({
-  width: picture.width,
-  height: picture.height,
-  draw: (ctx, x, y, w, h) => ctx.drawImage(picture, x, y, w, h),
-});
-
 /** Decodes one clip's pictures a little ahead of when they're shown. */
 class Reader {
   private readonly queue: Frame[] = [];
@@ -80,8 +65,9 @@ class Reader {
     let time = from;
     try {
       for (;;) {
-        const { media, until } = await this.sources.at(this.asset, time);
+        const { media, until, key } = await this.sources.at(this.asset, time);
         for await (const frame of media.frames(time, until)) {
+          this.sources.touch(key);
           if (this.stopped) {
             frame.sample.close();
             return;
@@ -412,7 +398,7 @@ export class Player {
       if (kind === 'video') {
         const reader = this.reader(clip, tick);
         const frame = reader.take(fileTime(clip, tick));
-        if (frame) pictures.set(clip.id, asPicture(frame));
+        if (frame) pictures.set(clip.id, asPicture(frame.sample));
         else if (!reader.done && !reader.missing) late = true;
         missing ||= reader.missing && !frame;
       } else if (kind === 'image') {
@@ -471,7 +457,7 @@ export class Player {
             const sample = await media.frameAt(time);
             if (!sample) return;
             samples.push(sample);
-            pictures.set(clip.id, asPicture({ sample }));
+            pictures.set(clip.id, asPicture(sample));
           } else if (kind === 'image') {
             const picture = await this.loadStill(clip.asset);
             if (picture) pictures.set(clip.id, asStill(picture));

@@ -63,6 +63,14 @@ export class Sources {
     return true;
   }
 
+  /** Still being read: so it isn't closed as the one used longest ago. */
+  touch(key: string): void {
+    const media = this.open.get(key);
+    if (!media) return;
+    this.open.delete(key);
+    this.open.set(key, media);
+  }
+
   private media(key: string, make: () => Promise<Media>): Promise<Media> {
     const had = this.open.get(key);
     // Taken out and put back, so the ones used longest ago are at the front.
@@ -89,7 +97,7 @@ export class Sources {
   }
 
   /** The file to read a file time from, and up to where it can be read. */
-  async at(id: string, time: number): Promise<{ media: Media; until: number }> {
+  async at(id: string, time: number): Promise<{ media: Media; until: number; key: string }> {
     const asset = this.assets.get(id);
     if (!asset) throw new Missing();
     const file = this.files.get(id);
@@ -97,7 +105,8 @@ export class Sources {
       try {
         // One byte: whether the file is still there and still the same.
         await file.slice(0, 1).arrayBuffer();
-        return { media: await this.media(`${id}:local`, () => Media.open(file)), until: Infinity };
+        const key = `${id}:local`;
+        return { media: await this.media(key, () => Media.open(file)), until: Infinity, key };
       } catch {
         this.forget(id);
         this.onLost(id);
@@ -107,8 +116,10 @@ export class Sources {
     const saved = asset.files.find((each) => each.cell === cell && isComplete(each));
     if (!saved) throw new Missing();
     const from = cell === WHOLE ? undefined : saved.from;
+    const key = `${id}:${saved.id}`;
     return {
-      media: await this.media(`${id}:${saved.id}`, () => Media.open(this.url(saved.id), from)),
+      key,
+      media: await this.media(key, () => Media.open(this.url(saved.id), from)),
       until: cell === WHOLE ? Infinity : (cell + 1) * PART_SECONDS,
     };
   }
@@ -165,8 +176,8 @@ function peaksOf(pcm: Pcm): Float32Array {
 export class Sound {
   private readonly seconds = new Map<string, Pcm>();
   private readonly loading = new Map<string, Promise<void>>();
-  /** Couldn't be read; tried again after a while. */
-  private readonly failed = new Map<string, number>();
+  /** Couldn't be read, since when and why; tried again after a while. */
+  private readonly failed = new Map<string, { at: number; why: unknown }>();
   /** The loudest level of each twentieth of every second that was ever decoded. */
   private readonly peaks = new Map<string, Float32Array>();
 
@@ -179,8 +190,8 @@ export class Sound {
   }
 
   private isFailed(key: string): boolean {
-    const at = this.failed.get(key);
-    return at !== undefined && performance.now() - at < 5000;
+    const failed = this.failed.get(key);
+    return failed !== undefined && performance.now() - failed.at < 5000;
   }
 
   private silent(clip: Clip): boolean {
@@ -205,7 +216,7 @@ export class Sound {
             this.seconds.delete(old);
           }
         },
-        () => void this.failed.set(key, performance.now()),
+        (why: unknown) => void this.failed.set(key, { at: performance.now(), why }),
       )
       .finally(() => this.loading.delete(key));
     this.loading.set(key, load);
@@ -229,6 +240,17 @@ export class Sound {
       ready = false;
     }
     return ready;
+  }
+
+  /** Waits until a stretch is there. Throws when it can't be read: an export may not go silent. */
+  async need(clip: Clip, from: number, frames: number): Promise<void> {
+    if (this.silent(clip)) return;
+    const [first, last] = Sound.span(from, frames);
+    for (let second = first; second <= last; second++) {
+      const key = `${clip.asset}:${second}`;
+      await this.load(clip.asset, second);
+      if (!this.seconds.has(key)) throw this.failed.get(key)?.why ?? new Missing();
+    }
   }
 
   readonly read: ReadPcm = (clip, from, frames) => {

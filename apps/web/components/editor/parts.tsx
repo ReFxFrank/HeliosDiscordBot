@@ -71,12 +71,14 @@ export function Confirm({
   title,
   children,
   yes,
+  no = 'Keep it',
   onYes,
   onNo,
 }: {
   title: string;
   children: ReactNode;
   yes: string;
+  no?: string;
   onYes: () => void;
   onNo: () => void;
 }) {
@@ -101,7 +103,7 @@ export function Confirm({
         {children}
         <div>
           <button type="button" className="n-btn" onClick={() => dialog.current?.close()}>
-            Keep it
+            {no}
           </button>
           <button type="button" className="n-btn n-btn-bad" onClick={onYes}>
             {yes}

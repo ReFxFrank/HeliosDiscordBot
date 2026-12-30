@@ -4,11 +4,13 @@ import {
   MAX_TICKS,
   MAX_VOLUME,
   MIN_LEN,
+  USUAL,
   type Clip,
   type Doc,
   type Heard,
   type Level,
   type Line,
+  type Quality,
 } from './model';
 
 /**
@@ -53,6 +55,11 @@ export function patchLevel(doc: Doc, line: Heard, patch: Partial<Level>): Doc {
 
 export const setShape = (doc: Doc, shape: Doc['shape']): Doc =>
   doc.shape === shape ? doc : { ...doc, shape };
+
+export const setQuality = (doc: Doc, quality: Quality): Doc => {
+  const was = doc.quality ?? USUAL;
+  return was.side === quality.side && was.fps === quality.fps ? doc : { ...doc, quality };
+};
 
 /** Whether a cut at `at` leaves two pieces that can still be grabbed. */
 export const canSplit = (clip: Clip, at: number): boolean =>

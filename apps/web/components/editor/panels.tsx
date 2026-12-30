@@ -4,7 +4,6 @@ import type { CSSProperties, ReactNode } from 'react';
 import {
   Crosshair,
   EllipsisVertical,
-  Download,
   FilePlus2,
   FolderPlus,
   Vibrate,
@@ -16,6 +15,7 @@ import { BrandIcon } from '../pond/brand-icon';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
 import type { Kind } from '../../lib/editor/model';
 import { setShape } from '../../lib/editor/ops';
+import { ExportPanel, QualityPanel } from './export-panel';
 import { Files, Projects, Room } from './files';
 import { SAMPLE_LAYOUTS, SAMPLE_VODS, type SampleLayout } from './sample';
 import type { EditorTabId } from './tabs';
@@ -86,7 +86,7 @@ function ImportButton({ kind, children }: { kind: Kind; children: ReactNode }) {
   );
 }
 
-const EXAMPLES: readonly EditorTabId[] = ['vfx', 'captions', 'quality', 'export'];
+const EXAMPLES: readonly EditorTabId[] = ['vfx', 'captions'];
 
 /** The part of a panel that stays put over the scrolling part. */
 export function PanelTop({ id }: { id: EditorTabId }) {
@@ -389,48 +389,6 @@ function CaptionsPanel() {
   );
 }
 
-function Quality() {
-  return (
-    <>
-      <Choices label="Resolution" options={['720p', '1080p', '1440p', '4K']} on="1080p" />
-      <Choices label="Frame rate" options={['30 fps', '60 fps']} on="60 fps" />
-      <p className="n-hint">
-        1080p at 60 fps suits TikTok and YouTube. Going higher than your original video makes a
-        bigger file, but doesn’t add detail.
-      </p>
-    </>
-  );
-}
-
-function Export() {
-  return (
-    <>
-      <dl className="ed-facts">
-        <div>
-          <dt>Length</dt>
-          <dd>0:34</dd>
-        </div>
-        <div>
-          <dt>Size</dt>
-          <dd>About 60 MB</dd>
-        </div>
-        <div>
-          <dt>Resolution</dt>
-          <dd>1080 × 1920</dd>
-        </div>
-        <div>
-          <dt>Frame rate</dt>
-          <dd>60 fps</dd>
-        </div>
-      </dl>
-      <SoonButton go icon={Download}>
-        Export video
-      </SoonButton>
-      <p className="n-hint">The finished MP4 downloads to this computer.</p>
-    </>
-  );
-}
-
 export function PanelContent({ id }: { id: EditorTabId }) {
   switch (id) {
     case 'videos':
@@ -446,9 +404,9 @@ export function PanelContent({ id }: { id: EditorTabId }) {
     case 'captions':
       return <CaptionsPanel />;
     case 'quality':
-      return <Quality />;
+      return <QualityPanel />;
     case 'export':
-      return <Export />;
+      return <ExportPanel />;
     default:
       return null;
   }

@@ -6,6 +6,7 @@ import { httpApi, memoryApi } from '../../lib/editor/api';
 import { dropped } from '../../lib/editor/handles';
 import { PROJECT_NAME_MAX } from '../../lib/editor/model';
 import { Session } from '../../lib/editor/session';
+import { useUnsavedGuard, type LeaveWords } from '../ui/unsaved';
 import { ControlRow } from './control-row';
 import { PanelContent, PanelTop } from './panels';
 import { useShortcuts } from './shortcuts';
@@ -149,6 +150,13 @@ const holds = ({ dataTransfer: { types }, target }: DragEvent): boolean =>
 const inQuestion = (target: EventTarget): boolean =>
   target instanceof Element && target.closest('dialog') !== null;
 
+const EXPORTING: LeaveWords = {
+  title: 'Stop making the video?',
+  text: 'Your video isn’t finished yet, and leaving this page stops it. Your project is safe.',
+  stay: 'Stay here',
+  leave: 'Leave',
+};
+
 function Screen({ start }: { start: EditorTabId | null }) {
   const { session, state } = useEditor();
   useShortcuts(session);
@@ -160,11 +168,21 @@ function Screen({ start }: { start: EditorTabId | null }) {
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
   }, [sending]);
+  const exporting = state.exporting?.phase === 'running' ? state.exporting : null;
+  useUnsavedGuard(exporting !== null, EXPORTING);
   const [dropping, setDropping] = useState(false);
   const [open, setOpen] = useState<EditorTabId | null>(start);
   const [menu, setMenu] = useState(false);
   const tabs = useRef<HTMLElement>(null);
   const panel = panelOf(open);
+  const failed = state.exporting?.phase === 'failed';
+  const away = useRef(false);
+  away.current = open !== 'export';
+  useEffect(() => {
+    if (failed && away.current) {
+      session.say('The video wasn’t made. Open Export to see why.', true);
+    }
+  }, [failed, session]);
 
   const close = () => {
     if (!open) return;
@@ -259,6 +277,10 @@ function Screen({ start }: { start: EditorTabId | null }) {
             >
               <Icon aria-hidden className="i" size={21} />
               {tab.label}
+              {tab.id === 'export' && exporting && (
+                <small className="num">{Math.floor(exporting.done * 100)}%</small>
+              )}
+              {tab.id === 'export' && failed && <small data-bad="">Failed</small>}
             </button>
           );
         })}

@@ -12,8 +12,22 @@ import { Art } from '../pond/art';
  * reloading and typing an address only ever get the browser's own question.
  */
 
+/** What the question says when it isn't about unsaved changes. */
+export interface LeaveWords {
+  title: string;
+  text: string;
+  stay: string;
+  leave: string;
+}
+const UNSAVED: LeaveWords = {
+  title: 'Leave without saving?',
+  text: 'You changed something on this page and haven’t saved it yet.',
+  stay: 'Keep editing',
+  leave: 'Leave without saving',
+};
+
 /** One entry for every editor on the page with something unsaved. */
-const unsavedEditors = new Set<symbol>();
+const unsavedEditors = new Map<symbol, LeaveWords>();
 /** They said leave: let what they pressed through, and don't ask twice. */
 let leaving = false;
 
@@ -24,19 +38,19 @@ function askBrowser(event: BeforeUnloadEvent) {
   event.returnValue = true;
 }
 
-/** While `unsaved` is true, leaving the page asks first. */
-export function useUnsavedGuard(unsaved: boolean): void {
+/** While `unsaved` is true, leaving the page asks first. `words` must stay the same object. */
+export function useUnsavedGuard(unsaved: boolean, words: LeaveWords = UNSAVED): void {
   useEffect(() => {
     if (!unsaved) return;
     const editor = Symbol('unsaved');
-    unsavedEditors.add(editor);
+    unsavedEditors.set(editor, words);
     // Only while it is needed: the listener keeps pages out of the back/forward cache.
     if (unsavedEditors.size === 1) window.addEventListener('beforeunload', askBrowser);
     return () => {
       unsavedEditors.delete(editor);
       if (unsavedEditors.size === 0) window.removeEventListener('beforeunload', askBrowser);
     };
-  }, [unsaved]);
+  }, [unsaved, words]);
 }
 
 /**
@@ -77,6 +91,7 @@ export function LeaveGuard() {
   /** Does what they pressed, once they say leave. */
   const go = useRef<(() => void) | null>(null);
   const pathname = usePathname();
+  const [words, setWords] = useState(UNSAVED);
 
   // Arrived somewhere else (Back pressed twice gets past the question): start over.
   useEffect(() => {
@@ -88,6 +103,8 @@ export function LeaveGuard() {
   useEffect(() => {
     const ask = (then: () => void) => {
       go.current = then;
+      const reasons = [...unsavedEditors.values()];
+      setWords(reasons.includes(UNSAVED) ? UNSAVED : (reasons[0] ?? UNSAVED));
       if (dialog.current && !dialog.current.open) dialog.current.showModal();
     };
     const holding = () => unsavedEditors.size > 0 && !leaving;
@@ -158,15 +175,15 @@ export function LeaveGuard() {
       <div data-in="sheet">
         <Art n="peek" wear="glasses" w={92} />
         <h2 id="leave-title" className="n-h2">
-          Leave without saving?
+          {words.title}
         </h2>
-        <p id="leave-text">You changed something on this page and haven’t saved it yet.</p>
+        <p id="leave-text">{words.text}</p>
         <div>
           <button type="button" className="n-btn n-btn-go" onClick={stay}>
-            Keep editing
+            {words.stay}
           </button>
           <button type="button" className="n-btn n-btn-bad" onClick={leave}>
-            Leave without saving
+            {words.leave}
           </button>
         </div>
       </div>

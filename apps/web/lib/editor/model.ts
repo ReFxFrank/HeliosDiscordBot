@@ -54,10 +54,24 @@ const clipSchema = z
   })
   .strict();
 
+/** The short side of the finished video, and its frames per second. */
+export const SIDES = [720, 1080, 1440, 2160] as const;
+export const SPEEDS = [30, 60] as const;
+const qualitySchema = z
+  .object({
+    side: z.union([z.literal(720), z.literal(1080), z.literal(1440), z.literal(2160)]),
+    fps: z.union([z.literal(30), z.literal(60)]),
+  })
+  .strict();
+export type Quality = z.infer<typeof qualitySchema>;
+export const USUAL: Quality = { side: 1080, fps: 60 };
+
 export const docSchema = z
   .object({
     v: z.literal(1),
     shape: z.enum(['tall', 'wide']),
+    /** Left out until something else than the usual is chosen. */
+    quality: qualitySchema.optional(),
     clips: z.array(clipSchema).max(MAX_CLIPS),
     levels: z
       .object({ video: levelSchema, alert: levelSchema, audio: levelSchema, sound: levelSchema })
@@ -173,6 +187,7 @@ export function markOf(name: string, doc: Doc): string {
   const text = JSON.stringify([
     name,
     doc.shape,
+    doc.quality && [doc.quality.side, doc.quality.fps],
     HEARD.map((line) => [doc.levels[line].volume, doc.levels[line].muted]),
     doc.clips.map((c) => [c.id, c.line, c.asset, c.start, c.len, c.in, c.volume, c.muted]),
   ]);

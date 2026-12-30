@@ -1,9 +1,11 @@
-import { endOf, SIZE, type Clip, type Doc } from './model';
+import type { VideoSample } from 'mediabunny';
+import { endOf, SIZE, TICKS, type Clip, type Doc } from './model';
 
 /**
  * The one drawing function: what the video looks like at a tick. The preview
- * calls it now and the export will call it for every frame, which is how the
- * two match.
+ * calls it and the export calls it for every frame, which is how the two match.
+ * It always draws in the sizes of SIZE; a bigger or smaller export scales the
+ * canvas around it.
  */
 
 export interface Picture {
@@ -14,6 +16,21 @@ export interface Picture {
 export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 /** The clip's picture at this tick, or null if it has none (or not yet). */
 export type GetPicture = (clip: Clip) => Picture | null;
+
+/** The file time of a clip's picture at a tick. A quarter tick in, so rounding can't pick the one before. */
+export const fileTime = (clip: Clip, tick: number): number =>
+  (clip.in + tick - clip.start + 0.25) / TICKS;
+
+export const asPicture = (sample: VideoSample): Picture => ({
+  width: sample.displayWidth,
+  height: sample.displayHeight,
+  draw: (ctx, x, y, w, h) => sample.draw(ctx, x, y, w, h),
+});
+export const asStill = (picture: ImageBitmap): Picture => ({
+  width: picture.width,
+  height: picture.height,
+  draw: (ctx, x, y, w, h) => ctx.drawImage(picture, x, y, w, h),
+});
 
 const ORDER = ['video', 'element', 'alert'] as const;
 
@@ -41,6 +58,7 @@ export function fit(
 /** False when something that should be seen wasn't ready. */
 export function drawFrame(ctx: Ctx, doc: Doc, tick: number, get: GetPicture): boolean {
   const box = SIZE[doc.shape];
+  ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, box.w, box.h);
   let whole = true;

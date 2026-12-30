@@ -99,6 +99,11 @@ export class Media {
     return Math.max(0, (await this.input.computeDuration(tracks)) + this.shift);
   }
 
+  /** Frames per second, from the first few seconds; 0 without a picture. */
+  async speed(): Promise<number> {
+    return this.video ? (await this.video.computePacketStats(120)).averagePacketRate : 0;
+  }
+
   /** The picture that is showing at a file time. */
   async frameAt(time: number): Promise<VideoSample | null> {
     if (!this.video) return null;

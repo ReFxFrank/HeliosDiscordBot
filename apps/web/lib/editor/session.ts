@@ -1,4 +1,5 @@
 import { ApiError, type EditorApi } from './api';
+import { Exporter, type ExportState } from './exporter';
 import { forgetHandle, recall, remember, type Picked } from './handles';
 import { change, redo, rewrite, settle, startHistory, undo, type History } from './history';
 import { cellsFor, cutPiece, MediaError, probe } from './media';
@@ -64,6 +65,8 @@ export interface State extends PlayerState {
   local: ReadonlySet<string>;
   importing: number;
   notice: { text: string; bad: boolean; id: number } | null;
+  /** The export that is running, or how the last one went. */
+  exporting: ExportState | null;
 }
 
 const NAME = 'Untitled video';
@@ -148,6 +151,7 @@ export class Session {
   /** Marks of what was sent without an answer: the server may have it, so it isn't someone else's. */
   private sent: string[] = [];
   private readonly ended = new AbortController();
+  private readonly exporter: Exporter;
 
   constructor(
     private readonly api: EditorApi,
@@ -158,6 +162,7 @@ export class Session {
       this.setLocal(asset, false);
       this.say('A file on this computer was moved or changed. Find it again under its tab.', true);
     });
+    this.exporter = new Exporter((exporting) => this.set({ exporting }));
     this.state = {
       phase: 'loading',
       problem: null,
@@ -176,6 +181,7 @@ export class Session {
       local: new Set(),
       importing: 0,
       notice: null,
+      exporting: null,
       playing: false,
       waiting: false,
       loud: null,
@@ -295,6 +301,8 @@ export class Session {
     this.listening?.abort();
     this.rev = project.rev;
     this.sent = [];
+    // What it says is about the project that was open.
+    if (project.id !== this.state.id) this.exporter.clear();
     this.set({
       id: project.id,
       name: project.name,
@@ -734,6 +742,66 @@ export class Session {
     void this.player?.sound.loudest(clip, signal, report);
   }
 
+  // ── Exporting ─────────────────────────────────────────────────────────────
+
+  /** Files this project needs that are neither here nor on the server. */
+  get lacking(): Asset[] {
+    const ids = new Set(
+      this.doc.clips.filter((clip) => !this.sources.has(clip)).map((clip) => clip.asset),
+    );
+    return [...this.state.assets.values()].filter((asset) => ids.has(asset.id));
+  }
+
+  /** Whether an export would share the graphics card with a stream. Not knowing is no. */
+  async isLive(): Promise<boolean> {
+    return Promise.race([
+      this.api.live().catch(() => false),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 4000)),
+    ]);
+  }
+
+  /** Makes the video of the project as it is now; what is changed after this isn't in it. */
+  export(): void {
+    if (this.state.phase !== 'ready' || !this.doc.clips.length) return;
+    this.pause();
+    const used = new Set(this.doc.clips.map((clip) => clip.asset));
+    void this.exporter.start(this.state.name, {
+      doc: this.doc,
+      assets: [...this.state.assets.values()].filter((asset) => used.has(asset.id)),
+      files: [...used].flatMap((id): [string, File][] => {
+        const file = this.sources.local(id);
+        return file ? [[id, file]] : [];
+      }),
+      url: this.api.url(''),
+    });
+  }
+  cancelExport(): void {
+    this.exporter.cancel();
+  }
+  clearExport(): void {
+    this.exporter.clear();
+  }
+  downloadExport(): void {
+    this.exporter.download();
+  }
+
+  /** The most frames a second the project's videos have; 0 without a video. */
+  async originalSpeed(): Promise<number> {
+    let best = 0;
+    for (const id of new Set(
+      this.doc.clips.filter((c) => c.line === 'video').map((c) => c.asset),
+    )) {
+      const first = this.doc.clips.find((clip) => clip.asset === id)!.in / TICKS;
+      // Can't be read right now: then there is nothing to say about its speed.
+      const fps = await this.sources
+        .at(id, first)
+        .then(({ media }) => media.speed())
+        .catch(() => Infinity);
+      best = Math.max(best, fps);
+    }
+    return best;
+  }
+
   // ── Files ─────────────────────────────────────────────────────────────────
 
   private setAssets(all: Iterable<Asset>): void {
@@ -1039,6 +1107,7 @@ export class Session {
   dispose(): void {
     if ((this.dirty || this.saveRun) && !this.state.conflict) Session.leaving = this.save();
     this.listening?.abort();
+    this.exporter.dispose();
     if (this.timer) clearTimeout(this.timer);
     if (this.pieces) clearTimeout(this.pieces);
     this.ended.abort();

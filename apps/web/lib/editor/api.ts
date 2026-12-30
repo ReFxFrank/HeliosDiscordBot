@@ -29,6 +29,8 @@ export interface EditorApi {
   /** Sends the next bytes of a file; gives back how many the server has. */
   send(file: string, at: number, data: Blob, signal: AbortSignal): Promise<number>;
   url(file: string): string;
+  /** Whether the channel is live right now. */
+  live(): Promise<boolean>;
 }
 
 /** The server said no. Status 0: it couldn't be reached. */
@@ -95,6 +97,10 @@ export function httpApi(guildId: string): EditorApi {
       return received;
     },
     url: (file) => new URL(`${base}/files/${file}`, location.href).href,
+    live: async () => {
+      const res = await fetch(`/api/servers/${guildId}/status`, { cache: 'no-store' });
+      return res.ok && ((await res.json()) as { live?: boolean }).live === true;
+    },
   };
 }
 
@@ -172,5 +178,6 @@ export function memoryApi(): EditorApi {
       return (file.received += data.size);
     }),
     url: (file) => file,
+    live: () => Promise.resolve(false),
   };
 }
