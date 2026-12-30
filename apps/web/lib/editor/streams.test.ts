@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, memoryApi, type EditorApi } from './api';
-import type { Asset, ClipImport, Vod } from './model';
+import type { Asset, PartImport, Vod } from './model';
 import { endAt, partProblem, secondsIn, startAt, Streams } from './streams';
 
 describe('times as people type them', () => {
@@ -35,22 +35,24 @@ describe('choosing a part', () => {
   });
   it('keeps the other side while that fits', () => {
     expect(startAt(100.9, 130, HOUR)).toEqual({ from: 100, to: 130 });
-    expect(startAt(200, 130, HOUR)).toEqual({ from: 200, to: 230 });
+    expect(startAt(200, 130, HOUR)).toEqual({ from: 200, to: 260 });
     expect(endAt(150.2, 100, HOUR)).toEqual({ from: 100, to: 151 });
-    expect(endAt(500, 100, HOUR)).toEqual({ from: 470, to: 500 });
+    expect(endAt(500, 100, HOUR)).toEqual({ from: 100, to: 500 });
+    expect(endAt(50, 100, HOUR)).toEqual({ from: 0, to: 50 });
+    expect(startAt(100, 3000, HOUR)).toEqual({ from: 100, to: 160 });
   });
   it('knows the limits', () => {
-    expect(partProblem(0, 60, HOUR)).toBeNull();
-    expect(partProblem(0, 61, HOUR)).toMatch(/60 seconds/);
-    expect(partProblem(0, 4, HOUR)).toMatch(/5 seconds/);
+    expect(partProblem(0, 1, HOUR)).toBeNull();
+    expect(partProblem(0, 1800, HOUR)).toBeNull();
+    expect(partProblem(0, 1801, HOUR)).toBe('Up to 30 minutes at a time. This is 30:01.');
     expect(partProblem(10, 10, HOUR)).toMatch(/after the start/);
     expect(partProblem(HOUR - 10, HOUR + 1, HOUR)).toMatch(/past the end/);
   });
 });
 
 const vod: Vod = { id: '1', title: 'S', at: '2026-12-28T20:00:00Z', seconds: 900, thumb: null };
-const part = { vod, from: 10, length: 20, title: 'T' };
-const made = (id: string, over: Partial<ClipImport> = {}): ClipImport => ({
+const part = { vod, from: 10, length: 20 };
+const made = (id: string, over: Partial<PartImport> = {}): PartImport => ({
   id,
   vod: { id: '1', title: 'S', at: vod.at, from: 10 },
   length: 20,
@@ -58,7 +60,6 @@ const made = (id: string, over: Partial<ClipImport> = {}): ClipImport => ({
   state: 'waiting',
   done: 0,
   message: null,
-  clip: 'c',
   asset: null,
   ...over,
 });
@@ -70,7 +71,7 @@ const make = (over: Partial<EditorApi>) => {
 };
 
 describe('bringing a part in', () => {
-  it('never asks for a second clip when an answer got lost', async () => {
+  it('never asks for it twice when an answer got lost', async () => {
     const ids: string[] = [];
     let there = false;
     const { streams } = make({
@@ -86,7 +87,7 @@ describe('bringing a part in', () => {
     expect(await streams.bring(part, 'p')).toBeNull();
     expect(ids[0]).toBe(ids[1]);
     expect(streams.state.imports).toHaveLength(1);
-    // Another part is another clip.
+    // Another part is another one.
     await streams.bring({ ...part, from: 50 }, 'p');
     expect(ids[2]).not.toBe(ids[0]);
     streams.dispose();
@@ -98,28 +99,35 @@ describe('bringing a part in', () => {
       startImport: ({ id }) => Promise.resolve(made(id, { state: 'done', asset })),
     });
     expect(await streams.bring(part, 'project1')).toBeNull();
-    expect(arrived.mock.calls).toEqual([[asset, 'project1']]);
+    expect(arrived.mock.calls).toEqual([[expect.objectContaining({ asset }), 'project1']]);
     expect(streams.state.imports).toHaveLength(0);
     streams.dispose();
   });
 
   it('says what Twitch refused, and keeps nothing of it', async () => {
-    const drop = vi.fn(() => Promise.resolve());
-    const { streams } = make({
-      startImport: ({ id }) =>
-        Promise.resolve(made(id, { state: 'failed', clip: null, message: 'No.' })),
-      dropImport: drop,
-    });
+    const { streams } = make({ startImport: () => Promise.reject(new ApiError(403, 'No.')) });
     expect(await streams.bring(part, 'p')).toBe('No.');
     expect(streams.state.imports).toHaveLength(0);
-    expect(drop).toHaveBeenCalledOnce();
+    streams.dispose();
+  });
+
+  it('hands over one that was in just before it was stopped', async () => {
+    const asset = { id: 'asset1' } as Asset;
+    const { streams, arrived } = make({
+      startImport: ({ id }) => Promise.resolve(made(id)),
+      dropImport: (id) => Promise.resolve(made(id, { state: 'done', asset })),
+    });
+    await streams.bring(part, 'project1');
+    await streams.drop(streams.state.imports[0]!.id);
+    expect(arrived).toHaveBeenCalledOnce();
+    expect(streams.state.imports).toHaveLength(0);
     streams.dispose();
   });
 
   it('hands over what came in, with the project it was for', async () => {
     vi.useFakeTimers();
     const asset = { id: 'asset1' } as Asset;
-    let state: ClipImport['state'] = 'saving';
+    let state: PartImport['state'] = 'saving';
     const { streams, arrived } = make({
       startImport: ({ id }) => Promise.resolve(made(id)),
       getImport: (id) =>
@@ -130,7 +138,7 @@ describe('bringing a part in', () => {
     expect(streams.state.imports[0]?.state).toBe('saving');
     state = 'done';
     await vi.advanceTimersByTimeAsync(2100);
-    expect(arrived.mock.calls).toEqual([[asset, 'project1']]);
+    expect(arrived.mock.calls).toEqual([[expect.objectContaining({ asset }), 'project1']]);
     expect(streams.state.imports).toHaveLength(0);
     streams.dispose();
     vi.useRealTimers();

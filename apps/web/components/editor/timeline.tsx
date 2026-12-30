@@ -205,6 +205,7 @@ export function Timeline() {
         if (!moving) {
           if (Math.abs(at.clientX - from.x) < 4 && Math.abs(at.clientY - from.y) < 8) return;
           moving = true;
+          session.hold();
           setHeld(span);
         }
         const el = box.current;
@@ -233,6 +234,7 @@ export function Timeline() {
       (cancelled) => {
         if (cancelled && moving) session.apply(base, key);
         session.settle();
+        session.letGo();
         setHeld(null);
       },
     );

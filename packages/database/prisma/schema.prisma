@@ -1462,8 +1462,7 @@ model EditorAsset {
   @@index([guildId, vodId])
 }
 
-/// A part of a past stream on its way in: Twitch makes a clip of it, which is
-/// then saved here. Kept, so a restart goes on with the clip that was made.
+/// A part of a past stream on its way in. Kept, so a restart goes on with it.
 model EditorImport {
   id        String   @id
   guildId   String
@@ -1474,9 +1473,10 @@ model EditorImport {
   from      Int
   length    Int
   title     String
-  /// asking: Twitch was asked for the clip. waiting: Twitch is making it.
-  /// saving: it is being saved here. done, or failed with `message`.
+  /// waiting: for its turn. saving: it is being fetched. done, or failed;
+  /// `message` says why, or what is good to know.
   state     String
+  /// Not used any more: from when Twitch made a clip of every part.
   clipId    String?
   message   String?
   assetId   String?

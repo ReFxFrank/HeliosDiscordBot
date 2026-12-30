@@ -11,12 +11,12 @@ export const GET = editorRoute<{ import: string }>(async ({ guildId, params }) =
   answer(await getImport(guildId, params.import)),
 );
 
-/** Tries again, without making another clip. */
+/** Tries again. */
 export const POST = editorRoute<{ import: string }>(async ({ guildId, params }) =>
   answer(await retryImport(guildId, params.import)),
 );
 
-export const DELETE = editorRoute<{ import: string }>(async ({ guildId, params }) => {
-  await dropImport(guildId, params.import);
-  return answer({ ok: true });
-});
+/** `there`: the import, when it was in already. */
+export const DELETE = editorRoute<{ import: string }>(async ({ guildId, params }) =>
+  answer({ there: await dropImport(guildId, params.import) }),
+);

@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import {
   TWITCH_BOT_SCOPES,
-  TWITCH_BROADCASTER_CLIP_SCOPES,
   TWITCH_BROADCASTER_GOAL_SCOPES,
   TWITCH_BROADCASTER_OPTIONAL_SCOPES,
   TWITCH_BROADCASTER_SCOPES,
@@ -64,7 +63,6 @@ export async function GET(request: Request): Promise<Response> {
           ...TWITCH_BROADCASTER_OPTIONAL_SCOPES,
           ...TWITCH_BROADCASTER_VIEWER_SITE_SCOPES,
           ...TWITCH_BROADCASTER_GOAL_SCOPES,
-          ...TWITCH_BROADCASTER_CLIP_SCOPES,
         ]
     ).join(' '),
     state,

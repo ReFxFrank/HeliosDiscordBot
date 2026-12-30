@@ -3,7 +3,7 @@ import {
   WHOLE,
   WHOLE_MAX_BYTES,
   type Asset,
-  type ClipImport,
+  type PartImport,
   type Doc,
   type Kind,
   type Library,
@@ -48,17 +48,12 @@ export interface EditorApi {
   twitch(): Promise<Twitch>;
   setTwitch(on: boolean): Promise<Twitch>;
   vods(after: string | null): Promise<{ vods: Vod[]; next: string | null }>;
-  /** Makes a public clip on the channel. The same id never makes a second one. */
-  startImport(part: {
-    id: string;
-    vod: string;
-    from: number;
-    length: number;
-    title: string;
-  }): Promise<ClipImport>;
-  getImport(id: string): Promise<ClipImport>;
-  retryImport(id: string): Promise<ClipImport>;
-  dropImport(id: string): Promise<void>;
+  /** Has the server fetch a part. The same id never brings it in twice. */
+  startImport(part: { id: string; vod: string; from: number; length: number }): Promise<PartImport>;
+  getImport(id: string): Promise<PartImport>;
+  retryImport(id: string): Promise<PartImport>;
+  /** Gives it back when it was in already. */
+  dropImport(id: string): Promise<PartImport | null>;
 }
 
 /** The server said no. Status 0: it couldn't be reached. */
@@ -140,7 +135,10 @@ export function httpApi(guildId: string): EditorApi {
     startImport: (part) => ask('POST', '/twitch/imports', json(part)),
     getImport: (id) => ask('GET', `/twitch/imports/${id}`),
     retryImport: (id) => ask('POST', `/twitch/imports/${id}`),
-    dropImport: (id) => ask('DELETE', `/twitch/imports/${id}`),
+    dropImport: async (id) => {
+      const { there } = await ask<{ there: PartImport | null }>('DELETE', `/twitch/imports/${id}`);
+      return there;
+    },
   };
 }
 
@@ -159,7 +157,7 @@ const MADE_UP = 70;
 /** Keeps everything in this tab only: for the design preview and the tests. */
 export function memoryApi(): EditorApi {
   const cards = new Map<string, { exportedAt: string | null; picture: string | null }>();
-  let twitch: Twitch = { state: 'on', name: 'Sample', login: 'sample', clips: true };
+  let twitch: Twitch = { state: 'on', name: 'Sample', login: 'sample' };
   const row = ({ id, name, updatedAt }: Project): ProjectRow => ({
     id,
     name,
@@ -269,9 +267,9 @@ export function memoryApi(): EditorApi {
       };
     }),
     startImport: () =>
-      Promise.reject(new ApiError(400, 'This is a preview, so nothing is asked of Twitch.')),
+      Promise.reject(new ApiError(400, 'This is a preview, so nothing is fetched from Twitch.')),
     getImport: () => Promise.reject(gone()),
     retryImport: () => Promise.reject(gone()),
-    dropImport: () => Promise.resolve(),
+    dropImport: () => Promise.resolve(null),
   };
 }

@@ -23,6 +23,7 @@ import {
   type Doc,
   type Kind,
   type Line,
+  type PartImport,
   type Project,
   type ProjectRow,
   type Stored,
@@ -168,6 +169,8 @@ export class Session {
   private readonly exporter: Exporter;
   readonly streams: Streams;
   private photo: ReturnType<typeof setTimeout> | null = null;
+  /** Files that wait until a drag ends; null when nothing is dragged. */
+  private held: (() => void)[] | null = null;
   /** The project that is being exported; another one may be open by the time it is done. */
   private exportOf = '';
   /** Changing the name of a project that isn't open. Opening one waits for it. */
@@ -192,7 +195,7 @@ export class Session {
     this.streams = new Streams(
       api,
       (streams) => this.set({ streams }),
-      (asset, project) => this.arrived(asset, project),
+      (one, project) => this.arrived(one, project),
       (text, bad) => this.say(text, bad),
     );
     this.state = {
@@ -773,6 +776,15 @@ export class Session {
     }
     this.toHistory(change(this.state.history, doc, key));
   }
+  /** While something is dragged: what comes in meanwhile waits, or the drag would undo it. */
+  hold(): void {
+    this.held ??= [];
+  }
+  letGo(): void {
+    const { held } = this;
+    this.held = null;
+    held?.forEach((add) => add());
+  }
   settle(): void {
     const history = settle(this.state.history);
     if (history !== this.state.history) this.set({ history });
@@ -871,13 +883,17 @@ export class Session {
   }
 
   private clipOf(asset: Asset, line: Line): Clip {
+    const { pick } = asset.meta;
+    const whole = asset.kind === 'image' ? IMAGE_TICKS : Math.min(MAX_TICKS, lengthOf(asset));
+    const from = pick ? Math.min(whole - 1, Math.round(pick.from * TICKS)) : 0;
+    const len = pick ? Math.max(1, Math.round(pick.length * TICKS)) : whole;
     return {
       id: newId(),
       line,
       asset: asset.id,
       start: 0,
-      len: asset.kind === 'image' ? IMAGE_TICKS : Math.min(MAX_TICKS, lengthOf(asset)),
-      in: 0,
+      len: Math.min(len, whole - from),
+      in: from,
       volume: 1,
       muted: false,
     };
@@ -885,6 +901,10 @@ export class Session {
 
   /** Puts a file on the timeline. Without a place, videos go at the end and the rest at the playhead. */
   add(id: string, where?: { line: Line | null; at: number | null }): void {
+    if (this.held) {
+      this.held.push(() => this.add(id, where));
+      return;
+    }
     const asset = this.state.assets.get(id);
     if (!asset) return;
     const fits = where?.line && TAKES[where.line].includes(asset.kind);
@@ -1087,15 +1107,13 @@ export class Session {
   }
 
   /** A part of a past stream came in. */
-  private arrived(asset: Asset, project: string | null): void {
+  private arrived({ asset, message }: PartImport, project: string | null): void {
+    if (!asset) return;
     this.putAsset(asset);
     const here = project === this.state.id && this.state.phase === 'ready';
     if (here) this.add(asset.id, { line: null, at: null });
-    this.say(
-      here
-        ? `“${asset.name}” is in. You find it at the end of the timeline.`
-        : `“${asset.name}” is in. You find it under Videos, in My files.`,
-    );
+    const where = here ? 'at the end of the timeline' : 'under Videos, in My files';
+    this.say(`“${asset.name}” is in. You find it ${where}.${message ? ` ${message}` : ''}`);
     void this.refreshRoom();
   }
 

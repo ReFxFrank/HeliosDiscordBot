@@ -18,12 +18,11 @@ import {
 } from 'lucide-react';
 import { ACCEPT, dropped, pickFiles, type Picked } from '../../lib/editor/handles';
 import {
-  CLIP_MAX,
-  CLIP_TITLE_MAX,
   clock,
   PROJECT_NAME_MAX,
+  TAKE_MAX,
   TICKS,
-  type ClipImport,
+  type PartImport,
   type ProjectRow,
   type Vod,
 } from '../../lib/editor/model';
@@ -254,12 +253,6 @@ function Connection() {
           Disconnect
         </button>
       </p>
-      {!twitch.clips && (
-        <div className="ed-ask">
-          <p>To bring in parts of a stream, Twitch wants you to approve that once.</p>
-          <ConnectLink>Approve on Twitch</ConnectLink>
-        </div>
-      )}
       {asking && (
         <Confirm
           title="Disconnect Twitch here?"
@@ -283,7 +276,7 @@ function Connection() {
 }
 
 /** A part of a stream that is still coming in, or didn't. */
-function Coming({ one }: { one: ClipImport }) {
+function Coming({ one }: { one: PartImport }) {
   const { session } = useEditor();
   const failed = one.state === 'failed';
   const percent = Math.floor(one.done * 100);
@@ -294,16 +287,14 @@ function Coming({ one }: { one: ClipImport }) {
         {failed ? (
           <span className="ed-stopped">
             {one.message}
-            {one.clip && (
-              <button
-                type="button"
-                className="n-btn n-btn-sm"
-                onClick={() => void session.streams.retry(one.id)}
-              >
-                <RotateCw aria-hidden className="i" size={15} />
-                Try again
-              </button>
-            )}
+            <button
+              type="button"
+              className="n-btn n-btn-sm"
+              onClick={() => void session.streams.retry(one.id)}
+            >
+              <RotateCw aria-hidden className="i" size={15} />
+              Try again
+            </button>
           </span>
         ) : (
           <span className="ed-sending" role="status">
@@ -312,21 +303,19 @@ function Coming({ one }: { one: ClipImport }) {
               value={one.state === 'saving' ? percent : undefined}
               aria-label={`Bringing in ${one.title}`}
             />
-            {one.state === 'saving' ? `Saving ${percent}%` : 'Twitch is making the clip…'}
+            {one.state === 'saving' ? `Coming in, ${percent}%` : 'Waiting for its turn…'}
           </span>
         )}
       </span>
-      {failed && (
-        <button
-          type="button"
-          className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
-          title="Take off the list"
-          aria-label={`Take ${one.title} off the list`}
-          onClick={() => void session.streams.drop(one.id)}
-        >
-          <X aria-hidden className="i" size={16} />
-        </button>
-      )}
+      <button
+        type="button"
+        className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
+        title={failed ? 'Take off the list' : 'Stop'}
+        aria-label={failed ? `Take ${one.title} off the list` : `Stop bringing in ${one.title}`}
+        onClick={() => void session.streams.drop(one.id)}
+      >
+        <X aria-hidden className="i" size={16} />
+      </button>
     </li>
   );
 }
@@ -400,7 +389,6 @@ function PartDialog({ vod, onDone }: { vod: Vod; onDone: () => void }) {
   /** Goes up when a button sets the times: the fields start again from those. */
   const [set, setSet] = useState(0);
   const [dropping, setDropping] = useState(false);
-  const [title, setTitle] = useState(vod.title.slice(0, CLIP_TITLE_MAX));
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState<string | null>(null);
   const [src] = useState(
@@ -429,10 +417,7 @@ function PartDialog({ vod, onDone }: { vod: Vod; onDone: () => void }) {
   const bring = async () => {
     setBusy(true);
     setWrong(null);
-    const said = await session.streams.bring(
-      { vod, from: part.from, length, title: title.trim() || vod.title.slice(0, CLIP_TITLE_MAX) },
-      state.id,
-    );
+    const said = await session.streams.bring({ vod, from: part.from, length }, state.id);
     setBusy(false);
     if (!said) dialog.current?.close();
     else if (dialog.current?.open) setWrong(said);
@@ -502,8 +487,8 @@ function PartDialog({ vod, onDone }: { vod: Vod; onDone: () => void }) {
           <section aria-label="Bring in a part">
             <h3>Bring in a part</h3>
             <p className="n-hint">
-              Play the stream and press the buttons, or type the times. Up to {CLIP_MAX} seconds at
-              a time.
+              Play the stream and press the buttons, or type the times. Up to {TAKE_MAX / 60}{' '}
+              minutes at a time, as often as you like. Nothing is posted on Twitch.
             </p>
             <div className="ed-ends">
               <TimeField
@@ -535,43 +520,21 @@ function PartDialog({ vod, onDone }: { vod: Vod; onDone: () => void }) {
               </button>
             </div>
             <div className="ed-length" data-bad={problem ? '' : undefined} role="status">
-              <progress
-                max={CLIP_MAX}
-                value={Math.max(0, Math.min(CLIP_MAX, length))}
-                aria-hidden
-              />
-              {problem ?? `${length} of at most ${CLIP_MAX} seconds`}
+              {problem ?? `${time(length)} long, of ${time(TAKE_MAX)} at most`}
             </div>
-            <label className="ed-field">
-              Name of the clip
-              <input
-                className="n-input"
-                value={title}
-                maxLength={CLIP_TITLE_MAX}
-                onChange={(event) => setTitle(event.target.value)}
-              />
-            </label>
-            <p className="ed-warn">
-              Twitch makes a <b>public clip</b> of this on your channel, with this name. You can
-              delete it on Twitch once it’s in the editor.
-            </p>
             {wrong && (
               <p className="ed-stopped" role="alert">
                 {wrong}
               </p>
             )}
-            {twitch?.clips ? (
-              <button
-                type="button"
-                className="n-btn n-btn-go"
-                disabled={problem !== null || busy}
-                onClick={() => void bring()}
-              >
-                {busy ? 'Asking Twitch…' : 'Make the clip and bring it in'}
-              </button>
-            ) : (
-              <ConnectLink>Approve on Twitch first</ConnectLink>
-            )}
+            <button
+              type="button"
+              className="n-btn n-btn-go"
+              disabled={problem !== null || busy}
+              onClick={() => void bring()}
+            >
+              {busy ? 'Asking Twitch…' : 'Bring it in'}
+            </button>
           </section>
         </div>
 
@@ -579,9 +542,9 @@ function PartDialog({ vod, onDone }: { vod: Vod; onDone: () => void }) {
           <div>
             <h3>Want the whole stream?</h3>
             <p className="n-hint">
-              Twitch only lets you download it yourself. In your Video Producer, press the three
-              dots next to this stream and choose Download. Then drop the file here. It stays on
-              this computer, and only the parts you use are saved.
+              Download it yourself: in your Video Producer on Twitch, press the three dots next to
+              this stream and choose Download. Then drop the file here. It stays on this computer,
+              and only the parts you use are saved.
             </p>
           </div>
           <a

@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { mkdir, open, readdir, stat, statfs, unlink } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, stat, statfs, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { parseByteRange } from '../../byte-range';
@@ -75,6 +75,9 @@ export async function readStart(id: string, bytes: number): Promise<Uint8Array> 
     await file.close();
   }
 }
+
+export const renameFile = (id: string, to: string): Promise<void> =>
+  rename(filePath(id), filePath(to));
 
 export const removeFile = (id: string): Promise<void> =>
   unlink(filePath(id)).catch((err: NodeJS.ErrnoException) => {

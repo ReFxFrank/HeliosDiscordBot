@@ -1,10 +1,11 @@
 import { ApiError, type EditorApi } from './api';
 import {
-  CLIP_MAX,
-  CLIP_MIN,
+  clock,
   newId,
-  type Asset,
-  type ClipImport,
+  TAKE_MAX,
+  TAKE_MIN,
+  TICKS,
+  type PartImport,
   type Twitch,
   type Vod,
 } from './model';
@@ -20,7 +21,7 @@ export interface StreamsState {
   looking: boolean;
   /** Why the list, or the rest of it, isn't there. */
   problem: string | null;
-  imports: ClipImport[];
+  imports: PartImport[];
 }
 
 export interface Part {
@@ -28,7 +29,6 @@ export interface Part {
   /** In whole seconds of the stream. */
   from: number;
   length: number;
-  title: string;
 }
 
 /** A time as people type it ("1:02:03", "62:03" or "90"), in seconds; null when it isn't one. */
@@ -40,17 +40,17 @@ export function secondsIn(text: string): number | null {
 }
 
 /** Usually this much is brought in, until something else is chosen. */
-const USUAL = 30;
+const USUAL = 60;
 
 /** Moves the start; the end comes along when the part would get too long or too short. */
 export function startAt(at: number, end: number, seconds: number): { from: number; to: number } {
-  const from = Math.max(0, Math.min(Math.floor(at), seconds - CLIP_MIN));
-  const fits = end - from >= CLIP_MIN && end - from <= CLIP_MAX;
+  const from = Math.max(0, Math.min(Math.floor(at), seconds - TAKE_MIN));
+  const fits = end - from >= TAKE_MIN && end - from <= TAKE_MAX;
   return { from, to: fits ? end : Math.min(seconds, from + USUAL) };
 }
 export function endAt(at: number, start: number, seconds: number): { from: number; to: number } {
-  const to = Math.min(seconds, Math.max(Math.ceil(at), CLIP_MIN));
-  const fits = to - start >= CLIP_MIN && to - start <= CLIP_MAX;
+  const to = Math.min(seconds, Math.max(Math.ceil(at), TAKE_MIN));
+  const fits = to - start >= TAKE_MIN && to - start <= TAKE_MAX;
   return { from: fits ? start : Math.max(0, to - USUAL), to };
 }
 
@@ -58,13 +58,14 @@ export function endAt(at: number, start: number, seconds: number): { from: numbe
 export function partProblem(from: number, to: number, seconds: number): string | null {
   if (to > seconds) return 'That is past the end of the stream.';
   if (to <= from) return 'The end has to come after the start.';
-  if (to - from < CLIP_MIN) return `Twitch needs at least ${CLIP_MIN} seconds.`;
-  if (to - from > CLIP_MAX) return `Twitch allows ${CLIP_MAX} seconds at most.`;
+  if (to - from > TAKE_MAX) {
+    return `Up to ${TAKE_MAX / 60} minutes at a time. This is ${clock((to - from) * TICKS)}.`;
+  }
   return null;
 }
 
 const LOOK_EVERY = 2000;
-const isOpen = (each: ClipImport) => each.state !== 'done' && each.state !== 'failed';
+const isOpen = (each: PartImport) => each.state !== 'done' && each.state !== 'failed';
 
 export class Streams {
   state: StreamsState = {
@@ -79,7 +80,7 @@ export class Streams {
   private disposed = false;
   /** Goes up when the list starts over, so late answers to an older question are left out. */
   private round = 0;
-  /** Asked for, but the answer got lost: asking for the same again must not make a second clip. */
+  /** Asked for, but the answer got lost: asking for the same again must not bring it in twice. */
   private asked: { part: string; id: string } | null = null;
   /** Which project a part was asked for from. */
   private readonly wantedBy = new Map<string, string>();
@@ -87,7 +88,7 @@ export class Streams {
   constructor(
     private readonly api: EditorApi,
     private readonly onState: (state: StreamsState) => void,
-    private readonly arrived: (asset: Asset, project: string | null) => void,
+    private readonly arrived: (one: PartImport, project: string | null) => void,
     private readonly say: (text: string, bad: boolean) => void,
   ) {}
 
@@ -98,7 +99,7 @@ export class Streams {
   }
 
   /** What was on its way when the editor opened. */
-  start(imports: ClipImport[]): void {
+  start(imports: PartImport[]): void {
     this.set({ imports });
     this.watch();
   }
@@ -159,12 +160,12 @@ export class Streams {
 
   // ── Parts on their way in ─────────────────────────────────────────────────
 
-  /** Has Twitch make a clip and brings it in. Gives back what went wrong, if anything did. */
+  /** Has the server fetch a part. Gives back what went wrong, if anything did. */
   async bring({ vod, ...part }: Part, project: string): Promise<string | null> {
     const what = JSON.stringify([vod.id, part]);
     if (this.asked?.part !== what) this.asked = { part: what, id: newId() };
     const { id } = this.asked;
-    let made: ClipImport;
+    let made: PartImport;
     try {
       made = await this.api.startImport({ id, vod: vod.id, ...part });
     } catch (err) {
@@ -177,10 +178,6 @@ export class Streams {
       made = there;
     }
     this.asked = null;
-    if (made.state === 'failed' && !made.clip) {
-      void this.api.dropImport(id).catch(() => undefined);
-      return made.message;
-    }
     this.wantedBy.set(id, project);
     this.took(made);
     this.watch();
@@ -198,25 +195,26 @@ export class Streams {
 
   async drop(id: string): Promise<void> {
     try {
-      await this.api.dropImport(id);
-      this.set({ imports: this.state.imports.filter((each) => each.id !== id) });
+      const there = await this.api.dropImport(id);
+      if (there) this.took(there);
+      else this.set({ imports: this.state.imports.filter((each) => each.id !== id) });
     } catch (err) {
       this.say(words(err), true);
     }
   }
 
   /** News about one: it goes off the list when it is in. */
-  private took(one: ClipImport): void {
+  private took(one: PartImport): void {
     if (one.state !== 'done') {
       this.put(one);
       return;
     }
     this.set({ imports: this.state.imports.filter((each) => each.id !== one.id) });
-    if (one.asset) this.arrived(one.asset, this.wantedBy.get(one.id) ?? null);
+    if (one.asset) this.arrived(one, this.wantedBy.get(one.id) ?? null);
     this.wantedBy.delete(one.id);
   }
 
-  private put(one: ClipImport): void {
+  private put(one: PartImport): void {
     const { imports } = this.state;
     this.set({
       imports: imports.some((each) => each.id === one.id)
@@ -237,7 +235,7 @@ export class Streams {
 
   private async lookAtAll(): Promise<void> {
     for (const { id } of this.state.imports.filter(isOpen)) {
-      let now: ClipImport;
+      let now: PartImport;
       try {
         now = await this.api.getImport(id);
       } catch (err) {

@@ -368,12 +368,16 @@ export async function assertRoom(bytes: number, db?: Prisma.TransactionClient): 
   }
 }
 
-/** Makes room for a file. One at a time, so two together can't both take the last of it. */
+/**
+ * Makes room for a file. One at a time, so two together can't both take the
+ * last of it. `there`: it is on the disk already.
+ */
 export async function reserve(
   bytes: number,
   make: (db: Prisma.TransactionClient) => Promise<AssetRow>,
+  there = false,
 ): Promise<Asset> {
-  await assertDiskSpace(bytes);
+  await assertDiskSpace(there ? 0 : bytes);
   return prisma.$transaction(async (db) => {
     await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('editor-files'))`;
     await assertRoom(bytes, db);

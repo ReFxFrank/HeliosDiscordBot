@@ -5,7 +5,7 @@ import {
   refreshTwitchAccount,
   type TwitchAccountTokens,
 } from '@refx/database';
-import { TWITCH_BROADCASTER_CLIP_SCOPES, twitchChatConfigSchema } from '@refx/shared';
+import { twitchChatConfigSchema } from '@refx/shared';
 import { z } from 'zod';
 import { twitchConfigured } from '../../twitch-oauth';
 import type { Twitch, Vod } from '../model';
@@ -30,20 +30,13 @@ async function find(guildId: string) {
   return { channel, account: await guildBroadcasterAccount(prisma, guildId, channel ?? null) };
 }
 
-const canClip = (scopes: readonly string[]) =>
-  TWITCH_BROADCASTER_CLIP_SCOPES.every((scope) => scopes.includes(scope));
-
 export async function twitchState(guildId: string): Promise<Twitch> {
   const [{ channel, account }, off] = await Promise.all([find(guildId), editorTwitchOff(guildId)]);
   if (!account) {
     const setup = !channel || !twitchConfigured();
-    return { state: setup ? 'setup' : 'none', name: null, login: null, clips: false };
+    return { state: setup ? 'setup' : 'none', name: null, login: null };
   }
-  const about = {
-    name: account.displayName,
-    login: account.login,
-    clips: canClip(account.scopes),
-  };
+  const about = { name: account.displayName, login: account.login };
   if (off) return { state: 'off', ...about };
   return { state: (await freshTwitchAccount(prisma, account.id)) ? 'on' : 'lost', ...about };
 }
@@ -57,20 +50,16 @@ export async function twitchAccount(guildId: string): Promise<TwitchAccountToken
   return fresh;
 }
 
-/** Twitch said no: its status, and its own words. */
-export class TwitchRefusal extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
+/** Twitch said no. */
+class TwitchRefusal extends Error {
+  constructor(readonly status: number) {
+    super(`Twitch answered ${status}`);
   }
 }
 
 /** One question to Twitch. An access token that ran out early is renewed once. */
 async function helix<T>(
   account: TwitchAccountTokens,
-  method: 'GET' | 'POST',
   path: string,
   query: Record<string, string>,
   answer: z.ZodType<T, z.ZodTypeDef, unknown>,
@@ -79,7 +68,6 @@ async function helix<T>(
   const ask = async (token: string) => {
     try {
       const res = await fetch(url, {
-        method,
         cache: 'no-store',
         headers: {
           'Client-Id': process.env.TWITCH_CLIENT_ID ?? '',
@@ -100,10 +88,7 @@ async function helix<T>(
     if (status === 401) throw new EditorError(502, LOST);
   }
   if (status >= 500 || status === 429) throw new EditorError(502, AWAY);
-  if (status >= 400) {
-    const said = z.object({ message: z.string() }).safeParse(body);
-    throw new TwitchRefusal(status, said.success ? said.data.message.slice(0, 200) : '');
-  }
+  if (status >= 400) throw new TwitchRefusal(status);
   const read = answer.safeParse(body);
   if (!read.success) throw new EditorError(502, AWAY);
   return read.data;
@@ -152,7 +137,6 @@ export async function listVods(
   const account = await twitchAccount(guildId);
   const { data, pagination } = await helix(
     account,
-    'GET',
     'videos',
     {
       user_id: account.twitchUserId,
@@ -176,73 +160,11 @@ const VOD_GONE = 'Twitch doesn’t have this stream any more.';
 
 /** One past stream of this channel. */
 export async function vodOf(account: TwitchAccountTokens, id: string): Promise<Vod> {
-  const { data } = await helix(account, 'GET', 'videos', { id }, videosSchema).catch(
-    (err: unknown) => {
-      if (err instanceof TwitchRefusal) throw new EditorError(404, VOD_GONE);
-      throw err;
-    },
-  );
+  const { data } = await helix(account, 'videos', { id }, videosSchema).catch((err: unknown) => {
+    if (err instanceof TwitchRefusal) throw new EditorError(404, VOD_GONE);
+    throw err;
+  });
   const video = data.find((each) => each.id === id && each.user_id === account.twitchUserId);
   if (!video) throw new EditorError(404, VOD_GONE);
   return asVod(video);
-}
-
-// ── Clips ───────────────────────────────────────────────────────────────────
-
-const madeSchema = z.object({
-  data: z.array(z.object({ id: z.string().regex(/^[\w-]{1,200}$/) })).min(1),
-});
-
-/** Has Twitch make a clip of a part of a past stream. It is public on the channel at once. */
-export async function makeClip(
-  account: TwitchAccountTokens,
-  part: { vodId: string; from: number; length: number; title: string },
-): Promise<string> {
-  const { data } = await helix(
-    account,
-    'POST',
-    'videos/clips',
-    {
-      editor_id: account.twitchUserId,
-      broadcaster_id: account.twitchUserId,
-      vod_id: part.vodId,
-      // Twitch counts from where the clip ends.
-      vod_offset: String(part.from + part.length),
-      duration: String(part.length),
-      title: part.title,
-    },
-    madeSchema,
-  );
-  return data[0]!.id;
-}
-
-const downloadsSchema = z.object({
-  data: z.array(
-    z.object({
-      clip_id: z.string(),
-      landscape_download_url: z.string().nullish(),
-      portrait_download_url: z.string().nullish(),
-    }),
-  ),
-});
-
-/** Where a clip can be downloaded, for a short while; null while Twitch is still making it. */
-export async function clipDownload(
-  account: TwitchAccountTokens,
-  clipId: string,
-): Promise<string | null> {
-  const { data } = await helix(
-    account,
-    'GET',
-    'clips/downloads',
-    {
-      editor_id: account.twitchUserId,
-      broadcaster_id: account.twitchUserId,
-      clip_id: clipId,
-    },
-    downloadsSchema,
-  );
-  const clip = data.find((each) => each.clip_id === clipId);
-  const url = clip?.landscape_download_url ?? clip?.portrait_download_url;
-  return url?.startsWith('https://') ? url : null;
 }

@@ -683,7 +683,10 @@
     line-height: 1.4;
   }
 
-  /* The Videos tab: which list is showing. */
+  /* The Videos tab: which list is showing. It stays in view, and never over what the keyboard is on. */
+  .ed-scroll:has(> .ed-views) {
+    scroll-padding-top: 72px;
+  }
   .ed-views {
     position: sticky;
     z-index: 2;
@@ -737,16 +740,6 @@
   .ed-linked b {
     font-weight: 500;
     color: var(--text);
-  }
-  .ed-ask {
-    display: grid;
-    gap: 10px;
-    justify-items: start;
-    padding: 12px;
-    border: 1px solid var(--line-strong);
-    border-radius: 11px;
-    font-size: 13.5px;
-    line-height: 1.45;
   }
   .ed-vods {
     gap: 4px;
@@ -879,16 +872,11 @@
     min-height: 40px;
   }
   .ed-length {
-    display: grid;
-    gap: 6px;
     color: var(--text-3);
     font-size: 13.5px;
   }
   .ed-length[data-bad] {
     color: #ffc27a;
-  }
-  .ed-length[data-bad] progress::-webkit-progress-value {
-    background: #ffc27a;
   }
   .ed-whole {
     display: flex;

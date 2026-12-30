@@ -395,6 +395,70 @@ describe('saving', () => {
   });
 });
 
+describe('a part of a past stream', () => {
+  const vod = { id: '1', title: 'S', at: '2026-12-28T20:00:00Z', seconds: 9000, thumb: null };
+  /** The file has whole pieces of the stream: it begins at `begins` and is 40 seconds long. */
+  const bring = async (begins: number, from: number, length: number, seconds = 40) => {
+    const api = memoryApi();
+    const link = { id: '1', title: 'S', at: vod.at };
+    const asset: Asset = {
+      id: 'asset001',
+      kind: 'video',
+      name: 'S',
+      size: 9,
+      meta: {
+        duration: seconds,
+        width: 1920,
+        height: 1080,
+        sound: true,
+        pick: { from: from - begins, length },
+      },
+      stored: 'whole',
+      files: [{ id: 'file0001', cell: -1, from: 0, size: 9, received: 9 }],
+      vod: { ...link, from: begins },
+    };
+    api.startImport = ({ id }) =>
+      Promise.resolve({
+        id,
+        vod: { ...link, from },
+        length,
+        title: 'S',
+        state: 'done',
+        done: 1,
+        message: 'Some of it is muted.',
+        asset,
+      });
+    const session = await open(api);
+    await session.streams.bring({ vod, from, length }, session.state.id);
+    return session;
+  };
+
+  it('shows exactly what was picked, with the rest of the file to spare', async () => {
+    const session = await bring(1830.983, 1835, 25);
+    expect(session.doc.clips).toMatchObject([{ line: 'video', start: 0, in: 241, len: 1500 }]);
+    expect(session.state.notice?.text).toMatch(/end of the timeline\. Some of it is muted\./);
+    session.undo();
+    expect(session.doc.clips).toHaveLength(0);
+    // Put in again later, from My files.
+    session.add('asset001');
+    expect(session.doc.clips).toMatchObject([{ in: 241, len: 1500 }]);
+  });
+
+  it('waits until a drag has ended', async () => {
+    const session = await bring(100, 102, 5);
+    session.hold();
+    session.add('asset001', { line: null, at: null });
+    expect(session.doc.clips).toHaveLength(1);
+    session.letGo();
+    expect(session.doc.clips).toMatchObject([{ start: 0 }, { start: 300, in: 120, len: 300 }]);
+  });
+
+  it('never reaches past the file', async () => {
+    const { doc } = await bring(8980, 8990, 10, 19.5);
+    expect(doc.clips).toMatchObject([{ in: 600, len: 570 }]);
+  });
+});
+
 describe('deleting a file', () => {
   it('names the projects that use it first', async () => {
     const api = memoryApi();

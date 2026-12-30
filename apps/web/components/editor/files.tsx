@@ -139,7 +139,7 @@ function Status({ asset }: { asset: Asset }) {
 function Row({ asset }: { asset: Asset }) {
   const { session } = useEditor();
   const [asking, setAsking] = useState<{ id: string; name: string }[] | null>(null);
-  const { duration } = asset.meta;
+  const duration = asset.meta.pick?.length ?? asset.meta.duration;
 
   const remove = async (sure: boolean) => {
     const uses = await session.deleteAsset(asset.id, sure);
