@@ -548,6 +548,9 @@
     grid-template-rows: subgrid;
     min-width: 0;
   }
+  :where(.pg-minecraft) .mc-bosses + .mc-bosses {
+    margin-top: 34px;
+  }
   :where(.pg-minecraft) .mc-boss-art {
     --tall: 200px;
     display: flex;
@@ -594,11 +597,6 @@
   :where(.pg-minecraft) .mc-boss-tip {
     font-weight: 700;
     color: #cfe8b9;
-  }
-  :where(.pg-minecraft) .mc-big-ones {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 40px;
   }
   :where(.pg-minecraft) .mc-big-ones .mc-boss-art {
     --tall: 300px;
@@ -1460,8 +1458,7 @@
       grid-column: 1;
     }
     :where(.pg-minecraft) .mc-board,
-    :where(.pg-minecraft) .mc-how,
-    :where(.pg-minecraft) .mc-big-ones {
+    :where(.pg-minecraft) .mc-how {
       grid-template-columns: minmax(0, 1fr);
     }
     :where(.pg-minecraft) .mc-board-times {
@@ -1482,6 +1479,9 @@
       grid-auto-flow: row;
       grid-template-rows: none;
       gap: 18px;
+    }
+    :where(.pg-minecraft) .mc-bosses + .mc-bosses {
+      margin-top: 18px;
     }
     :where(.pg-minecraft) .mc-bosses > li {
       grid-row: auto;
@@ -1510,6 +1510,42 @@
     }
     .day :where(.pg-minecraft) .mc-layer h2 {
       padding-right: 76px;
+    }
+  }
+  /* A tablet has room for two small ones in a row, and three big ones. */
+  @media (min-width: 641px) and (max-width: 1080px) {
+    :where(.pg-minecraft) .mc-floors {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px 24px;
+      margin-top: 16px;
+    }
+    :where(.pg-minecraft) .mc-big-ones .mc-floors {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    :where(.pg-minecraft) .mc-floors .mc-bosses {
+      display: contents;
+    }
+    :where(.pg-minecraft) .mc-floors .mc-bosses > li {
+      grid-template-columns: 132px minmax(0, 1fr);
+      gap: 0 16px;
+      align-items: start;
+    }
+    :where(.pg-minecraft) .mc-floors .mc-bosses > li .mc-boss-art {
+      --tall: 112px;
+      align-self: start;
+      min-height: 0;
+      padding: 14px 6px 0;
+    }
+    :where(.pg-minecraft) .mc-big-ones .mc-bosses > li {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+      align-content: start;
+    }
+    :where(.pg-minecraft) .mc-big-ones .mc-bosses > li .mc-boss-art {
+      --tall: 190px;
+      align-self: stretch;
+      padding: 16px 10px 0;
     }
   }
   @media (max-width: 640px) {

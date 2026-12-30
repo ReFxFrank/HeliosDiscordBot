@@ -27,7 +27,7 @@ describe('the catalogue', () => {
       MINECRAFT_BLOOD_MOON,
     ].map((event) => event.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(30);
+    expect(ids).toHaveLength(44);
     for (const id of ids) expect(minecraftEvent(id)?.name).toBeTruthy();
     for (const tier of BOSS_TIERS) {
       expect(MINECRAFT_BOSSES.some((boss) => boss.tier === tier)).toBe(true);

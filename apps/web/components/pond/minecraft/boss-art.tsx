@@ -8,8 +8,16 @@ export const BOSS_PICTURES: Record<string, { file: string; width: number; height
   slimeking: { file: 'king-slime', width: 520, height: 481 },
   frost: { file: 'frost-giant', width: 481, height: 520 },
   waves: { file: 'minotaur', width: 423, height: 520 },
+  queenbee: { file: 'queen-bee', width: 520, height: 431 },
+  spiderqueen: { file: 'spider-queen', width: 520, height: 252 },
+  mimic: { file: 'mimic', width: 342, height: 520 },
+  twins: { file: 'twin-knights', width: 477, height: 520 },
   bramblehorn: { file: 'bramblehorn', width: 760, height: 592 },
+  sandworm: { file: 'sand-worm', width: 760, height: 652 },
+  clockwork: { file: 'clockwork-giant', width: 449, height: 760 },
   croakthulhu: { file: 'croakthulhu', width: 760, height: 560 },
+  stormdragon: { file: 'storm-dragon', width: 760, height: 572 },
+  shadowking: { file: 'shadow-frog-king', width: 760, height: 674 },
 };
 
 /** All decoration: the words under it say who it is. */

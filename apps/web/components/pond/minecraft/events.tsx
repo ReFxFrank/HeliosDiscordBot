@@ -9,6 +9,14 @@ import { BossArt } from './boss-art';
 import { Ore } from './drawings';
 import { BossClock, EventsNow, type EventsNowProps } from './events-now';
 
+/** At most this many stand side by side; more of them take a second floor. */
+const ON_A_FLOOR = 5;
+function floors(tier: BossTier) {
+  const bosses = MINECRAFT_BOSSES.filter((boss) => boss.tier === tier);
+  const each = Math.ceil(bosses.length / Math.ceil(bosses.length / ON_A_FLOOR));
+  return bosses.flatMap((_, i) => (i % each ? [] : [bosses.slice(i, i + each)]));
+}
+
 /** One size of boss: when it comes, what it brings, and who it can be, standing side by side. */
 function Tier({
   tier,
@@ -27,20 +35,24 @@ function Tier({
       <p className="mc-tier-when">
         <b>{when}.</b> {facts}
       </p>
-      <ul className="mc-bosses" role="list">
-        {MINECRAFT_BOSSES.filter((boss) => boss.tier === tier).map((boss) => (
-          <li key={boss.id}>
-            <span className="mc-boss-art">
-              <BossArt id={boss.id} />
-            </span>
-            <div className="mc-boss-t">
-              <h4>{boss.name}</h4>
-              <p>{boss.about}</p>
-              <p className="mc-boss-tip">{boss.tip}</p>
-            </div>
-          </li>
+      <div className="mc-floors">
+        {floors(tier).map((bosses) => (
+          <ul className="mc-bosses" role="list" key={bosses[0]?.id}>
+            {bosses.map((boss) => (
+              <li key={boss.id}>
+                <span className="mc-boss-art">
+                  <BossArt id={boss.id} />
+                </span>
+                <div className="mc-boss-t">
+                  <h4>{boss.name}</h4>
+                  <p>{boss.about}</p>
+                  <p className="mc-boss-tip">{boss.tip}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         ))}
-      </ul>
+      </div>
     </div>
   );
 }
@@ -80,27 +92,29 @@ export function Events(props: EventsNowProps) {
         <div className="mc-big-ones">
           <Tier
             tier="medium"
-            title="Medium boss"
+            title="Medium bosses"
             when={<BossClock tier="medium" serverNow={serverNow} />}
             facts="Up to 8 minutes. With luck, Vibranium."
           />
           <Tier
             tier="super"
-            title="Super boss"
+            title="Super bosses"
             when={<BossClock tier="super" serverNow={serverNow} />}
             facts="Up to 12 minutes. With luck, a little Unobtainium."
           />
         </div>
         <p className="mc-wait">
-          Nobody online when a medium or super boss is due? It waits, and comes a few minutes after
-          the first player joins.
+          Which boss comes is a surprise, but a medium or super one is never the same twice in a
+          row. Nobody online when one of those is due? It waits, and comes a few minutes after the
+          first player joins.
         </p>
 
         <div className="mc-between">
           <h3>And in between</h3>
           <p>
             Around half past every hour, when at least two people are playing, one of these starts.
-            Which one is a surprise.
+            Which one is a surprise. Everybody online is in. Not in the mood? Type{' '}
+            <code>/event leave</code>.
           </p>
           <div className="mc-kinds">
             {MINECRAFT_EVENT_GROUPS.map((group) => (
@@ -118,8 +132,8 @@ export function Events(props: EventsNowProps) {
             ))}
           </div>
           <p className="mc-blood">
-            <b>{MINECRAFT_BLOOD_MOON.name}</b> {MINECRAFT_BLOOD_MOON.about} This one also needs{' '}
-            <code>/event join</code>.
+            <b>{MINECRAFT_BLOOD_MOON.name}</b> {MINECRAFT_BLOOD_MOON.about} Like the bosses, this
+            one needs <code>/event join</code>.
           </p>
         </div>
       </div>

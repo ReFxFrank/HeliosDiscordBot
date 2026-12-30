@@ -61,6 +61,34 @@ export const MINECRAFT_BOSSES: readonly MinecraftBoss[] = [
     tip: 'You win prizes for every wave you beat.',
   },
   {
+    id: 'queenbee',
+    tier: 'small',
+    name: 'Queen Bee',
+    about: 'A giant bee that dives at you and leaves puddles of honey behind.',
+    tip: 'Lure her into her own honey, she gets stuck in it.',
+  },
+  {
+    id: 'spiderqueen',
+    tier: 'small',
+    name: 'Spider Queen',
+    about: 'She climbs up on a thread and drops eggs that hatch into spiders.',
+    tip: 'Cut her thread or smash all the eggs to stun her.',
+  },
+  {
+    id: 'mimic',
+    tier: 'small',
+    name: 'The Mimic',
+    about: 'A huge chest with teeth, hiding among fake chests that change places.',
+    tip: 'One chest glows first. Follow it while they swap, then hit it.',
+  },
+  {
+    id: 'twins',
+    tier: 'small',
+    name: 'Twin Knights',
+    about: 'Sir Quick is fast, Sir Crush is strong, and they fight together.',
+    tip: 'When one falls, beat the other within 12 seconds, or both fight on.',
+  },
+  {
     id: 'bramblehorn',
     tier: 'medium',
     name: 'Bramblehorn',
@@ -69,12 +97,44 @@ export const MINECRAFT_BOSSES: readonly MinecraftBoss[] = [
     tip: 'Red on the floor means get out, gold means come and hit.',
   },
   {
+    id: 'sandworm',
+    tier: 'medium',
+    name: 'Sand Worm',
+    about:
+      'It hunts you under the floor and bursts out where you stand. Under a marked stone slab it bangs its head and is stunned.',
+    tip: 'Lead it under a slab, then hit it.',
+  },
+  {
+    id: 'clockwork',
+    tier: 'medium',
+    name: 'Clockwork Giant',
+    about:
+      'A huge machine that sweeps the hand of a clock across the floor and runs hotter and hotter, until it has to cool down.',
+    tip: 'When it overheats, stand on all the green plates together for 3 seconds. That opens its core.',
+  },
+  {
     id: 'croakthulhu',
     tier: 'super',
     name: 'Croakthulhu',
     about:
       'The thing that sleeps under the swamp. It wakes up in three phases, with beams to dodge, a shield to break and a nightmare to survive.',
     tip: 'Purple on the floor hurts, green is safe.',
+  },
+  {
+    id: 'stormdragon',
+    tier: 'super',
+    name: 'Storm Dragon',
+    about:
+      'It circles above the arena and calls lightning down onto marked spots, until it has to land.',
+    tip: 'Run over the sparks to collect them, and hit it while it is on the floor.',
+  },
+  {
+    id: 'shadowking',
+    tier: 'super',
+    name: 'Shadow Frog King',
+    about:
+      'He splits into copies of himself, and only one of them is real. Hit that one and the copies vanish.',
+    tip: 'Wait until the eyes glow: that’s him.',
   },
 ];
 
@@ -135,6 +195,11 @@ export const MINECRAFT_EVENT_GROUPS: readonly MinecraftEventGroup[] = [
       { id: 'tiny', name: 'Tiny Mode', about: 'Everybody is half as big.' },
       { id: 'giant', name: 'Giant Mode', about: 'Everybody is twice as big.' },
       { id: 'roulette', name: 'Size Roulette', about: 'You keep getting a new random size.' },
+      {
+        id: 'stampede',
+        name: 'Animal Stampede',
+        about: 'Tiny and giant animals run wild outside. Right-click to catch them.',
+      },
     ],
   },
   {
@@ -153,6 +218,16 @@ export const MINECRAFT_EVENT_GROUPS: readonly MinecraftEventGroup[] = [
         id: 'goblin',
         name: 'Treasure Goblin',
         about: 'Chase a little thief. Every hit shakes loot out of it.',
+      },
+      {
+        id: 'supply',
+        name: 'Supply Drop',
+        about: 'A crate floats down. The first ones at the beam of light get the best loot.',
+      },
+      {
+        id: 'presents',
+        name: 'Present Hunt',
+        about: 'Presents appear all around you. Golden ones are the best.',
       },
     ],
   },
@@ -179,6 +254,17 @@ export const MINECRAFT_EVENT_GROUPS: readonly MinecraftEventGroup[] = [
         id: 'teamgoal',
         name: 'Big Team Goal',
         about: 'One task for the whole server. Everybody who helps wins.',
+      },
+      {
+        id: 'lava',
+        name: 'Floor Is Lava',
+        about: 'Climb up on something high and stay there. Flying doesn’t count.',
+      },
+      { id: 'potato', name: 'Hot Potato', about: 'Pass the ticking potato on before it pops.' },
+      {
+        id: 'pinata',
+        name: 'Giant Pinata',
+        about: 'A huge llama full of loot. Hit it all together until it bursts.',
       },
     ],
   },
