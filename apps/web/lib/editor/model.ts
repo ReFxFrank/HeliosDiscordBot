@@ -130,6 +130,8 @@ export const metaSchema = z
     width: z.number().int().min(0).max(16_384),
     height: z.number().int().min(0).max(16_384),
     sound: z.boolean(),
+    /** Whether a picture moves. Left out for what was imported before this was kept. */
+    moves: z.boolean().optional(),
     /** The part of the file that was asked for, in seconds: it goes on the timeline cut to this. */
     pick: z
       .object({ from: z.number().min(0), length: z.number().positive() })

@@ -20,6 +20,7 @@ import {
 import { resample, type Pcm } from './mix';
 import { PART_SECONDS, RATE, WHOLE_MAX_BYTES, type Kind, type Meta } from './model';
 import { SNIFF_BYTES, sniffMedia } from './sniff';
+import { moves } from './still';
 
 /**
  * Reading videos and sounds in the browser. Only the parts that are asked for
@@ -212,7 +213,10 @@ async function look(file: File): Promise<{ kind: Kind; meta: Meta }> {
     if (!picture) throw none;
     const { width, height } = picture;
     picture.close();
-    return { kind: 'image', meta: { duration: 0, width, height, sound: false } };
+    return {
+      kind: 'image',
+      meta: { duration: 0, width, height, sound: false, moves: await moves(file) },
+    };
   }
   const media = await Media.open(file).catch(() => null);
   if (!media) throw none;

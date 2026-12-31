@@ -33,7 +33,7 @@ import {
   type Shelf,
 } from '../../lib/editor/model';
 import type { Session } from '../../lib/editor/session';
-import { dragOut, FileMenu, FileName, Status, Thumb } from './files';
+import { dragOut, FileMenu, FileName, MovingThumb, Status, Thumb } from './files';
 import { Confirm, Pop } from './parts';
 import { useEditor } from './use-editor';
 
@@ -342,7 +342,11 @@ export function ShelfContent({ tab }: { tab: Shelf }) {
         },
       }),
   };
-  const Item = tab === 'elements' ? Tile : SoundRow;
+  // Pictures from before it was kept whether they move.
+  const { assets, local } = state;
+  useEffect(() => {
+    if (tab === 'elements') void session.sortPictures();
+  }, [session, tab, assets, local]);
   return (
     <>
       {!draft && <Chips tab={tab} count={all.length} />}
@@ -354,14 +358,62 @@ export function ShelfContent({ tab }: { tab: Shelf }) {
           what you have.
         </p>
       )}
-      {items.length > 0 && (
-        <ul className={tab === 'elements' ? 'ed-tiles' : 'ed-list ed-files ed-sounds'}>
+      {items.length > 0 && tab === 'elements' && (
+        <>
+          <Tiles
+            title="Static"
+            // In a collection, only what is in it.
+            none={showing && !draft ? null : 'PNG, JPG and other pictures that stand still.'}
+            items={items.filter((asset) => !asset.meta.moves)}
+            picking={picking}
+          />
+          <Tiles
+            title="Animated"
+            none={showing && !draft ? null : 'GIFs and other pictures that move.'}
+            items={items.filter((asset) => asset.meta.moves)}
+            picking={picking}
+          />
+        </>
+      )}
+      {items.length > 0 && tab === 'audios' && (
+        <ul className="ed-list ed-files ed-sounds">
           {items.map((asset) => (
-            <Item key={asset.id} asset={asset} picking={picking} />
+            <SoundRow key={asset.id} asset={asset} picking={picking} />
           ))}
         </ul>
       )}
     </>
+  );
+}
+
+/** One of the two kinds of elements. `none`: what belongs here, for when there is nothing. */
+function Tiles({
+  title,
+  none,
+  items,
+  picking,
+}: {
+  title: string;
+  none: string | null;
+  items: readonly Asset[];
+  picking: ItemProps['picking'];
+}) {
+  if (!items.length && !none) return null;
+  return (
+    <section className="ed-sec">
+      <h3>
+        {title} <small className="num">{items.length}</small>
+      </h3>
+      {items.length ? (
+        <ul className="ed-tiles">
+          {items.map((asset) => (
+            <Tile key={asset.id} asset={asset} picking={picking} />
+          ))}
+        </ul>
+      ) : (
+        <p className="n-hint">{none}</p>
+      )}
+    </section>
   );
 }
 
@@ -375,10 +427,17 @@ interface ItemProps {
 function Tile({ asset, picking }: ItemProps) {
   const { session } = useEditor();
   const [naming, setNaming] = useState(false);
+  const [play, setPlay] = useState(false);
   const { id, name } = asset;
   const on = picking?.has(id) ?? false;
   return (
-    <li {...(picking || naming ? {} : dragOut(id))}>
+    <li
+      {...(picking || naming ? {} : dragOut(id))}
+      onPointerEnter={() => setPlay(true)}
+      onPointerLeave={() => setPlay(false)}
+      onFocus={(event) => event.target.matches('.ed-tile:focus-visible') && setPlay(true)}
+      onBlur={() => setPlay(false)}
+    >
       <button
         type="button"
         className="ed-tile"
@@ -387,7 +446,7 @@ function Tile({ asset, picking }: ItemProps) {
         title={picking ? name : 'Click to add it, or drag it onto the video'}
         onClick={() => (picking ? picking.toggle(id) : session.add(id))}
       >
-        <Thumb asset={asset} />
+        {asset.meta.moves ? <MovingThumb asset={asset} play={play} /> : <Thumb asset={asset} />}
         {on && (
           <span className="ed-tick">
             <Check aria-hidden className="i" size={14} />

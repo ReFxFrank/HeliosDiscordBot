@@ -32,6 +32,79 @@ export function frameAt(ends: readonly number[], ms: number): number {
   return low;
 }
 
+/** Reads the pictures of a file one by one. Null when it can't move, or this browser can't tell. */
+async function decoderOf(file: Blob): Promise<ImageDecoder | null> {
+  if (typeof ImageDecoder === 'undefined') return null;
+  const start = new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer());
+  const type = sniffMedia(start)?.type;
+  if (!type || type === 'image/jpeg' || !(await ImageDecoder.isTypeSupported(type))) return null;
+  return new ImageDecoder({ data: await file.arrayBuffer(), type });
+}
+
+async function countOf(decoder: ImageDecoder): Promise<number> {
+  await decoder.tracks.ready;
+  await decoder.completed;
+  return decoder.tracks.selectedTrack?.frameCount ?? 1;
+}
+
+/** Whether a picture has more than one picture in it, so it moves in the video. Undefined when this browser can't tell. */
+export async function moves(file: Blob): Promise<boolean | undefined> {
+  if (typeof ImageDecoder === 'undefined') return undefined;
+  const decoder = await decoderOf(file).catch(() => null);
+  if (!decoder) return false;
+  try {
+    return (await countOf(decoder)) > 1;
+  } catch {
+    return false;
+  } finally {
+    decoder.close();
+  }
+}
+
+/**
+ * Shows a moving picture until `until` is over, from its start and round and
+ * round like in the video, and then its first picture again. Only one picture
+ * is in memory at a time.
+ */
+export async function show(
+  file: Blob,
+  draw: (image: VideoFrame) => void,
+  until: AbortSignal,
+): Promise<void> {
+  const decoder = await decoderOf(file);
+  if (!decoder) return;
+  const one = async (frameIndex: number) => {
+    const { image } = await decoder.decode({ frameIndex });
+    try {
+      draw(image);
+      return showsFor(image.duration);
+    } finally {
+      image.close();
+    }
+  };
+  try {
+    const count = await countOf(decoder);
+    let due = performance.now();
+    for (let i = 0; !until.aborted; i = (i + 1) % count) {
+      // After a hiccup it goes on from there, instead of racing to catch up.
+      due = Math.max(due, performance.now() - USUAL_MS) + (await one(i));
+      if (until.aborted) break;
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          until.removeEventListener('abort', done);
+          resolve();
+        };
+        const timer = setTimeout(done, due - performance.now());
+        until.addEventListener('abort', done);
+      });
+    }
+    await one(0);
+  } finally {
+    decoder.close();
+  }
+}
+
 export class Still {
   private constructor(
     private readonly pictures: readonly ImageBitmap[],
@@ -53,16 +126,11 @@ export class Still {
 
   /** Null when it doesn't move, or this browser can't tell. */
   private static async moving(file: Blob): Promise<Still | null> {
-    if (typeof ImageDecoder === 'undefined') return null;
-    const start = new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer());
-    const type = sniffMedia(start)?.type;
-    if (!type || type === 'image/jpeg' || !(await ImageDecoder.isTypeSupported(type))) return null;
-    const decoder = new ImageDecoder({ data: await file.arrayBuffer(), type });
+    const decoder = await decoderOf(file);
+    if (!decoder) return null;
     const pictures: ImageBitmap[] = [];
     try {
-      await decoder.tracks.ready;
-      await decoder.completed;
-      const count = decoder.tracks.selectedTrack?.frameCount ?? 1;
+      const count = await countOf(decoder);
       if (count < 2) return null;
       const ends: number[] = [];
       let end = 0;

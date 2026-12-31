@@ -38,6 +38,7 @@ import { canPlace, placeOf, spotOf } from './draw';
 import * as ops from './ops';
 import { Player, type PlayerState } from './player';
 import { Sources } from './sources';
+import { moves } from './still';
 import { Streams, type StreamsState } from './streams';
 
 /**
@@ -1130,9 +1131,30 @@ export class Session {
       const renamed = await this.api.renameAsset(id, clean);
       // Its upload may have gone on meanwhile.
       const now = this.state.assets.get(id);
-      if (now) this.putAsset({ ...now, name: renamed.name, meta: renamed.meta });
+      if (now) {
+        this.putAsset({ ...now, name: renamed.name, meta: { ...now.meta, ...renamed.meta } });
+      }
     } catch (err) {
       this.sorry(err);
+    }
+  }
+
+  private readonly lookedAt = new Set<string>();
+  /** Finds out which pictures move, of those imported before that was kept with them. */
+  async sortPictures(): Promise<void> {
+    for (const { id, kind, meta } of [...this.state.assets.values()]) {
+      if (kind !== 'image' || meta.moves !== undefined || this.lookedAt.has(id)) continue;
+      this.lookedAt.add(id);
+      const file = await this.sources.small(id).catch(() => null);
+      if (this.ended.signal.aborted) return;
+      if (!file) {
+        // Not here yet: again when something about the files changes.
+        this.lookedAt.delete(id);
+        continue;
+      }
+      const found = await moves(file);
+      const now = this.state.assets.get(id);
+      if (now) this.putAsset({ ...now, meta: { ...now.meta, moves: found } });
     }
   }
 

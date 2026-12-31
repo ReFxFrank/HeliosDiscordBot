@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
 import { ASSET_NAME_MAX, clock, TICKS, type Asset, type Kind } from '../../lib/editor/model';
+import { show } from '../../lib/editor/still';
 import { MOST_PIECES_MINUTES, wantedCells, type Session } from '../../lib/editor/session';
 import { Confirm, NameField, Pop } from './parts';
 import { ASSET_DRAG } from './timeline';
@@ -30,6 +31,81 @@ const ICONS: Record<Exclude<Kind, 'image'>, LucideIcon> = {
   audio: AudioLines,
 };
 
+/** Shrinks a picture onto a small canvas. */
+function shrink(
+  el: HTMLCanvasElement | null,
+  w: number,
+  h: number,
+  draw: (ctx: CanvasRenderingContext2D) => void,
+): boolean {
+  const ctx = el?.getContext('2d');
+  if (!el || !ctx) return false;
+  const scale = Math.min(1, 240 / Math.max(w, h));
+  el.width = Math.max(1, Math.round(w * scale));
+  el.height = Math.max(1, Math.round(h * scale));
+  ctx.imageSmoothingQuality = 'high';
+  ctx.scale(scale, scale);
+  draw(ctx);
+  return true;
+}
+
+/** A picture that moves: its first picture, and all of them while `play`. */
+export function MovingThumb({ asset, play }: { asset: Asset; play: boolean }) {
+  const { session } = useEditor();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const { id } = asset;
+  const saved = session.savedUrl(asset);
+  const local = saved ? undefined : session.sources.local(id);
+  useEffect(() => {
+    if (!local) return;
+    let gone = false;
+    void createImageBitmap(local).then(
+      (picture) => {
+        const { width: w, height: h } = picture;
+        if (!gone) shrink(canvas.current, w, h, (ctx) => ctx.drawImage(picture, 0, 0));
+        picture.close();
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [local]);
+  useEffect(() => {
+    if (!play) return;
+    const over = new AbortController();
+    const draw = (image: VideoFrame) => {
+      const { displayWidth: w, displayHeight: h } = image;
+      shrink(canvas.current, w, h, (ctx) => ctx.drawImage(image, 0, 0, w, h));
+    };
+    session.sources
+      .small(id)
+      .then((file) => show(file, draw, over.signal))
+      .catch(() => undefined);
+    return () => over.abort();
+  }, [session, id, play]);
+  return (
+    <span className="ed-thumb" data-kind="image">
+      <canvas ref={canvas} aria-hidden />
+      {saved && (
+        // Only for its first picture, when the tile comes into sight.
+        <img
+          src={saved}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onLoad={({ currentTarget: img }) =>
+            shrink(canvas.current, img.naturalWidth, img.naturalHeight, (ctx) =>
+              ctx.drawImage(img, 0, 0),
+            )
+          }
+        />
+      )}
+    </span>
+  );
+}
+
 /** A small picture of the file, when reading it costs nothing: it is on this computer, or tiny. */
 export function Thumb({ asset }: { asset: Asset }) {
   const { session, state } = useEditor();
@@ -43,21 +119,11 @@ export function Thumb({ asset }: { asset: Asset }) {
     if (!local) return;
     let gone = false;
     const show = (w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) => {
-      const el = canvas.current;
-      const ctx = el?.getContext('2d');
-      if (gone || !el || !ctx) return;
-      const scale = Math.min(1, 240 / Math.max(w, h));
-      el.width = Math.max(1, Math.round(w * scale));
-      el.height = Math.max(1, Math.round(h * scale));
-      ctx.imageSmoothingQuality = 'high';
-      ctx.scale(scale, scale);
-      draw(ctx);
-      setShown(true);
+      if (!gone && shrink(canvas.current, w, h, draw)) setShown(true);
     };
     const load = async () => {
       const file = session.sources.local(id);
       if (kind === 'image' && file) {
-        // Its first picture is enough here, also when it moves.
         const picture = await createImageBitmap(file);
         show(picture.width, picture.height, (ctx) => ctx.drawImage(picture, 0, 0));
         picture.close();

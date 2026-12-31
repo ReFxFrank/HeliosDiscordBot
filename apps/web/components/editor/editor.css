@@ -1116,6 +1116,19 @@
     min-height: 0;
     object-fit: contain;
   }
+  /* One that moves is drawn; its file is only there to be drawn from. */
+  .ed-tile > .ed-thumb:has(canvas + img) > * {
+    grid-area: 1 / 1;
+  }
+  .ed-tile canvas + img {
+    visibility: hidden;
+  }
+  .ed-sec > h3 > small {
+    margin-left: 4px;
+    color: var(--text-3);
+    font-size: 12.5px;
+    font-weight: 400;
+  }
   .ed-tick {
     position: absolute;
     top: 6px;

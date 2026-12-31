@@ -125,19 +125,21 @@ export class Sources {
     };
   }
 
+  /** All of a small file, from this computer or else the server. */
+  async small(id: string): Promise<Blob> {
+    const file = this.files.get(id);
+    if (file) return file;
+    const saved = this.assets.get(id)?.files.find(isComplete);
+    if (!saved) throw new Missing();
+    const res = await fetch(this.url(saved.id));
+    if (!res.ok) throw new Missing();
+    return res.blob();
+  }
+
   picture(id: string): Promise<Still> {
     const had = this.pictures.get(id);
     if (had) return had;
-    const load = async () => {
-      const file = this.files.get(id);
-      if (file) return Still.read(file);
-      const saved = this.assets.get(id)?.files.find(isComplete);
-      if (!saved) throw new Missing();
-      const res = await fetch(this.url(saved.id));
-      if (!res.ok) throw new Missing();
-      return Still.read(await res.blob());
-    };
-    const picture = load();
+    const picture = this.small(id).then((file) => Still.read(file));
     this.pictures.set(id, picture);
     picture.catch(() => this.pictures.delete(id));
     return picture;
