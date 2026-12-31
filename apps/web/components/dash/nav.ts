@@ -185,7 +185,7 @@ const TWITCH: DashGroup[] = [
           {
             path: t('/points'),
             label: 'Earning and games',
-            words: 'points ribbits check-in bonus gamble slots duel heist raffle',
+            words: 'points ribbits check-in daily bonus gamble slots duel heist raffle',
           },
           {
             path: t('/points/viewers'),

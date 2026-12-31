@@ -133,6 +133,8 @@ describe('Twitch rewards settings', () => {
       // The on-screen alert's look: Twitch purple and the points icon.
       color: '#9147FF',
       icon: '',
+      sound: '',
+      soundVolume: 100,
     });
   });
 

@@ -6,13 +6,21 @@ import type { PublicCommand, PublicSection } from '../../../lib/twitch-public-co
 import { Art } from '../art';
 import { pond } from '../pond';
 import { PracticeChat, type ChatMessage } from './chat';
-import { ALL_ID, START_ID, byWord, matches, priceAndNotes, startSection } from './model';
+import {
+  ALL_ID,
+  CHECK_IN_KEY,
+  START_ID,
+  byWord,
+  matches,
+  priceAndNotes,
+  startSection,
+} from './model';
 import { CommandRow } from './row';
 
 /** Longer lists simply change; gliding every row would stutter. */
 const GLIDE_LIMIT = 60;
 const CHAT_LIMIT = 30;
-const TIP_NAMES = ['ribbit', 'hydrate', 'bonk', '8ball', 'dadjoke', 'uptime'];
+const TIP_NAMES = ['hydrate', 'bonk', '8ball', 'dadjoke', 'uptime'];
 
 const LOST = <Art n="frog" mood="wow" w={130} />;
 const PEEK = <Art n="peek" wear="glasses" />;
@@ -115,9 +123,10 @@ export function CommandsBoard({
   const lookup = useMemo(() => byWord(sections), [sections]);
   const words = useMemo(() => all.filter((c) => !c.staff).map((c) => c.name), [all]);
   const tips = useMemo(() => {
+    const checkIn = all.filter((c) => c.key === CHECK_IN_KEY && !c.staff).map((c) => c.name);
     const known = TIP_NAMES.filter((n) => words.includes(n));
-    return [...new Set([...known, ...words])].slice(0, 4);
-  }, [words]);
+    return [...new Set([...checkIn, ...known, ...words])].slice(0, 4);
+  }, [all, words]);
 
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState(start ? START_ID : ALL_ID);

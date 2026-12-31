@@ -37,6 +37,8 @@ import {
 import {
   REWARD_ALERT_COLOR,
   REWARD_ALERT_DEFAULT_COLOR,
+  REWARD_ALERT_NO_SOUND,
+  REWARD_ALERT_SOUND_VOLUME_DEFAULT,
   REWARD_ALERT_SECONDS_DEFAULT,
   REWARD_ALERT_SECONDS_MAX,
   REWARD_ALERT_SECONDS_MIN,
@@ -1999,11 +2001,16 @@ export type TwitchBonkConfig = z.infer<typeof bonkSchema>;
 
 /** Most streams in a row that keep adding the streak bonus. */
 export const TWITCH_CHECKIN_MAX_STREAK_CAP = 100;
+/** The check-in command until the channel picks another name. */
+export const TWITCH_CHECKIN_COMMAND_DEFAULT = 'ribbit';
 
 const checkInSchema = z
   .object({
-    /** !ribbit: viewers check in once per stream; a sound plays and they get points. */
+    /** Viewers check in once per stream; a sound plays and they get points. */
     enabled: z.boolean().default(false),
+    /** The chat command that checks a viewer in (!ribbit unless it's changed). */
+    command: twitchCommandName.default(TWITCH_CHECKIN_COMMAND_DEFAULT),
+    aliases: z.array(twitchCommandName).max(5, 'Five other names at most.').default([]),
     /** Points per check-in (0 = none; needs Points on). */
     reward: pointAmount(50),
     /** Extra points per stream in a row after the first (0 = none). */
@@ -2538,6 +2545,27 @@ export const twitchRewardSchema = z.object({
     .max(500)
     .refine((value) => value === '' || rewardIconPath(value) !== null, 'Upload the icon on this page.')
     .default(''),
+  /**
+   * What the on-screen alert plays: '' = the built-in chime, 'none' = no
+   * sound, or a sound uploaded on the Rewards page.
+   */
+  sound: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (value) =>
+        value === '' || value === REWARD_ALERT_NO_SOUND || bonkSoundPath(value) !== null,
+      'Upload the sound on this page.',
+    )
+    .default(''),
+  /** 0 to 100, on top of the alerts' own volume. */
+  soundVolume: z
+    .number()
+    .int('Use a whole number of percent.')
+    .min(0, 'Use 0 to 100 percent.')
+    .max(100, 'Use 0 to 100 percent.')
+    .default(REWARD_ALERT_SOUND_VOLUME_DEFAULT),
 });
 export type TwitchReward = z.infer<typeof twitchRewardSchema>;
 export type TwitchRewardInputValues = z.input<typeof twitchRewardSchema>;
@@ -2578,7 +2606,7 @@ export const twitchRewardOverlaySchema = z
       .min(REWARD_ALERT_SECONDS_MIN, `Use ${REWARD_ALERT_SECONDS_MIN} to ${REWARD_ALERT_SECONDS_MAX} seconds.`)
       .max(REWARD_ALERT_SECONDS_MAX, `Use ${REWARD_ALERT_SECONDS_MIN} to ${REWARD_ALERT_SECONDS_MAX} seconds.`)
       .default(REWARD_ALERT_SECONDS_DEFAULT),
-    /** The chime's volume in percent (0 = silent). */
+    /** The volume of every reward's sound in percent (0 = silent). */
     volume: z
       .number()
       .int('Use a whole number of percent.')
@@ -3067,9 +3095,30 @@ export const twitchChatConfigSchema = z.preprocess(
         if (!config.defaults[doc.key].enabled || 'yields' in doc) continue;
         // Points and TTS commands only exist while those are on.
         if (!twitchDefaultAvailable(doc, config)) continue;
-        for (const name of [doc.name, ...('aliases' in doc ? doc.aliases : [])]) {
-          defaultNames.set(name, doc.key);
-        }
+        // The check-in's names are the channel's own choice: checked below.
+        if (doc.key === 'checkin') continue;
+        for (const name of twitchDefaultNames(doc, config)) defaultNames.set(name, doc.key);
+      }
+      if (config.defaults.checkin.enabled && config.checkIn.enabled) {
+        const { command, aliases } = config.checkIn;
+        [command, ...aliases].forEach((name, position, names) => {
+          const problem =
+            names.indexOf(name) !== position
+              ? `The check-in command lists !${name} twice.`
+              : defaultNames.has(name)
+                ? `!${name} is one of the bot’s own commands, so the check-in command needs another name (Points page).`
+                : null;
+          if (problem) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path:
+                position === 0 ? ['checkIn', 'command'] : ['checkIn', 'aliases', position - 1],
+              message: problem,
+            });
+          } else {
+            defaultNames.set(name, 'checkin');
+          }
+        });
       }
       // Model action commands that answer right now, by name (to their label),
       // so a clash is also reported from the custom command's side: whoever
@@ -3551,14 +3600,18 @@ export type TwitchSection = (typeof TWITCH_SECTIONS)[number];
 
 /**
  * Whether something of the channel's own answers to this name right now: a
- * custom command, a reward, a model action or a frog command. Defaults that
- * `yield` don't.
+ * custom command, a reward, a model action, a frog command or the check-in.
+ * Defaults that `yield` don't.
  */
 export function twitchNameTaken(
-  config: Pick<TwitchChatConfig, 'commands' | 'rewards' | 'modelActions' | 'frogBox'>,
+  config: Pick<
+    TwitchChatConfig,
+    'commands' | 'rewards' | 'modelActions' | 'frogBox' | 'checkIn' | 'defaults'
+  >,
   name: string,
 ): boolean {
   return (
+    twitchCheckInNamed(config, name) ||
     config.commands.some((c) => c.enabled && (c.name === name || c.aliases.includes(name))) ||
     rewardByCommand(config, name) !== null ||
     modelActionByCommand(config, name) !== null ||
@@ -3567,8 +3620,30 @@ export function twitchNameTaken(
 }
 
 /**
+ * The names a default command answers to here, the main one first. They're
+ * fixed, except the check-in's, which the channel picks on the Points page.
+ */
+export function twitchDefaultNames(
+  doc: Pick<TwitchDefaultDoc, 'name' | 'aliases'> & { key: string },
+  config: { checkIn: Pick<TwitchCheckInConfig, 'command' | 'aliases'> },
+): [string, ...string[]] {
+  return doc.key === 'checkin'
+    ? [config.checkIn.command, ...config.checkIn.aliases]
+    : [doc.name, ...(doc.aliases ?? [])];
+}
+
+/** Whether the check-in answers to this name right now. */
+export function twitchCheckInNamed(
+  config: Pick<TwitchChatConfig, 'checkIn' | 'defaults'>,
+  name: string,
+): boolean {
+  const { enabled, command, aliases } = config.checkIn;
+  return enabled && config.defaults.checkin.enabled && [command, ...aliases].includes(name);
+}
+
+/**
  * Whether a default command exists right now: Points commands need points on,
- * !tts needs TTS and its command on, the !ribbit check-in needs check-ins on
+ * !tts needs TTS and its command on, the check-in needs check-ins on
  * (with or without points). (Whether it's switched on in `defaults` is
  * checked separately.)
  */

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { twitchChatConfigSchema, type TwitchCommand } from '@refx/shared';
 import { handleChatMessage, whisperOnCooldown } from './twitchChatCommands';
+import { handleCheckIn } from './twitchCheckIn';
 import { handleModelActionCommand } from './twitchModelActions';
 import { handleRewardCommand } from './twitchRewards';
 import type { ChannelState, ChatRuntime, Chatter } from './twitchChatRuntime';
@@ -12,6 +13,7 @@ vi.mock('../services/redis', () => ({
   subscriber: { subscribe: vi.fn(async () => undefined), on: vi.fn() },
 }));
 
+vi.mock('./twitchCheckIn', () => ({ handleCheckIn: vi.fn(async () => undefined) }));
 vi.mock('./twitchModelActions', () => ({ handleModelActionCommand: vi.fn(async () => undefined) }));
 vi.mock('./twitchRewards', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -95,6 +97,72 @@ describe('whisperOnCooldown', () => {
   });
 });
 
+describe('the check-in command in chat', () => {
+  async function say(config: Record<string, unknown>, text: string) {
+    vi.mocked(handleCheckIn).mockClear();
+    const respond = vi.fn(async () => undefined);
+    const state = {
+      guildId: 'g1',
+      login: 'chan',
+      broadcasterId: 'b1',
+      publicHome: 'chan',
+      live: true,
+      keywords: [],
+      cooldowns: new Map(),
+      timerLines: new Map(),
+      history: { add: vi.fn() },
+      config: twitchChatConfigSchema.parse({ channel: 'chan', ...config }),
+    } as unknown as ChannelState;
+    const rt = {
+      respond,
+      variables: () => ({ user: 'Chan', args: [], channel: 'chan' }),
+    } as unknown as ChatRuntime;
+    await handleChatMessage(rt, state, {
+      broadcaster_user_id: 'b1',
+      broadcaster_user_login: 'chan',
+      chatter_user_id: 'b1',
+      chatter_user_login: 'chan',
+      chatter_user_name: 'Chan',
+      message_id: 'm1',
+      message: { text, fragments: [{ type: 'text', text }] },
+      badges: [{ set_id: 'broadcaster' }],
+    } as unknown as Parameters<typeof handleChatMessage>[2]);
+    return { checkedIn: vi.mocked(handleCheckIn).mock.calls.length, respond };
+  }
+
+  it('answers to !ribbit until it’s changed, then to the new names only', async () => {
+    expect((await say({ checkIn: { enabled: true } }, '!ribbit')).checkedIn).toBe(1);
+    const checkIn = { enabled: true, command: 'daily', aliases: ['checkin'] };
+    expect((await say({ checkIn }, '!daily')).checkedIn).toBe(1);
+    expect((await say({ checkIn }, '!CheckIn')).checkedIn).toBe(1);
+    expect((await say({ checkIn }, '!ribbit')).checkedIn).toBe(0);
+    expect((await say({ checkIn: { ...checkIn, enabled: false } }, '!daily')).checkedIn).toBe(0);
+    const off = { checkIn, defaults: { checkin: { enabled: false } } };
+    expect((await say(off, '!daily')).checkedIn).toBe(0);
+  });
+
+  it('leaves !ribbit to a custom command once it’s renamed', async () => {
+    const { checkedIn, respond } = await say(
+      {
+        checkIn: { enabled: true, command: 'daily' },
+        commands: [{ id: 'c1', name: 'ribbit', response: 'croak' }],
+      },
+      '!ribbit',
+    );
+    expect(checkedIn).toBe(0);
+    expect(respond).toHaveBeenCalledTimes(1);
+  });
+
+  it('can take the name of a bot command that’s switched off, and !minecraft', async () => {
+    const config = {
+      checkIn: { enabled: true, command: 'points', aliases: ['minecraft'] },
+      points: { enabled: false },
+    };
+    expect((await say(config, '!points')).checkedIn).toBe(1);
+    expect((await say(config, '!minecraft')).checkedIn).toBe(1);
+  });
+});
+
 describe('model action commands in chat', () => {
   const shake = {
     id: 'act-shake',
@@ -105,7 +173,11 @@ describe('model action commands in chat', () => {
   };
 
   /** A channel and a broadcaster's message (so moderation stays out of it). */
-  function chat(config: Record<string, unknown>, text: string, extra: Record<string, unknown> = {}) {
+  function chat(
+    config: Record<string, unknown>,
+    text: string,
+    extra: Record<string, unknown> = {},
+  ) {
     const respond = vi.fn(async () => undefined);
     const state = {
       guildId: 'g1',
@@ -201,7 +273,11 @@ describe('reward commands in chat', () => {
     input: 'required',
   };
 
-  function chat(config: Record<string, unknown>, text: string, extra: Record<string, unknown> = {}) {
+  function chat(
+    config: Record<string, unknown>,
+    text: string,
+    extra: Record<string, unknown> = {},
+  ) {
     const say = vi.fn(async () => undefined);
     const respond = vi.fn(async () => undefined);
     const state = {
@@ -277,7 +353,10 @@ describe('reward commands in chat', () => {
 
   it('lists the rewards for !rewards', async () => {
     const { say, run } = chat(
-      { points: { enabled: true, name: 'Ribbits' }, rewards: { rewards: [{ ...survivor, cost: 1500 }] } },
+      {
+        points: { enabled: true, name: 'Ribbits' },
+        rewards: { rewards: [{ ...survivor, cost: 1500 }] },
+      },
       '!rewards',
     );
     await run();
@@ -315,7 +394,11 @@ describe('reward commands in chat', () => {
     });
 
     // publicHome: what sync found (this server owns the homepage channel).
-    const withUrl = (config: Record<string, unknown>, text: string, publicHome: string | null = 'chan') => {
+    const withUrl = (
+      config: Record<string, unknown>,
+      text: string,
+      publicHome: string | null = 'chan',
+    ) => {
       const result = chat(config, text);
       result.state.publicHome = publicHome;
       const dashboardUrl = vi.fn((path: string) => `https://thesleepyfroggo.com${path}`);

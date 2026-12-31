@@ -34,7 +34,7 @@ import {
 /**
  * The dashboard's Bonk controls: test throws, the calibration wizard (carried
  * out by the overlay in OBS, which gets its steps as events), the overlay's
- * live status and the list of calibrated models. Also the !ribbit check-in's
+ * live status and the list of calibrated models. Also the check-in's
  * test sound, which plays through the same overlay.
  */
 
@@ -131,7 +131,7 @@ export async function bonkTest(guildId: string, what: BonkTest): Promise<BonkAct
 }
 
 /**
- * Play the !ribbit check-in sound on stream from the dashboard, with the
+ * Play the check-in sound on stream from the dashboard, with the
  * choices on screen (saved or not). Like a check-in, it plays through the
  * Bonk overlay whether Bonk is on or off; the overlay has to be open in OBS.
  */

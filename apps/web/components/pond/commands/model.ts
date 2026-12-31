@@ -2,8 +2,11 @@ import type { PublicCommand, PublicSection } from '../../../lib/twitch-public-co
 
 /** What the froggo commands page works out from the listed commands. Pure. */
 
+/** The check-in's key: its name is the channel's own choice, so it's found by this. */
+export const CHECK_IN_KEY = 'default:checkin';
+
 /** The ones most viewers want first, by name; shown when the channel has enough of them. */
-const START_NAMES = ['ribbit', 'points', '8ball', 'bonk', 'tts', 'sr', 'followage'];
+const START_NAMES = [CHECK_IN_KEY, 'points', '8ball', 'bonk', 'tts', 'sr', 'followage'];
 const START_MINIMUM = 4;
 
 export const START_ID = 'start';
@@ -11,7 +14,9 @@ export const ALL_ID = 'all';
 
 export function startSection(sections: PublicSection[]): PublicSection | null {
   const all = sections.flatMap((s) => s.commands);
-  const picked = START_NAMES.flatMap((name) => all.find((c) => c.name === name) ?? []);
+  const picked = START_NAMES.flatMap(
+    (name) => all.find((c) => c.name === name || c.key === name) ?? [],
+  );
   const reward = sections.find((s) => s.id === 'rewards')?.commands[0];
   if (reward) picked.splice(Math.min(3, picked.length), 0, reward);
   return picked.length >= START_MINIMUM

@@ -18,6 +18,8 @@ import {
 
 const ICON = '/media/abcdefghijklmnopqrst.png';
 
+const SOUND = '/media/abcdefghij0123456789.mp3';
+
 const input = (over: Partial<RewardAlertInput> = {}): RewardAlertInput => ({
   id: 'r1',
   source: 'chat',
@@ -43,6 +45,8 @@ describe('buildRewardAlert', () => {
       input: 'stay wet',
       color: '#3FAE6A',
       icon: ICON,
+      sound: '',
+      soundVolume: 100,
     });
   });
 
@@ -92,6 +96,25 @@ describe('buildRewardAlert', () => {
   it('fills in names that are missing', () => {
     const alert = buildRewardAlert(input({ viewer: ' ', reward: { title: '' }, currency: '' }));
     expect(alert).toMatchObject({ viewer: 'Someone', reward: 'a reward', currency: 'points' });
+  });
+});
+
+describe('a reward’s sound', () => {
+  it('carries an upload, no sound or the chime, and survives the trip through Redis', () => {
+    const built = (sound?: string, soundVolume?: number) =>
+      buildRewardAlert(input({ reward: { title: 'Hydrate', sound, soundVolume } }));
+    expect(built(SOUND, 40)).toMatchObject({ sound: SOUND, soundVolume: 40 });
+    expect(built(`https://thesleepyfroggo.com${SOUND}`).sound).toBe(SOUND);
+    expect(built('none').sound).toBe('none');
+    expect(built().sound).toBe('');
+    expect(built('https://example.com/boo.mp3').sound).toBe('');
+    expect(built(SOUND, Number.NaN).soundVolume).toBe(100);
+    for (const sound of [SOUND, 'none', '']) {
+      const back = readRewardAlert(
+        JSON.parse(JSON.stringify({ ...built(sound, 40), seq: 1, at: 1 })),
+      );
+      expect(back).toMatchObject({ sound, soundVolume: 40 });
+    }
   });
 });
 
@@ -163,8 +186,11 @@ describe('the alert list', () => {
       input: 'hi',
       color: 'url(x)',
       icon: '/etc/passwd',
+      sound: 'https://example.com/boo.mp3',
+      soundVolume: 900,
     });
     expect(alert).toMatchObject({ source: 'chat', color: REWARD_ALERT_DEFAULT_COLOR, icon: null });
+    expect(alert).toMatchObject({ sound: '', soundVolume: 100 });
     expect(alert?.viewer).toHaveLength(25);
     expect(readRewardAlert({ type: 'reward', seq: 1, at: 1 })).toBeNull();
     expect(readRewardAlert(null)).toBeNull();
@@ -212,7 +238,12 @@ describe('the config', () => {
       volume: 60,
       showInput: true,
     });
-    expect(config.rewards.rewards[0]).toMatchObject({ color: '#9147FF', icon: '' });
+    expect(config.rewards.rewards[0]).toMatchObject({
+      color: '#9147FF',
+      icon: '',
+      sound: '',
+      soundVolume: 100,
+    });
     expect(twitchChatConfigSchema.parse({}).rewards.overlay.seconds).toBe(6);
   });
 
@@ -238,5 +269,19 @@ describe('the config', () => {
     expect(parse({ color: 'purple' })).toBe(false);
     expect(parse({ icon: 'https://example.com/frog.png' })).toBe(false);
     expect(parse({ icon: 'builtin:frog' })).toBe(false);
+  });
+
+  it('takes the chime, no sound or an uploaded sound only', () => {
+    const parse = (look: Record<string, unknown>) =>
+      twitchChatConfigSchema.safeParse({
+        points: { enabled: true },
+        rewards: { rewards: [{ id: 'hydrate', title: 'Hydrate', command: 'hydrate', ...look }] },
+      }).success;
+    for (const sound of ['', 'none', SOUND]) expect(parse({ sound })).toBe(true);
+    for (const sound of ['ribbit', ICON, 'https://example.com/frog.mp3']) {
+      expect(parse({ sound })).toBe(false);
+    }
+    expect(parse({ soundVolume: 0 })).toBe(true);
+    expect(parse({ soundVolume: 101 })).toBe(false);
   });
 });

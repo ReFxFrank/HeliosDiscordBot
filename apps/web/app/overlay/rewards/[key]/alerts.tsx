@@ -15,7 +15,7 @@ import {
   type RewardAlertsPollResponse,
   type RewardAlertsSettings,
 } from '../../../../lib/reward-alerts';
-import { playRewardChime } from '../../../../lib/reward-alert-sound';
+import { playRewardSound, stopRewardSound } from '../../../../lib/reward-alert-sound';
 
 interface Shown {
   alert: TwitchRewardAlert;
@@ -25,7 +25,7 @@ interface Shown {
 
 /**
  * Asks for new alerts about once a second and shows them one at a time, each
- * for the channel's "seconds" setting, with the chime. More alerts wait their
+ * for the channel's "seconds" setting, with its reward's sound. More alerts wait their
  * turn in a short queue. Shows nothing at all while idle.
  */
 export function RewardAlerts({ apiKey }: { apiKey: string }) {
@@ -57,7 +57,7 @@ export function RewardAlerts({ apiKey }: { apiKey: string }) {
       // A test brings the settings as edited on the dashboard (saved or not).
       const { seconds, volume, showInput } = settingsForRewardAlert(alert, settings);
       setShown({ alert: showInput ? alert : { ...alert, input: null }, leaving: false, seconds });
-      playRewardChime(volume);
+      playRewardSound(alert, volume);
       later(seconds * 1000, () => {
         setShown((current) => (current ? { ...current, leaving: true } : current));
         later(REWARD_ALERT_OUT_MS, () => {
@@ -102,6 +102,7 @@ export function RewardAlerts({ apiKey }: { apiKey: string }) {
       clearInterval(interval);
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
+      stopRewardSound();
     };
   }, [apiKey]);
 

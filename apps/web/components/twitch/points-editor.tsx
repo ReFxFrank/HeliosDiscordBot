@@ -1,9 +1,8 @@
 'use client';
 
-import { useState, useTransition, type ReactNode } from 'react';
+import { useMemo, useState, useTransition, type ReactNode } from 'react';
 import { Gem, Gift, Heart, PartyPopper, Star, X } from 'lucide-react';
 import {
-  TWITCH_DEFAULTS,
   TWITCH_POINTS_DEFAULT_IGNORED,
   TWITCH_POINTS_MAX,
   TWITCH_RAFFLE_MAX_TICKETS,
@@ -15,7 +14,13 @@ import { saveTwitchSections, type TwitchSectionValues } from '../../lib/twitch-c
 import { Field, SaveBar, inputClass, type SaveStatus, SaveDock } from '../ui/form';
 import { useUnsavedGuard } from '../ui/unsaved';
 import { Switch } from '../ui/switch';
-import { CheckInEditor, checkInProblem } from './check-in-editor';
+import { CheckInEditor } from './check-in-editor';
+import {
+  checkInProblem,
+  checkInShownName,
+  checkInTakenProblem,
+  prepareCheckIn,
+} from './check-in-form';
 import { CopyField, NumberInput } from './ui';
 import { PageTabs, tabPanel } from './community-tabs';
 import { PointsJar } from './points-jar';
@@ -26,7 +31,6 @@ type Points = TwitchChatConfig['points'];
 type CheckIn = TwitchChatConfig['checkIn'];
 type GameKey = 'gamble' | 'slots' | 'duel' | 'heist';
 
-const CHECKIN_NAME = TWITCH_DEFAULTS.find((doc) => doc.key === 'checkin')?.name ?? 'ribbit';
 const LOGIN = /^[a-z0-9_]{1,25}$/;
 const GAME_LABELS: Record<GameKey, string> = {
   gamble: 'Gamble',
@@ -169,7 +173,7 @@ export function PointsEditor({
   const [points, setPoints] = useState<Points>(config.points);
   const [checkIn, setCheckIn] = useState<CheckIn>(config.checkIn);
   const [saved, setSaved] = useState({ points: config.points, checkIn: config.checkIn });
-  // Kept here so switching off a custom !ribbit (on the check-in card) is
+  // Kept here so switching off a custom command (on the check-in card) is
   // reflected when this page checks the settings before saving.
   const [commands, setCommands] = useState(config.commands);
   const [status, setStatus] = useState<SaveStatus>('idle');
@@ -207,10 +211,20 @@ export function PointsEditor({
           : null;
   useUnsavedGuard(Boolean(unsaved));
 
+  // Said under the command's box right away, not only on saving.
+  const takenProblem = useMemo(
+    () => checkInTakenProblem({ ...config, commands, points, checkIn: prepareCheckIn(checkIn) }),
+    [config, commands, points, checkIn],
+  );
+
   const save = () => {
-    const own = pointsProblem(points) ?? checkInProblem(checkIn);
+    const tidy = prepareCheckIn(checkIn);
+    const own = pointsProblem(points) ?? checkInProblem(tidy);
     const problem =
-      own ?? twitchChatConfigProblems({ ...config, commands, points, checkIn })[0] ?? null;
+      own ??
+      takenProblem ??
+      twitchChatConfigProblems({ ...config, commands, points, checkIn: tidy })[0] ??
+      null;
     if (problem) {
       // Show the box it names, unless that is above the tabs or on another page.
       if (own ? points.name.trim() : /^(Gamble|Slots|Heist)\b|check-in command/.test(problem)) {
@@ -224,11 +238,15 @@ export function PointsEditor({
     // Nothing changed: save the points as the old bar did.
     const values: TwitchSectionValues = {};
     if (pointsDirty || !checkInDirty) values.points = points;
-    if (checkInDirty) values.checkIn = checkIn;
+    if (checkInDirty) values.checkIn = tidy;
     startSave(async () => {
       try {
         const result = await saveTwitchSections(guildId, values);
-        if (result.ok) setSaved({ points, checkIn });
+        if (result.ok) {
+          setSaved({ points, checkIn: tidy });
+          // Unless something was typed since.
+          setCheckIn((now) => (now === checkIn ? tidy : now));
+        }
         setError(result.ok ? null : (result.error ?? 'Could not save.'));
         setStatus(result.ok ? 'saved' : 'error');
       } catch {
@@ -408,7 +426,12 @@ export function PointsEditor({
 
       <div {...tabPanel('points', 'earning', tab)}>
         <div className="pts-pour">
-          <PointsJar points={points} checkIn={checkIn} currency={currency} command={CHECKIN_NAME} />
+          <PointsJar
+            points={points}
+            checkIn={checkIn}
+            currency={currency}
+            command={checkInShownName(checkIn)}
+          />
           <div className="pts-side">
             <section className="n-card" aria-label="Earning">
               <CardHead title="While you’re live" hint="Lurkers earn too" />
@@ -491,6 +514,7 @@ export function PointsEditor({
           onCommandsChange={setCommands}
           pointsEnabled={points.enabled}
           currency={currency}
+          takenProblem={takenProblem}
         />
 
         <section className="n-card" aria-label="Ignored users">

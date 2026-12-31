@@ -6,7 +6,8 @@ import type { ChannelState, Chatter, ChatRuntime } from './twitchChatRuntime';
 import { grantPoints } from './twitchPointsData';
 
 /**
- * !ribbit check-ins: once per stream, each viewer can check in. A sound plays
+ * Check-ins (!ribbit, or the name the channel gave it on the Points page):
+ * once per stream, each viewer can check in. A sound plays
  * through the Bonk overlay in OBS (even while Bonk itself is off), they get
  * points that grow with their streak of streams in a row, and the bot replies
  * with the streak and their new balance. The database row per (stream,
@@ -34,7 +35,7 @@ function mayComplain(state: ChannelState, userId: string): boolean {
   return true;
 }
 
-/** A viewer typed !ribbit (or whatever the command was renamed to). Never throws. */
+/** A viewer typed the check-in command. Never throws. */
 export async function handleCheckIn(
   rt: ChatRuntime,
   state: ChannelState,

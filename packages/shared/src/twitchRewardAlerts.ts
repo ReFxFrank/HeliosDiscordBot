@@ -10,7 +10,7 @@
  * short plain text, a colour it can trust and an image it's allowed to load.
  * Nothing here imports the config schema (it imports this).
  */
-import { BONK_PUSH_LUA, type BonkRedis } from './twitchBonk';
+import { BONK_PUSH_LUA, bonkSoundPath, type BonkRedis } from './twitchBonk';
 
 // ── Limits and defaults ─────────────────────────────────────────────────────
 
@@ -30,8 +30,14 @@ export const REWARD_ALERT_CURRENCY_MAX = 30;
 export const REWARD_ALERT_SECONDS_MIN = 3;
 export const REWARD_ALERT_SECONDS_MAX = 20;
 export const REWARD_ALERT_SECONDS_DEFAULT = 6;
-/** The chime's volume, in percent (0 = silent). */
+/** The alerts' volume, in percent (0 = silent). */
 export const REWARD_ALERT_VOLUME_DEFAULT = 60;
+/** A reward's sound setting for "no sound" ('' is the built-in chime). */
+export const REWARD_ALERT_NO_SOUND = 'none';
+/** One reward's own volume, in percent, on top of the alerts' volume. */
+export const REWARD_ALERT_SOUND_VOLUME_DEFAULT = 100;
+/** An uploaded sound is stopped after this long (a jingle, not a song). */
+export const REWARD_ALERT_SOUND_MAX_MS = 30_000;
 
 // ── The alert ───────────────────────────────────────────────────────────────
 
@@ -57,6 +63,10 @@ export interface TwitchRewardAlertBody {
   color: string;
   /** The reward's icon as a path on the dashboard (/media/<id>.<ext>), or null for the default. */
   icon: string | null;
+  /** What it plays: '' the built-in chime, 'none' nothing, or an upload's path (/media/<id>.<ext>). */
+  sound: string;
+  /** The reward's own volume, 0 to 100, on top of the overlay's. */
+  soundVolume: number;
   /**
    * Tests only: the overlay settings as edited on the dashboard (saved or
    * not), used for this alert in place of the saved ones, so a test shows
@@ -69,7 +79,7 @@ export interface TwitchRewardAlertBody {
 export interface RewardAlertOverlaySettings {
   /** Seconds on screen, REWARD_ALERT_SECONDS_MIN to _MAX. */
   seconds: number;
-  /** Chime volume, 0 to 100. */
+  /** The volume of every reward's sound, 0 to 100. */
   volume: number;
   /** "Show what viewers typed". */
   showInput: boolean;
@@ -117,6 +127,24 @@ export function rewardIconPath(icon: string): string | null {
     }
   }
   return ICON_PATH.test(path) ? path : null;
+}
+
+/**
+ * A reward's sound as the overlay plays it: 'none', an uploaded sound's path,
+ * or '' (the built-in chime) for anything else.
+ */
+export function rewardAlertSound(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.trim() === REWARD_ALERT_NO_SOUND
+    ? REWARD_ALERT_NO_SOUND
+    : (bonkSoundPath(value) ?? '');
+}
+
+/** A reward's own volume kept in range; missing or broken values get the default. */
+export function rewardAlertSoundVolume(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(100, Math.max(0, Math.round(value)))
+    : REWARD_ALERT_SOUND_VOLUME_DEFAULT;
 }
 
 /** Control characters, zero-width and direction marks (built from code points, as in cleanRewardInput). */
@@ -169,6 +197,8 @@ export interface RewardAlertInput {
     title: string;
     color?: string;
     icon?: string;
+    sound?: string;
+    soundVolume?: number;
     /** Whether the reward takes text ("none" = never shown). */
     input?: 'none' | 'optional' | 'required';
   };
@@ -203,6 +233,8 @@ export function buildRewardAlert(input: RewardAlertInput): TwitchRewardAlertBody
     input: text || null,
     color: rewardAlertColor(input.reward.color),
     icon: rewardIconPath(input.reward.icon ?? ''),
+    sound: rewardAlertSound(input.reward.sound),
+    soundVolume: rewardAlertSoundVolume(input.reward.soundVolume),
   };
 }
 
@@ -229,6 +261,8 @@ export function readRewardAlert(value: unknown): TwitchRewardAlert | null {
       title: typeof raw.reward === 'string' ? raw.reward : '',
       color: typeof raw.color === 'string' ? raw.color : undefined,
       icon: typeof raw.icon === 'string' ? raw.icon : undefined,
+      sound: typeof raw.sound === 'string' ? raw.sound : undefined,
+      soundVolume: typeof raw.soundVolume === 'number' ? raw.soundVolume : undefined,
     },
     cost: typeof raw.cost === 'number' ? raw.cost : 0,
     currency: typeof raw.currency === 'string' ? raw.currency : '',

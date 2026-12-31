@@ -98,21 +98,22 @@ export async function saveTwitchSections(
 }
 
 /**
- * Switch off (not delete) every enabled custom command named or aliased
- * `name`. Reads the saved commands fresh, so edits made on the Custom Commands
+ * Switch off (not delete) every enabled custom command named or aliased as one
+ * of `names`. Reads the saved commands fresh, so edits made on the Custom Commands
  * page in another tab aren't overwritten. The Points page uses it to free
- * !ribbit for check-ins; the command can be switched back on (and renamed)
+ * the check-in's names; the command can be switched back on (and renamed)
  * under Custom Commands.
  */
 export async function switchOffTwitchCommands(
   guildId: string,
-  name: string,
+  names: string[],
 ): Promise<ActionResult & { commands?: TwitchChatConfig['commands'] }> {
   const session = await requireSession();
   await assertCanManage(session, guildId);
+  if (!Array.isArray(names)) return { ok: false, error: 'Nothing to switch off.' };
   const current = await loadConfig(guildId);
   const matches = (c: TwitchChatConfig['commands'][number]) =>
-    c.enabled && (c.name === name || c.aliases.includes(name));
+    c.enabled && [c.name, ...c.aliases].some((name) => names.includes(name));
   if (!current.commands.some(matches)) return { ok: true, commands: current.commands };
   const commands = current.commands.map((c) => (matches(c) ? { ...c, enabled: false } : c));
   const result = await writeTwitchConfig(guildId, session.user.id, { ...current, commands });

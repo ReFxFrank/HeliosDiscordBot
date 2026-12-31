@@ -175,6 +175,9 @@ describe('the card', () => {
       icon: null,
       input: 'This is where their survivor’s name goes',
     });
+    expect(
+      sampleRewardAlert({ ...reward, sound: 'none', soundVolume: 30 }, 'Ribbits'),
+    ).toMatchObject({ sound: 'none', soundVolume: 30 });
     expect(sampleRewardAlert({ ...reward, input: 'none' }, 'Ribbits').input).toBeNull();
     expect(sampleRewardAlert(reward, 'Ribbits', { showInput: false }).input).toBeNull();
   });

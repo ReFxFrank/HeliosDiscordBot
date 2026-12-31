@@ -134,6 +134,20 @@ describe('rewards form', () => {
     });
   });
 
+  it('puts back a cleared sound volume only when “No sound” hides the box', () => {
+    const volume = (over: Partial<Reward>) =>
+      prepareRewards({
+        enabled: true,
+        viewerSite: false,
+        overlay: OVERLAY,
+        pricing: PRICING,
+        rewards: [reward({ soundVolume: Number.NaN, ...over })],
+      }).rewards[0]?.soundVolume;
+    expect(volume({ sound: 'none' })).toBe(100);
+    expect(volume({ sound: 'none', soundVolume: 30 })).toBe(30);
+    expect(volume({ sound: '' })).toBeNaN();
+  });
+
   it('gives new rewards Twitch purple and the default icon', () => {
     expect(blankReward('r')).toMatchObject({ color: '#9147FF', icon: '' });
   });
@@ -144,7 +158,7 @@ describe('rewards form', () => {
     expect(check({})).toBeNull();
     expect(check({ seconds: Number.NaN })).toBe('On-screen alerts: use 3 to 20 seconds.');
     expect(check({ seconds: 30 })).toBe('On-screen alerts: use 3 to 20 seconds.');
-    expect(check({ volume: 101 })).toBe('On-screen alerts: use a chime volume from 0 to 100 percent.');
+    expect(check({ volume: 101 })).toBe('On-screen alerts: use a sound volume from 0 to 100 percent.');
   });
 
   it('catches empty boxes before the schema does', () => {
@@ -153,6 +167,7 @@ describe('rewards form', () => {
     expect(check({ title: ' ' })).toBe('Give every reward a name.');
     expect(check({ command: '' })).toBe('Hydrate🫗: give it a chat command.');
     expect(check({ cost: Number.NaN })).toBe('Hydrate🫗: the cost has to be a whole number.');
+    expect(check({ soundVolume: Number.NaN })).toBe('Hydrate🫗: use a sound volume from 0 to 100 percent.');
     expect(check({ cooldown: Number.NaN })).toBe('Hydrate🫗: cooldown: use 0 to 604,800 seconds.');
     expect(check({ perStream: -1 })).toBe('Hydrate🫗: per stream: use 0 to 10,000.');
     expect(

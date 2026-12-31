@@ -1,7 +1,9 @@
 import {
   REWARD_ALERT_DEFAULT_COLOR,
   REWARD_ALERT_SECONDS_MAX,
+  REWARD_ALERT_NO_SOUND,
   REWARD_ALERT_SECONDS_MIN,
+  REWARD_ALERT_SOUND_VOLUME_DEFAULT,
   TWITCH_REWARDS_MAX,
   TWITCH_REWARD_COOLDOWN_MAX,
   TWITCH_REWARD_DEFAULT_MESSAGE,
@@ -51,6 +53,8 @@ export const blankReward = (id: string): Reward => ({
   allowWeb: false,
   color: REWARD_ALERT_DEFAULT_COLOR,
   icon: '',
+  sound: '',
+  soundVolume: REWARD_ALERT_SOUND_VOLUME_DEFAULT,
 });
 
 /** Every command name and alias the rewards use. */
@@ -75,7 +79,10 @@ export function duplicateReward(reward: Reward, rewards: readonly Reward[], id: 
   return {
     ...reward,
     id,
-    title: Array.from(title).length > 45 ? Array.from(reward.title).slice(0, 38).join('') + ' (copy)' : title,
+    title:
+      Array.from(title).length > 45
+        ? Array.from(reward.title).slice(0, 38).join('') + ' (copy)'
+        : title,
     command: `${base}${n}`,
     aliases: [],
   };
@@ -158,7 +165,11 @@ export function rewardSummary(reward: Reward, currency = 'points'): string {
 /** The announcement as chat would see it, with a made-up viewer and input. */
 export function rewardPreview(reward: Reward, currency = 'points'): string {
   const input =
-    reward.input === 'none' ? '' : reward.inputHint.trim() ? `<${reward.inputHint.trim()}>` : 'their text';
+    reward.input === 'none'
+      ? ''
+      : reward.inputHint.trim()
+        ? `<${reward.inputHint.trim()}>`
+        : 'their text';
   return renderRewardMessage(reward.message, {
     user: 'Viewer',
     reward: reward.title.trim() || 'Reward',
@@ -226,6 +237,12 @@ export function prepareRewards(section: Rewards): Rewards {
         message: reward.message.trim(),
         color: reward.color.trim().toUpperCase(),
         icon: reward.icon.trim(),
+        sound: reward.sound.trim(),
+        // Hidden for "No sound", so a cleared box there mustn't block saving.
+        soundVolume:
+          reward.sound.trim() === REWARD_ALERT_NO_SOUND && !isWhole(reward.soundVolume, 0, 100)
+            ? REWARD_ALERT_SOUND_VOLUME_DEFAULT
+            : reward.soundVolume,
       };
     }),
   };
@@ -244,7 +261,7 @@ export function rewardsProblem(section: Rewards): string | null {
     return `On-screen alerts: use ${REWARD_ALERT_SECONDS_MIN} to ${REWARD_ALERT_SECONDS_MAX} seconds.`;
   }
   if (!isWhole(section.overlay.volume, 0, 100)) {
-    return 'On-screen alerts: use a chime volume from 0 to 100 percent.';
+    return 'On-screen alerts: use a sound volume from 0 to 100 percent.';
   }
   for (const reward of section.rewards) {
     if (!reward.title.trim()) return 'Give every reward a name.';
@@ -252,6 +269,9 @@ export function rewardsProblem(section: Rewards): string | null {
     if (!reward.command.trim()) return `${name}: give it a chat command.`;
     if (!isWhole(reward.cost, 0, TWITCH_POINTS_MAX)) {
       return `${name}: the cost has to be a whole number.`;
+    }
+    if (!isWhole(reward.soundVolume, 0, 100)) {
+      return `${name}: use a sound volume from 0 to 100 percent.`;
     }
     for (const [label, value] of [
       ['cooldown', reward.cooldown],
@@ -305,13 +325,17 @@ export function viewerSiteStatus(
     return { open: false, problem: 'Set the Twitch channel on the Overview page first.' };
   }
   if (!config.points.enabled) {
-    return { open: false, problem: 'Loyalty points are off. The site needs them: turn them on on the Points page.' };
+    return {
+      open: false,
+      problem: 'Loyalty points are off. The site needs them: turn them on on the Points page.',
+    };
   }
   if (!section.enabled) return { open: false, problem: 'Rewards are switched off above.' };
   if (webRewards(section).length === 0) {
     return {
       open: false,
-      problem: 'No rewards are on the website yet. Open a reward and switch on “Allow on the website”.',
+      problem:
+        'No rewards are on the website yet. Open a reward and switch on “Allow on the website”.',
     };
   }
   return { open: viewerSiteOpen({ ...config, rewards: section }), problem: null };

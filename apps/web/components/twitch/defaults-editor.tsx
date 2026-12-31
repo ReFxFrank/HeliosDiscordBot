@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {
   TWITCH_DEFAULTS,
   twitchDefaultAvailable,
+  twitchDefaultNames,
   twitchNameTaken,
   type TwitchChatConfig,
   type TwitchDefaultKey,
@@ -62,8 +63,9 @@ export function DefaultsEditor({
               <Link href={dash(guildId, '/twitch/points')} className="underline underline-offset-2">
                 Points page
               </Link>
-              , which also has the bet limits, payouts and game cooldowns. The !ribbit check-in is
-              the exception: it answers while check-ins are on there, even with points off.
+              , which also has the bet limits, payouts and game cooldowns. The !
+              {config.checkIn.command} check-in is the exception: it answers while check-ins are on
+              there, even with points off, and its name is changed there too.
             </p>
           )}
           {group === 'TTS' && (
@@ -88,15 +90,16 @@ export function DefaultsEditor({
             (doc) => doc.group === group && (doc.key !== 'minecraft' || minecraft),
           ).map((doc) => {
             const setting = value[doc.key];
+            const [name, ...aliases] = twitchDefaultNames(doc, config);
             return (
               <div key={doc.key} className={`row ${setting.enabled ? '' : 'is-off'}`}>
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-1.5 font-mono text-sm text-[var(--color-fg)]">
-                    !{doc.name}
+                    !{name}
                     {'usage' in doc && (
                       <span className="text-xs text-[var(--color-fg-muted)]">{doc.usage}</span>
                     )}
-                    {'aliases' in doc && <Badge>also !{doc.aliases.join(', !')}</Badge>}
+                    {aliases.length > 0 && <Badge>also !{aliases.join(', !')}</Badge>}
                     {doc.group === 'Bonk' &&
                       config.bonk.enabled &&
                       !twitchDefaultAvailable(doc, config) && (
@@ -108,8 +111,8 @@ export function DefaultsEditor({
                     {doc.key === 'rewards' && !twitchDefaultAvailable(doc, config) && (
                       <Badge tone="warn">no rewards on the Rewards page</Badge>
                     )}
-                    {'yields' in doc && twitchNameTaken(config, doc.name) && (
-                      <Badge tone="warn">your own !{doc.name} answers instead</Badge>
+                    {'yields' in doc && twitchNameTaken(config, name) && (
+                      <Badge tone="warn">your own !{name} answers instead</Badge>
                     )}
                     {'broadcaster' in doc && (
                       <Badge tone={broadcasterConnected ? 'purple' : 'warn'}>
@@ -124,7 +127,7 @@ export function DefaultsEditor({
                   onChange={(permission) => patch(doc.key, { permission })}
                 />
                 <label className="n-unit cool">
-                  <span className="sr">Cooldown for !{doc.name}, seconds</span>
+                  <span className="sr">Cooldown for !{name}, seconds</span>
                   <NumberInput
                     value={setting.cooldown}
                     min={0}
@@ -136,7 +139,7 @@ export function DefaultsEditor({
                 <Switch
                   checked={setting.enabled}
                   onChange={(enabled) => patch(doc.key, { enabled })}
-                  label={`!${doc.name}`}
+                  label={`!${name}`}
                 />
               </div>
             );

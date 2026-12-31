@@ -12,6 +12,7 @@ import {
   rewardActive,
   rewardByCommand,
   twitchCanUse,
+  twitchCheckInNamed,
   twitchDefaultAvailable,
   twitchLevelFromBadges,
   twitchNameTaken,
@@ -271,10 +272,27 @@ async function punishFilter(
 
 // ── Commands ────────────────────────────────────────────────────────────────
 
-const DEFAULT_BY_NAME = new Map<string, (typeof TWITCH_DEFAULTS)[number]>();
+type DefaultDoc = (typeof TWITCH_DEFAULTS)[number];
+/** The defaults by their fixed names; the check-in's are set per channel. */
+const DEFAULT_BY_NAME = new Map<string, DefaultDoc>();
+const CHECK_IN_DOC = TWITCH_DEFAULTS.find((doc) => doc.key === 'checkin');
 for (const doc of TWITCH_DEFAULTS) {
+  if (doc === CHECK_IN_DOC) continue;
   DEFAULT_BY_NAME.set(doc.name, doc);
   for (const alias of 'aliases' in doc ? doc.aliases : []) DEFAULT_BY_NAME.set(alias, doc);
+}
+
+/**
+ * The defaults a name could mean here, in the order they're tried: the bot's
+ * own command first (it may be off, which leaves the name free), then the
+ * check-in when the channel gave it that name.
+ */
+function defaultsNamed(state: ChannelState, name: string): DefaultDoc[] {
+  const doc = DEFAULT_BY_NAME.get(name);
+  return [
+    ...(doc ? [doc] : []),
+    ...(CHECK_IN_DOC && twitchCheckInNamed(state.config, name) ? [CHECK_IN_DOC] : []),
+  ];
 }
 
 /** Cooldown check shared by commands and keywords; staff skip cooldowns. */
@@ -306,8 +324,7 @@ async function runCommand(
   args: string[],
   event?: ChatEvent,
 ): Promise<boolean> {
-  const doc = DEFAULT_BY_NAME.get(name);
-  if (doc) {
+  for (const doc of defaultsNamed(state, name)) {
     const setting = state.config.defaults[doc.key];
     // Points and TTS commands only exist while those are switched on; mods
     // can still skip/pause/clear TTS when only the paid !tts is off.

@@ -36,7 +36,14 @@ const redeem = (over: Partial<RewardAlertRedeem> = {}): RewardAlertRedeem => ({
   id: 'r1',
   source: 'chat',
   viewer: 'FrogFan',
-  reward: { title: 'Pick a song', color: '#ff6905', icon: '', input: 'required' },
+  reward: {
+    title: 'Pick a song',
+    color: '#ff6905',
+    icon: '',
+    input: 'required',
+    sound: 'none',
+    soundVolume: 40,
+  },
   title: 'Pick a song',
   cost: 500,
   input: 'Never Gonna Give You Up',
@@ -61,6 +68,8 @@ describe('rewardAlertFor', () => {
       input: 'Never Gonna Give You Up',
       color: '#FF6905',
       icon: null,
+      sound: 'none',
+      soundVolume: 40,
     });
   });
 

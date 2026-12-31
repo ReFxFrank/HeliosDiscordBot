@@ -33,6 +33,8 @@ export interface RewardAlertTestSample {
   title: string;
   color: string;
   icon: string;
+  sound: string;
+  soundVolume: number;
   input: TwitchRewardInput;
   inputHint: string;
   cost: number;
@@ -67,6 +69,8 @@ export async function rewardAlertTest(
       title: text(sample.title, 200),
       color: text(sample.color, 20),
       icon: text(sample.icon, 500),
+      sound: text(sample.sound, 500),
+      soundVolume: sample.soundVolume,
       input: TWITCH_REWARD_INPUTS.includes(sample.input) ? sample.input : 'none',
       inputHint: text(sample.inputHint, 40),
       cost: typeof sample.cost === 'number' ? sample.cost : 0,

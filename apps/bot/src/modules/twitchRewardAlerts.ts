@@ -24,7 +24,8 @@ export interface RewardAlertRedeem {
   /** Who redeemed it (display name). */
   viewer: string;
   /** The reward as configured now (undefined: deleted since, the saved title is used). */
-  reward: Pick<TwitchReward, 'title' | 'color' | 'icon' | 'input'> | undefined;
+  reward:
+    Pick<TwitchReward, 'title' | 'color' | 'icon' | 'input' | 'sound' | 'soundVolume'> | undefined;
   /** The reward's name as saved on the redemption. */
   title: string;
   /** What they actually paid. */
@@ -58,6 +59,8 @@ export function rewardAlertFor(
       title: redeem.title,
       color: redeem.reward?.color,
       icon: redeem.reward?.icon,
+      sound: redeem.reward?.sound,
+      soundVolume: redeem.reward?.soundVolume,
       input: redeem.reward?.input,
     },
     cost: redeem.cost,

@@ -6,6 +6,7 @@ import {
   REWARD_ALERT_DEFAULT_COLOR,
   REWARD_ALERT_SECONDS_MAX,
   REWARD_ALERT_SECONDS_MIN,
+  REWARD_ALERT_SOUND_VOLUME_DEFAULT,
   type TwitchRewardOverlay,
 } from '@refx/shared';
 import { Card } from '../ui/glass-card';
@@ -22,7 +23,7 @@ import type { Reward } from './rewards-form';
 /** The fields of a reward the test and the preview use. */
 export type RewardAlertSampleReward = Pick<
   Reward,
-  'title' | 'color' | 'icon' | 'input' | 'inputHint' | 'cost'
+  'title' | 'color' | 'icon' | 'input' | 'inputHint' | 'cost' | 'sound' | 'soundVolume'
 >;
 
 /** A reward to test with when there are none yet. */
@@ -33,6 +34,8 @@ const SAMPLE_REWARD: RewardAlertSampleReward = {
   input: 'none',
   inputHint: '',
   cost: 250,
+  sound: '',
+  soundVolume: REWARD_ALERT_SOUND_VOLUME_DEFAULT,
 };
 
 /** The overlay settings a test is shown with (as edited, saved or not). */
@@ -63,6 +66,8 @@ export function RewardAlertTestButton({
       title: reward.title,
       color: reward.color,
       icon: reward.icon,
+      sound: reward.sound,
+      soundVolume: reward.soundVolume,
       input: reward.input,
       inputHint: reward.inputHint,
       cost: Number.isFinite(reward.cost) ? reward.cost : 0,
@@ -190,7 +195,7 @@ export function RewardAlertsCard({
             onChange={(seconds) => onChange({ seconds })}
           />
         </Field>
-        <Field label="Chime volume (%)" hint="0 = no sound.">
+        <Field label="Sound volume (%)" hint="For every reward’s sound. 0 = silent.">
           <div className="flex gap-2">
             <NumberInput
               value={value.volume}
@@ -227,7 +232,7 @@ export function RewardAlertsCard({
         overlay={value}
       />
       <p className="text-xs text-[var(--color-fg-muted)]">
-        Each reward’s colour and icon are set in the reward itself, on the Rewards tab.
+        Each reward’s colour, icon and sound are set in the reward itself, on the Rewards tab.
       </p>
     </Card>
   );

@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowDown, ArrowUp, Copy, ExternalLink, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, ExternalLink, Play, Plus } from 'lucide-react';
 import {
   TWITCH_POINTS_MAX,
   TWITCH_REWARDS_MAX,
@@ -14,10 +14,13 @@ import {
   TWITCH_REWARD_VIP_DISCOUNT_MAX,
   REWARD_ALERT_COLOR,
   REWARD_ALERT_DEFAULT_COLOR,
+  REWARD_ALERT_NO_SOUND,
+  REWARD_ALERT_SOUND_MAX_MS,
   rewardIconPath,
   twitchChatConfigProblems,
   type TwitchChatConfig,
   type TwitchRewardInput,
+  type TwitchRewardOverlay,
   type TwitchRewardPricing,
 } from '@refx/shared';
 import { Card } from '../ui/glass-card';
@@ -48,13 +51,10 @@ import {
   type Reward,
 } from './rewards-form';
 import { ViewerSiteCard } from './viewer-site-card';
-import {
-  RewardAlertPreview,
-  RewardAlertTestButton,
-  RewardAlertsCard,
-  type RewardAlertTestOverlay,
-} from './reward-alerts-card';
+import { RewardAlertPreview, RewardAlertTestButton, RewardAlertsCard } from './reward-alerts-card';
 import { ImageUrlField } from '../ui/image-url-field';
+import { MediaUploadField } from '../ui/media-upload-field';
+import { playRewardSound, stopRewardSound, unlockRewardChime } from '../../lib/reward-alert-sound';
 import type { ViewerSiteAccess } from '../../lib/viewer-site';
 import { useDashboardPath } from '../dashboard-links';
 import { PageTabs, tabPanel } from './community-tabs';
@@ -135,9 +135,120 @@ function SwitchRow({
   );
 }
 
+type SoundChoice = 'chime' | 'own' | 'none';
+
+/**
+ * What the reward's alert plays: the built-in chime, an uploaded sound or
+ * nothing, with its own volume and a ▶ that sounds like the stream will.
+ */
+function RewardSoundField({
+  guildId,
+  reward,
+  overlay,
+  onChange,
+}: {
+  guildId: string;
+  reward: Reward;
+  overlay: TwitchRewardOverlay;
+  onChange: (change: Partial<Reward>) => void;
+}) {
+  const silent = reward.sound === REWARD_ALERT_NO_SOUND;
+  const uploaded = silent ? '' : reward.sound;
+  // "Your own sound" picked but nothing uploaded yet: the chime still plays.
+  const [wantsOwn, setWantsOwn] = useState(false);
+  // Kept while trying the other choices, so going back doesn't need a new upload.
+  const [lastUpload, setLastUpload] = useState(uploaded);
+  const choice: SoundChoice = silent ? 'none' : uploaded || wantsOwn ? 'own' : 'chime';
+  // A preview stops when the sound changes or the reward is closed.
+  useEffect(() => stopRewardSound, [reward.sound]);
+  const name = reward.title || 'Reward';
+  const volume = Number.isFinite(overlay.volume) ? overlay.volume : 0;
+
+  const choose = (next: SoundChoice) => {
+    setWantsOwn(next === 'own');
+    onChange({
+      sound: next === 'none' ? REWARD_ALERT_NO_SOUND : next === 'own' ? lastUpload : '',
+    });
+  };
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field
+          label="Sound"
+          hint={
+            choice === 'none'
+              ? 'The alert shows without a sound.'
+              : `Plays with the alert in OBS, ${REWARD_ALERT_SOUND_MAX_MS / 1000} seconds at most.`
+          }
+        >
+          <div className="flex gap-2">
+            <select
+              className={inputClass}
+              aria-label={`${name} sound`}
+              value={choice}
+              onChange={(e) => choose(e.target.value as SoundChoice)}
+            >
+              <option value="chime">Chime</option>
+              <option value="own">Your own sound</option>
+              <option value="none">No sound</option>
+            </select>
+            <button
+              type="button"
+              className={buttonClass('secondary', 'md')}
+              disabled={choice === 'none'}
+              aria-label={`Play the ${name} sound`}
+              onClick={() => {
+                unlockRewardChime();
+                playRewardSound(reward, volume);
+              }}
+            >
+              <Play className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        </Field>
+        {choice !== 'none' && (
+          <Field
+            label="Sound volume (%)"
+            hint={
+              volume === 0
+                ? 'Silent for now: the volume on the On-screen alert tab is 0.'
+                : 'Just for this reward. The On-screen alert tab has the volume for all of them.'
+            }
+          >
+            <NumberInput
+              value={reward.soundVolume}
+              min={0}
+              max={100}
+              onChange={(soundVolume) => onChange({ soundVolume })}
+            />
+          </Field>
+        )}
+      </div>
+      {choice === 'own' && (
+        <MediaUploadField
+          guildId={guildId}
+          kind="sound"
+          value={uploaded || null}
+          onChange={(url) => {
+            setLastUpload(url ?? '');
+            onChange({ sound: url ?? '' });
+          }}
+          emptyText="Nothing uploaded yet, so the chime plays."
+        />
+      )}
+      {!overlay.enabled && choice !== 'none' && (
+        <p className="text-xs text-[var(--color-warning)]">
+          On-screen alerts are off, so nothing shows or plays. Turn them on under On-screen alert.
+        </p>
+      )}
+    </div>
+  );
+}
+
 /**
  * How the reward looks in the on-screen alert: its colour (a picker and the
- * hex code) and icon (an upload, like Bonk's items), with a live preview.
+ * hex code), icon (an upload, like Bonk's items) and sound, with a live preview.
  */
 function RewardAlertLook({
   guildId,
@@ -149,7 +260,7 @@ function RewardAlertLook({
   guildId: string;
   reward: Reward;
   currency: string;
-  overlay: RewardAlertTestOverlay;
+  overlay: TwitchRewardOverlay;
   onChange: (change: Partial<Reward>) => void;
 }) {
   const colorOk = REWARD_ALERT_COLOR.test(reward.color.trim());
@@ -162,7 +273,7 @@ function RewardAlertLook({
       <div>
         <p className="text-sm font-medium text-[var(--color-fg)]">On-screen alert</p>
         <p className="text-xs text-[var(--color-fg-muted)]">
-          How this reward looks in the OBS alert when someone redeems it.
+          How this reward looks and sounds in the OBS alert when someone redeems it.
         </p>
       </div>
       <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
@@ -212,6 +323,7 @@ function RewardAlertLook({
           )}
         </div>
       </div>
+      <RewardSoundField guildId={guildId} reward={reward} overlay={overlay} onChange={onChange} />
       <RewardAlertPreview reward={reward} currency={currency} showInput={overlay.showInput} />
       <RewardAlertTestButton
         guildId={guildId}
@@ -245,7 +357,7 @@ function RewardEditor({
   guildId: string;
   reward: Reward;
   /** The on-screen alerts' settings (as edited), for the preview and the test. */
-  overlay: RewardAlertTestOverlay;
+  overlay: TwitchRewardOverlay;
   /** The viewer site is switched on (as edited). */
   siteOn: boolean;
   currency: string;

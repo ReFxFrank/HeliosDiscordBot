@@ -15,9 +15,11 @@ import {
   twitchCanUse,
   twitchChatConfigProblems,
   twitchChatConfigSchema,
+  twitchCheckInNamed,
   twitchCheckInReward,
-  twitchDefaultAvailable,
+  twitchDefaultNames,
   twitchNameTaken,
+  twitchDefaultAvailable,
   twitchLevelFromBadges,
 } from './twitchChat';
 import { ttsPollyUsageKey } from '../twitchTts';
@@ -531,6 +533,8 @@ describe('Twitch check-in settings', () => {
     const { checkIn, defaults } = twitchChatConfigSchema.parse({});
     expect(checkIn).toEqual({
       enabled: false,
+      command: 'ribbit',
+      aliases: [],
       reward: 50,
       streakBonus: 10,
       streakCap: 10,
@@ -613,6 +617,71 @@ describe('Twitch check-in settings', () => {
         defaults: { checkin: { enabled: false } },
       }).success,
     ).toBe(true);
+  });
+
+  it('takes another command name and other names, and frees !ribbit', () => {
+    const daily = { enabled: true, command: ' !Daily ', aliases: ['CheckIn'] };
+    const config = twitchChatConfigSchema.parse({
+      commands: [command('a', 'ribbit')],
+      checkIn: daily,
+    });
+    expect(config.checkIn).toMatchObject({ command: 'daily', aliases: ['checkin'] });
+    const doc = TWITCH_DEFAULTS.find((entry) => entry.key === 'checkin');
+    if (!doc) throw new Error('no check-in');
+    expect(twitchDefaultNames(doc, config)).toEqual(['daily', 'checkin']);
+    expect(twitchDefaultNames({ key: 'song', name: 'song', aliases: ['np'] }, config)).toEqual([
+      'song',
+      'np',
+    ]);
+    expect(twitchCheckInNamed(config, 'daily')).toBe(true);
+    expect(twitchCheckInNamed(config, 'checkin')).toBe(true);
+    expect(twitchCheckInNamed(config, 'ribbit')).toBe(false);
+    expect(twitchNameTaken(config, 'daily')).toBe(true);
+    // Off, on either page: the names mean nothing.
+    for (const off of [
+      { checkIn: { ...daily, enabled: false } },
+      { checkIn: daily, defaults: { checkin: { enabled: false } } },
+    ]) {
+      expect(twitchCheckInNamed(twitchChatConfigSchema.parse(off), 'daily')).toBe(false);
+    }
+    // The new names clash like the old one did, aliases too.
+    expect(
+      twitchChatConfigProblems({ commands: [command('a', 'checkin')], checkIn: daily }),
+    ).toEqual([
+      'Command !checkin: !checkin is now the check-in command (Points page). Switch this custom command off or rename it first.',
+    ]);
+  });
+
+  it('refuses the bot’s own command names, repeats and odd characters', () => {
+    const problems = (checkIn: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
+      twitchChatConfigProblems({ ...rest, checkIn: { enabled: true, ...checkIn } });
+    expect(problems({ command: 'uptime' })).toEqual([
+      '!uptime is one of the bot’s own commands, so the check-in command needs another name (Points page).',
+    ]);
+    expect(problems({ aliases: ['uptime'] })).toHaveLength(1);
+    expect(problems({ command: 'daily', aliases: ['daily'] })).toEqual([
+      'The check-in command lists !daily twice.',
+    ]);
+    expect(problems({ command: 'check-in' })).toHaveLength(1);
+    expect(problems({ command: '' })).toHaveLength(1);
+    // Free while that command is off or doesn't exist here; never while check-ins are off.
+    expect(problems({ command: 'uptime' }, { defaults: { uptime: { enabled: false } } })).toEqual(
+      [],
+    );
+    expect(problems({ command: 'points' })).toEqual([]);
+    expect(problems({ command: 'points' }, { points: { enabled: true } })).toHaveLength(1);
+    expect(problems({ command: 'uptime', enabled: false })).toEqual([]);
+    // !minecraft steps aside for a channel's own command, the check-in included.
+    expect(problems({ command: 'minecraft' })).toEqual([]);
+    // A reward's name is reported from the reward's side.
+    expect(
+      problems(
+        { command: 'hydrate' },
+        { rewards: { rewards: [{ id: 'r', title: 'Hydrate', command: 'hydrate', cost: 0 }] } },
+      ),
+    ).toEqual([
+      'Reward “Hydrate”: !hydrate is the check-in command (Points page). Pick another name.',
+    ]);
   });
 
   it('lets a switched-off custom command keep a default’s name', () => {

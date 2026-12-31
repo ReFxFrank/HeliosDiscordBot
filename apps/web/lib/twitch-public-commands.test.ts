@@ -276,6 +276,18 @@ describe('buildSections: commands that don’t work right now', () => {
     ).not.toContain('ribbit');
   });
 
+  it('lists the check-in by the name the channel gave it', () => {
+    const section = buildSections(
+      config({ checkIn: { enabled: true, command: 'daily', aliases: ['checkin'] } }),
+    ).find((s) => s.id === 'points');
+    expect(section?.commands).toHaveLength(1);
+    expect(section?.commands[0]).toMatchObject({
+      key: 'default:checkin',
+      name: 'daily',
+      aliases: ['checkin'],
+    });
+  });
+
   it('badges !sr with the stricter of its two permission settings', () => {
     const sr = (raw: Record<string, unknown>) =>
       buildSections(config(raw))

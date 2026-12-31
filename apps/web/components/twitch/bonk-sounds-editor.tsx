@@ -229,7 +229,7 @@ export function BonkSoundsEditor({
   bonk: TwitchBonkConfig;
   /** Applies a change to the latest section, so a late upload can't undo edits. */
   update: (change: BonkUpdate) => void;
-  /** The saved !ribbit check-in sound (set on the Points page), which may be one of these uploads. */
+  /** The saved check-in sound (set on the Points page), which may be one of these uploads. */
   checkInSound?: TwitchBonkSoundRef;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -288,7 +288,7 @@ export function BonkSoundsEditor({
   const usedByText = (id: string) => {
     const text = bonkSoundUsesText(uses(id));
     if (!usedByCheckIn(id)) return text;
-    return text === 'Not used yet' ? '!ribbit check-in' : `${text} · !ribbit check-in`;
+    return text === 'Not used yet' ? 'Check-in sound' : `${text} · check-in sound`;
   };
 
   const remove = (sound: TwitchBonkSoundFile) => {
@@ -296,7 +296,7 @@ export function BonkSoundsEditor({
     // would leave Bonk unable to save until it's changed there.
     if (usedByCheckIn(sound.id)) {
       window.alert(
-        `“${sound.name.trim() || 'This sound'}” is the !ribbit check-in sound. Pick another check-in sound on the Points page first, then delete it.`,
+        `“${sound.name.trim() || 'This sound'}” is the check-in sound. Pick another check-in sound on the Points page first, then delete it.`,
       );
       return;
     }

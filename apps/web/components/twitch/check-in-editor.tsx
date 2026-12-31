@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { Loader2, Volume2 } from 'lucide-react';
 import {
   TWITCH_CHECKIN_MAX_STREAK_CAP,
-  TWITCH_DEFAULTS,
   TWITCH_POINTS_MAX,
   twitchCheckInReward,
   type TwitchChatConfig,
@@ -15,10 +14,11 @@ import { checkInTestSound } from '../../lib/twitch-bonk-actions';
 import { switchOffTwitchCommands } from '../../lib/twitch-chat-actions';
 import { Art } from '../pond/art';
 import { Switch } from '../ui/switch';
-import { Field } from '../ui/form';
+import { Field, inputClass } from '../ui/form';
 import { buttonClass } from '../ui/button';
 import { BonkSoundPicker, type BonkSoundContext } from './bonk-sounds-editor';
-import { NumberInput, ToggleRow } from './ui';
+import { checkInNames, checkInProblem, checkInShownName } from './check-in-form';
+import { AliasInput, NumberInput, ToggleRow } from './ui';
 import { useDashboardPath } from '../dashboard-links';
 
 type CheckIn = TwitchCheckInConfig;
@@ -30,27 +30,6 @@ const TONE_TEXT: Record<Tone, string> = {
   bad: 'text-[var(--color-danger)]',
 };
 
-/** A readable problem before the schema's generic ones. */
-export function checkInProblem(c: CheckIn): string | null {
-  const checks: [label: string, value: number, min: number, max: number][] = [
-    ['Check-in reward', c.reward, 0, TWITCH_POINTS_MAX],
-    ['Streak bonus', c.streakBonus, 0, TWITCH_POINTS_MAX],
-    ['Most streams that add the bonus', c.streakCap, 1, TWITCH_CHECKIN_MAX_STREAK_CAP],
-    ['Check-in volume', c.volume, 0, 100],
-  ];
-  for (const [label, value, min, max] of checks) {
-    if (!Number.isFinite(value) || !Number.isInteger(value))
-      return `${label}: enter a whole number.`;
-    if (value < min || value > max) {
-      return `${label}: use ${min.toLocaleString('en-US')} to ${max.toLocaleString('en-US')}.`;
-    }
-  }
-  return null;
-}
-
-/** The check-in command's name ("ribbit"), as Default Commands lists it. */
-const CHECKIN_NAME = TWITCH_DEFAULTS.find((doc) => doc.key === 'checkin')?.name ?? 'ribbit';
-
 /** A custom command's response, cut short enough to quote in a sentence. */
 function shortResponse(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -58,7 +37,7 @@ function shortResponse(text: string): string {
 }
 
 /**
- * The Points page's !ribbit check-in card: once per stream a viewer checks in,
+ * The Points page's check-in card: its command (!ribbit unless changed). Once per stream a viewer checks in,
  * a ribbit plays through the Bonk overlay and they get points (more for a
  * streak of streams in a row). The Points page holds the value and saves it
  * with the points settings from its one Save button, so edits here can't be
@@ -73,6 +52,7 @@ export function CheckInEditor({
   onCommandsChange,
   pointsEnabled,
   currency,
+  takenProblem,
 }: {
   guildId: string;
   config: TwitchChatConfig;
@@ -84,6 +64,8 @@ export function CheckInEditor({
   /** Whether loyalty points are on (as edited, saved or not). */
   pointsEnabled: boolean;
   currency: string;
+  /** Why the command's name can't be used (something else here has it), or null. */
+  takenProblem: string | null;
 }) {
   const dash = useDashboardPath();
   const [picked, setPicked] = useState(3);
@@ -95,14 +77,18 @@ export function CheckInEditor({
   const set = <K extends keyof CheckIn>(key: K, next: CheckIn[K]) =>
     update((prev) => ({ ...prev, [key]: next }));
 
-  // A switched-on custom !ribbit would fight the check-in for the name, so
-  // saving is refused until it's off. Only matters while the default is on.
+  const name = checkInShownName(checkIn);
+  const names = checkInNames(checkIn);
+  // A switched-on custom command with one of the names would fight the check-in
+  // for it, so saving is refused until it's off. Only matters while the default is on.
   const clashing =
     checkIn.enabled && config.defaults.checkin.enabled
-      ? commands.filter(
-          (c) => c.enabled && (c.name === CHECKIN_NAME || c.aliases.includes(CHECKIN_NAME)),
-        )
+      ? commands.filter((c) => c.enabled && [c.name, ...c.aliases].some((n) => names.includes(n)))
       : [];
+  const clashNames = names.filter((n) =>
+    clashing.some((c) => c.name === n || c.aliases.includes(n)),
+  );
+  const clashText = clashNames.map((n) => `!${n}`).join(', ');
   const [onlyClash] = clashing;
   const switchLabel =
     clashing.length === 1 && onlyClash
@@ -113,12 +99,12 @@ export function CheckInEditor({
     startSwitch(async () => {
       setSwitchResult(null);
       try {
-        const result = await switchOffTwitchCommands(guildId, CHECKIN_NAME);
+        const result = await switchOffTwitchCommands(guildId, names);
         if (result.ok && result.commands) {
           onCommandsChange(result.commands);
           setSwitchResult({
             tone: 'good',
-            message: 'Switched off. Now save to turn on check-ins.',
+            message: 'Switched off. Now save your changes.',
           });
         } else {
           setSwitchResult({
@@ -174,7 +160,7 @@ export function CheckInEditor({
   return (
     <section className="n-card" aria-label="Check-in">
       <div className="n-card-h">
-        <h2 className="n-h2">Check-in with !{CHECKIN_NAME}</h2>
+        <h2 className="n-h2">Check-in with !{name}</h2>
         <button
           type="button"
           onClick={runTest}
@@ -194,7 +180,7 @@ export function CheckInEditor({
         <Switch
           checked={checkIn.enabled}
           onChange={(enabled) => set('enabled', enabled)}
-          label="Check-in (!ribbit)"
+          label={`Check-in (!${name})`}
         />
       </div>
       <div className="pts-body">
@@ -204,9 +190,35 @@ export function CheckInEditor({
           </p>
         )}
         <p className="n-hint">
-          Once per stream, each viewer can check in: a ribbit plays on stream and they get{' '}
-          {currency}, with a bonus for coming back stream after stream.
+          Once per stream, each viewer can check in: a sound plays on stream and they get {currency}
+          , with a bonus for coming back stream after stream.
         </p>
+        <div className="pts-fields">
+          <Field label="Command" hint="What viewers type, without the !">
+            <input
+              className={`${inputClass} font-mono`}
+              value={checkIn.command}
+              maxLength={31}
+              placeholder="ribbit"
+              onChange={(e) => set('command', e.target.value.replace(/\s+/g, ''))}
+            />
+          </Field>
+          <Field
+            label="Other names"
+            hint="Up to 5, separated by spaces. Keep an old name here and it still works."
+          >
+            <AliasInput
+              value={checkIn.aliases}
+              placeholder="daily checkin"
+              onChange={(aliases) => set('aliases', aliases)}
+            />
+          </Field>
+        </div>
+        {takenProblem && (
+          <p role="alert" className={`text-xs ${TONE_TEXT.bad}`}>
+            {takenProblem}
+          </p>
+        )}
         {clashing.length > 0 && (
           <div
             role="alert"
@@ -215,26 +227,23 @@ export function CheckInEditor({
             <p className="text-sm text-[var(--color-fg)]">
               {clashing.length === 1 && onlyClash ? (
                 <>
-                  You already have a custom{' '}
-                  {onlyClash.name === CHECKIN_NAME ? (
-                    <code className="font-mono">!{CHECKIN_NAME}</code>
-                  ) : (
+                  You already have a custom <code className="font-mono">!{onlyClash.name}</code>{' '}
+                  {!names.includes(onlyClash.name) && (
                     <>
-                      <code className="font-mono">!{onlyClash.name}</code> (also answers{' '}
-                      <code className="font-mono">!{CHECKIN_NAME}</code>)
+                      (also answers <code className="font-mono">{clashText}</code>){' '}
                     </>
-                  )}{' '}
+                  )}
                   command that says “{shortResponse(onlyClash.response)}”.
                 </>
               ) : (
                 <>
-                  These custom commands also answer{' '}
-                  <code className="font-mono">!{CHECKIN_NAME}</code>:{' '}
+                  These custom commands also answer <code className="font-mono">{clashText}</code>:{' '}
                   {clashing.map((c) => `!${c.name}`).join(', ')}.
                 </>
               )}{' '}
-              Chat can only use !{CHECKIN_NAME} for one thing, so check-ins can’t be saved while{' '}
-              {clashing.length === 1 ? 'it’s' : 'they’re'} on.
+              Chat can only use {clashText} for one thing, so pick another name here or switch{' '}
+              {clashing.length === 1 ? 'that command' : 'those commands'} off: check-ins can’t be
+              saved while {clashing.length === 1 ? 'it’s' : 'they’re'} on.
             </p>
             <p className="text-xs text-[var(--color-fg-muted)]">
               Switching {clashing.length === 1 ? 'it' : 'them'} off doesn’t delete anything. You can
@@ -368,7 +377,7 @@ export function CheckInEditor({
         />
 
         <p className="text-xs text-[var(--color-fg-muted)]">
-          Viewers type !ribbit once per stream. The sound plays through the Bonk overlay in OBS
+          Viewers type !{name} once per stream. The sound plays through the Bonk overlay in OBS
           (Twitch → Bonk → Setup), even while Bonk itself is off. Turn the command off or change who
           can use it on{' '}
           <Link

@@ -175,7 +175,8 @@ export function rewardAlertInk(color: string): '#FFFFFF' | '#0E0E10' {
  * "Send test alert"): a sample viewer, and sample text when it takes some.
  */
 export function sampleRewardAlert(
-  reward: Pick<TwitchReward, 'title' | 'color' | 'icon' | 'input' | 'inputHint' | 'cost'>,
+  reward: Pick<TwitchReward, 'title' | 'color' | 'icon' | 'input' | 'inputHint' | 'cost'> &
+    Partial<Pick<TwitchReward, 'sound' | 'soundVolume'>>,
   currency: string,
   options: { viewer?: string; showInput?: boolean; id?: string } = {},
 ): TwitchRewardAlertBody {
@@ -188,6 +189,8 @@ export function sampleRewardAlert(
       title: reward.title.trim() || 'New reward',
       color: reward.color,
       icon: reward.icon,
+      sound: reward.sound,
+      soundVolume: reward.soundVolume,
       input: reward.input,
     },
     cost: Number.isFinite(reward.cost) ? reward.cost : 0,

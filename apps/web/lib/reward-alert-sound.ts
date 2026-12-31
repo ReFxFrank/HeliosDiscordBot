@@ -1,3 +1,9 @@
+import {
+  REWARD_ALERT_NO_SOUND,
+  REWARD_ALERT_SOUND_MAX_MS,
+  type TwitchRewardAlertBody,
+} from '@refx/shared';
+
 /**
  * The reward alert's chime: a soft three-note "bling" made on the spot with
  * Web Audio, like Bonk's sounds (no file to host or load). Used by the OBS
@@ -60,6 +66,51 @@ export function playRewardChime(volume: number): void {
       }
     }
     setTimeout(() => master.disconnect(), 1_500);
+  } catch {
+    // No audio.
+  }
+}
+
+/** The uploaded sound that's playing, so the next alert's can take over. */
+let playing: { audio: HTMLAudioElement; timer: ReturnType<typeof setTimeout> } | null = null;
+
+/** Stop the uploaded sound that's playing, if any. */
+export function stopRewardSound(): void {
+  if (!playing) return;
+  const { audio, timer } = playing;
+  playing = null;
+  clearTimeout(timer);
+  try {
+    audio.pause();
+    audio.removeAttribute('src');
+  } catch {
+    // Already gone.
+  }
+}
+
+/**
+ * Play a reward's sound: its upload, the chime, or nothing. `volume` is the
+ * alerts' own volume in percent; the reward's goes on top. An upload plays to
+ * its end, for REWARD_ALERT_SOUND_MAX_MS at most, unless the next alert starts
+ * first. Never throws, like the chime.
+ */
+export function playRewardSound(
+  { sound, soundVolume }: Pick<TwitchRewardAlertBody, 'sound' | 'soundVolume'>,
+  volume: number,
+): void {
+  stopRewardSound();
+  const percent = (value: number) => Math.min(Math.max(Number(value) || 0, 0), 100);
+  const level = (percent(volume) * percent(soundVolume)) / 100;
+  if (sound === REWARD_ALERT_NO_SOUND || level <= 0) return;
+  if (!sound) return playRewardChime(level);
+  if (typeof window === 'undefined') return;
+  try {
+    const audio = new Audio(sound);
+    audio.volume = level / 100;
+    playing = { audio, timer: setTimeout(stopRewardSound, REWARD_ALERT_SOUND_MAX_MS) };
+    void audio.play().catch(() => {
+      // Blocked, or the file is gone: no sound.
+    });
   } catch {
     // No audio.
   }

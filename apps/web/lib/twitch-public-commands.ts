@@ -4,6 +4,7 @@ import {
   modelActionCommandActive,
   rewardActive,
   twitchDefaultAvailable,
+  twitchDefaultNames,
   twitchNameTaken,
   twitchPermissionRank,
   type FrogCommand,
@@ -115,6 +116,7 @@ export function buildSections(
         (doc.group !== 'Songs' || config.songs.enabled),
     ).map((doc) => {
       const setting = config.defaults[doc.key];
+      const [name, ...aliases] = twitchDefaultNames(doc, config);
       // !sr also checks who may request songs (the Song Requests page).
       const level =
         doc.key === 'sr'
@@ -122,10 +124,8 @@ export function buildSections(
           : setting.permission;
       return {
         key: `default:${doc.key}`,
-        name: doc.name,
-        aliases: ('aliases' in doc ? [...doc.aliases] : []).filter(
-          (alias) => !('yields' in doc && twitchNameTaken(config, alias)),
-        ),
+        name,
+        aliases: aliases.filter((alias) => !('yields' in doc && twitchNameTaken(config, alias))),
         usage: 'usage' in doc ? doc.usage : '',
         ...permission(level),
         parts: [{ kind: 'text', text: doc.desc }],
