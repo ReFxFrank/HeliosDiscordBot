@@ -1,4 +1,5 @@
-import { fit } from './draw';
+import { boxOf, fill, fit } from './draw';
+import { layoutOf } from './layouts';
 import { docEnd, SIDES, SIZE, TICKS, USUAL, type Asset, type Doc, type Quality } from './model';
 
 /** What the finished video is made like: its size in pixels, its data rate, its length. */
@@ -26,10 +27,18 @@ export function originalOf(
   assets: ReadonlyMap<string, Asset>,
 ): { side: number; enough: number } {
   const best = { side: 0, enough: 0 };
-  for (const id of new Set(doc.clips.filter((c) => c.line === 'video').map((c) => c.asset))) {
-    const meta = assets.get(id)?.meta;
+  for (const clip of doc.clips) {
+    const meta = clip.line === 'video' ? assets.get(clip.asset)?.meta : null;
     if (!meta?.width || !meta.height) continue;
-    const drawn = fit(meta, SIZE[doc.shape], 1, true).w / meta.width;
+    const layout = layoutOf(doc, clip);
+    const drawn = layout?.areas.length
+      ? Math.max(
+          ...layout.areas.map((area) => {
+            const box = boxOf(area, doc.shape);
+            return box.w / fill(meta, layout.cuts[area.of], box).w;
+          }),
+        )
+      : fit(meta, SIZE[doc.shape], 1, true).w / meta.width;
     const enough =
       SIDES.find((side) => drawn * pixels(doc.shape, side).scale > 0.99) ?? SIDES.at(-1)!;
     best.side = Math.max(best.side, Math.min(meta.width, meta.height));

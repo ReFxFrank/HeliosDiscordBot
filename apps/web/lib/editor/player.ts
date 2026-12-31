@@ -172,6 +172,35 @@ export class Player {
     if (this.canvas.height !== h) this.canvas.height = h;
   }
 
+  /** Also shows the whole recording that is at the playhead, on this small canvas. */
+  mirror(canvas: HTMLCanvasElement): () => void {
+    this.mirrored = canvas;
+    if (!this.state.playing) this.still();
+    return () => {
+      if (this.mirrored === canvas) this.mirrored = null;
+    };
+  }
+  private mirrored: HTMLCanvasElement | null = null;
+  private drawMirror(doc: Doc, tick: number, pictures: ReadonlyMap<string, Picture>): void {
+    const canvas = this.mirrored;
+    const ctx = canvas?.getContext('2d', { alpha: false });
+    if (!canvas || !ctx) return;
+    const clip = seenAt(doc, tick).find((each) => each.line === 'video');
+    const picture = clip && pictures.get(clip.id);
+    if (!picture?.width || !picture.height) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    const scale = Math.min(1, 800 / Math.max(picture.width, picture.height));
+    const w = Math.max(1, Math.round(picture.width * scale));
+    const h = Math.max(1, Math.round(picture.height * scale));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    ctx.imageSmoothingQuality = 'high';
+    picture.draw(ctx, 0, 0, w, h);
+  }
+
   /** The project changed. While playing, the sound that wasn't heard yet is mixed again. */
   setDoc(doc: Doc): void {
     if (doc === this.doc) return;
@@ -435,7 +464,10 @@ export class Player {
       } else if (!kind) missing = true;
     }
     // Rather the last picture a moment longer than a black flash.
-    if (!late) drawFrame(this.ctx, this.doc, tick, (clip) => pictures.get(clip.id) ?? null);
+    if (!late) {
+      drawFrame(this.ctx, this.doc, tick, (clip) => pictures.get(clip.id) ?? null);
+      this.drawMirror(this.doc, tick, pictures);
+    }
     this.set({ missing });
   };
 
@@ -526,6 +558,7 @@ export class Player {
     );
     if (this.ctx && !this.state.playing && !this.disposed) {
       drawFrame(this.ctx, doc, tick, (clip) => pictures.get(clip.id) ?? null);
+      this.drawMirror(doc, tick, pictures);
       this.set({ missing });
     }
     this.letGo(null, this.state.playing || this.disposed ? undefined : used);

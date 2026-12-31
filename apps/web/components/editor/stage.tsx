@@ -5,8 +5,10 @@ import { FolderSearch, LoaderCircle, Plus, TriangleAlert } from 'lucide-react';
 import { seenAt } from '../../lib/editor/draw';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
 import { clock } from '../../lib/editor/model';
+import { layoutOf } from '../../lib/editor/layouts';
 import { findFile } from './files';
 import { Hands } from './hands';
+import { MakingBoxes } from './layouts';
 import { useEditor } from './use-editor';
 
 /** Over the picture, when something that belongs there is only on another computer. */
@@ -45,7 +47,12 @@ function Missing() {
 export function Stage() {
   const { session, state } = useEditor();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { shape, clips } = state.history.now;
+  const { clips } = state.history.now;
+  const { shown } = session;
+  const { shape } = shown;
+  const making = state.making !== null && state.makingShown;
+  /** Chosen before there is a video: it shows where everything will go. */
+  const areas = clips.length ? [] : (layoutOf(shown, null)?.areas ?? []);
 
   useEffect(() => (canvas.current ? session.attach(canvas.current) : undefined), [session]);
 
@@ -57,9 +64,27 @@ export function Stage() {
           role="img"
           aria-label={`Preview, ${shape === 'wide' ? 'horizontal 16:9' : 'vertical 9:16'}`}
         />
-        {clips.length > 0 && <Hands />}
-        {state.phase === 'ready' && clips.length === 0 && (
-          <div className="ed-blank">
+        {making && <MakingBoxes filled={!clips.some((clip) => clip.line === 'video')} />}
+        {clips.length > 0 && !making && <Hands />}
+        {!making && areas.length > 0 && (
+          <div className="ed-plan" aria-hidden>
+            {areas.map((area, i) => (
+              <span
+                key={i}
+                data-of={area.of}
+                data-round={area.round ? '' : undefined}
+                style={{
+                  left: `${area.x * 100}%`,
+                  top: `${area.y * 100}%`,
+                  width: `${area.w * 100}%`,
+                  height: `${area.h * 100}%`,
+                }}
+              />
+            ))}
+          </div>
+        )}
+        {state.phase === 'ready' && clips.length === 0 && !making && (
+          <div className="ed-blank" data-over={areas.length ? '' : undefined}>
             <b>Drop a video here</b>
             <span>or choose one from this computer</span>
             <button

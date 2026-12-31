@@ -11,6 +11,7 @@ import {
   type Meta,
   type Project,
   type ProjectRow,
+  type SavedLayout,
   type Twitch,
   type Vod,
   type VodLink,
@@ -42,6 +43,12 @@ export interface EditorApi {
   saveCollection(collection: Collection): Promise<Collection>;
   /** What is in it stays. */
   deleteCollection(id: string): Promise<void>;
+  /** Makes a layout, or changes the one with this id. */
+  saveLayout(layout: Omit<SavedLayout, 'main'>): Promise<SavedLayout>;
+  /** Whether new projects start with it. Then no other one does. */
+  setMainLayout(id: string, main: boolean): Promise<SavedLayout>;
+  /** Projects that use it keep it. */
+  deleteLayout(id: string): Promise<void>;
   /** Notes which past stream a file is the recording of. */
   linkAsset(id: string, vod: VodLink): Promise<Asset>;
   /** Sends the next bytes of a file; gives back how many the server has. */
@@ -122,6 +129,10 @@ export function httpApi(guildId: string): EditorApi {
     saveCollection: ({ id, name, items }) =>
       ask('PUT', `/collections/${id}`, json({ name, items })),
     deleteCollection: (id) => ask('DELETE', `/collections/${id}`),
+    saveLayout: ({ id, name, shape, layout }) =>
+      ask('PUT', `/layouts/${id}`, json({ name, shape, layout })),
+    setMainLayout: (id, main) => ask('PATCH', `/layouts/${id}`, json({ main })),
+    deleteLayout: (id) => ask('DELETE', `/layouts/${id}`),
     linkAsset: (id, vod) => ask('PUT', `/assets/${id}`, json({ vod })),
     send: async (file, at, data, signal) => {
       const path = `/files/${file}?at=${at}&size=${data.size}`;
@@ -183,6 +194,7 @@ export function memoryApi(): EditorApi {
   const projects = new Map<string, Project>();
   const assets = new Map<string, Asset>();
   const collections = new Map<string, Collection>();
+  const layouts = new Map<string, SavedLayout>();
   const gone = () => new ApiError(404, 'That isn’t here any more.');
   const project = (id: string) => {
     const found = projects.get(id);
@@ -205,6 +217,7 @@ export function memoryApi(): EditorApi {
       projects: [...projects.values()].reverse().map(row),
       assets: [...assets.values()].reverse(),
       collections: [...collections.values()],
+      layouts: [...layouts.values()],
       edited: [...projects.values()].flatMap((p) =>
         p.doc.clips.flatMap((clip) => assets.get(clip.asset)?.vod?.id ?? []),
       ),
@@ -273,6 +286,21 @@ export function memoryApi(): EditorApi {
       return Object.assign(had, { name, items: [...items] });
     }),
     deleteCollection: run((id) => void collections.delete(id)),
+    saveLayout: run((made) => {
+      const row = { ...structuredClone(made), main: layouts.get(made.id)?.main ?? false };
+      layouts.set(made.id, row);
+      return row;
+    }),
+    setMainLayout: run((id, main) => {
+      const row = layouts.get(id);
+      if (!row) throw gone();
+      if (main) for (const each of layouts.values()) each.main = false;
+      return Object.assign(row, { main });
+    }),
+    deleteLayout: run((id) => {
+      layouts.delete(id);
+      for (const each of collections.values()) each.items = each.items.filter((one) => one !== id);
+    }),
     linkAsset: run((id, vod) => Object.assign(asset(id), { vod })),
     send: run((id, at, data) => {
       const file = [...assets.values()].flatMap((a) => a.files).find((f) => f.id === id);

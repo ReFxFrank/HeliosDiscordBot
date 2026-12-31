@@ -14,6 +14,9 @@ import {
   newId,
   PART_SECONDS,
   PROJECT_NAME_MAX,
+  LAYOUT_NAME_MAX,
+  LAYOUTS_MAX,
+  layoutSchema,
   SHELF_KIND,
   SHELVES,
   WHOLE,
@@ -22,10 +25,12 @@ import {
   type Collection,
   type Doc,
   type Kind,
+  type Layout,
   type Library,
   type Meta,
   type Project,
   type ProjectRow,
+  type SavedLayout,
   type Shelf,
   type Stored,
   type VodLink,
@@ -117,7 +122,7 @@ async function usedBytes(db: Prisma.TransactionClient = prisma): Promise<number>
 
 export async function library(guildId: string): Promise<Omit<Library, 'imports'>> {
   void sweep();
-  const [projects, assets, collections, used, edited] = await Promise.all([
+  const [projects, assets, collections, layouts, used, edited] = await Promise.all([
     prisma.editorProject.findMany({
       where: { guildId },
       select: { id: true, guildId: true, name: true, updatedAt: true, card: cardSelect },
@@ -131,6 +136,7 @@ export async function library(guildId: string): Promise<Omit<Library, 'imports'>
       take: 2000,
     }),
     prisma.editorCollection.findMany({ where: { guildId }, orderBy: { createdAt: 'asc' } }),
+    prisma.editorLayout.findMany({ where: { guildId }, orderBy: { createdAt: 'asc' } }),
     usedBytes(),
     prisma.editorAsset.findMany({
       where: { guildId, vodId: { not: null }, uses: { some: {} } },
@@ -142,6 +148,7 @@ export async function library(guildId: string): Promise<Omit<Library, 'imports'>
     projects: projects.map(asRow),
     assets: assets.map(asAsset),
     collections: collections.map(asCollection),
+    layouts: layouts.map(asLayout),
     edited: edited.flatMap((row) => row.vodId ?? []),
     used,
     limit: maxBytes(),
@@ -460,6 +467,9 @@ export async function addPart(guildId: string, id: string, body: unknown): Promi
   });
 }
 
+const outOfCollections = (guildId: string, id: string) =>
+  prisma.$executeRaw`UPDATE "EditorCollection" SET "items" = array_remove("items", ${id}) WHERE "guildId" = ${guildId} AND ${id} = ANY("items")`;
+
 /** Deletes a file. When projects use it, only with `sure`; else the answer names them. */
 export async function deleteAsset(guildId: string, id: string, sure: boolean): Promise<void> {
   const asset = await assetOf(guildId, id);
@@ -476,7 +486,7 @@ export async function deleteAsset(guildId: string, id: string, sure: boolean): P
   }
   await prisma.$transaction([
     prisma.editorAsset.deleteMany({ where: { id, guildId } }),
-    prisma.$executeRaw`UPDATE "EditorCollection" SET "items" = array_remove("items", ${id}) WHERE "guildId" = ${guildId} AND ${id} = ANY("items")`,
+    outOfCollections(guildId, id),
   ]);
   await Promise.all(asset.files.map((file) => removeFile(file.id)));
 }
@@ -504,10 +514,14 @@ const asCollection = (row: {
 
 /** Only what is there, and belongs in that tab. In the order it was chosen. */
 async function itemsThere(guildId: string, tab: Shelf, ids: string[]): Promise<string[]> {
-  const there = await prisma.editorAsset.findMany({
-    where: { guildId, id: { in: ids }, kind: SHELF_KIND[tab] },
-    select: { id: true },
-  });
+  const where = { guildId, id: { in: ids } };
+  const there =
+    tab === 'layout'
+      ? await prisma.editorLayout.findMany({ where, select: { id: true } })
+      : await prisma.editorAsset.findMany({
+          where: { ...where, kind: SHELF_KIND[tab] },
+          select: { id: true },
+        });
   const known = new Set(there.map((row) => row.id));
   return ids.filter((id) => known.has(id));
 }
@@ -555,6 +569,74 @@ export async function saveCollection(
 /** What is in it stays. */
 export async function deleteCollection(guildId: string, id: string): Promise<void> {
   await prisma.editorCollection.deleteMany({ where: { id, guildId } });
+}
+
+// ── Layouts ─────────────────────────────────────────────────────────────────
+
+const savedLayoutSchema = z
+  .object({ name: text(LAYOUT_NAME_MAX), shape: z.enum(['tall', 'wide']), layout: layoutSchema })
+  .strict();
+const mainSchema = z.object({ main: z.boolean() }).strict();
+
+const asLayout = (row: Prisma.EditorLayoutGetPayload<object>): SavedLayout => ({
+  id: row.id,
+  name: row.name,
+  shape: row.shape as SavedLayout['shape'],
+  layout: row.layout as unknown as Layout,
+  main: row.main,
+});
+
+const layoutGone = () => notFound('That layout isn’t here any more.');
+
+/** Makes a layout, or changes the one with this id. */
+export async function saveLayout(
+  guildId: string,
+  userId: string,
+  rawId: string,
+  body: unknown,
+): Promise<SavedLayout> {
+  const id = parse(idSchema, rawId);
+  const data = parse(savedLayoutSchema, body);
+  await ensureGuildRow(guildId);
+  const { count } = await prisma.editorLayout.updateMany({ where: { id, guildId }, data });
+  if (!count) {
+    if ((await prisma.editorLayout.count({ where: { guildId } })) >= LAYOUTS_MAX) {
+      throw new EditorError(409, `There can be ${LAYOUTS_MAX} layouts at most.`);
+    }
+    await prisma.editorLayout.createMany({
+      data: [{ ...data, id, guildId, createdBy: userId }],
+      skipDuplicates: true,
+    });
+  }
+  const row = await prisma.editorLayout.findFirst({ where: { id, guildId } });
+  if (!row) throw layoutGone();
+  return asLayout(row);
+}
+
+/** Whether new projects start with it. Then no other one does. */
+export async function setMainLayout(
+  guildId: string,
+  id: string,
+  body: unknown,
+): Promise<SavedLayout> {
+  const { main } = parse(mainSchema, body);
+  return prisma.$transaction(async (db) => {
+    // Locked in one order, so two of them at once can't both stay on.
+    await db.$queryRaw`SELECT "id" FROM "EditorLayout" WHERE "guildId" = ${guildId} ORDER BY "id" FOR UPDATE`;
+    if (!(await db.editorLayout.count({ where: { id, guildId } }))) throw layoutGone();
+    if (main) {
+      await db.editorLayout.updateMany({ where: { guildId, main: true }, data: { main: false } });
+    }
+    return asLayout(await db.editorLayout.update({ where: { id }, data: { main } }));
+  });
+}
+
+/** Projects that use it keep it: they have a copy of their own. */
+export async function deleteLayout(guildId: string, id: string): Promise<void> {
+  await prisma.$transaction([
+    prisma.editorLayout.deleteMany({ where: { id, guildId } }),
+    outOfCollections(guildId, id),
+  ]);
 }
 
 // ── Sending files ───────────────────────────────────────────────────────────

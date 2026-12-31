@@ -176,6 +176,7 @@ model Guild {
   editorImports           EditorImport[]
   editorSettings          EditorSettings?
   editorCollections       EditorCollection[]
+  editorLayouts           EditorLayout[]
 
   @@index([ownerId])
 }
@@ -1495,11 +1496,32 @@ model EditorImport {
 model EditorCollection {
   id        String   @id
   guildId   String
-  /// Which tab: elements or audios.
+  /// Which tab: elements, audios or layout.
   tab       String
   name      String
-  /// Ids of what is in it: of assets, for both of these tabs.
+  /// Ids of what is in it: of layouts for the Layout tab, of assets for the others.
   items     String[]
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, createdAt])
+}
+
+/// A layout somebody made in the video editor: where the gameplay and the facecam
+/// go. Projects have a copy of their own, so deleting one changes no project.
+model EditorLayout {
+  id        String   @id
+  guildId   String
+  name      String
+  /// tall or wide.
+  shape     String
+  /// The areas, and where each part is in the recording (layoutSchema in model.ts).
+  layout    Json
+  /// New projects start with it. At most one of a server is.
+  main      Boolean  @default(false)
   createdBy String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

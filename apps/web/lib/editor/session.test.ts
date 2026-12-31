@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, memoryApi, type EditorApi } from './api';
 import { blankDoc, isComplete, type Asset, type Clip, type Meta } from './model';
+import { layoutOf, USUAL_CUTS } from './layouts';
 import { MOST_PIECES, Session, wantedCells } from './session';
 
 const meta: Meta = { duration: 20, width: 1920, height: 1080, sound: true };
@@ -582,5 +583,183 @@ describe('big recordings', () => {
     const { cells, tooMuch } = wantedCells({ ...blankDoc(), clips: [clip(0, 7200)] }, asset);
     expect(cells.length).toBeGreaterThan(MOST_PIECES);
     expect(tooMuch).toBe(true);
+  });
+});
+
+describe('layouts', () => {
+  const areas = [{ of: 'cam' as const, x: 0, y: 0, w: 1, h: 1 }];
+  const saved = (id = 'layoutone') => ({
+    ...{ id, name: 'Mine', shape: 'wide' as const },
+    layout: { areas, cuts: USUAL_CUTS },
+  });
+  const making = { id: 'layoutone', name: 'Mine', shape: 'wide' as const, areas, isNew: true };
+
+  it('can be chosen before there is a video, and is saved with the project', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    session.useLayout('tall', { areas });
+    await session.import([file()], atEnd);
+    await later();
+    const { projects } = await api.library();
+    expect((await api.openProject(projects[0]!.id)).doc.layouts?.tall?.areas).toEqual(areas);
+  });
+
+  it('being made shows in the preview only, and Cancel leaves no trace', async () => {
+    const session = await open(memoryApi());
+    const { doc } = session;
+    session.make({ ...making, use: 'all' });
+    expect(session.shown).toBe(doc);
+    session.showMaking(true);
+    expect(session.shown).toMatchObject({ shape: 'wide', layouts: { wide: { areas } } });
+    expect(session.shown).toBe(session.shown);
+    session.stopMaking();
+    expect(session.shown).toBe(doc);
+    expect(session.state.history.past).toHaveLength(0);
+  });
+
+  it('only one is the default, and new projects start with it', async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    for (const id of ['layoutone', 'layouttwo']) await session.saveLayout(saved(id));
+    await session.setMainLayout('layoutone', true);
+    await session.setMainLayout('layouttwo', true);
+    expect(session.state.layouts.map((each) => each.main)).toEqual([false, true]);
+    expect(session.doc).toEqual(blankDoc());
+    await session.fresh();
+    expect(session.doc).toMatchObject({ shape: 'wide', layouts: { wide: { areas } } });
+    expect(session.state.history.past).toHaveLength(0);
+    // Also the very first time the editor opens.
+    expect((await open(api)).doc.shape).toBe('wide');
+    await session.deleteLayout('layouttwo');
+    await session.fresh();
+    expect(session.doc).toEqual(blankDoc());
+  });
+
+  it('remembers where the facecam is for the next project', async () => {
+    const session = await open(memoryApi());
+    session.useLayout('tall', { areas });
+    const cam = { x: 0.7, y: 0.6, w: 0.25, h: 0.3 };
+    session.pointOut(null, 'cam', cam, 'drag');
+    session.pointOut(null, 'cam', { ...cam, x: 0.72 }, 'drag');
+    expect(session.state.history.past).toHaveLength(2);
+    await session.fresh();
+    session.useLayout('tall', { areas });
+    expect(session.doc.layouts?.tall?.cuts.cam.x).toBe(0.72);
+  });
+
+  it('a new project with the default layout has the facecam where it was last pointed out', async () => {
+    const session = await open(memoryApi());
+    await session.saveLayout(saved());
+    await session.setMainLayout('layoutone', true);
+    await session.fresh();
+    const cam = { x: 0.7, y: 0.6, w: 0.25, h: 0.3 };
+    session.pointOut(null, 'cam', cam, 'drag');
+    await session.fresh();
+    expect(session.doc.layouts?.wide?.cuts.cam).toEqual(cam);
+    session.useLayout('wide', saved().layout);
+    expect(session.doc.layouts?.wide?.cuts.cam).toEqual(cam);
+  });
+
+  it('renaming a layout changes nothing in the project, moving things in it does', async () => {
+    const session = await open(memoryApi());
+    await session.saveLayout(saved());
+    session.useLayout('wide', { areas });
+    session.pointOut(null, 'cam', { x: 0.7, y: 0.6, w: 0.25, h: 0.3 }, 'drag');
+    const { doc } = session;
+    const change = { ...making, isNew: false, use: 'all' as const };
+    session.make(change);
+    session.changeMaking({ name: 'Other name' });
+    await session.saveMaking(null);
+    expect(session.state.layouts[0]?.name).toBe('Other name');
+    expect(session.doc).toBe(doc);
+    session.make(change);
+    const to = [{ ...areas[0]!, w: 0.5 }];
+    session.changeMaking({ layout: { ...session.state.making!.layout, areas: to } });
+    await session.saveMaking(null);
+    expect(session.doc.layouts?.wide?.areas).toEqual(to);
+    expect(session.doc.layouts?.wide?.cuts).toEqual(doc.layouts?.wide?.cuts);
+  });
+
+  it('one made for a piece, or for another project, is never given to all videos', async () => {
+    const session = await open(memoryApi());
+    await session.import([file()], atEnd);
+    session.seek(300);
+    session.cut();
+    const [one, two] = session.doc.clips.map((clip) => clip.id);
+    session.make({ ...making, use: { piece: two! } });
+    await session.saveMaking(null);
+    const has = () =>
+      session.doc.clips.map((clip) => layoutOf(session.doc, clip)?.areas.length ?? 0);
+    expect(has()).toEqual([0, 1]);
+    expect(session.state.selected).toBe(two);
+    session.make({ ...making, id: 'layouttwo', use: { piece: two! } });
+    session.select(two!);
+    session.remove();
+    await session.saveMaking(null);
+    expect(session.doc.clips.map((clip) => clip.id)).toEqual([one]);
+    expect(has()).toEqual([0]);
+    session.make({ ...making, id: 'layoutthree', use: 'all' });
+    await session.fresh();
+    await session.saveMaking(null);
+    expect(session.doc).toEqual(blankDoc());
+    expect(session.state.layouts).toHaveLength(3);
+  });
+
+  it('undo goes back in the layout that is being made, not in the project', async () => {
+    const session = await open(memoryApi());
+    session.useLayout('tall', { areas });
+    session.make({ ...making, use: 'all' });
+    session.showMaking(true);
+    const look = () => session.state.making!.layout.areas;
+    const put = (x: number, key: string) =>
+      session.changeMaking(
+        { layout: { ...session.state.making!.layout, areas: [{ ...areas[0]!, w: 0.5, x }] } },
+        key,
+      );
+    session.undo();
+    expect(session.doc.shape).toBe('tall');
+    expect(session.state.history.past).toHaveLength(1);
+    put(0.1, 'a');
+    put(0.2, 'a');
+    put(0.3, 'b');
+    session.undo();
+    expect(look()[0]?.x).toBe(0.2);
+    session.undo();
+    expect(look()).toEqual(areas);
+    session.redo();
+    expect(look()[0]?.x).toBe(0.2);
+    expect(session.state.history.past).toHaveLength(1);
+  });
+
+  it('a drag that is called off leaves no step to undo', async () => {
+    const session = await open(memoryApi());
+    session.useLayout('tall', { areas });
+    session.pointOut(null, 'cam', { x: 0.7, y: 0.6, w: 0.25, h: 0.3 }, 'drag');
+    session.pointOut(null, 'cam', USUAL_CUTS.cam, 'drag');
+    expect(session.state.history.past).toHaveLength(1);
+  });
+
+  it('undo also takes back the facecam that is remembered', async () => {
+    const session = await open(memoryApi());
+    session.useLayout('tall', { areas });
+    session.pointOut(null, 'cam', { x: 0.7, y: 0.6, w: 0.25, h: 0.3 }, 'drag');
+    session.undo();
+    await session.fresh();
+    session.useLayout('tall', { areas });
+    expect(session.doc.layouts?.tall?.cuts.cam).toEqual(USUAL_CUTS.cam);
+  });
+
+  it('the facecam pointed out while changing a layout reaches the pieces that use it', async () => {
+    const session = await open(memoryApi());
+    await session.import([file()], atEnd);
+    await session.saveLayout(saved());
+    const { id } = session.doc.clips[0]!;
+    session.useLayout('wide', { areas }, id);
+    session.make({ ...making, isNew: false, use: 'all' });
+    const { layout } = session.state.making!;
+    const cam = { x: 0.7, y: 0.6, w: 0.25, h: 0.3 };
+    session.changeMaking({ layout: { ...layout, cuts: { ...layout.cuts, cam } } });
+    await session.saveMaking(null);
+    expect(session.doc.clips[0]?.layouts?.wide?.cuts.cam).toEqual(cam);
   });
 });

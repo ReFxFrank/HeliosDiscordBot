@@ -268,7 +268,7 @@ function Screen({ start }: { start: EditorTabId | null }) {
         <button
           type="button"
           className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
-          disabled={!state.history.past.length}
+          disabled={!session.steps.past.length}
           aria-label="Undo"
           title="Undo (Ctrl+Z)"
           onClick={() => session.undo()}
@@ -278,7 +278,7 @@ function Screen({ start }: { start: EditorTabId | null }) {
         <button
           type="button"
           className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
-          disabled={!state.history.next.length}
+          disabled={!session.steps.next.length}
           aria-label="Redo"
           title="Redo (Ctrl+Y)"
           onClick={() => session.redo()}

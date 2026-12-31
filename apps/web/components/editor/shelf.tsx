@@ -29,17 +29,18 @@ import {
   TICKS,
   type Asset,
   type Collection,
+  type FileShelf,
   type Kind,
   type Shelf,
 } from '../../lib/editor/model';
-import type { Session } from '../../lib/editor/session';
+import type { Session, State } from '../../lib/editor/session';
 import { dragOut, FileMenu, FileName, MovingThumb, Status, Thumb } from './files';
 import { Confirm, Pop } from './parts';
 import { useEditor } from './use-editor';
 
 /**
  * The tabs that keep things for every project, Elements and Audios: what is in
- * them, and the collections it is sorted into.
+ * them, and the collections it is sorted into. The Layout tab has collections too.
  */
 
 interface View {
@@ -74,7 +75,7 @@ export function Shelves({ children }: { children: ReactNode }) {
 /** Brings files into a tab, and into the collection that is showing there. */
 async function bringIn(
   session: Session,
-  tab: Shelf,
+  tab: FileShelf,
   open: string | null,
   files: readonly Picked[],
 ): Promise<void> {
@@ -107,10 +108,16 @@ export function useShelf(tab: Shelf) {
     draft,
     was,
     set: (patch: Partial<View>) => all.set(tab, patch),
-    bringIn: (files: readonly Picked[]) =>
-      bringIn(session, tab, draft ? null : (showing?.id ?? null), files),
+    bringIn: async (files: readonly Picked[]) => {
+      if (tab !== 'layout')
+        await bringIn(session, tab, draft ? null : (showing?.id ?? null), files);
+    },
   };
 }
+
+/** Whether something in a collection is still there. */
+const isThere = (state: State, tab: Shelf) => (id: string) =>
+  tab === 'layout' ? state.layouts.some((each) => each.id === id) : state.assets.has(id);
 
 /** Where each kind of file is kept. */
 const HOME: Record<Kind, string> = {
@@ -119,7 +126,7 @@ const HOME: Record<Kind, string> = {
   audio: 'Audios',
 };
 
-const WORDS: Record<Shelf, { one: string; none: string; pick: string; example: string }> = {
+const WORDS = {
   elements: {
     one: 'a picture',
     none: 'Import stickers, tags and other pictures. They stay here for all your videos.',
@@ -132,11 +139,12 @@ const WORDS: Record<Shelf, { one: string; none: string; pick: string; example: s
     pick: 'Tick everything that belongs in it.',
     example: 'Jump scares',
   },
+  layout: { pick: 'Click every layout that belongs in it.', example: 'Horror games' },
 };
 
 /** The part that stays put: import and a new collection, or the one being made. */
-export function ShelfTop({ tab }: { tab: Shelf }) {
-  const { showing, draft, set, bringIn: take } = useShelf(tab);
+export function ShelfTop({ tab }: { tab: FileShelf }) {
+  const { showing, draft, bringIn: take } = useShelf(tab);
   if (draft) return <DraftTop key={draft.id} tab={tab} draft={draft} />;
   return (
     <div className="ed-row">
@@ -148,20 +156,27 @@ export function ShelfTop({ tab }: { tab: Shelf }) {
         <Plus aria-hidden className="i" size={16} />
         Import
       </button>
-      <button
-        type="button"
-        className="n-btn n-btn-sm"
-        onClick={() => set({ draft: { id: newId(), tab, name: '', items: [] }, was: [] })}
-      >
-        <FolderPlus aria-hidden className="i" size={16} />
-        Create collection
-      </button>
+      <NewCollection tab={tab} />
       {showing && <span className="sr">Imported files go into {showing.name}.</span>}
     </div>
   );
 }
 
-function DraftTop({ tab, draft }: { tab: Shelf; draft: Collection }) {
+export function NewCollection({ tab }: { tab: Shelf }) {
+  const { set } = useShelf(tab);
+  return (
+    <button
+      type="button"
+      className="n-btn n-btn-sm"
+      onClick={() => set({ draft: { id: newId(), tab, name: '', items: [] }, was: [] })}
+    >
+      <FolderPlus aria-hidden className="i" size={16} />
+      Create collection
+    </button>
+  );
+}
+
+export function DraftTop({ tab, draft }: { tab: Shelf; draft: Collection }) {
   const { session, state } = useEditor();
   const { collections, was, set } = useShelf(tab);
   const [busy, setBusy] = useState(false);
@@ -170,7 +185,7 @@ function DraftTop({ tab, draft }: { tab: Shelf; draft: Collection }) {
   const isNew = !saved;
   // An import into it may have ended meanwhile: that stays in it.
   const since = saved?.items.filter((id) => !was.includes(id) && !draft.items.includes(id)) ?? [];
-  const items = [...draft.items, ...since].filter((id) => state.assets.has(id));
+  const items = [...draft.items, ...since].filter(isThere(state, tab));
   const name = draft.name.trim();
   useEffect(() => input.current?.focus(), []);
   return (
@@ -221,7 +236,7 @@ function DraftTop({ tab, draft }: { tab: Shelf; draft: Collection }) {
 }
 
 /** Which collection is showing. */
-function Chips({ tab, count }: { tab: Shelf; count: number }) {
+export function Chips({ tab, count }: { tab: Shelf; count: number }) {
   const { state } = useEditor();
   const { collections, showing, set } = useShelf(tab);
   if (!collections.length) return null;
@@ -230,7 +245,7 @@ function Chips({ tab, count }: { tab: Shelf; count: number }) {
     ...collections.map(({ id, name, items }) => ({
       id,
       name,
-      count: items.filter((item) => state.assets.has(item)).length,
+      count: items.filter(isThere(state, tab)).length,
     })),
   ];
   return (
@@ -252,7 +267,7 @@ function Chips({ tab, count }: { tab: Shelf; count: number }) {
 }
 
 /** The name of the collection that is showing, and what can be done with it. */
-function Showing({ tab, collection }: { tab: Shelf; collection: Collection }) {
+export function Showing({ tab, collection }: { tab: Shelf; collection: Collection }) {
   const { session } = useEditor();
   const { set } = useShelf(tab);
   const [asking, setAsking] = useState(false);
@@ -315,7 +330,7 @@ function Showing({ tab, collection }: { tab: Shelf; collection: Collection }) {
 }
 
 /** What is in the tab, or in the collection that is showing. While one is made: everything, to choose from. */
-export function ShelfContent({ tab }: { tab: Shelf }) {
+export function ShelfContent({ tab }: { tab: FileShelf }) {
   const { session, state } = useEditor();
   const { showing, draft, set } = useShelf(tab);
   useEffect(() => () => session.hear(null), [session]);

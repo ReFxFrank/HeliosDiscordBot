@@ -1,5 +1,6 @@
 import type { VideoSample } from 'mediabunny';
-import { endOf, SIZE, TICKS, type Clip, type Doc, type Place } from './model';
+import { layoutOf } from './layouts';
+import { endOf, SIZE, TICKS, type Area, type Clip, type Doc, type Place, type Rect } from './model';
 import type { Still } from './still';
 
 /**
@@ -12,7 +13,8 @@ import type { Still } from './still';
 export interface Picture {
   width: number;
   height: number;
-  draw(ctx: Ctx, x: number, y: number, w: number, h: number): void;
+  /** `part`: only this much of it, in its own pixels. */
+  draw(ctx: Ctx, x: number, y: number, w: number, h: number, part?: Rect): void;
 }
 export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 /** The clip's picture at this tick, or null if it has none (or not yet). */
@@ -25,7 +27,10 @@ export const fileTime = (clip: Clip, tick: number): number =>
 export const asPicture = (sample: VideoSample): Picture => ({
   width: sample.displayWidth,
   height: sample.displayHeight,
-  draw: (ctx, x, y, w, h) => sample.draw(ctx, x, y, w, h),
+  draw: (ctx, x, y, w, h, part) =>
+    part
+      ? sample.draw(ctx, part.x, part.y, part.w, part.h, x, y, w, h)
+      : sample.draw(ctx, x, y, w, h),
 });
 /** A sticker as it is at a file time, in seconds. */
 export const asStill = (still: Still, time: number): Picture => ({
@@ -102,6 +107,61 @@ export function isOn(spot: Spot, x: number, y: number): boolean {
   );
 }
 
+/**
+ * Every size a video can be made in has whole pixels where these are, so two
+ * areas beside each other never have a dark line between them.
+ */
+const GRID = 6;
+const snap = (n: number) => Math.round(n / GRID) * GRID;
+
+/** Where an area is, in the sizes of SIZE. */
+export function boxOf(area: Rect, shape: Doc['shape']): Rect {
+  const { w, h } = SIZE[shape];
+  const x = snap(area.x * w);
+  const y = snap(area.y * h);
+  return {
+    x,
+    y,
+    w: Math.max(GRID, snap((area.x + area.w) * w) - x),
+    h: Math.max(GRID, snap((area.y + area.h) * h) - y),
+  };
+}
+
+/** The part of a picture that fills a box: as much of `cut` as has the box's proportions, from its middle. */
+export function fill(
+  picture: Pick<Picture, 'width' | 'height'>,
+  cut: Rect,
+  box: Pick<Rect, 'w' | 'h'>,
+): Rect {
+  const w = Math.min(cut.w, 1) * picture.width;
+  const h = Math.min(cut.h, 1) * picture.height;
+  const scale = Math.max(box.w / w, box.h / h);
+  const part = { w: box.w / scale, h: box.h / scale };
+  return {
+    ...part,
+    x: Math.max(0, Math.min(cut.x * picture.width + (w - part.w) / 2, picture.width - part.w)),
+    y: Math.max(0, Math.min(cut.y * picture.height + (h - part.h) / 2, picture.height - part.h)),
+  };
+}
+
+function drawArea(ctx: Ctx, picture: Picture, area: Area, cut: Rect, shape: Doc['shape']): void {
+  const box = boxOf(area, shape);
+  const part = fill(picture, cut, box);
+  if (!area.round) {
+    picture.draw(ctx, box.x, box.y, box.w, box.h, part);
+    return;
+  }
+  ctx.save();
+  try {
+    ctx.beginPath();
+    ctx.ellipse(box.x + box.w / 2, box.y + box.h / 2, box.w / 2, box.h / 2, 0, 0, 2 * Math.PI);
+    ctx.clip();
+    picture.draw(ctx, box.x, box.y, box.w, box.h, part);
+  } finally {
+    ctx.restore();
+  }
+}
+
 /** False when something that should be seen wasn't ready. */
 export function drawFrame(ctx: Ctx, doc: Doc, tick: number, get: GetPicture): boolean {
   const box = SIZE[doc.shape];
@@ -117,6 +177,13 @@ export function drawFrame(ctx: Ctx, doc: Doc, tick: number, get: GetPicture): bo
     }
     if (!picture.width || !picture.height) continue;
     if (!canPlace(clip)) {
+      const layout = layoutOf(doc, clip);
+      if (layout?.areas.length) {
+        for (const area of layout.areas) {
+          drawArea(ctx, picture, area, layout.cuts[area.of], doc.shape);
+        }
+        continue;
+      }
       const { x, y, w, h } = fit(picture, box, 1, true);
       picture.draw(ctx, x, y, w, h);
       continue;

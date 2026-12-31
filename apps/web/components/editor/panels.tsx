@@ -1,19 +1,10 @@
 'use client';
 
 import type { CSSProperties, ReactNode } from 'react';
-import {
-  Crosshair,
-  EllipsisVertical,
-  FolderPlus,
-  Vibrate,
-  Plus,
-  ZoomIn,
-  type LucideIcon,
-} from 'lucide-react';
+import { Crosshair, FolderPlus, Vibrate, Plus, ZoomIn, type LucideIcon } from 'lucide-react';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
-import { setShape } from '../../lib/editor/ops';
 import { ExportPanel, QualityPanel } from './export-panel';
-import { SAMPLE_LAYOUTS, type SampleLayout } from './sample';
+import { LayoutContent, LayoutTop } from './layouts';
 import { ShelfContent, ShelfTop } from './shelf';
 import type { EditorTabId } from './tabs';
 import { useEditor } from './use-editor';
@@ -35,20 +26,6 @@ function SoonButton({
       {Icon && <Icon aria-hidden className="i" size={16} />}
       {children}
       <span className="sr">, coming soon</span>
-    </button>
-  );
-}
-
-function More({ name }: { name: string }) {
-  return (
-    <button
-      type="button"
-      className="n-btn n-btn-ghost n-btn-sm n-btn-icon ed-more"
-      disabled
-      title="More: coming soon"
-      aria-label={`More for ${name}, coming soon`}
-    >
-      <EllipsisVertical aria-hidden className="i" size={17} />
     </button>
   );
 }
@@ -83,6 +60,7 @@ export function PanelTop({ id }: { id: EditorTabId }) {
           <ImportVideo />
         </div>
       )}
+      {id === 'layout' && <LayoutTop />}
       {(id === 'elements' || id === 'audios') && <ShelfTop tab={id} />}
       {id === 'vfx' && (
         <div className="ed-row">
@@ -141,95 +119,6 @@ function Choices({ label, options, on }: { label: string; options: string[]; on:
         ))}
       </div>
     </fieldset>
-  );
-}
-
-function LayoutPicture({ layout }: { layout: SampleLayout }) {
-  return (
-    <span className="ed-lay" data-wide={layout.wide ? '' : undefined}>
-      {layout.areas.map((area, i) => (
-        <span
-          key={i}
-          data-of={area.of}
-          data-round={area.round ? '' : undefined}
-          style={{
-            left: `${area.x}%`,
-            top: `${area.y}%`,
-            width: `${area.w}%`,
-            height: `${area.h}%`,
-          }}
-        />
-      ))}
-    </span>
-  );
-}
-
-/** The one part of Layout that works already: which way up the video is. */
-function Shape() {
-  const { session, state } = useEditor();
-  const doc = state.history.now;
-  return (
-    <fieldset className="ed-choices ed-live">
-      <legend>Video shape</legend>
-      <div>
-        {(['tall', 'wide'] as const).map((shape) => (
-          <button
-            key={shape}
-            type="button"
-            className="n-pick"
-            aria-pressed={doc.shape === shape}
-            onClick={() => session.apply(setShape(doc, shape))}
-          >
-            {shape === 'tall' ? 'Vertical 9:16' : 'Horizontal 16:9'}
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
-function Layouts() {
-  const grid = (wide: boolean) => (
-    <ul className="ed-grid" data-wide={wide ? '' : undefined}>
-      {SAMPLE_LAYOUTS.filter((layout) => Boolean(layout.wide) === wide).map((layout) => (
-        <li key={layout.name}>
-          <LayoutPicture layout={layout} />
-          <span>{layout.name}</span>
-        </li>
-      ))}
-    </ul>
-  );
-  return (
-    <>
-      <Shape />
-      <Soon />
-      <p className="ed-key">
-        <span data-of="cam" /> Facecam <span data-of="game" /> Gameplay
-      </p>
-      <Section title="Vertical">{grid(false)}</Section>
-      <Section title="Horizontal">{grid(true)}</Section>
-      <Section title="My layouts" hint="New projects start with the default one.">
-        <SoonButton icon={Plus}>Create a layout</SoonButton>
-        <div className="ed-mine">
-          <LayoutPicture layout={SAMPLE_LAYOUTS[2]!} />
-          <span className="ed-about">
-            <b>My usual clip</b>
-            <span className="ed-default">
-              <button
-                type="button"
-                role="switch"
-                aria-checked
-                aria-label="Use My usual clip as default, coming soon"
-                className="n-switch"
-                disabled
-              />
-              Use as default
-            </span>
-          </span>
-          <More name="My usual clip" />
-        </div>
-      </Section>
-    </>
   );
 }
 
@@ -324,7 +213,7 @@ export function PanelContent({ id }: { id: EditorTabId }) {
     case 'videos':
       return <Videos />;
     case 'layout':
-      return <Layouts />;
+      return <LayoutContent />;
     case 'elements':
     case 'audios':
       return <ShelfContent tab={id} />;

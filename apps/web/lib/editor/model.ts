@@ -57,6 +57,37 @@ const placeSchema = z
   .strict();
 export type Place = z.infer<typeof placeSchema>;
 
+/** A box, in shares of the picture it is on. */
+const share = z.number().min(0).max(1);
+const side = z.number().min(0.01).max(1);
+const rectSchema = z.object({ x: share, y: share, w: side, h: side }).strict();
+export type Rect = z.infer<typeof rectSchema>;
+/** What a recording has in its picture. */
+export const PARTS = ['game', 'cam', 'other'] as const;
+export type Part = (typeof PARTS)[number];
+/** A place on the finished picture, and what shows there. */
+const areaSchema = rectSchema.extend({ of: z.enum(PARTS), round: z.boolean().optional() }).strict();
+export type Area = z.infer<typeof areaSchema>;
+export const AREAS_MAX = 8;
+/** Where each part is in the recording. */
+export const cutsSchema = z
+  .object({ game: rectSchema, cam: rectSchema, other: rectSchema })
+  .strict();
+/** See layouts.ts. Without areas, the whole recording shows. */
+export const layoutSchema = z
+  .object({
+    /** From the back to the front. */
+    areas: z.array(areaSchema).max(AREAS_MAX),
+    cuts: cutsSchema,
+  })
+  .strict();
+export type Layout = z.infer<typeof layoutSchema>;
+export type Cuts = Layout['cuts'];
+/** One for each shape, so trying the other shape loses nothing. */
+const layoutsSchema = z
+  .object({ tall: layoutSchema.optional(), wide: layoutSchema.optional() })
+  .strict();
+
 const clipSchema = z
   .object({
     id: idSchema,
@@ -71,6 +102,8 @@ const clipSchema = z
     muted: z.boolean(),
     /** Left out until it is moved: then it is in the middle. Only for what sits on the videos. */
     place: placeSchema.optional(),
+    /** For a piece of video that has a layout of its own. */
+    layouts: layoutsSchema.optional(),
   })
   .strict();
 
@@ -92,6 +125,8 @@ export const docSchema = z
     shape: z.enum(['tall', 'wide']),
     /** Left out until something else than the usual is chosen. */
     quality: qualitySchema.optional(),
+    /** Where the videos show. Left out until one is chosen: the whole picture. */
+    layouts: layoutsSchema.optional(),
     clips: z.array(clipSchema).max(MAX_CLIPS),
     levels: z
       .object({ video: levelSchema, alert: levelSchema, audio: levelSchema, sound: levelSchema })
@@ -169,10 +204,25 @@ export interface Asset {
 }
 
 /** The tabs that keep things in collections. */
-export const SHELVES = ['elements', 'audios'] as const;
+export const SHELVES = ['elements', 'audios', 'layout'] as const;
 export type Shelf = (typeof SHELVES)[number];
-/** What kind of file each of them holds. */
-export const SHELF_KIND: Record<Shelf, Kind> = { elements: 'image', audios: 'audio' };
+/** What kind of file they hold. The Layout tab holds no files, but saved layouts. */
+export const SHELF_KIND = { elements: 'image', audios: 'audio' } as const satisfies Partial<
+  Record<Shelf, Kind>
+>;
+export type FileShelf = keyof typeof SHELF_KIND;
+
+/** A layout somebody made, to use again. */
+export interface SavedLayout {
+  id: string;
+  name: string;
+  shape: Doc['shape'];
+  layout: Layout;
+  /** New projects start with it. At most one is. */
+  main: boolean;
+}
+export const LAYOUT_NAME_MAX = 40;
+export const LAYOUTS_MAX = 200;
 
 /** Things from one tab that belong together. They stay in the tab too. */
 export interface Collection {
@@ -267,6 +317,8 @@ export interface Library {
   assets: Asset[];
   /** Oldest first. */
   collections: Collection[];
+  /** Oldest first. */
+  layouts: SavedLayout[];
   /** Past streams that projects have pieces of. */
   edited: string[];
   /** Parts of past streams that are still coming in, or didn't. */
@@ -296,14 +348,27 @@ export function sameDoc(a: unknown, b: unknown): boolean {
 
 /** A short mark of a project's name and content: the same for the same, however it was written down. */
 export function markOf(name: string, doc: Doc): string {
+  const box = ({ x, y, w, h }: Rect) => [x, y, w, h];
+  const layouts = (of: Doc['layouts']) =>
+    (['tall', 'wide'] as const).map((shape) => {
+      const layout = of?.[shape];
+      return layout
+        ? [
+            layout.areas.map((area) => [area.of, area.round ?? null, ...box(area)]),
+            PARTS.map((part) => box(layout.cuts[part])),
+          ]
+        : 0;
+    });
   const text = JSON.stringify([
     name,
     doc.shape,
+    ...(doc.layouts ? [layouts(doc.layouts)] : []),
     doc.quality && [doc.quality.side, doc.quality.fps],
     HEARD.map((line) => [doc.levels[line].volume, doc.levels[line].muted]),
     doc.clips.map((c) => [
       ...[c.id, c.line, c.asset, c.start, c.len, c.in, c.volume, c.muted],
       ...(c.place ? [c.place.x, c.place.y, c.place.w, c.place.turn] : []),
+      ...(c.layouts ? [layouts(c.layouts)] : []),
     ]),
   ]);
   let a = 0xdeadbeef;

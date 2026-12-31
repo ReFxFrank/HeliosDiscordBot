@@ -7,6 +7,7 @@ import { cellsFor, cutPiece, MediaError, probe } from './media';
 import {
   ASSET_NAME_MAX,
   blankDoc,
+  cutsSchema,
   docEnd,
   gainOf,
   isComplete,
@@ -23,18 +24,24 @@ import {
   type Asset,
   type Clip,
   type Collection,
+  type Cuts,
   type Doc,
   type Kind,
+  type Layout,
   type Line,
   type PartImport,
+  type Part,
   type Place,
   type Project,
   type ProjectRow,
+  type Rect,
+  type SavedLayout,
   type Stored,
   type Vod,
 } from './model';
 import { TOO_LOUD } from './mix';
 import { canPlace, placeOf, spotOf } from './draw';
+import { cutsIn, moveAreas, setCut, setLayout, USUAL_CUTS } from './layouts';
 import * as ops from './ops';
 import { Player, type PlayerState } from './player';
 import { Sources } from './sources';
@@ -61,6 +68,14 @@ export interface State extends PlayerState {
   assets: ReadonlyMap<string, Asset>;
   /** Oldest first. */
   collections: readonly Collection[];
+  /** Oldest first. */
+  layouts: readonly SavedLayout[];
+  /** The layout that is being made or changed. Nothing is saved, or changed in the project, before Done. */
+  making: Making | null;
+  /** Whether that is what the preview shows: only while its tab is open. */
+  makingShown: boolean;
+  /** A click on a layout is only for the selected piece of video. */
+  onePiece: boolean;
   /** The sound from the library that is being listened to. */
   hearing: string | null;
   used: number;
@@ -85,6 +100,28 @@ export interface State extends PlayerState {
   edited: ReadonlySet<string>;
   streams: StreamsState;
 }
+
+/** How a layout looks while it is being made: one step to undo each. */
+interface Look {
+  shape: Doc['shape'];
+  layout: Layout;
+}
+export interface Making extends Look {
+  id: string;
+  name: string;
+  isNew: boolean;
+  /** What gets it after Done: all videos, one piece, or nothing in this project. */
+  use: 'all' | 'none' | { piece: string };
+  /** Which of its areas is selected. */
+  at: number | null;
+  /** Where the parts of the recording were at the start. */
+  cuts: Cuts;
+  past: readonly Look[];
+  next: readonly Look[];
+  key: string | null;
+}
+const sameLook = (a: Look | undefined, b: Look) =>
+  JSON.stringify([a?.shape, a?.layout]) === JSON.stringify([b.shape, b.layout]);
 
 const NAME = 'Untitled video';
 const SAVE_AFTER = 800;
@@ -228,6 +265,10 @@ export class Session {
       projects: [],
       assets: new Map(),
       collections: [],
+      layouts: [],
+      making: null,
+      makingShown: false,
+      onePiece: false,
       hearing: null,
       used: 0,
       limit: 0,
@@ -275,6 +316,22 @@ export class Session {
   get doc(): Doc {
     return this.state.history.now;
   }
+  /** What the preview shows: the project, or with the layout that is being made. */
+  get shown(): Doc {
+    const { making, makingShown } = this.state;
+    const { doc } = this;
+    if (!making || !makingShown) return doc;
+    if (this.tried?.doc !== doc || this.tried.making !== making) {
+      const { shape, layout, use } = making;
+      const piece = typeof use === 'object' && this.has(use.piece) ? use.piece : null;
+      this.tried = { doc, making, shown: setLayout(doc, shape, layout, piece) };
+    }
+    return this.tried.shown;
+  }
+  private has(id: string): boolean {
+    return this.doc.clips.some((clip) => clip.id === id);
+  }
+  private tried: { doc: Doc; making: Making; shown: Doc } | null = null;
   get tick(): number {
     return this.at;
   }
@@ -290,7 +347,7 @@ export class Session {
     const player = new Player(
       canvas,
       this.sources,
-      this.doc,
+      this.shown,
       (tick) => {
         this.at = tick;
         for (const ticker of this.tickers) ticker(tick);
@@ -302,6 +359,7 @@ export class Session {
     );
     this.player = player;
     player.setVolume(this.volume);
+    if (this.mirrored) player.mirror(this.mirrored);
     player.seek(this.at);
     return () => {
       if (this.player === player) this.player = null;
@@ -320,7 +378,7 @@ export class Session {
     this.set({ phase: 'loading', problem: null });
     try {
       await Promise.race([Session.leaving, new Promise((resolve) => setTimeout(resolve, 3000))]);
-      const { projects, assets, collections, used, limit, edited, imports } =
+      const { projects, assets, collections, layouts, used, limit, edited, imports } =
         await this.api.library();
       if (this.ended.signal.aborted) return;
       globalThis.addEventListener?.('pagehide', this.keepSpot, { signal: this.ended.signal });
@@ -328,10 +386,12 @@ export class Session {
       // What only this computer has is in the list too, so it can always be opened.
       const kept = this.drafts().filter((draft) => !projects.some((row) => row.id === draft.id));
       const all = [...kept.map(({ id, name, at }) => rowOf(id, name, at)), ...projects];
-      this.set({ projects: all, collections, used, limit, edited: new Set(edited) });
+      this.set({ projects: all, collections, layouts, used, limit, edited: new Set(edited) });
       const last = this.last();
       const wanted = all.find((row) => row.id === last) ?? all[0];
       if (wanted) await this.load(wanted.id);
+      else if (layouts.some((each) => each.main))
+        this.take({ id: this.state.id, name: NAME, rev: 0 }, this.newDoc(), false);
       this.set({ phase: 'ready' });
       this.streams.start(imports);
       void this.findFiles();
@@ -383,7 +443,12 @@ export class Session {
     this.rev = project.rev;
     this.sent = [];
     // What it says is about the project that was open.
-    if (project.id !== this.state.id) this.exporter.clear();
+    if (project.id !== this.state.id) {
+      this.exporter.clear();
+      // A layout that is being made can still be saved, but it wasn't made for this one.
+      const { making } = this.state;
+      this.set({ onePiece: false, making: making && { ...making, use: 'none' } });
+    }
     this.set({
       id: project.id,
       name: project.name,
@@ -396,7 +461,7 @@ export class Session {
     this.dirty = dirty;
     this.last(project.id);
     if (dirty) this.keep();
-    this.player?.setDoc(doc);
+    this.player?.setDoc(this.shown);
     this.seek(this.spot(project.id));
     if (dirty) this.saveSoon();
     this.piecesSoon();
@@ -417,7 +482,14 @@ export class Session {
 
   async fresh(): Promise<void> {
     if (!(await this.saved())) return;
-    this.take({ id: newId(), name: NAME, rev: 0 }, blankDoc(), false);
+    this.take({ id: newId(), name: NAME, rev: 0 }, this.newDoc(), false);
+  }
+  /** An empty project, in the default layout when there is one. */
+  private newDoc(): Doc {
+    const main = this.state.layouts.find((each) => each.main);
+    if (!main) return blankDoc();
+    const { areas, cuts } = main.layout;
+    return setLayout(blankDoc(), main.shape, { areas, cuts: this.kept() ?? cuts });
   }
 
   async deleteProject(id: string): Promise<void> {
@@ -451,7 +523,7 @@ export class Session {
     this.set({ projects });
     void this.refreshRoom();
     if (id === this.state.id) {
-      this.take({ id: newId(), name: NAME, rev: 0 }, blankDoc(), false);
+      this.take({ id: newId(), name: NAME, rev: 0 }, this.newDoc(), false);
       if (projects[0]) await this.open(projects[0].id);
     }
     this.spot(id, 0);
@@ -567,7 +639,9 @@ export class Session {
   /** False when there is nothing to show yet. */
   private async takePicture(): Promise<boolean> {
     const { id } = this.state;
-    const picture = this.rev > 0 ? await this.player?.picture() : null;
+    // Not of a layout that is only being tried.
+    const own = this.rev > 0 && this.shown === this.doc;
+    const picture = own ? await this.player?.picture() : null;
     if (!picture) return false;
     if (id === this.state.id) this.pictured = Date.now();
     const row = await this.api.setPicture(id, picture);
@@ -819,11 +893,23 @@ export class Session {
     const history = settle(this.state.history);
     if (history !== this.state.history) this.set({ history });
   }
+  /** What Undo and Redo are for right now: the layout that is being made, or the project. */
+  get steps(): { past: readonly unknown[]; next: readonly unknown[] } {
+    const { making, makingShown, history } = this.state;
+    return making && makingShown ? making : history;
+  }
   undo(): void {
-    this.toHistory(undo(this.state.history));
+    if (!this.stepMaking(-1)) this.step(undo(this.state.history));
   }
   redo(): void {
-    this.toHistory(redo(this.state.history));
+    if (!this.stepMaking(1)) this.step(redo(this.state.history));
+  }
+  private step(history: History): void {
+    const before = cutsIn(this.doc, null);
+    this.toHistory(history);
+    // What is remembered for the next project goes along.
+    const cuts = cutsIn(this.doc, null);
+    if (cuts && before && JSON.stringify(cuts) !== JSON.stringify(before)) this.keepCuts(cuts);
   }
 
   private toHistory(history: History): void {
@@ -831,7 +917,7 @@ export class Session {
     const { selected } = this.state;
     const there = history.now.clips.some((clip) => clip.id === selected);
     this.set({ history, selected: there ? selected : null });
-    this.player?.setDoc(history.now);
+    this.player?.setDoc(this.shown);
     if (this.at > docEnd(history.now)) this.seek(docEnd(history.now));
     this.changed();
     this.piecesSoon();
@@ -1072,6 +1158,217 @@ export class Session {
       best = Math.max(best, fps);
     }
     return best;
+  }
+
+  // ── Layouts ───────────────────────────────────────────────────────────────
+
+  /** Shows the whole recording at the playhead on a small canvas, to point out parts of it. */
+  mirror(canvas: HTMLCanvasElement): () => void {
+    this.mirrored = canvas;
+    const stop = this.player?.mirror(canvas);
+    return () => {
+      if (this.mirrored === canvas) this.mirrored = null;
+      stop?.();
+    };
+  }
+  private mirrored: HTMLCanvasElement | null = null;
+
+  /** Where the facecam is in the recordings: mostly the same place, so it is kept on this computer. */
+  private get cutsKey(): string {
+    return `video-editor:${this.place}:cuts`;
+  }
+  private keepCuts(cuts: Cuts): void {
+    try {
+      localStorage.setItem(this.cutsKey, JSON.stringify(cuts));
+    } catch {
+      // Storage is off: it has to be pointed out in every project.
+    }
+  }
+  private kept(): Cuts | null {
+    try {
+      const kept = cutsSchema.safeParse(JSON.parse(localStorage.getItem(this.cutsKey) ?? 'null'));
+      return kept.success ? kept.data : null;
+    } catch {
+      return null;
+    }
+  }
+  /** Where each part is: as in the project, else as it was the last time, else as saved with a layout. */
+  cutsFor(clip: Clip | null, saved: Cuts = USUAL_CUTS): Cuts {
+    return cutsIn(this.doc, clip) ?? this.kept() ?? saved;
+  }
+
+  onlyOne(onePiece: boolean): void {
+    this.set({ onePiece });
+  }
+  /**
+   * Puts all videos in a layout, or only the piece with this id. A layout says
+   * where things go; where the facecam is in the recording stays as it was.
+   */
+  useLayout(
+    shape: Doc['shape'],
+    layout: Pick<Layout, 'areas'> & { cuts?: Cuts },
+    id?: string,
+  ): void {
+    const clip = this.doc.clips.find((each) => each.id === id) ?? null;
+    if (id !== undefined && !clip) return;
+    const cuts = this.cutsFor(clip, layout.cuts);
+    this.apply(setLayout(this.doc, shape, { areas: [...layout.areas], cuts }, id ?? null));
+  }
+  /** Points out where a part is in the recording. The same `key` is one step to undo. */
+  pointOut(id: string | null, part: Part, rect: Rect, key: string): void {
+    const clip = () => this.doc.clips.find((each) => each.id === id) ?? null;
+    const next = setCut(this.doc, clip(), part, rect);
+    const { history } = this.state;
+    const step = `cut:${part}:${key}`;
+    // Dragged back, or called off: as if nothing happened.
+    const before = history.key === step ? history.past.at(-1) : undefined;
+    this.apply(before && sameDoc(before, next) ? before : next, step);
+    this.keepCuts(this.cutsFor(clip()));
+  }
+
+  /** Begins to make a layout, or to change a saved one. */
+  make(
+    from: Pick<Making, 'id' | 'name' | 'shape' | 'isNew' | 'use'> & {
+      areas: Layout['areas'];
+      cuts?: Cuts;
+    },
+  ): void {
+    const { areas, use, ...rest } = from;
+    const piece = typeof use === 'object' ? use.piece : null;
+    const clip = this.doc.clips.find((each) => each.id === piece) ?? null;
+    const cuts = this.cutsFor(clip, from.cuts);
+    this.select(null);
+    const layout = { areas: [...areas], cuts };
+    this.setMaking({
+      making: { ...rest, use, layout, cuts, at: null, past: [], next: [], key: null },
+    });
+  }
+  stopMaking(): void {
+    this.setMaking({ making: null });
+  }
+  /** The same `key` is one step to undo. */
+  changeMaking(
+    patch: Partial<Pick<Making, 'name' | 'shape' | 'layout' | 'at'>>,
+    key: string | null = null,
+  ): void {
+    const { making } = this.state;
+    if (!making) return;
+    let to: Making = { ...making, ...patch };
+    if (!sameLook(making, to)) {
+      const { shape, layout, past } = making;
+      const going = key !== null && key === making.key;
+      if (!going) to = { ...to, past: [...past, { shape, layout }], next: [], key };
+      // Dragged back, or called off: as if nothing happened.
+      else if (sameLook(past.at(-1), to)) to = { ...to, past: past.slice(0, -1), key: null };
+    }
+    this.setMaking({ making: to });
+  }
+  /** The next change is a step of its own. */
+  settleMaking(): void {
+    const { making } = this.state;
+    if (making?.key) this.set({ making: { ...making, key: null } });
+  }
+  private stepMaking(way: -1 | 1): boolean {
+    const { making, makingShown } = this.state;
+    if (!making || !makingShown) return false;
+    const { shape, layout, past, next } = making;
+    const look = way < 0 ? past.at(-1) : next[0];
+    if (!look) return true;
+    const now = { shape, layout };
+    this.setMaking({
+      making: {
+        ...making,
+        ...look,
+        ...(way < 0
+          ? { past: past.slice(0, -1), next: [now, ...next] }
+          : { past: [...past, now], next: next.slice(1) }),
+        at: null,
+        key: null,
+      },
+    });
+    return true;
+  }
+  showMaking(makingShown: boolean): void {
+    this.setMaking({ makingShown });
+  }
+  private setMaking(patch: Partial<Pick<State, 'making' | 'makingShown'>>): void {
+    this.set(patch);
+    this.player?.setDoc(this.shown);
+  }
+
+  /** Done: saves the layout, uses it, and puts a new one in this collection. */
+  async saveMaking(collection: string | null): Promise<void> {
+    const { making } = this.state;
+    if (!making) return;
+    const { id, isNew, shape, layout } = making;
+    const was = this.state.layouts.find((each) => each.id === id);
+    if (!(await this.saveLayout({ id, name: making.name.trim(), shape, layout }))) return;
+    // Another project may have been opened meanwhile.
+    const use = this.state.making?.id === id ? this.state.making.use : 'none';
+    this.stopMaking();
+    const pointed = JSON.stringify(layout.cuts) !== JSON.stringify(making.cuts);
+    if (pointed) this.keepCuts(layout.cuts);
+    if (isNew) {
+      const piece = typeof use === 'object' ? use.piece : null;
+      if (use === 'none' || (piece !== null && !this.has(piece))) {
+        this.say('Your layout is saved under My layouts.');
+      } else {
+        this.apply(setLayout(this.doc, shape, layout, piece));
+        this.select(piece);
+      }
+      const into = this.state.collections.find((each) => each.id === collection);
+      if (into) await this.saveCollection({ ...into, items: [...into.items, id] });
+    } else if (was && use !== 'none') {
+      if (was.shape !== shape) return;
+      const cuts = pointed ? layout.cuts : null;
+      this.apply(moveAreas(this.doc, shape, was.layout.areas, layout.areas, cuts));
+    }
+  }
+  /** Makes a layout, or changes the one with this id. False when that didn't work. */
+  async saveLayout(layout: Omit<SavedLayout, 'main'>): Promise<boolean> {
+    try {
+      this.putLayout(await this.api.saveLayout(layout));
+      return true;
+    } catch (err) {
+      this.sorry(err);
+      return false;
+    }
+  }
+  /** Whether new projects start with it. Only one can be the default. */
+  async setMainLayout(id: string, main: boolean): Promise<void> {
+    try {
+      const now = await this.api.setMainLayout(id, main);
+      const others = this.state.layouts.map((each) => (main ? { ...each, main: false } : each));
+      this.set({ layouts: others });
+      this.putLayout(now);
+    } catch (err) {
+      this.lostLayout(id, err);
+    }
+  }
+  /** Projects that use it keep it. */
+  async deleteLayout(id: string): Promise<void> {
+    try {
+      await this.api.deleteLayout(id);
+      this.dropLayout(id);
+    } catch (err) {
+      this.lostLayout(id, err);
+    }
+  }
+  private putLayout(layout: SavedLayout): void {
+    const { layouts } = this.state;
+    this.set({
+      layouts: layouts.some((each) => each.id === layout.id)
+        ? layouts.map((each) => (each.id === layout.id ? layout : each))
+        : [...layouts, layout],
+    });
+  }
+  private dropLayout(id: string): void {
+    this.set({ layouts: this.state.layouts.filter((each) => each.id !== id) });
+  }
+  private lostLayout(id: string, err: unknown): void {
+    // Deleted in another tab.
+    if (err instanceof ApiError && err.status === 404) this.dropLayout(id);
+    this.sorry(err);
   }
 
   // ── Collections ───────────────────────────────────────────────────────────
