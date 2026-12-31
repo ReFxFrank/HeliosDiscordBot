@@ -868,3 +868,84 @@ describe('layouts', () => {
     expect(session.doc.clips[0]?.layouts?.wide?.cuts.cam).toEqual(cam);
   });
 });
+
+describe('effects', () => {
+  const ready = async () => {
+    const api = memoryApi();
+    const session = await open(api);
+    await session.import([file()], atEnd);
+    return { api, session };
+  };
+
+  it('go on the videos at the playhead, are selected, and are saved', async () => {
+    const { api, session } = await ready();
+    session.seek(300);
+    session.addEffect('shake');
+    const [, added] = session.doc.clips;
+    expect(added).toMatchObject({ line: 'effect', asset: '', start: 300, len: 60 });
+    expect(session.selected).toBe(added);
+    // Never past the end of the video.
+    session.seek(1190);
+    session.addEffect('in');
+    expect(session.doc.clips[2]).toMatchObject({ start: 1190, len: 10 });
+    session.seek(1200);
+    session.addEffect('in');
+    expect(session.doc.clips[3]).toMatchObject({ start: 1020, len: 180 });
+    await later();
+    const { projects } = await api.library();
+    expect((await api.openProject(projects[0]!.id)).doc).toEqual(session.doc);
+  });
+
+  it('need a video, and don’t count as something to export', async () => {
+    const session = await open(memoryApi());
+    session.addEffect('in');
+    expect(session.doc.clips).toHaveLength(0);
+  });
+
+  it('are copied, cut and deleted like everything else, and never count as a missing file', async () => {
+    const { session } = await ready();
+    session.addEffect('in');
+    session.copy();
+    session.seek(400);
+    session.paste();
+    expect(session.doc.clips.filter((c) => c.effect).map((c) => c.start)).toEqual([0, 400]);
+    session.seek(460);
+    session.cut();
+    expect(session.doc.clips.filter((c) => c.effect)).toHaveLength(3);
+    expect(session.lacking).toEqual([]);
+    session.remove();
+    expect(session.doc.clips.filter((c) => c.effect)).toHaveLength(2);
+    expect(session.state.notice).toBeNull();
+  });
+
+  it('are aimed until something else happens', async () => {
+    const { session } = await ready();
+    session.addEffect('to');
+    const { id } = session.selected!;
+    expect(session.state.aiming).toBe(id);
+    session.changeEffect([id], { to: { x: 0.2, y: 0.8 } }, 'drag');
+    expect(session.state.aiming).toBe(id);
+    session.select(null);
+    expect(session.state.aiming).toBeNull();
+    session.aim(id);
+    expect(session.state.selected).toBe(id);
+    // Taken back until it isn't there any more.
+    session.undo();
+    session.undo();
+    expect(session.state.aiming).toBeNull();
+    expect(session.doc.clips).toHaveLength(1);
+  });
+
+  it('of a sticker change in one step while a slider is dragged', async () => {
+    const { session } = await ready();
+    probe.mockResolvedValue({ kind: 'image', meta: { ...meta, duration: 0, sound: false } });
+    await session.import([file('frog.png')], atEnd);
+    const { id } = session.selected!;
+    const steps = session.steps.past.length;
+    for (const by of [0.1, 0.2, 0.3]) session.changeFx([id], { shake: by }, 'shake');
+    expect(session.selected!.fx).toEqual({ shake: 0.3 });
+    expect(session.steps.past).toHaveLength(steps + 1);
+    session.undo();
+    expect(session.selected).not.toHaveProperty('fx');
+  });
+});

@@ -677,6 +677,45 @@
     opacity: 1;
     cursor: pointer;
   }
+  /* What can be added to the video: the whole row is the button. */
+  .ed-effects {
+    display: grid;
+    gap: 8px;
+  }
+  .ed-effects > li > button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ed-effects > li > button:enabled:hover {
+    border-color: var(--accent);
+  }
+  .ed-effects > li > button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .ed-effects > li > button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .ed-fx {
+    display: grid;
+    gap: 14px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .ed-fx > div:first-child {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
   .ed-swatch {
     width: 16px;
     height: 16px;
@@ -862,6 +901,40 @@
   .ed-corner:focus-visible,
   .ed-knob:focus-visible {
     outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* Where a zoom goes: a click anywhere puts the target there. */
+  .ed-aim {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    border-radius: inherit;
+    cursor: crosshair;
+    touch-action: none;
+  }
+  .ed-aim-box {
+    position: absolute;
+    border: 2px dashed #fff;
+    border-radius: 6px;
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+  }
+  .ed-aim-spot {
+    position: absolute;
+    translate: -50% -50%;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 2px solid #0c0d0f;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #0c0d0f;
+    cursor: inherit;
+    touch-action: none;
+  }
+  .ed-aim-spot:focus-visible {
+    outline: 2px solid #fff;
     outline-offset: 2px;
   }
   .ed-guide {

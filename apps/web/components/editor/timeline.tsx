@@ -16,6 +16,7 @@ import {
   Clapperboard,
   Drum,
   Plus,
+  Sparkles,
   Sticker,
   Volume2,
   VolumeX,
@@ -29,6 +30,7 @@ import {
   docEnd,
   endOf,
   isHeard,
+  lastEnd,
   lineClips,
   newId,
   TAKES,
@@ -48,6 +50,7 @@ import {
 } from '../../lib/editor/ops';
 import { volumeOf } from './control-row';
 import { follow } from './drag';
+import { EFFECT_ICONS, effectName } from './effects';
 import { Pop } from './parts';
 import { useEditor } from './use-editor';
 
@@ -55,14 +58,14 @@ interface Lane {
   kind: string;
   label: string;
   icon: LucideIcon;
-  /** Not there yet for captions and effects. */
+  /** Not there yet for captions. */
   line?: Line;
   /** Shows the videos' own sound: the same clips again. */
   sound?: boolean;
 }
 const LANES: readonly Lane[] = [
   { kind: 'captions', label: 'Captions', icon: Captions },
-  { kind: 'effects', label: 'Effects', icon: WandSparkles },
+  { kind: 'effects', label: 'Effects', icon: WandSparkles, line: 'effect' },
   { kind: 'elements', label: 'Elements', icon: Sticker, line: 'element' },
   { kind: 'alerts', label: 'Alerts', icon: Bell, line: 'alert' },
   { kind: 'video', label: 'Video', icon: Clapperboard, line: 'video' },
@@ -99,7 +102,7 @@ const isMore = (event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }
   event.shiftKey || event.ctrlKey || event.metaKey;
 
 /** One line for each kind of thing, under a ruler. The lines with sound have a volume of their own. */
-export function Timeline() {
+export function Timeline({ onEffect }: { onEffect: () => void }) {
   const { session, state } = useEditor();
   const doc = state.history.now;
   const box = useRef<HTMLElement>(null);
@@ -116,7 +119,7 @@ export function Timeline() {
   const most = useRef(new Map<string, number>());
   const [over, setOver] = useState<{ line: Line | null; at: number } | null>(null);
 
-  const span = held ?? spanFor(docEnd(doc));
+  const span = held ?? spanFor(lastEnd(doc));
   const fit = room / span;
   const px = fit * Math.max(1, CLOSEST / TICKS / fit) ** (zoom / 100);
   const width = span * px;
@@ -263,7 +266,7 @@ export function Timeline() {
     event.stopPropagation();
     setOver(null);
     // Dropping the very first thing: it starts at the beginning, not somewhere in the empty space.
-    const first = session.doc.clips.length === 0;
+    const first = docEnd(session.doc) === 0;
     const where = { line: lineAt(event.clientY), at: first ? 0 : tickAt(event.clientX) };
     if (isAsset(event)) session.add(event.dataTransfer.getData(ASSET_DRAG), where);
     else void dropped(event.dataTransfer).then((files) => session.import(files, where));
@@ -360,7 +363,7 @@ export function Timeline() {
         // The videos' sound has its volume on its own line, not on the pictures' one.
         const heard = line && isHeard(line) && (line !== 'video' || lane.sound) ? line : null;
         const level = heard && doc.levels[heard];
-        const takes = over?.line === line && line !== undefined;
+        const takes = over?.line === line && line !== undefined && TAKES[line].length > 0;
         return (
           <div
             className="ed-line"
@@ -428,7 +431,12 @@ export function Timeline() {
                 {lineClips(doc, line).map((clip) => {
                   const asset = state.assets.get(clip.asset);
                   if (lane.sound && asset && !asset.meta.sound) return null;
-                  const name = asset?.name ?? 'Deleted file';
+                  const name = effectName(clip) || (asset?.name ?? 'Deleted file');
+                  const Mark = clip.effect
+                    ? EFFECT_ICONS[clip.effect.kind]
+                    : clip.fx && !lane.sound
+                      ? Sparkles
+                      : null;
                   const quiet = clip.muted || Boolean(level?.muted);
                   const shows = line !== 'video' || lane.sound;
                   const changed = shows && isHeard(line) && clip.volume !== 1 && !clip.muted;
@@ -464,11 +472,15 @@ export function Timeline() {
                           // With the keyboard; the mouse did it when it was pressed.
                           if (isMore(event)) {
                             if (!event.detail) session.selectMore(clip.id);
-                          } else if (!dragged.current || !event.detail) session.select(clip.id);
+                          } else if (!dragged.current || !event.detail) {
+                            session.select(clip.id);
+                            if (clip.effect) onEffect();
+                          }
                         }}
                       >
                         <span>
                           {shows && clip.muted && <VolumeX aria-hidden className="i" size={13} />}
+                          {Mark && <Mark aria-hidden className="i" size={13} />}
                           <span className="cut">{name}</span>
                           {changed && <small>{Math.round(clip.volume * 100)}%</small>}
                         </span>

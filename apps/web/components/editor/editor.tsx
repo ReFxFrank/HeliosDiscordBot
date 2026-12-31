@@ -362,8 +362,9 @@ function Screen({ start }: { start: EditorTabId | null }) {
 
       <div className="ed-work">
         <Stage />
-        <ControlRow />
-        <Timeline />
+        <ControlRow onEffects={() => setOpen('vfx')} />
+        {/* An effect's settings are in its tab. The full view keeps its room. */}
+        <Timeline onEffect={() => open !== 'editor' && setOpen('vfx')} />
         <Notices />
       </div>
 

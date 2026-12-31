@@ -1,8 +1,9 @@
 'use client';
 
 import type { CSSProperties, ReactNode } from 'react';
-import { Crosshair, FolderPlus, Vibrate, Plus, ZoomIn, type LucideIcon } from 'lucide-react';
+import { Plus, type LucideIcon } from 'lucide-react';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
+import { VfxContent } from './effects';
 import { ExportPanel, QualityPanel } from './export-panel';
 import { LayoutContent, LayoutTop } from './layouts';
 import { ShelfContent, ShelfTop } from './shelf';
@@ -48,7 +49,7 @@ function ImportVideo() {
   );
 }
 
-const EXAMPLES: readonly EditorTabId[] = ['vfx', 'captions'];
+const EXAMPLES: readonly EditorTabId[] = ['captions'];
 
 /** The part of a panel that stays put over the scrolling part. */
 export function PanelTop({ id }: { id: EditorTabId }) {
@@ -62,11 +63,6 @@ export function PanelTop({ id }: { id: EditorTabId }) {
       )}
       {id === 'layout' && <LayoutTop />}
       {(id === 'elements' || id === 'audios') && <ShelfTop tab={id} />}
-      {id === 'vfx' && (
-        <div className="ed-row">
-          <SoonButton icon={FolderPlus}>Create collection</SoonButton>
-        </div>
-      )}
     </>
   );
 }
@@ -119,39 +115,6 @@ function Choices({ label, options, on }: { label: string; options: string[]; on:
         ))}
       </div>
     </fieldset>
-  );
-}
-
-const EFFECTS: { name: string; about: string; icon: LucideIcon }[] = [
-  { name: 'Zoom in', about: 'Moves slowly closer to the middle.', icon: ZoomIn },
-  { name: 'Zoom to', about: 'Zooms to a spot you pick on the preview.', icon: Crosshair },
-  { name: 'Shake', about: 'Rattles the picture for a jump scare.', icon: Vibrate },
-];
-
-function Vfx() {
-  return (
-    <>
-      <Section title="Effects">
-        <ul className="ed-list ed-list-tight">
-          {EFFECTS.map(({ name, about, icon: Icon }) => (
-            <li key={name}>
-              <span className="n-icon">
-                <Icon aria-hidden className="i" size={18} />
-              </span>
-              <span className="ed-about">
-                <b>{name}</b>
-                <small>{about}</small>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Section>
-      <Section title="Selected effect: Zoom to">
-        <Slider label="Strength" value={40} shown="40%" />
-        <Slider label="Length" value={55} shown="3.5 s" />
-        <SoonButton icon={Crosshair}>Aim it again</SoonButton>
-      </Section>
-    </>
   );
 }
 
@@ -218,7 +181,7 @@ export function PanelContent({ id }: { id: EditorTabId }) {
     case 'audios':
       return <ShelfContent tab={id} />;
     case 'vfx':
-      return <Vfx />;
+      return <VfxContent />;
     case 'captions':
       return <CaptionsPanel />;
     case 'quality':

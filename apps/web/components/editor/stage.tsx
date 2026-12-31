@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { FolderSearch, LoaderCircle, Plus, TriangleAlert } from 'lucide-react';
 import { seenAt } from '../../lib/editor/draw';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
-import { clock } from '../../lib/editor/model';
+import { clock, docEnd } from '../../lib/editor/model';
 import { isClear, layoutOf } from '../../lib/editor/layouts';
+import { Aim } from './effects';
 import { findFile } from './files';
 import { Hands } from './hands';
 import { LayoutBoxes, MakingBoxes } from './layouts';
@@ -48,13 +49,15 @@ export function Stage() {
   const { session, state } = useEditor();
   const canvas = useRef<HTMLCanvasElement>(null);
   const { clips } = state.history.now;
+  /** Effects alone show nothing. */
+  const any = docEnd(state.history.now) > 0;
   const { shown } = session;
   const { shape } = shown;
   const making = state.making !== null && state.makingShown;
   // The Layout tab is open. Playing, nothing is in the way of the picture.
   const placing = state.makingShown && !making && !state.playing && state.phase === 'ready';
   /** Chosen before there is a video: it shows where everything will go. */
-  const areas = clips.length ? [] : (layoutOf(shown, null)?.areas ?? []);
+  const areas = any ? [] : (layoutOf(shown, null)?.areas ?? []);
 
   useEffect(() => (canvas.current ? session.attach(canvas.current) : undefined), [session]);
 
@@ -71,8 +74,9 @@ export function Stage() {
           aria-label={`Preview, ${shape === 'wide' ? 'horizontal 16:9' : 'vertical 9:16'}`}
         />
         {making && <MakingBoxes filled={!clips.some((clip) => clip.line === 'video')} />}
-        {clips.length > 0 && !making && <Hands>{placing && <LayoutBoxes />}</Hands>}
-        {clips.length === 0 && placing && <LayoutBoxes />}
+        {any && !making && state.aiming === null && <Hands>{placing && <LayoutBoxes />}</Hands>}
+        {any && !making && state.aiming !== null && <Aim key={state.aiming} />}
+        {!any && placing && <LayoutBoxes />}
         {!making && !placing && areas.length > 0 && (
           <div className="ed-plan" aria-hidden>
             {areas.map((area, i) => (
@@ -90,7 +94,7 @@ export function Stage() {
             ))}
           </div>
         )}
-        {state.phase === 'ready' && clips.length === 0 && !making && (
+        {state.phase === 'ready' && !any && !making && (
           <div className="ed-blank" data-over={areas.length ? '' : undefined}>
             <b>Drop a video here</b>
             <span>or choose one from this computer</span>
@@ -117,7 +121,7 @@ export function Stage() {
             </button>
           </div>
         )}
-        {state.missing && clips.length > 0 && <Missing />}
+        {state.missing && any && <Missing />}
         {(state.phase === 'loading' || state.waiting || state.importing > 0) && (
           <p className="ed-wait" role="status">
             <LoaderCircle aria-hidden className="i" size={18} />

@@ -202,6 +202,14 @@ export class Player {
     picture.draw(ctx, 0, 0, w, h);
   }
 
+  private plain = false;
+  /** Paused, leave out the effects on the videos: their parts are being put somewhere. */
+  setPlain(plain: boolean): void {
+    if (plain === this.plain) return;
+    this.plain = plain;
+    if (!this.state.playing) this.still();
+  }
+
   /** The project changed. While playing, the sound that wasn't heard yet is mixed again. */
   setDoc(doc: Doc): void {
     if (doc === this.doc) return;
@@ -558,7 +566,7 @@ export class Player {
       }),
     );
     if (this.ctx && !this.state.playing && !this.disposed) {
-      drawFrame(this.ctx, doc, tick, (clip) => pictures.get(clip.id) ?? null);
+      drawFrame(this.ctx, doc, tick, (clip) => pictures.get(clip.id) ?? null, this.plain);
       this.drawMirror(doc, tick, pictures);
       this.set({ missing });
     }

@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { RotateCw } from 'lucide-react';
 import { canPlace, isOn, placeOf, seenAt, spotOf, type Spot } from '../../lib/editor/draw';
+import { driftAt, drifted, undrifted } from '../../lib/editor/effects';
 import { docEnd, MIN_WIDTH, newId, SIZE, type Clip } from '../../lib/editor/model';
 import { setPlace } from '../../lib/editor/ops';
 import { follow } from './drag';
@@ -44,25 +45,31 @@ export function Hands({ children }: { children?: ReactNode }) {
   const box = SIZE[doc.shape];
   const layer = useRef<HTMLDivElement>(null);
   const grip = useRef<HTMLDivElement>(null);
-  /** Which of them show at the playhead. Text, so it only redraws when that changes. */
+  /** Which of them show at the playhead, and how far they have moved. Text, so it only redraws when that changes. */
   const [shown, setShown] = useState('');
   const [guides, setGuides] = useState({ x: false, y: false });
   /** Which side the turning handle is on. It stays there during a drag. */
   const [side, setSide] = useState<number | null>(null);
 
+  /** The tick whose picture is drawn. */
+  const drawn = (tick: number) => Math.min(tick, Math.max(0, docEnd(session.doc) - 1));
   const seen = (tick: number): Clip[] =>
-    seenAt(session.doc, Math.min(tick, Math.max(0, docEnd(session.doc) - 1))).filter(
+    seenAt(session.doc, drawn(tick)).filter(
       (clip) => canPlace(clip) && (state.assets.get(clip.asset)?.meta.width ?? 0) > 0,
     );
+  /** How far its effects have taken it by now. Not a shake: nobody could grab that. */
+  const drift = (clip: Clip) => driftAt(clip, drawn(session.tick), session.doc.shape);
   const seenNow = useRef(seen);
   seenNow.current = seen;
+  const driftNow = useRef(drift);
+  driftNow.current = drift;
   useEffect(
     () =>
       session.onTick((tick) =>
         setShown(
           seenNow
             .current(tick)
-            .map((clip) => clip.id)
+            .map((clip) => `${clip.id} ${Object.values(driftNow.current(clip)).join(' ')}`)
             .join(),
         ),
       ),
@@ -70,7 +77,9 @@ export function Hands({ children }: { children?: ReactNode }) {
   );
 
   const spot = (clip: Clip): Spot =>
-    spotOf(clip, state.assets.get(clip.asset)!.meta, session.doc.shape);
+    drifted(spotOf(clip, state.assets.get(clip.asset)!.meta, session.doc.shape), drift(clip));
+  /** How a spot is written down: where it would be without its effects. */
+  const placed = (clip: Clip, to: Spot) => placeOf(undrifted(to, drift(clip)), session.doc.shape);
   /** Where on the picture the mouse is, in the sizes of SIZE. */
   const point = (event: { clientX: number; clientY: number }) => {
     const at = layer.current!.getBoundingClientRect();
@@ -101,8 +110,7 @@ export function Hands({ children }: { children?: ReactNode }) {
           session.hold();
           setSide(sideOf(spot(clip)));
         }
-        const { shape } = base;
-        session.apply(setPlace(base, clip.id, placeOf(change(point(at)), shape)), key);
+        session.apply(setPlace(base, clip.id, placed(clip, change(point(at)))), key);
       },
       (cancelled) => {
         if (cancelled && moving) session.apply(base, key);
@@ -152,7 +160,8 @@ export function Hands({ children }: { children?: ReactNode }) {
   };
 
   const selected = doc.clips.find(
-    (clip) => clip.id === state.selected && shown.split(',').includes(clip.id),
+    (clip) =>
+      clip.id === state.selected && shown.split(',').some((each) => each.startsWith(`${clip.id} `)),
   );
   const now = selected && state.assets.has(selected.asset) ? spot(selected) : null;
 
@@ -203,7 +212,7 @@ export function Hands({ children }: { children?: ReactNode }) {
       event.preventDefault();
       event.stopPropagation();
       const to = { ...now, ...change(step, event.shiftKey) };
-      session.putAt(selected.id, placeOf(to, doc.shape), 'keys');
+      session.putAt(selected.id, placed(selected, to), 'keys');
     };
   const letGo = () => session.settle();
 

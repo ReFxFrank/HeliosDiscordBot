@@ -1,13 +1,18 @@
+import { spanOf } from './effects';
 import {
   endOf,
   lineClips,
+  MAX_EFFECT,
   MAX_TICKS,
   MAX_VOLUME,
   MAX_WIDTH,
   MIN_LEN,
+  sameDoc,
   USUAL,
   type Clip,
   type Doc,
+  type Effect,
+  type Fx,
   type Heard,
   type Level,
   type Line,
@@ -83,6 +88,83 @@ export const setQuality = (doc: Doc, quality: Quality): Doc => {
   return was.side === quality.side && was.fps === quality.fps ? doc : { ...doc, quality };
 };
 
+/** Changes effects on the videos. A shake is never stronger than 1, a zoom never more than MAX_EFFECT. */
+export function setEffect(doc: Doc, ids: readonly string[], patch: Partial<Effect>): Doc {
+  const clips = doc.clips.map((clip) => {
+    if (!clip.effect || !ids.includes(clip.id)) return clip;
+    const next: Effect = { ...clip.effect, ...patch };
+    next.by = round(within(next.by, 0, next.kind === 'shake' ? 1 : MAX_EFFECT), 1000);
+    if (next.to) {
+      next.to = { x: round(within(next.to.x, 0, 1), 1e4), y: round(within(next.to.y, 0, 1), 1e4) };
+    }
+    if (!next.jump) delete next.jump;
+    return sameDoc(next, clip.effect) ? clip : { ...clip, effect: next };
+  });
+  return clips.some((clip, i) => clip !== doc.clips[i]) ? { ...doc, clips } : doc;
+}
+
+/**
+ * Gives stickers and alerts effects of their own; `undefined` takes one away.
+ * On a piece that was cut off, one that is `chosen` for it has to show on that
+ * piece: its effects begin or end there then, without what the cut side had.
+ */
+export function setFx(doc: Doc, ids: readonly string[], patch: Partial<Fx>, chosen = false): Doc {
+  const clips = doc.clips.map((clip) => {
+    if (!ids.includes(clip.id) || (clip.line !== 'element' && clip.line !== 'alert')) return clip;
+    const next: Partial<Fx> = { ...clip.fx, ...patch };
+    let { from, len } = spanOf(clip);
+    if (chosen && clip.span) {
+      const all = (patch.zoom && !clip.fx?.zoom) || (patch.move && !clip.fx?.move);
+      if (from > 0 && (all || patch.enter)) {
+        len -= from;
+        from = 0;
+        next.enter = patch.enter;
+      }
+      if (from + clip.len < len && (all || patch.leave)) {
+        len = from + clip.len;
+        next.leave = patch.leave;
+      }
+    }
+    const left = Object.entries(next).filter(([, value]) => value !== undefined);
+    const { fx: _, span: __, ...rest } = clip;
+    const to = left.length
+      ? withSpan({ ...rest, fx: Object.fromEntries(left) as Fx }, from, len)
+      : rest;
+    return sameDoc(to, clip) ? clip : to;
+  });
+  return clips.some((clip, i) => clip !== doc.clips[i]) ? { ...doc, clips } : doc;
+}
+
+/** Its effects take this stretch from now on. Written down only when that isn't simply its own length. */
+function withSpan(clip: Clip, from: number, len: number): Clip {
+  if (!clip.effect && !clip.fx) return clip;
+  const { span: _, ...rest } = clip;
+  return from === 0 && len === clip.len ? rest : { ...rest, span: { from, len } };
+}
+/** A piece of a clip, from `by` ticks into it: its effects go on as if nothing was cut. */
+const pieceOf = (clip: Clip, by: number, len: number): Clip => {
+  const span = spanOf(clip);
+  return withSpan(
+    { ...clip, start: clip.start + by, in: clip.in + by, len },
+    span.from + by,
+    span.len,
+  );
+};
+/** After an end was dragged. An end where its effects begin or end takes that along. */
+function stretched(was: Clip, now: Clip): Clip {
+  const span = spanOf(was);
+  const by = now.start - was.start;
+  let from = span.from + by;
+  let { len } = span;
+  if (span.from === 0 || from < 0) {
+    len -= from;
+    from = 0;
+  }
+  const end = from + now.len;
+  if (span.from + was.len >= span.len || end > len) len = end;
+  return withSpan(now, from, len);
+}
+
 /** Whether a cut at `at` leaves two pieces that can still be grabbed. */
 export const canSplit = (clip: Clip, at: number): boolean =>
   at - clip.start >= MIN_LEN && endOf(clip) - at >= MIN_LEN;
@@ -96,10 +178,7 @@ export function split(doc: Doc, id: string, at: number, newId: string): Doc {
     ...doc,
     clips: doc.clips.flatMap((each) =>
       each === clip
-        ? [
-            { ...clip, len: first },
-            { ...clip, id: newId, start: at, in: clip.in + first, len: clip.len - first },
-          ]
+        ? [pieceOf(clip, 0, first), { ...pieceOf(clip, first, clip.len - first), id: newId }]
         : [each],
     ),
   };
@@ -142,7 +221,8 @@ export function trim(
     };
   }
   if (next.start === clip.start && next.len === clip.len) return doc;
-  return { ...doc, clips: doc.clips.map((each) => (each === clip ? next : each)) };
+  const to = stretched(clip, next);
+  return { ...doc, clips: doc.clips.map((each) => (each === clip ? to : each)) };
 }
 
 /** Pushes `after` right, one by one, only as far as it takes to be clear of `from`. */
@@ -393,7 +473,7 @@ export function partOf(doc: Doc, from: number, to: number): Doc {
     const start = Math.max(from, clip.start);
     const end = Math.min(to, endOf(clip));
     if (start >= end) return [];
-    return [{ ...clip, start: start - from, len: end - start, in: clip.in + start - clip.start }];
+    return [{ ...pieceOf(clip, start - clip.start, end - start), start: start - from }];
   });
   return { ...doc, clips };
 }

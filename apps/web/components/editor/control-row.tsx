@@ -12,12 +12,14 @@ import {
   Scissors,
   SkipBack,
   SkipForward,
+  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { TOO_LOUD } from '../../lib/editor/mix';
 import { clock, docEnd, isHeard, type Clip } from '../../lib/editor/model';
 import { cutTargets, patchClip } from '../../lib/editor/ops';
+import { hasEffects } from './effects';
 import { Pop } from './parts';
 import { useEditor } from './use-editor';
 
@@ -223,7 +225,7 @@ function useCanCut(): boolean {
 }
 
 /** Right under the preview: edit on the left, play in the middle, what only she hears on the right. */
-export function ControlRow() {
+export function ControlRow({ onEffects }: { onEffects: () => void }) {
   const { session, state } = useEditor();
   const canCut = useCanCut();
   const doc = state.history.now;
@@ -265,6 +267,13 @@ export function ControlRow() {
           words
           disabled={!canCut}
           onClick={() => session.cut()}
+        />
+        <Control
+          icon={Sparkles}
+          label="Effects"
+          words
+          disabled={!session.picked.some((clip) => hasEffects(clip, state.assets))}
+          onClick={onEffects}
         />
         <Pop
           label={LABEL}

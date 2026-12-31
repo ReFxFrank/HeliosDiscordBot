@@ -1,4 +1,5 @@
 import type { VideoSample } from 'mediabunny';
+import { drifted, motionAt, viewAt } from './effects';
 import { covers, isClear, layoutOf } from './layouts';
 import { endOf, SIZE, TICKS, type Area, type Clip, type Doc, type Place, type Rect } from './model';
 import type { Still } from './still';
@@ -41,7 +42,7 @@ export const asStill = (still: Still, time: number): Picture => ({
 
 const ORDER = ['video', 'element', 'alert'] as const;
 
-/** What is seen at a tick, from the back to the front. */
+/** What is seen at a tick, from the back to the front. Effects are only seen in what they do. */
 export function seenAt(doc: Doc, tick: number): Clip[] {
   return ORDER.flatMap((line) =>
     doc.clips.filter((clip) => clip.line === line && clip.start <= tick && endOf(clip) > tick),
@@ -144,9 +145,20 @@ export function fill(
   };
 }
 
-function drawArea(ctx: Ctx, picture: Picture, area: Area, cut: Rect, shape: Doc['shape']): void {
+function drawArea(
+  ctx: Ctx,
+  picture: Picture,
+  area: Area,
+  cut: Rect,
+  shape: Doc['shape'],
+  zoomed: boolean,
+): void {
   const box = boxOf(area, shape);
   const part = fill(picture, cut, box);
+  if (!area.round && zoomed) {
+    drawWhole(ctx, picture, box, part);
+    return;
+  }
   if (!area.round) {
     picture.draw(ctx, box.x, box.y, box.w, box.h, part);
     return;
@@ -157,6 +169,34 @@ function drawArea(ctx: Ctx, picture: Picture, area: Area, cut: Rect, shape: Doc[
     ctx.ellipse(box.x + box.w / 2, box.y + box.h / 2, box.w / 2, box.h / 2, 0, 0, 2 * Math.PI);
     ctx.clip();
     picture.draw(ctx, box.x, box.y, box.w, box.h, part);
+  } finally {
+    ctx.restore();
+  }
+}
+
+/**
+ * Zoomed in, an area's sides aren't on whole pixels any more, and a dark line
+ * would come through between two of them. So it is cut off at whole pixels and
+ * drawn a pixel past that. What is in it still moves in the smallest steps.
+ */
+function drawWhole(ctx: Ctx, picture: Picture, { x, y, w, h }: Rect, part: Rect): void {
+  ctx.save();
+  try {
+    const to = ctx.getTransform();
+    const left = Math.round(to.a * x + to.e);
+    const top = Math.round(to.d * y + to.f);
+    ctx.resetTransform();
+    ctx.beginPath();
+    ctx.rect(
+      left,
+      top,
+      Math.round(to.a * (x + w) + to.e) - left,
+      Math.round(to.d * (y + h) + to.f) - top,
+    );
+    ctx.clip();
+    ctx.setTransform(to);
+    const [ex, ey] = [1 / to.a, 1 / to.d];
+    picture.draw(ctx, x - ex, y - ey, w + 2 * ex, h + 2 * ey, part);
   } finally {
     ctx.restore();
   }
@@ -194,8 +234,48 @@ function drawBlurred(ctx: Ctx, picture: Picture, shape: Doc['shape']): void {
   ctx.fillRect(0, 0, W, H);
 }
 
-/** False when something that should be seen wasn't ready. */
-export function drawFrame(ctx: Ctx, doc: Doc, tick: number, get: GetPicture): boolean {
+/** A piece of video, where its layout puts it. `clear`: some of the videos are see-through. */
+function drawVideo(
+  ctx: Ctx,
+  doc: Doc,
+  clip: Clip,
+  picture: Picture,
+  clear: boolean,
+  zoomed: boolean,
+): void {
+  const box = SIZE[doc.shape];
+  const layout = layoutOf(doc, clip);
+  const { x, y, w, h } = fit(picture, box, 1, true);
+  if (clear && !layout?.clear) {
+    // Only other pieces are see-through.
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, box.w, box.h);
+  }
+  if (layout?.blur) {
+    // Not when nothing of it would show.
+    const full = layout.areas.length ? covers(layout.areas) : box.w - w <= 1 && box.h - h <= 1;
+    if (!full) drawBlurred(ctx, picture, doc.shape);
+  }
+  if (layout?.areas.length) {
+    for (const area of layout.areas) {
+      drawArea(ctx, picture, area, layout.cuts[area.of], doc.shape, zoomed);
+    }
+    return;
+  }
+  picture.draw(ctx, x, y, w, h);
+}
+
+/**
+ * False when something that should be seen wasn't ready. `plain`: without the
+ * effects on the videos, for when their parts are being put somewhere.
+ */
+export function drawFrame(
+  ctx: Ctx,
+  doc: Doc,
+  tick: number,
+  get: GetPicture,
+  plain = false,
+): boolean {
   const box = SIZE[doc.shape];
   ctx.imageSmoothingQuality = 'high';
   const clear = isClear(doc);
@@ -204,6 +284,7 @@ export function drawFrame(ctx: Ctx, doc: Doc, tick: number, get: GetPicture): bo
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, box.w, box.h);
   }
+  const view = plain ? null : viewAt(doc, tick);
   let whole = true;
   for (const clip of seenAt(doc, tick)) {
     const picture = get(clip);
@@ -213,34 +294,33 @@ export function drawFrame(ctx: Ctx, doc: Doc, tick: number, get: GetPicture): bo
     }
     if (!picture.width || !picture.height) continue;
     if (!canPlace(clip)) {
-      const layout = layoutOf(doc, clip);
-      const { x, y, w, h } = fit(picture, box, 1, true);
-      if (clear && !layout?.clear) {
-        // Only other pieces are see-through.
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, box.w, box.h);
-      }
-      if (layout?.blur) {
-        // Not when nothing of it would show.
-        const full = layout.areas.length ? covers(layout.areas) : box.w - w <= 1 && box.h - h <= 1;
-        if (!full) drawBlurred(ctx, picture, doc.shape);
-      }
-      if (layout?.areas.length) {
-        for (const area of layout.areas) {
-          drawArea(ctx, picture, area, layout.cuts[area.of], doc.shape);
-        }
+      if (!view) {
+        drawVideo(ctx, doc, clip, picture, clear, false);
         continue;
       }
-      picture.draw(ctx, x, y, w, h);
+      ctx.save();
+      try {
+        ctx.translate(view.x, view.y);
+        ctx.scale(view.by, view.by);
+        drawVideo(ctx, doc, clip, picture, clear, true);
+      } finally {
+        ctx.restore();
+      }
       continue;
     }
-    const { x, y, w, h, turn } = spotOf(clip, picture, doc.shape);
-    if (!turn) {
+    const motion = motionAt(clip, tick, doc.shape);
+    const spot = spotOf(clip, picture, doc.shape);
+    const { x, y, w, h } = motion ? drifted(spot, motion) : spot;
+    const turn = spot.turn + (motion?.turn ?? 0);
+    const see = motion?.see ?? 1;
+    if (see <= 0 || w < 0.5 || h < 0.5) continue;
+    if (!turn && see === 1) {
       picture.draw(ctx, x - w / 2, y - h / 2, w, h);
       continue;
     }
     ctx.save();
     try {
+      if (see < 1) ctx.globalAlpha = see;
       ctx.translate(x, y);
       ctx.rotate((turn * Math.PI) / 180);
       picture.draw(ctx, -w / 2, -h / 2, w, h);

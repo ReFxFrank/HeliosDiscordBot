@@ -14,8 +14,10 @@ import {
   MAX_CLIPS,
   MAX_TICKS,
   endOf,
+  lastEnd,
   lengthOf,
   lineClips,
+  MIN_LEN,
   markOf,
   newId,
   PART_SECONDS,
@@ -28,6 +30,9 @@ import {
   type Collection,
   type Cuts,
   type Doc,
+  type Effect,
+  type EffectKind,
+  type Fx,
   type Kind,
   type Layout,
   type Line,
@@ -43,6 +48,7 @@ import {
 } from './model';
 import { TOO_LOUD } from './mix';
 import { canPlace, placeOf, spotOf } from './draw';
+import { edgesOf, NEW_EFFECT } from './effects';
 import {
   backOf,
   cutsIn,
@@ -90,6 +96,8 @@ export interface State extends PlayerState {
   making: Making | null;
   /** Whether the Layout tab is open: then the preview shows that, with boxes to move. */
   makingShown: boolean;
+  /** The zoom that is being pointed at a spot: the preview shows the videos without effects then. */
+  aiming: string | null;
   /** A click on a layout is only for the selected piece of video. */
   onePiece: boolean;
   /** The sound from the library that is being listened to. */
@@ -152,6 +160,8 @@ const SAVE_AFTER = 800;
 const LISTEN = 900;
 const CHUNK = 8 * 1024 ** 2;
 const IMAGE_TICKS = 5 * TICKS;
+/** Showing how something begins takes at most this long. */
+const TRY = 6 * TICKS;
 /** Of a recording too big to save whole, at most this much of it. */
 export const MOST_PIECES = 20;
 export const MOST_PIECES_MINUTES = (MOST_PIECES * PART_SECONDS) / 60;
@@ -200,7 +210,7 @@ const copyName = (name: string): string => `${name.slice(0, 73)} (copy)`;
 /** What the server wouldn't save, in words; null when it's fine. */
 function tooMuch(doc: Doc): string | null {
   if (doc.clips.length > MAX_CLIPS) return `A project can hold ${MAX_CLIPS} pieces at most.`;
-  if (docEnd(doc) > MAX_TICKS || doc.clips.some((clip) => clip.in > MAX_TICKS)) {
+  if (lastEnd(doc) > MAX_TICKS || doc.clips.some((clip) => clip.in > MAX_TICKS)) {
     return 'A project can be 12 hours long at most.';
   }
   return null;
@@ -294,6 +304,7 @@ export class Session {
       layouts: [],
       making: null,
       makingShown: false,
+      aiming: null,
       onePiece: false,
       apart: false,
       hearing: null,
@@ -339,6 +350,12 @@ export class Session {
   private set(patch: Partial<State>): void {
     if (this.ended.signal.aborted) return;
     this.state = { ...this.state, ...patch };
+    const { aiming, playing, selected, picked, makingShown } = this.state;
+    // Something else is going on now.
+    if (aiming !== null && (playing || selected !== aiming || picked.length > 1)) {
+      this.state = { ...this.state, aiming: null };
+    }
+    this.player?.setPlain(makingShown || this.state.aiming !== null);
     for (const listener of this.listeners) listener();
   }
 
@@ -380,6 +397,7 @@ export class Session {
       (tick) => {
         this.at = tick;
         for (const ticker of this.tickers) ticker(tick);
+        this.afterTrying();
       },
       (state) => {
         if (state.playing) this.hear(null);
@@ -388,6 +406,7 @@ export class Session {
     );
     this.player = player;
     player.setVolume(this.volume);
+    player.setPlain(this.state.makingShown || this.state.aiming !== null);
     if (this.mirrored) player.mirror(this.mirrored);
     player.seek(this.at);
     return () => {
@@ -466,6 +485,7 @@ export class Session {
       this.photo = null;
       void this.takePicture().catch(() => undefined);
     }
+    this.trying = null;
     this.player?.pause();
     this.listening?.abort();
     this.keepSpot();
@@ -1028,7 +1048,7 @@ export class Session {
   }
   /** Puts copies on the timeline, and selects them. */
   private putCopies(clips: readonly Clip[], at: number): void {
-    const there = clips.filter((clip) => this.state.assets.has(clip.asset));
+    const there = clips.filter((c) => c.line === 'effect' || this.state.assets.has(c.asset));
     if (there.length < clips.length) {
       this.say(
         there.length
@@ -1114,8 +1134,91 @@ export class Session {
     this.apply(ops.setPlace(this.doc, id, to), `place:${id}:${key}`);
   }
 
+  // ── Effects ───────────────────────────────────────────────────────────────
+
+  /** Puts an effect on the videos at the playhead, and shows it. */
+  addEffect(kind: EffectKind): void {
+    const end = docEnd(this.doc);
+    if (this.held || !end) return;
+    const { len, effect } = NEW_EFFECT[kind];
+    // With the playhead at the very end it goes on the last bit.
+    const start = end - this.at < MIN_LEN ? Math.max(0, end - len) : this.at;
+    const clip: Clip = {
+      id: newId(),
+      line: 'effect',
+      asset: '',
+      start,
+      len: Math.max(MIN_LEN, Math.min(len, end - start)),
+      in: 0,
+      volume: 1,
+      muted: false,
+      effect,
+    };
+    this.putIn({ ...this.doc, clips: [...this.doc.clips, clip] }, clip);
+    if (!this.has(clip.id)) return;
+    if (kind === 'to') this.aim(clip.id);
+    else this.tryOut(clip.id);
+  }
+  /** The same `key` is one step to undo. */
+  changeEffect(ids: readonly string[], patch: Partial<Effect>, key: string | null = null): void {
+    this.apply(ops.setEffect(this.doc, ids, patch), key && `effect:${ids.join()}:${key}`);
+  }
+  /** Without a `key` it was chosen with a click, so it has to show on a cut piece too. */
+  changeFx(ids: readonly string[], patch: Partial<Fx>, key: string | null = null): void {
+    const doc = ops.setFx(this.doc, ids, patch, key === null);
+    this.apply(doc, key && `fx:${ids.join()}:${key}`);
+  }
+  /** Points a zoom at a spot on the preview; null when that is done. */
+  aim(id: string | null): void {
+    const clip = this.doc.clips.find((each) => each.id === id);
+    if (!clip) {
+      this.set({ aiming: null });
+      return;
+    }
+    this.pause();
+    if (this.at < clip.start || this.at >= endOf(clip)) this.seek(clip.start);
+    this.set({ aiming: clip.id, selected: clip.id, picked: [clip.id] });
+  }
+  /**
+   * Plays what has the effect, and goes back to where the playhead was. Of
+   * something long only the beginning or the end, when that is what changed.
+   */
+  tryOut(id: string, what: 'all' | 'start' | 'end' = 'all'): void {
+    const clip = this.doc.clips.find((each) => each.id === id);
+    if (!clip || clip.start >= docEnd(this.doc)) return;
+    // Pressed again before it was done: back to where it was at first.
+    const was = this.trying?.back ?? this.at;
+    this.pause();
+    // Where it can be seen, not halfway appearing.
+    const { enter, leave } = edgesOf(clip.fx, clip.len);
+    const first = Math.ceil(clip.start + enter);
+    const last = Math.max(first, Math.floor(endOf(clip) - leave) - 1);
+    const back = clip.effect ? was : Math.min(last, Math.max(first, was));
+    const from = what === 'end' ? Math.max(clip.start, last - TICKS) : clip.start;
+    this.seek(from);
+    this.trying = { id, back, until: what === 'start' ? from + TRY : Infinity };
+    this.play();
+  }
+  private trying: { id: string; back: number; until: number } | null = null;
+  /** Called with every move of the playhead. */
+  private afterTrying(): void {
+    const { trying } = this;
+    if (!trying) return;
+    const clip = this.doc.clips.find((each) => each.id === trying.id);
+    const end = Math.min(clip ? endOf(clip) : 0, trying.until, docEnd(this.doc));
+    if (this.at < end) return;
+    this.trying = null;
+    // After the player is done with this picture.
+    queueMicrotask(() => {
+      if (this.ended.signal.aborted) return;
+      this.player?.pause();
+      this.seek(trying.back);
+    });
+  }
+
   /** How much of a clip's file there is, in ticks. */
   fileLength(clip: Clip): number {
+    if (clip.line === 'effect') return MAX_TICKS;
     const asset = this.state.assets.get(clip.asset);
     return asset ? Math.min(MAX_TICKS, lengthOf(asset)) : clip.in + clip.len;
   }
@@ -1123,15 +1226,18 @@ export class Session {
   // ── Playing ───────────────────────────────────────────────────────────────
 
   toggle(): void {
+    this.trying = null;
     this.player?.toggle();
   }
   play(): void {
     void this.player?.play();
   }
   pause(): void {
+    this.trying = null;
     this.player?.pause();
   }
   seek(tick: number): void {
+    this.trying = null;
     if (this.player) this.player.seek(tick);
     else {
       this.at = Math.max(0, Math.min(docEnd(this.doc), Math.round(tick)));
@@ -1201,7 +1307,7 @@ export class Session {
 
   /** Makes the video of the project as it is now; what is changed after this isn't in it. */
   export(): void {
-    if (this.state.phase !== 'ready' || !this.doc.clips.length || this.exporter.running) return;
+    if (this.state.phase !== 'ready' || !docEnd(this.doc) || this.exporter.running) return;
     this.exportOf = this.state.id;
     this.pause();
     void this.exporter.start(

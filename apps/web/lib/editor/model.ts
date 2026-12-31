@@ -17,16 +17,17 @@ export const MAX_CLIPS = 2000;
 export const MAX_VOLUME = 2;
 
 /** The lines things can be put on. A video's own sound is part of its clip. */
-export const LINES = ['video', 'element', 'alert', 'audio', 'sound'] as const;
+export const LINES = ['effect', 'video', 'element', 'alert', 'audio', 'sound'] as const;
 export type Line = (typeof LINES)[number];
 /** The lines that make sound, each with a volume of its own. */
 export const HEARD = ['video', 'alert', 'audio', 'sound'] as const;
 export type Heard = (typeof HEARD)[number];
-export const isHeard = (line: Line): line is Heard => line !== 'element';
+export const isHeard = (line: Line): line is Heard => line !== 'element' && line !== 'effect';
 
 export type Kind = 'video' | 'audio' | 'image';
 /** What each line takes. */
 export const TAKES: Record<Line, readonly Kind[]> = {
+  effect: [],
   video: ['video'],
   element: ['image'],
   alert: ['video', 'image', 'audio'],
@@ -92,11 +93,63 @@ const layoutsSchema = z
   .object({ tall: layoutSchema.optional(), wide: layoutSchema.optional() })
   .strict();
 
+/** What an effect on the videos can do. See effects.ts. */
+export const EFFECTS = ['in', 'out', 'to', 'shake'] as const;
+export type EffectKind = (typeof EFFECTS)[number];
+export const MAX_EFFECT = 2;
+const strength = z.number().min(0).max(MAX_EFFECT);
+const effectSchema = z
+  .object({
+    kind: z.enum(EFFECTS),
+    /** How strong: a zoom of 0.5 comes half as close again. */
+    by: strength,
+    /** Where a zoom goes to, in shares of the picture. */
+    to: z.object({ x: share, y: share }).strict().optional(),
+    /** A zoom that ends at once, instead of gliding back. */
+    jump: z.boolean().optional(),
+  })
+  .strict();
+export type Effect = z.infer<typeof effectSchema>;
+
+const edgeSchema = z.object({ how: z.enum(['fade', 'pop']), len: ticks }).strict();
+/** What a sticker or alert does by itself, all at once. */
+const fxSchema = z
+  .object({
+    /** `swings`: back and forth, instead of once over its whole length. */
+    zoom: z
+      .object({ way: z.enum(['in', 'out']), by: strength, swings: z.boolean().optional() })
+      .strict()
+      .optional(),
+    move: z
+      .object({
+        way: z.enum(['up', 'down', 'left', 'right']),
+        /** How far, as a share of the picture. */
+        by: share,
+        swings: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+    shake: share.optional(),
+    /** How it appears and disappears, and how long that takes. */
+    enter: edgeSchema.optional(),
+    leave: edgeSchema.optional(),
+  })
+  .strict();
+export type Fx = z.infer<typeof fxSchema>;
+
+/**
+ * For a piece that was cut off something with effects: how much of them came
+ * before it, and how long they take in all. So a cut changes nothing.
+ */
+const spanSchema = z.object({ from: ticks, len: ticks.refine((n) => n >= 1) }).strict();
+export type Span = z.infer<typeof spanSchema>;
+
 const clipSchema = z
   .object({
     id: idSchema,
     line: z.enum(LINES),
-    asset: idSchema,
+    /** Empty for an effect: that has no file. */
+    asset: idSchema.or(z.literal('')),
     /** Where it starts on the timeline. */
     start: ticks,
     len: ticks.refine((n) => n >= 1),
@@ -108,8 +161,18 @@ const clipSchema = z
     place: placeSchema.optional(),
     /** For a piece of video that has a layout of its own. */
     layouts: layoutsSchema.optional(),
+    /** For what is on the Effects line. */
+    effect: effectSchema.optional(),
+    /** For a sticker or alert that has effects of its own. */
+    fx: fxSchema.optional(),
+    span: spanSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ line, asset, effect }) =>
+      (line === 'effect') === (asset === '') && (line === 'effect') === (effect !== undefined),
+    { message: 'Only an effect has no file.' },
+  );
 
 /** The short side of the finished video, and its frames per second. */
 export const SIDES = [720, 1080, 1440, 2160] as const;
@@ -339,16 +402,14 @@ export const PART_SECONDS = 30;
 /** One upload request. Cloudflare lets at most 100 MB through. */
 export const CHUNK_BYTES = 16 * 1024 ** 2;
 
+const plain = (value: unknown) =>
+  JSON.stringify(value, (_, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1)))
+      : v,
+  );
 /** The database hands the parts of a project back in another order; this looks past that. */
-export function sameDoc(a: unknown, b: unknown): boolean {
-  const plain = (value: unknown) =>
-    JSON.stringify(value, (_, v: unknown) =>
-      v && typeof v === 'object' && !Array.isArray(v)
-        ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1)))
-        : v,
-    );
-  return plain(a) === plain(b);
-}
+export const sameDoc = (a: unknown, b: unknown): boolean => plain(a) === plain(b);
 
 /** A short mark of a project's name and content: the same for the same, however it was written down. */
 export function markOf(name: string, doc: Doc): string {
@@ -375,6 +436,7 @@ export function markOf(name: string, doc: Doc): string {
       ...[c.id, c.line, c.asset, c.start, c.len, c.in, c.volume, c.muted],
       ...(c.place ? [c.place.x, c.place.y, c.place.w, c.place.turn] : []),
       ...(c.layouts ? [layouts(c.layouts)] : []),
+      ...(c.effect || c.fx ? [plain([c.effect, c.fx, c.span])] : []),
     ]),
   ]);
   let a = 0xdeadbeef;
@@ -394,8 +456,12 @@ export const lengthOf = (asset: Pick<Asset, 'kind' | 'meta'>): number =>
   asset.kind === 'image' ? MAX_TICKS : Math.max(1, Math.floor(asset.meta.duration * TICKS + 0.01));
 
 export const endOf = (clip: Pick<Clip, 'start' | 'len'>): number => clip.start + clip.len;
-export const docEnd = (doc: Doc): number =>
+/** Where everything on the timeline ends. */
+export const lastEnd = (doc: Doc): number =>
   doc.clips.reduce((end, clip) => Math.max(end, endOf(clip)), 0);
+/** Where the finished video ends. An effect that goes on after everything else doesn't make it longer. */
+export const docEnd = (doc: Doc): number =>
+  doc.clips.reduce((end, clip) => (clip.line === 'effect' ? end : Math.max(end, endOf(clip))), 0);
 export const lineClips = (doc: Doc, line: Line): Clip[] =>
   doc.clips.filter((clip) => clip.line === line).sort((a, b) => a.start - b.start);
 
