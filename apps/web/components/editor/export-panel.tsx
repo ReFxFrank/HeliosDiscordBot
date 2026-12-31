@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { CircleCheck, Download, FolderSearch, TriangleAlert, X } from 'lucide-react';
+import { CircleCheck, Download, FolderDown, FolderSearch, TriangleAlert, X } from 'lucide-react';
 import {
   clock,
   docEnd,
@@ -14,6 +14,7 @@ import {
 } from '../../lib/editor/model';
 import type { Made } from '../../lib/editor/exporter';
 import { isClear } from '../../lib/editor/layouts';
+import { canPickFile, canPickFolder } from '../../lib/editor/save';
 import { setQuality } from '../../lib/editor/ops';
 import {
   bytesOf,
@@ -175,8 +176,18 @@ const Allow = () => (
   <p className="n-hint">
     Each one downloads when it’s ready. If your browser asks whether this site may download several
     files, choose Allow.
+    {canPickFolder() && ' You can also save them all in a folder when they’re done.'}
   </p>
 );
+
+/** Where a browser can't ask for a place, a click is a download too, and may be refused. */
+const Refused = () =>
+  canPickFile() ? null : (
+    <p className="n-hint">
+      Does nothing happen? Allow automatic downloads for this site in your browser’s settings, then
+      reload the page and export again.
+    </p>
+  );
 
 function PutAway() {
   const { session } = useEditor();
@@ -195,9 +206,22 @@ function PutAway() {
 function Result() {
   const { session, state } = useEditor();
   const now = state.exporting;
+  if (now?.phase === 'stopped') {
+    return (
+      <div className="ed-export" role="status" aria-atomic={false}>
+        <PutAway />
+        <b>
+          <CircleCheck aria-hidden className="i" size={18} />
+          {now.made.length} of {now.count} {now.made.length === 1 ? 'was' : 'were'} done already
+        </b>
+        <p>You can still save {now.made.length === 1 ? 'it' : 'them'} here:</p>
+        <Files made={now.made} />
+      </div>
+    );
+  }
   if (now?.phase === 'failed') {
     return (
-      <div className="ed-export" role="alert">
+      <div className="ed-export" role="alert" aria-atomic={false}>
         <PutAway />
         <b>
           <TriangleAlert aria-hidden className="i" size={18} />
@@ -220,13 +244,17 @@ function Result() {
   if (now.count > 1) {
     const loud = now.made.filter((each) => each.loud !== null);
     return (
-      <div className="ed-export" role="status">
+      <div className="ed-export" role="status" aria-atomic={false}>
         <PutAway />
         <b>
           <CircleCheck aria-hidden className="i" size={18} />
           Your {now.count} videos are ready
         </b>
-        <p>They’re in your downloads. Is one missing? Download it here:</p>
+        <p>
+          They were sent to your downloads. Are some missing? Your browser may only let the first
+          one through. Save them here:
+        </p>
+        <Refused />
         <Files made={now.made} />
         {loud.length > 0 && (
           <p className="ed-warn">
@@ -239,42 +267,67 @@ function Result() {
   }
   const { file, size, loud } = now.made[0]!;
   return (
-    <div className="ed-export" role="status">
+    <div className="ed-export" role="status" aria-atomic={false}>
       <PutAway />
       <b>
         <CircleCheck aria-hidden className="i" size={18} />
         Your video is ready
       </b>
       <p>
-        {file} ({readable(size)}) is in your downloads.
+        {file} ({readable(size)}) was sent to your downloads. Isn’t it there? Save it here.
       </p>
+      <Refused />
       {loud !== null && (
         <p className="ed-warn">
           The sound distorts at {clock(loud)}, because it is too loud there. Turn something down and
           export again to fix it.
         </p>
       )}
-      <button type="button" className="n-btn n-btn-sm" onClick={() => session.downloadExport(0)}>
+      <button
+        type="button"
+        className="n-btn n-btn-sm"
+        disabled={state.copying !== null}
+        onClick={() => void session.saveExport(0)}
+      >
         <Download aria-hidden className="i" size={16} />
-        Download it again
+        {state.copying === null ? 'Save it' : 'Saving…'}
       </button>
     </div>
   );
 }
 
-/** The finished ones, to download again. */
+/** The finished ones, to save where you like. */
 function Files({ made }: { made: readonly Made[] }) {
-  const { session } = useEditor();
+  const { session, state } = useEditor();
+  const { copying } = state;
   return (
     <ul className="ed-files">
+      {made.length > 1 && canPickFolder() && (
+        <li>
+          <button
+            type="button"
+            className="n-btn n-btn-go n-btn-sm"
+            disabled={copying !== null}
+            onClick={() => void session.saveExport('all')}
+          >
+            <FolderDown aria-hidden className="i" size={16} />
+            <span className="cut">
+              {copying?.all
+                ? `Saving ${copying.at + 1} of ${made.length}…`
+                : `Save all ${made.length} in a folder`}
+            </span>
+          </button>
+        </li>
+      )}
       {made.map(({ file, size }, i) => (
         <li key={file}>
           <button
             type="button"
             className="n-btn n-btn-sm"
-            aria-label={`Download ${file} again`}
-            title="Download it again"
-            onClick={() => session.downloadExport(i)}
+            aria-label={`Save ${file}`}
+            title={canPickFile() ? 'Choose where to save it' : 'Download it again'}
+            disabled={copying !== null}
+            onClick={() => void session.saveExport(i)}
           >
             <Download aria-hidden className="i" size={16} />
             <span className="cut">{file}</span>

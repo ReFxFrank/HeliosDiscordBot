@@ -172,6 +172,13 @@ const EXPORTING: LeaveWords = {
   leave: 'Leave',
 };
 
+const SAVING: LeaveWords = {
+  title: 'Stop saving the video?',
+  text: 'It isn’t all copied yet, and leaving this page stops it. Your project is safe.',
+  stay: 'Stay here',
+  leave: 'Leave',
+};
+
 function Screen({ start }: { start: EditorTabId | null }) {
   const { session, state } = useEditor();
   useShortcuts(session);
@@ -184,7 +191,7 @@ function Screen({ start }: { start: EditorTabId | null }) {
     return () => window.removeEventListener('beforeunload', ask);
   }, [sending]);
   const exporting = state.exporting?.phase === 'running' ? state.exporting : null;
-  useUnsavedGuard(exporting !== null, EXPORTING);
+  useUnsavedGuard(exporting !== null || state.copying !== null, exporting ? EXPORTING : SAVING);
   const [dropping, setDropping] = useState(false);
   const [open, setOpen] = useState<EditorTabId | null>(start);
   const [menu, setMenu] = useState(false);

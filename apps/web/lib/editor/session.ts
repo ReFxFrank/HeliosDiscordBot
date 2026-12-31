@@ -1,5 +1,5 @@
 import { ApiError, type EditorApi } from './api';
-import { Exporter, type ExportState } from './exporter';
+import { Exporter, type ExportState, type Saving } from './exporter';
 import { forgetHandle, recall, remember, type Picked } from './handles';
 import { change, redo, rewrite, settle, startHistory, undo, type History } from './history';
 import { Listen } from './listen';
@@ -59,6 +59,7 @@ import {
 } from './layouts';
 import * as ops from './ops';
 import { Player, type PlayerState } from './player';
+import { whyNot } from './save';
 import { Sources } from './sources';
 import { moves } from './still';
 import { Streams, type StreamsState } from './streams';
@@ -116,6 +117,8 @@ export interface State extends PlayerState {
   apart: boolean;
   /** The export that is running, or how the last one went. */
   exporting: ExportState | null;
+  /** The finished video that is being copied to a place somebody chose. */
+  copying: Saving | null;
   /** Past streams the open project, or another, has pieces of. */
   edited: ReadonlySet<string>;
   streams: StreamsState;
@@ -263,11 +266,14 @@ export class Session {
       this.setLocal(asset, false);
       this.say('A file on this computer was moved or changed. Find it again under its tab.', true);
     });
-    this.exporter = new Exporter((exporting) => {
-      const made = exporting?.phase === 'done' && this.state.exporting?.phase === 'running';
-      this.set({ exporting });
-      if (made) void this.noteExported();
-    });
+    this.exporter = new Exporter(
+      (exporting) => {
+        const made = exporting?.phase === 'done' && this.state.exporting?.phase === 'running';
+        this.set({ exporting });
+        if (made) void this.noteExported();
+      },
+      (copying) => this.set({ copying }),
+    );
     this.streams = new Streams(
       api,
       (streams) => this.set({ streams }),
@@ -306,6 +312,7 @@ export class Session {
       importing: 0,
       notice: null,
       exporting: null,
+      copying: null,
       edited: new Set(),
       streams: this.streams.state,
       playing: false,
@@ -1222,8 +1229,15 @@ export class Session {
   clearExport(): void {
     this.exporter.clear();
   }
-  downloadExport(which: number): void {
-    this.exporter.download(which);
+  /** Saves a finished video, or all of them in a folder; call it from a click. */
+  async saveExport(which: number | 'all'): Promise<void> {
+    try {
+      const name = await this.exporter.save(which);
+      if (name) this.say(which === 'all' ? `Saved them all in “${name}”.` : `Saved “${name}”.`);
+    } catch (err) {
+      console.warn('[editor] saving failed:', err);
+      this.say(whyNot(err), true);
+    }
   }
 
   /** The most frames a second the project's videos have; 0 without a video. */

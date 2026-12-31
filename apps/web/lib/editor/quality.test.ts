@@ -90,6 +90,7 @@ describe('quality', () => {
     expect(fileName('what?! 10/10: "best" clip...')).toBe('what ! 10 10 best clip.mp4');
     expect(fileName(' ... ')).toBe('Video.mp4');
     expect(fileName('con')).toBe('con video.mp4');
+    expect(fileName('~high\u200blights')).toBe('highlights.mp4');
     expect(fileName('🐸 frogs')).toBe('🐸 frogs.mp4');
   });
 });

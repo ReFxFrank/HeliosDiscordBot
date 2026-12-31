@@ -118,8 +118,10 @@ export function fileName(name: string, kind: FileKind = 'mp4'): string {
   const clean = name
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f<>:"/\\|?*]+/g, ' ')
+    // Characters nobody sees, but not the ones that hold some letters and emoji together.
+    .replace(/(?![\u200c\u200d])\p{Cf}/gu, '')
     .replace(/\s+/g, ' ')
-    .replace(/^[. ]+|[. ]+$/g, '');
+    .replace(/^[~. ]+|[~. ]+$/g, '');
   const safe = /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(clean) ? `${clean} video` : clean;
   return `${safe || 'Video'}.${kind}`;
 }

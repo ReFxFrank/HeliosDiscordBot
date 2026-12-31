@@ -2,6 +2,7 @@ import type { ExportJob } from './export';
 import type { ExportNews } from './export.worker';
 import { docEnd, newId } from './model';
 import { EXPORTS, fileName, kindOf } from './quality';
+import { saveAll, saveFile } from './save';
 
 /** Runs an export for the page: starts the worker, follows it, and downloads the result. */
 
@@ -16,7 +17,8 @@ export interface Made {
 }
 
 export interface ExportState {
-  phase: 'running' | 'done' | 'failed';
+  /** `stopped`: called off, with some that were done already. */
+  phase: 'running' | 'done' | 'failed' | 'stopped';
   /** What the one that is being made is called. */
   file: string;
   /** How many videos there will be. */
@@ -28,6 +30,12 @@ export interface ExportState {
   left: number | null;
   /** Why it failed. */
   message: string | null;
+}
+
+/** What is being copied to where somebody chose: one, or all of them and how far that is. */
+export interface Saving {
+  all: boolean;
+  at: number;
 }
 
 /** One video to make. */
@@ -85,12 +93,17 @@ export class Exporter {
   private worker: Worker | null = null;
   private watch: ReturnType<typeof setInterval> | null = null;
   private awake: WakeLockSentinel | null = null;
-  private results: { file: string; blob: Blob; release: () => void }[] = [];
+  private results: { file: string; store: string; blob: Blob; release: () => void }[] = [];
   /** Of the file that is being written. */
   private release: (() => void) | null = null;
   private disposed = false;
+  /** Goes on when the message about the export is closed, or another one starts. */
+  private saving: Saving | null = null;
 
-  constructor(private readonly onState: (state: ExportState | null) => void) {
+  constructor(
+    private readonly onState: (state: ExportState | null) => void,
+    private readonly onSaving: (saving: Saving | null) => void,
+  ) {
     void sweep();
   }
 
@@ -158,7 +171,7 @@ export class Exporter {
       if (data.type === 'progress') progress(index, data.done);
       else if (data.type === 'done') {
         this.stopWorker();
-        this.results.push({ file, blob: data.file, release: this.release! });
+        this.results.push({ file, store, blob: data.file, release: this.release! });
         this.release = null;
         const loud = data.loud === null ? null : from + data.loud;
         const made = [...this.state.made, { file, size: data.file.size, loud }];
@@ -170,7 +183,7 @@ export class Exporter {
           this.stop();
           this.set({ ...this.state, phase: 'done', made, done: 1, left: 0 });
         }
-        this.download(index);
+        this.download(this.results[index]!);
       } else {
         console.warn('[editor] export failed:', data.detail);
         this.fail(data.message ?? FAILED);
@@ -229,15 +242,12 @@ export class Exporter {
     void sweep(20);
   }
 
-  /** The ones that were done already stay in the downloads. */
+  /** The ones that were done already can still be saved. */
   cancel(): void {
     if (!this.running) return;
     this.stop();
-    this.set(null);
-    // The browser may still be copying the last one there.
-    const { results } = this;
-    this.results = [];
-    setTimeout(() => results.forEach(({ release }) => release()), 60_000);
+    const some = this.state && this.results.length > 0;
+    this.set(some ? { ...this.state!, phase: 'stopped', left: null } : null);
     void sweep(20);
   }
 
@@ -249,15 +259,41 @@ export class Exporter {
     void sweep();
   }
 
-  download(which: number): void {
-    const result = this.results[which];
-    if (!result) return;
+  /** Without asking anything. The browser may refuse, and doesn't say so. */
+  private download({ file, blob }: { file: string; blob: Blob }): void {
     const link = document.createElement('a');
-    const url = URL.createObjectURL(result.blob);
+    const url = URL.createObjectURL(blob);
     link.href = url;
-    link.download = result.file;
+    link.download = file;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  /**
+   * Saves one, or all in a folder, where somebody chooses; call it from a click. Gives back
+   * the name of the file or folder, or null when there is nothing to say.
+   */
+  async save(which: number | 'all'): Promise<string | null> {
+    const files = which === 'all' ? this.results : this.results.slice(which, which + 1);
+    if (!files.length || this.saving) return null;
+    const saving = (to: Saving | null) => {
+      this.saving = to;
+      if (!this.disposed) this.onSaving(to);
+    };
+    // They stay until they are copied, also when the message is closed.
+    const release = files.map(({ store }) => hold(store));
+    const all = files.map(({ file, blob }) => ({ name: file, blob }));
+    // From here on, so a second click doesn't ask twice.
+    saving(which === 'all' ? { all: true, at: 0 } : { all: false, at: which });
+    try {
+      if (which === 'all') return await saveAll(all, (at) => saving({ all: true, at }));
+      const name = await saveFile(all[0]!);
+      if (name === undefined) this.download(files[0]!);
+      return name ?? null;
+    } finally {
+      release.forEach((done) => done());
+      saving(null);
+    }
   }
 
   dispose(): void {
