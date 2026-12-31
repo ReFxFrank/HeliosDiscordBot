@@ -1,5 +1,6 @@
 import type { Pcm, ReadPcm } from './mix';
 import { Media } from './media';
+import { Still } from './still';
 import { isComplete, PART_SECONDS, RATE, TICKS, WHOLE, type Asset, type Clip } from './model';
 
 /**
@@ -16,7 +17,7 @@ export class Sources {
   assets: ReadonlyMap<string, Asset> = new Map();
   private readonly files = new Map<string, File>();
   private readonly open = new Map<string, Promise<Media>>();
-  private readonly pictures = new Map<string, Promise<ImageBitmap>>();
+  private readonly pictures = new Map<string, Promise<Still>>();
 
   constructor(
     private readonly url: (file: string) => string,
@@ -124,17 +125,17 @@ export class Sources {
     };
   }
 
-  picture(id: string): Promise<ImageBitmap> {
+  picture(id: string): Promise<Still> {
     const had = this.pictures.get(id);
     if (had) return had;
     const load = async () => {
       const file = this.files.get(id);
-      if (file) return createImageBitmap(file);
+      if (file) return Still.read(file);
       const saved = this.assets.get(id)?.files.find(isComplete);
       if (!saved) throw new Missing();
       const res = await fetch(this.url(saved.id));
       if (!res.ok) throw new Missing();
-      return createImageBitmap(await res.blob());
+      return Still.read(await res.blob());
     };
     const picture = load();
     this.pictures.set(id, picture);

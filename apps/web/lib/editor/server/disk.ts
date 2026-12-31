@@ -1,7 +1,5 @@
-import { createReadStream } from 'node:fs';
 import { mkdir, open, readdir, rename, stat, statfs, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { Readable } from 'node:stream';
 import { parseByteRange } from '../../byte-range';
 import { EditorError } from './access';
 
@@ -97,6 +95,55 @@ export async function strays(known: (ids: string[]) => Promise<Set<string>>): Pr
   return old.filter((name) => !keep.has(name));
 }
 
+/** How much of a file is read at a time. */
+const READ_BYTES = 256 * 1024;
+
+/**
+ * Bytes `start` to `end` of a file, read as they are asked for. Jumping around in a
+ * video breaks off many of these. Node 20's own Readable.toWeb then still hands on
+ * what it had ready, to a stream that is closed, and throws where nothing can catch it.
+ */
+async function stretchOf(
+  id: string,
+  start: number,
+  end: number,
+  signal: AbortSignal,
+): Promise<ReadableStream<Uint8Array>> {
+  const file = await open(filePath(id), 'r').catch(() => {
+    throw new EditorError(404, 'That file is missing on the server.');
+  });
+  let closing: Promise<void> | null = null;
+  const close = () => (closing ??= file.close().catch(() => undefined));
+  // Broken off before anything was read: nobody may ask for the rest.
+  signal.addEventListener('abort', () => void close(), { once: true });
+  if (signal.aborted) void close();
+  let at = start;
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        try {
+          const buffer = new Uint8Array(Math.min(READ_BYTES, end + 1 - at));
+          const { bytesRead } = await file.read(buffer, 0, buffer.length, at);
+          if (closing) return;
+          if (!bytesRead) throw new Error('The file is shorter than it should be.');
+          at += bytesRead;
+          controller.enqueue(buffer.subarray(0, bytesRead));
+          if (at > end) {
+            controller.close();
+            await close();
+          }
+        } catch (err) {
+          const over = closing !== null;
+          await close();
+          if (!over) controller.error(err);
+        }
+      },
+      cancel: close,
+    },
+    { highWaterMark: 0 },
+  );
+}
+
 /**
  * Serves a file, or the part of it that was asked for. Only to the signed-in
  * people the editor is for, and their browser may keep it: files never change,
@@ -123,13 +170,7 @@ export async function serveFile(
     });
   }
   const { start, end } = range ?? { start: 0, end: file.size - 1 };
-  const where = filePath(file.id);
-  await stat(where).catch(() => {
-    throw new EditorError(404, 'That file is missing on the server.');
-  });
-  const stream = createReadStream(where, { start, end });
-  request.signal.addEventListener('abort', () => stream.destroy(), { once: true });
-  return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, {
+  return new Response(await stretchOf(file.id, start, end, request.signal), {
     status: range ? 206 : 200,
     headers: {
       ...headers,

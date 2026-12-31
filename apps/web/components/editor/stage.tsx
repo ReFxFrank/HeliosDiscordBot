@@ -6,6 +6,7 @@ import { seenAt } from '../../lib/editor/draw';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
 import { clock } from '../../lib/editor/model';
 import { findFile } from './files';
+import { Hands } from './hands';
 import { useEditor } from './use-editor';
 
 /** Over the picture, when something that belongs there is only on another computer. */
@@ -56,6 +57,7 @@ export function Stage() {
           role="img"
           aria-label={`Preview, ${shape === 'wide' ? 'horizontal 16:9' : 'vertical 9:16'}`}
         />
+        {clips.length > 0 && <Hands />}
         {state.phase === 'ready' && clips.length === 0 && (
           <div className="ed-blank">
             <b>Drop a video here</b>

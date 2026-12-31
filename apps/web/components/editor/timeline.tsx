@@ -36,8 +36,9 @@ import {
   type Clip,
   type Line,
 } from '../../lib/editor/model';
-import { closeGap, gaps, move, patchLevel, snap, toLine, trim } from '../../lib/editor/ops';
+import { closeGap, gaps, move, patchLevel, rowsOf, snap, toLine, trim } from '../../lib/editor/ops';
 import { volumeOf } from './control-row';
+import { follow } from './drag';
 import { Pop } from './parts';
 import { useEditor } from './use-editor';
 
@@ -96,6 +97,8 @@ export function Timeline() {
   const [zoom, setZoom] = useState(0);
   /** While something is dragged the scale stays as it is. */
   const [held, setHeld] = useState<number | null>(null);
+  /** And no line gets lower: the ones under it would come up to the mouse. */
+  const most = useRef(new Map<string, number>());
   const [over, setOver] = useState<{ line: Line | null; at: number } | null>(null);
 
   const span = held ?? spanFor(docEnd(doc));
@@ -153,31 +156,6 @@ export function Timeline() {
       if (y >= top && y < bottom) return lane.dataset.line as Line;
     }
     return null;
-  };
-
-  /** Follows the mouse until it lets go. */
-  const follow = (move: (event: PointerEvent) => void, done: (cancelled: boolean) => void) => {
-    const stop = (cancelled: boolean) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', cancel);
-      window.removeEventListener('blur', up);
-      window.removeEventListener('keydown', key, true);
-      done(cancelled);
-    };
-    const up = () => stop(false);
-    const cancel = () => stop(true);
-    const key = (event: KeyboardEvent) => {
-      // Nothing else happens to the project halfway a drag.
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.key === 'Escape') stop(true);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', cancel);
-    window.addEventListener('blur', up);
-    window.addEventListener('keydown', key, true);
   };
 
   const scrub = (event: PointerDown) => {
@@ -270,13 +248,22 @@ export function Timeline() {
   ).filter((mark) => mark * px <= width - 20);
 
   const empty = gaps(doc);
+  if (held === null) most.current.clear();
+  const lanes = LANES.map((lane) => {
+    // Videos never overlap, so their line and the one with their sound stay as they are.
+    const placed = lane.line && lane.line !== 'video' ? rowsOf(doc, lane.line) : null;
+    const rows = Math.max(placed?.count ?? 1, most.current.get(lane.kind) ?? 1);
+    if (held !== null) most.current.set(lane.kind, rows);
+    return { ...lane, rows, rowOf: (id: string) => placed?.rows.get(id) ?? 0 };
+  });
+  const allRows = lanes.reduce((sum, lane) => sum + lane.rows, 0);
 
   return (
     <section
       className="ed-time"
       aria-label="Timeline"
       ref={box}
-      style={{ '--w': `${width}px` } as CSSProperties}
+      style={{ '--w': `${width}px`, '--all': allRows } as CSSProperties}
       onScroll={(event) => setLeft(event.currentTarget.scrollLeft)}
       onDragOver={dragOver}
       onDragLeave={(event) => {
@@ -338,7 +325,7 @@ export function Timeline() {
         ))}
       </div>
 
-      {LANES.map((lane) => {
+      {lanes.map((lane) => {
         const Icon = lane.icon;
         const { line } = lane;
         // The videos' sound has its volume on its own line, not on the pictures' one.
@@ -346,7 +333,12 @@ export function Timeline() {
         const level = heard && doc.levels[heard];
         const takes = over?.line === line && line !== undefined;
         return (
-          <div className="ed-line" key={lane.kind} data-kind={lane.kind}>
+          <div
+            className="ed-line"
+            key={lane.kind}
+            data-kind={lane.kind}
+            style={{ '--rows': lane.rows } as CSSProperties}
+          >
             <div className="ed-line-name">
               <Icon aria-hidden className="i" size={15} />
               <span className="cut">{lane.label}</span>
@@ -415,7 +407,14 @@ export function Timeline() {
                     <li
                       key={clip.id}
                       className="ed-item"
-                      style={{ left: clip.start * px, width: Math.max(3, clip.len * px) }}
+                      style={
+                        {
+                          left: clip.start * px,
+                          width: Math.max(3, clip.len * px),
+                          // The front one is on top.
+                          '--at': lane.rows - 1 - lane.rowOf(clip.id),
+                        } as CSSProperties
+                      }
                       data-on={clip.id === state.selected ? '' : undefined}
                       data-gone={session.sources.has(clip) ? undefined : ''}
                       data-mute={shows && quiet ? '' : undefined}

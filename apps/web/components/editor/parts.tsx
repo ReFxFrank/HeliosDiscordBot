@@ -115,3 +115,43 @@ export function Confirm({
     </dialog>
   );
 }
+
+/** The name, being changed. Enter or a press elsewhere keeps it, Esc doesn't. */
+export function NameField({
+  label,
+  name,
+  max,
+  onDone,
+}: {
+  label: string;
+  name: string;
+  max: number;
+  onDone: (name: string | null, byKey: boolean) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  const finish = (now: string | null, byKey: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(now, byKey);
+  };
+  useEffect(() => input.current?.select(), []);
+  return (
+    <input
+      ref={input}
+      autoFocus
+      className="n-input"
+      aria-label={label}
+      defaultValue={name}
+      maxLength={max}
+      onBlur={(event) => finish(event.target.value, false)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') finish(event.currentTarget.value, true);
+        if (event.key !== 'Escape') return;
+        // Only this, not the whole tab.
+        event.stopPropagation();
+        finish(null, true);
+      }}
+    />
+  );
+}

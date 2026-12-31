@@ -1,19 +1,21 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import {
   AudioLines,
   Clapperboard,
+  EllipsisVertical,
   FolderSearch,
+  Pencil,
   Plus,
   RotateCw,
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
-import { clock, isComplete, TICKS, type Asset, type Kind } from '../../lib/editor/model';
+import { ASSET_NAME_MAX, clock, TICKS, type Asset, type Kind } from '../../lib/editor/model';
 import { MOST_PIECES_MINUTES, wantedCells, type Session } from '../../lib/editor/session';
-import { Confirm } from './parts';
+import { Confirm, NameField, Pop } from './parts';
 import { ASSET_DRAG } from './timeline';
 import { useEditor } from './use-editor';
 
@@ -29,32 +31,36 @@ const ICONS: Record<Exclude<Kind, 'image'>, LucideIcon> = {
 };
 
 /** A small picture of the file, when reading it costs nothing: it is on this computer, or tiny. */
-function Thumb({ asset }: { asset: Asset }) {
+export function Thumb({ asset }: { asset: Asset }) {
   const { session, state } = useEditor();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [shown, setShown] = useState(false);
-  const local = state.local.has(asset.id);
   const { id, kind } = asset;
   const { duration } = asset.meta;
-  const can = kind === 'image' ? local || asset.files.some(isComplete) : kind === 'video' && local;
+  const local = kind !== 'audio' && state.local.has(id);
+  const saved = kind === 'image' ? session.savedUrl(asset) : null;
   useEffect(() => {
-    if (!can) return;
+    if (!local) return;
     let gone = false;
     const show = (w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) => {
       const el = canvas.current;
       const ctx = el?.getContext('2d');
       if (gone || !el || !ctx) return;
-      const scale = 160 / Math.max(w, h);
+      const scale = Math.min(1, 240 / Math.max(w, h));
       el.width = Math.max(1, Math.round(w * scale));
       el.height = Math.max(1, Math.round(h * scale));
+      ctx.imageSmoothingQuality = 'high';
       ctx.scale(scale, scale);
       draw(ctx);
       setShown(true);
     };
     const load = async () => {
-      if (kind === 'image') {
-        const picture = await session.sources.picture(id);
+      const file = session.sources.local(id);
+      if (kind === 'image' && file) {
+        // Its first picture is enough here, also when it moves.
+        const picture = await createImageBitmap(file);
         show(picture.width, picture.height, (ctx) => ctx.drawImage(picture, 0, 0));
+        picture.close();
         return;
       }
       const time = Math.min(2, duration / 2);
@@ -69,12 +75,16 @@ function Thumb({ asset }: { asset: Asset }) {
     return () => {
       gone = true;
     };
-  }, [session, id, kind, duration, can]);
+  }, [session, id, kind, duration, local]);
   const Icon = kind === 'image' ? null : ICONS[kind];
   return (
     <span className="ed-thumb" data-kind={kind}>
-      <canvas ref={canvas} hidden={!shown} aria-hidden />
-      {!shown && Icon && <Icon aria-hidden className="i" size={20} />}
+      {saved ? (
+        <img src={saved} alt="" loading="lazy" decoding="async" draggable={false} />
+      ) : (
+        <canvas ref={canvas} hidden={!shown} aria-hidden />
+      )}
+      {!saved && !shown && Icon && <Icon aria-hidden className="i" size={20} />}
     </span>
   );
 }
@@ -85,7 +95,7 @@ export async function findFile(session: Session, asset: Asset, lost: boolean): P
   if (!found) await session.reconnect(asset.id, (await pickFiles(ACCEPT[asset.kind], false))[0]);
 }
 
-function Status({ asset }: { asset: Asset }) {
+export function Status({ asset }: { asset: Asset }) {
   const { session, state } = useEditor();
   const job = state.jobs.get(asset.id);
   const lost = session.needsFile(asset);
@@ -136,58 +146,92 @@ function Status({ asset }: { asset: Asset }) {
   return null;
 }
 
-function Row({ asset }: { asset: Asset }) {
+/** Lets a file be dragged out of its list, onto the video or the timeline. */
+export const dragOut = (id: string) => ({
+  draggable: true,
+  onDragStart: (event: DragEvent) => {
+    event.dataTransfer.setData(ASSET_DRAG, id);
+    event.dataTransfer.effectAllowed = 'copy';
+  },
+});
+
+/** The file's name, or a field to change it. */
+export function FileName({
+  asset,
+  naming,
+  onNamed,
+}: {
+  asset: Asset;
+  naming: boolean;
+  onNamed: () => void;
+}) {
+  const { session } = useEditor();
+  if (!naming) {
+    return (
+      <b className="cut" title={asset.name}>
+        {asset.name}
+      </b>
+    );
+  }
+  return (
+    <NameField
+      label="File name"
+      name={asset.name}
+      max={ASSET_NAME_MAX}
+      onDone={(now, byKey) => {
+        // Back to where Rename was chosen, instead of nowhere.
+        const row = byKey ? document.activeElement?.closest('li') : null;
+        setTimeout(() => row?.querySelector<HTMLElement>('.ed-dots')?.focus());
+        onNamed();
+        if (now !== null) void session.renameAsset(asset.id, now);
+      }}
+    />
+  );
+}
+
+/** The three dots of a file: its name, and deleting it. */
+export function FileMenu({ asset, onRename }: { asset: Asset; onRename: () => void }) {
   const { session } = useEditor();
   const [asking, setAsking] = useState<{ id: string; name: string }[] | null>(null);
-  const duration = asset.meta.pick?.length ?? asset.meta.duration;
-
-  const remove = async (sure: boolean) => {
-    const uses = await session.deleteAsset(asset.id, sure);
-    setAsking(uses);
-  };
-
+  const remove = async (sure: boolean) => setAsking(await session.deleteAsset(asset.id, sure));
   return (
-    <li
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.setData(ASSET_DRAG, asset.id);
-        event.dataTransfer.effectAllowed = 'copy';
-      }}
-    >
-      <Thumb asset={asset} />
-      <span className="ed-about">
-        <b className="cut" title={asset.name}>
-          {asset.name}
-        </b>
-        <small className="num">
-          {asset.kind !== 'image' && `${clock(duration * TICKS, duration < 10)} · `}
-          {readable(asset.size)}
-        </small>
-        {asset.vod && (
-          <small className="cut" title={asset.vod.title}>
-            From “{asset.vod.title}”
-          </small>
+    <>
+      <Pop
+        label={`More for ${asset.name}`}
+        className="n-btn n-btn-ghost n-btn-sm n-btn-icon ed-dots"
+        title="More"
+        button={
+          <>
+            <EllipsisVertical aria-hidden className="i" size={17} />
+            <span className="sr">More for {asset.name}</span>
+          </>
+        }
+      >
+        {(close) => (
+          <div className="ed-menu">
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                onRename();
+              }}
+            >
+              <Pencil aria-hidden className="i" size={16} />
+              Rename
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                setAsking([]);
+              }}
+            >
+              <Trash2 aria-hidden className="i" size={16} />
+              Delete
+            </button>
+          </div>
         )}
-        <Status asset={asset} />
-      </span>
-      <button
-        type="button"
-        className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
-        title="Add to the timeline"
-        aria-label={`Add ${asset.name} to the timeline`}
-        onClick={() => session.add(asset.id)}
-      >
-        <Plus aria-hidden className="i" size={17} />
-      </button>
-      <button
-        type="button"
-        className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
-        title="Delete"
-        aria-label={`Delete ${asset.name}`}
-        onClick={() => setAsking([])}
-      >
-        <Trash2 aria-hidden className="i" size={16} />
-      </button>
+      </Pop>
       {asking && (
         <Confirm
           key={asking.length}
@@ -209,14 +253,47 @@ function Row({ asset }: { asset: Asset }) {
           )}
         </Confirm>
       )}
+    </>
+  );
+}
+
+function Row({ asset }: { asset: Asset }) {
+  const { session } = useEditor();
+  const [naming, setNaming] = useState(false);
+  const duration = asset.meta.pick?.length ?? asset.meta.duration;
+  return (
+    <li {...(naming ? {} : dragOut(asset.id))}>
+      <Thumb asset={asset} />
+      <span className="ed-about">
+        <FileName asset={asset} naming={naming} onNamed={() => setNaming(false)} />
+        <small className="num">
+          {clock(duration * TICKS, duration < 10)} · {readable(asset.size)}
+        </small>
+        {asset.vod && (
+          <small className="cut" title={asset.vod.title}>
+            From “{asset.vod.title}”
+          </small>
+        )}
+        <Status asset={asset} />
+      </span>
+      <button
+        type="button"
+        className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
+        title="Add to the timeline"
+        aria-label={`Add ${asset.name} to the timeline`}
+        onClick={() => session.add(asset.id)}
+      >
+        <Plus aria-hidden className="i" size={17} />
+      </button>
+      <FileMenu asset={asset} onRename={() => setNaming(true)} />
     </li>
   );
 }
 
-/** The imported files of one kind: add one with +, or drag it onto the timeline. */
-export function Files({ kind, none }: { kind: Kind; none: string }) {
+/** The imported videos: add one with +, or drag it onto the timeline. */
+export function Files({ none }: { none: string }) {
   const { state } = useEditor();
-  const files = [...state.assets.values()].filter((asset) => asset.kind === kind);
+  const files = [...state.assets.values()].filter((asset) => asset.kind === 'video');
   if (!files.length) return <p className="n-hint">{none}</p>;
   return (
     <ul className="ed-list ed-files">

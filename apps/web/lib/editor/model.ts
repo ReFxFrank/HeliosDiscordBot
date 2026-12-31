@@ -39,6 +39,24 @@ const ticks = z.number().int().min(0).max(MAX_TICKS);
 const volume = z.number().min(0).max(MAX_VOLUME);
 const levelSchema = z.object({ volume, muted: z.boolean() }).strict();
 
+/** The narrowest and widest something can be made on the picture, in the sizes of SIZE. */
+export const MIN_WIDTH = 24;
+export const MAX_WIDTH = 6000;
+/**
+ * Where a sticker sits on the picture. Its middle is told as a share of the
+ * picture, so it stays in the same corner when the video's shape changes; its
+ * width in the sizes of SIZE; its turn in degrees, clockwise.
+ */
+const placeSchema = z
+  .object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    w: z.number().min(1).max(MAX_WIDTH),
+    turn: z.number().min(-180).max(180),
+  })
+  .strict();
+export type Place = z.infer<typeof placeSchema>;
+
 const clipSchema = z
   .object({
     id: idSchema,
@@ -51,6 +69,8 @@ const clipSchema = z
     in: ticks,
     volume,
     muted: z.boolean(),
+    /** Left out until it is moved: then it is in the middle. Only for what sits on the videos. */
+    place: placeSchema.optional(),
   })
   .strict();
 
@@ -98,6 +118,8 @@ export const blankDoc = (): Doc => ({
 export const SIZE = { tall: { w: 1080, h: 1920 }, wide: { w: 1920, h: 1080 } } as const;
 
 /** What the browser found out about a file when it was imported. */
+export const ASSET_NAME_MAX = 160;
+
 export const metaSchema = z
   .object({
     /** In seconds; 0 for a picture. */
@@ -113,6 +135,8 @@ export const metaSchema = z
       .object({ from: z.number().min(0), length: z.number().positive() })
       .strict()
       .optional(),
+    /** What the file was called before it was renamed: how it is known when it is imported again. */
+    file: z.string().max(ASSET_NAME_MAX).optional(),
   })
   .strict();
 export type Meta = z.infer<typeof metaSchema>;
@@ -141,6 +165,23 @@ export interface Asset {
   /** The past stream it came from. */
   vod: VodLink | null;
 }
+
+/** The tabs that keep things in collections. */
+export const SHELVES = ['elements', 'audios'] as const;
+export type Shelf = (typeof SHELVES)[number];
+/** What kind of file each of them holds. */
+export const SHELF_KIND: Record<Shelf, Kind> = { elements: 'image', audios: 'audio' };
+
+/** Things from one tab that belong together. They stay in the tab too. */
+export interface Collection {
+  id: string;
+  tab: Shelf;
+  name: string;
+  items: string[];
+}
+export const COLLECTION_NAME_MAX = 40;
+export const COLLECTIONS_MAX = 200;
+export const COLLECTION_ITEMS_MAX = 2000;
 
 /** A past stream on Twitch. */
 export interface Vod {
@@ -222,6 +263,8 @@ export interface ProjectRow {
 export interface Library {
   projects: ProjectRow[];
   assets: Asset[];
+  /** Oldest first. */
+  collections: Collection[];
   /** Past streams that projects have pieces of. */
   edited: string[];
   /** Parts of past streams that are still coming in, or didn't. */
@@ -232,7 +275,6 @@ export interface Library {
 }
 
 export const PROJECT_NAME_MAX = 80;
-export const ASSET_NAME_MAX = 160;
 /** Files up to this size are saved whole; of bigger ones, only the pieces in use. */
 export const WHOLE_MAX_BYTES = 1024 ** 3;
 export const PART_SECONDS = 30;
@@ -257,7 +299,10 @@ export function markOf(name: string, doc: Doc): string {
     doc.shape,
     doc.quality && [doc.quality.side, doc.quality.fps],
     HEARD.map((line) => [doc.levels[line].volume, doc.levels[line].muted]),
-    doc.clips.map((c) => [c.id, c.line, c.asset, c.start, c.len, c.in, c.volume, c.muted]),
+    doc.clips.map((c) => [
+      ...[c.id, c.line, c.asset, c.start, c.len, c.in, c.volume, c.muted],
+      ...(c.place ? [c.place.x, c.place.y, c.place.w, c.place.turn] : []),
+    ]),
   ]);
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;

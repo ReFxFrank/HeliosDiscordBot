@@ -175,6 +175,7 @@ model Guild {
   editorAssets            EditorAsset[]
   editorImports           EditorImport[]
   editorSettings          EditorSettings?
+  editorCollections       EditorCollection[]
 
   @@index([ownerId])
 }
@@ -1480,6 +1481,25 @@ model EditorImport {
   clipId    String?
   message   String?
   assetId   String?
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, createdAt])
+}
+
+/// Things in one of the video editor's tabs that belong together, such as the
+/// stickers for Twitch. Deleting one never deletes what is in it.
+model EditorCollection {
+  id        String   @id
+  guildId   String
+  /// Which tab: elements or audios.
+  tab       String
+  name      String
+  /// Ids of what is in it: of assets, for both of these tabs.
+  items     String[]
   createdBy String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

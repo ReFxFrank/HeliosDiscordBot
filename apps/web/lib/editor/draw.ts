@@ -1,5 +1,6 @@
 import type { VideoSample } from 'mediabunny';
-import { endOf, SIZE, TICKS, type Clip, type Doc } from './model';
+import { endOf, SIZE, TICKS, type Clip, type Doc, type Place } from './model';
+import type { Still } from './still';
 
 /**
  * The one drawing function: what the video looks like at a tick. The preview
@@ -26,10 +27,11 @@ export const asPicture = (sample: VideoSample): Picture => ({
   height: sample.displayHeight,
   draw: (ctx, x, y, w, h) => sample.draw(ctx, x, y, w, h),
 });
-export const asStill = (picture: ImageBitmap): Picture => ({
-  width: picture.width,
-  height: picture.height,
-  draw: (ctx, x, y, w, h) => ctx.drawImage(picture, x, y, w, h),
+/** A sticker as it is at a file time, in seconds. */
+export const asStill = (still: Still, time: number): Picture => ({
+  width: still.width,
+  height: still.height,
+  draw: (ctx, x, y, w, h) => ctx.drawImage(still.at(time), x, y, w, h),
 });
 
 const ORDER = ['video', 'element', 'alert'] as const;
@@ -55,6 +57,51 @@ export function fit(
   return { x: (box.w - w) / 2, y: (box.h - h) / 2, w, h };
 }
 
+/** Where something is on the picture: its middle and size in the sizes of SIZE, and its turn. */
+export interface Spot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  turn: number;
+}
+
+/** Whether it sits on the videos, so it can be moved, resized and turned. */
+export const canPlace = (clip: Clip): boolean => clip.line === 'element' || clip.line === 'alert';
+
+/** Where a sticker or alert goes. Until it is moved: in the middle, at its own size or smaller. */
+export function spotOf(
+  clip: Pick<Clip, 'line' | 'place'>,
+  picture: Pick<Picture, 'width' | 'height'>,
+  shape: Doc['shape'],
+): Spot {
+  const box = SIZE[shape];
+  const { place } = clip;
+  if (place) {
+    const h = (place.w * picture.height) / picture.width;
+    return { x: place.x * box.w, y: place.y * box.h, w: place.w, h, turn: place.turn };
+  }
+  const { w, h } = fit(picture, box, clip.line === 'alert' ? 0.7 : 0.45, false);
+  return { x: box.w / 2, y: box.h / 2, w, h, turn: 0 };
+}
+
+/** The other way round: how a spot is written down. */
+export function placeOf(spot: Spot, shape: Doc['shape']): Place {
+  const box = SIZE[shape];
+  return { x: spot.x / box.w, y: spot.y / box.h, w: spot.w, turn: spot.turn };
+}
+
+/** Whether a point of the picture is on it, turned as it is. */
+export function isOn(spot: Spot, x: number, y: number): boolean {
+  const a = (-spot.turn * Math.PI) / 180;
+  const dx = x - spot.x;
+  const dy = y - spot.y;
+  return (
+    Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= spot.w / 2 &&
+    Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= spot.h / 2
+  );
+}
+
 /** False when something that should be seen wasn't ready. */
 export function drawFrame(ctx: Ctx, doc: Doc, tick: number, get: GetPicture): boolean {
   const box = SIZE[doc.shape];
@@ -69,10 +116,25 @@ export function drawFrame(ctx: Ctx, doc: Doc, tick: number, get: GetPicture): bo
       continue;
     }
     if (!picture.width || !picture.height) continue;
-    // Videos fill the picture; stickers and alerts sit on it at their own size, or smaller.
-    const share = clip.line === 'video' ? 1 : clip.line === 'alert' ? 0.7 : 0.45;
-    const { x, y, w, h } = fit(picture, box, share, clip.line === 'video');
-    picture.draw(ctx, x, y, w, h);
+    if (!canPlace(clip)) {
+      const { x, y, w, h } = fit(picture, box, 1, true);
+      picture.draw(ctx, x, y, w, h);
+      continue;
+    }
+    const { x, y, w, h, turn } = spotOf(clip, picture, doc.shape);
+    if (!turn) {
+      picture.draw(ctx, x - w / 2, y - h / 2, w, h);
+      continue;
+    }
+    ctx.save();
+    try {
+      ctx.translate(x, y);
+      ctx.rotate((turn * Math.PI) / 180);
+      picture.draw(ctx, -w / 2, -h / 2, w, h);
+    } finally {
+      // Also when its file was just deleted: the next picture isn't turned.
+      ctx.restore();
+    }
   }
   return whole;
 }

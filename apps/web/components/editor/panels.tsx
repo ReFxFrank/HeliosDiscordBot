@@ -11,11 +11,10 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
-import type { Kind } from '../../lib/editor/model';
 import { setShape } from '../../lib/editor/ops';
 import { ExportPanel, QualityPanel } from './export-panel';
-import { Files } from './files';
 import { SAMPLE_LAYOUTS, type SampleLayout } from './sample';
+import { ShelfContent, ShelfTop } from './shelf';
 import type { EditorTabId } from './tabs';
 import { useEditor } from './use-editor';
 import { Videos } from './videos';
@@ -26,28 +25,16 @@ function SoonButton({
   icon: Icon,
   children,
   go,
-  says,
 }: {
   icon?: LucideIcon;
   children: ReactNode;
   go?: boolean;
-  /** Says so on the button, where nothing around it does. */
-  says?: boolean;
 }) {
   return (
     <button type="button" className={`n-btn n-btn-sm ${go ? 'n-btn-go' : ''}`} disabled>
       {Icon && <Icon aria-hidden className="i" size={16} />}
-      {says ? (
-        <span className="ed-says">
-          {children}
-          <small>(coming soon)</small>
-        </span>
-      ) : (
-        <>
-          {children}
-          <span className="sr">, coming soon</span>
-        </>
-      )}
+      {children}
+      <span className="sr">, coming soon</span>
     </button>
   );
 }
@@ -66,21 +53,20 @@ function More({ name }: { name: string }) {
   );
 }
 
-function ImportButton({ kind, children }: { kind: Kind; children: ReactNode }) {
+function ImportVideo() {
   const { session } = useEditor();
   return (
     <button
       type="button"
       className="n-btn n-btn-sm"
       onClick={() =>
-        void pickFiles(ACCEPT[kind]).then((files) =>
-          // A video is there to be edited; sounds and stickers are kept for when they're needed.
-          session.import(files, kind === 'video' ? { line: null, at: null } : null),
+        void pickFiles(ACCEPT.video).then((files) =>
+          session.import(files, { line: null, at: null }),
         )
       }
     >
       <Plus aria-hidden className="i" size={16} />
-      {children}
+      Import a video
     </button>
   );
 }
@@ -94,17 +80,10 @@ export function PanelTop({ id }: { id: EditorTabId }) {
       {EXAMPLES.includes(id) && <Soon />}
       {id === 'videos' && (
         <div className="ed-row">
-          <ImportButton kind="video">Import a video</ImportButton>
+          <ImportVideo />
         </div>
       )}
-      {(id === 'elements' || id === 'audios') && (
-        <div className="ed-row">
-          <ImportButton kind={id === 'elements' ? 'image' : 'audio'}>Import</ImportButton>
-          <SoonButton says icon={FolderPlus}>
-            Create collection
-          </SoonButton>
-        </div>
-      )}
+      {(id === 'elements' || id === 'audios') && <ShelfTop tab={id} />}
       {id === 'vfx' && (
         <div className="ed-row">
           <SoonButton icon={FolderPlus}>Create collection</SoonButton>
@@ -254,14 +233,6 @@ function Layouts() {
   );
 }
 
-function Elements() {
-  return <Files kind="image" none="Stickers and pictures you import show up here." />;
-}
-
-function Audios() {
-  return <Files kind="audio" none="Sounds and music you import show up here." />;
-}
-
 const EFFECTS: { name: string; about: string; icon: LucideIcon }[] = [
   { name: 'Zoom in', about: 'Moves slowly closer to the middle.', icon: ZoomIn },
   { name: 'Zoom to', about: 'Zooms to a spot you pick on the preview.', icon: Crosshair },
@@ -355,9 +326,8 @@ export function PanelContent({ id }: { id: EditorTabId }) {
     case 'layout':
       return <Layouts />;
     case 'elements':
-      return <Elements />;
     case 'audios':
-      return <Audios />;
+      return <ShelfContent tab={id} />;
     case 'vfx':
       return <Vfx />;
     case 'captions':

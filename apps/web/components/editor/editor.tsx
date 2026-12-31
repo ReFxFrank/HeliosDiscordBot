@@ -8,7 +8,9 @@ import { PROJECT_NAME_MAX } from '../../lib/editor/model';
 import { Session } from '../../lib/editor/session';
 import { useUnsavedGuard, type LeaveWords } from '../ui/unsaved';
 import { ControlRow } from './control-row';
+import { spotUnder } from './hands';
 import { PanelContent, PanelTop } from './panels';
+import { Shelves, useShelf } from './shelf';
 import { useShortcuts } from './shortcuts';
 import { Stage } from './stage';
 import { EDITOR_TABS, panelOf, pressTab, type EditorTabId } from './tabs';
@@ -52,7 +54,9 @@ export function VideoEditor({
   if (!session) return <div className="pg-editor" />;
   return (
     <EditorContext value={session}>
-      <Screen start={start} />
+      <Shelves>
+        <Screen start={start} />
+      </Shelves>
     </EditorContext>
   );
 }
@@ -186,6 +190,12 @@ function Screen({ start }: { start: EditorTabId | null }) {
   const [menu, setMenu] = useState(false);
   const tabs = useRef<HTMLElement>(null);
   const panel = panelOf(open);
+  const shelf = useShelf(open === 'audios' ? 'audios' : 'elements');
+  /** Dropped on a tab that keeps things, files stay there instead of going into the video. */
+  const onShelf = (target: EventTarget) =>
+    (open === 'elements' || open === 'audios') &&
+    target instanceof Element &&
+    target.closest('.ed-panel') !== null;
   const failed = state.exporting?.phase === 'failed';
   const away = useRef(false);
   away.current = open !== 'export';
@@ -226,10 +236,17 @@ function Screen({ start }: { start: EditorTabId | null }) {
       onDrop={(event) => {
         if (!holds(event)) return;
         event.preventDefault();
-        const where = { line: null, at: null };
+        const spot = spotUnder(event);
+        const where = { line: null, at: null, ...(spot && { spot }) };
         const id = event.dataTransfer.getData(ASSET_DRAG);
-        if (id) session.add(id, where);
-        else void dropped(event.dataTransfer).then((files) => session.import(files, where));
+        if (id) {
+          session.add(id, where);
+          return;
+        }
+        const keep = onShelf(event.target);
+        void dropped(event.dataTransfer).then(async (files) => {
+          await (keep ? shelf.bringIn(files) : session.import(files, where));
+        });
       }}
     >
       <header className="ed-top">

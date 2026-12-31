@@ -279,7 +279,8 @@ async function make(
         await read(clip, tick, async () => {
           if (!kind) throw new Missing();
           if (kind === 'image') {
-            pictures.set(clip.id, asStill(await sources.picture(clip.asset)));
+            const still = await sources.picture(clip.asset);
+            pictures.set(clip.id, asStill(still, fileTime(clip, tick)));
             return;
           }
           // The same for pieces that play on after a cut, so they are read in one go.

@@ -3,6 +3,7 @@ import {
   WHOLE,
   WHOLE_MAX_BYTES,
   type Asset,
+  type Collection,
   type PartImport,
   type Doc,
   type Kind,
@@ -36,6 +37,11 @@ export interface EditorApi {
   }): Promise<Asset>;
   addPart(asset: string, part: { cell: number; from: number; size: number }): Promise<Asset>;
   deleteAsset(id: string, sure: boolean): Promise<void>;
+  renameAsset(id: string, name: string): Promise<Asset>;
+  createCollection(collection: Collection): Promise<Collection>;
+  saveCollection(collection: Collection): Promise<Collection>;
+  /** What is in it stays. */
+  deleteCollection(id: string): Promise<void>;
   /** Notes which past stream a file is the recording of. */
   linkAsset(id: string, vod: VodLink): Promise<Asset>;
   /** Sends the next bytes of a file; gives back how many the server has. */
@@ -111,6 +117,11 @@ export function httpApi(guildId: string): EditorApi {
     addAsset: (asset) => ask('POST', '/assets', json(asset)),
     addPart: (asset, part) => ask('POST', `/assets/${asset}`, json(part)),
     deleteAsset: (id, sure) => ask('DELETE', `/assets/${id}${sure ? '?sure=1' : ''}`),
+    renameAsset: (id, name) => ask('PUT', `/assets/${id}`, json({ name })),
+    createCollection: (made) => ask('POST', '/collections', json(made)),
+    saveCollection: ({ id, name, items }) =>
+      ask('PUT', `/collections/${id}`, json({ name, items })),
+    deleteCollection: (id) => ask('DELETE', `/collections/${id}`),
     linkAsset: (id, vod) => ask('PUT', `/assets/${id}`, json({ vod })),
     send: async (file, at, data, signal) => {
       const path = `/files/${file}?at=${at}&size=${data.size}`;
@@ -171,6 +182,7 @@ export function memoryApi(): EditorApi {
   };
   const projects = new Map<string, Project>();
   const assets = new Map<string, Asset>();
+  const collections = new Map<string, Collection>();
   const gone = () => new ApiError(404, 'That isn’t here any more.');
   const project = (id: string) => {
     const found = projects.get(id);
@@ -192,6 +204,7 @@ export function memoryApi(): EditorApi {
     library: run(() => ({
       projects: [...projects.values()].reverse().map(row),
       assets: [...assets.values()].reverse(),
+      collections: [...collections.values()],
       edited: [...projects.values()].flatMap((p) =>
         p.doc.clips.flatMap((clip) => assets.get(clip.asset)?.vod?.id ?? []),
       ),
@@ -244,7 +257,22 @@ export function memoryApi(): EditorApi {
       if (uses.length && !sure)
         throw new ApiError(409, 'A project uses this file.', { projects: uses });
       assets.delete(id);
+      for (const each of collections.values()) each.items = each.items.filter((one) => one !== id);
     }),
+    renameAsset: run((id, name) => {
+      const row = asset(id);
+      return Object.assign(row, { name, meta: { ...row.meta, file: row.meta.file ?? row.name } });
+    }),
+    createCollection: run((made) => {
+      collections.set(made.id, structuredClone(made));
+      return made;
+    }),
+    saveCollection: run(({ id, name, items }) => {
+      const had = collections.get(id);
+      if (!had) throw gone();
+      return Object.assign(had, { name, items: [...items] });
+    }),
+    deleteCollection: run((id) => void collections.delete(id)),
     linkAsset: run((id, vod) => Object.assign(asset(id), { vod })),
     send: run((id, at, data) => {
       const file = [...assets.values()].flatMap((a) => a.files).find((f) => f.id === id);

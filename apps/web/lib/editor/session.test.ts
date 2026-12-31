@@ -459,6 +459,90 @@ describe('a part of a past stream', () => {
   });
 });
 
+describe('stickers and sounds', () => {
+  const picture = { kind: 'image', meta: { duration: 0, width: 400, height: 200, sound: false } };
+  const withVideo = async (api = memoryApi()) => {
+    const session = await open(api);
+    await session.import([file()], atEnd);
+    probe.mockResolvedValue(picture);
+    const [id] = await session.import([file('tag.png', 300)], null);
+    return { api, session, id: id! };
+  };
+
+  it('stay in their tab until they are used, and can be used at the same time', async () => {
+    const { session, id } = await withVideo();
+    expect(session.doc.clips).toHaveLength(1);
+    session.seek(100);
+    session.add(id);
+    session.add(id);
+    expect(session.doc.clips.slice(1).map((clip) => [clip.line, clip.start])).toEqual([
+      ['element', 100],
+      ['element', 100],
+    ]);
+  });
+
+  it('dropped on the picture they go there, at their usual size', async () => {
+    const { session, id } = await withVideo();
+    session.add(id, { line: null, at: null, spot: { x: 0.2, y: 0.9 } });
+    expect(session.selected?.place).toEqual({ x: 0.2, y: 0.9, w: 400, turn: 0 });
+    session.undo();
+    expect(session.doc.clips).toHaveLength(1);
+  });
+
+  it('with the playhead at the end, go on the last bit instead of after the video', async () => {
+    const { session, id } = await withVideo();
+    session.seek(1200);
+    session.add(id);
+    expect(session.selected).toMatchObject({ start: 900, len: 300 });
+  });
+
+  it('moving one is saved, and a drag is one step to undo', async () => {
+    const { api, session, id } = await withVideo();
+    session.add(id);
+    const clip = session.selected!;
+    session.putAt(clip.id, { x: 0.3, y: 0.3, w: 200, turn: 0 }, 'one');
+    session.putAt(clip.id, { x: 0.1, y: 0.2, w: 200, turn: 45 }, 'one');
+    await later();
+    const saved = await api.openProject(session.state.id);
+    expect(saved.doc.clips[1]?.place).toEqual({ x: 0.1, y: 0.2, w: 200, turn: 45 });
+    session.undo();
+    expect(session.doc.clips[1]?.place).toBeUndefined();
+  });
+
+  it('can get another name, which stays', async () => {
+    const { api, session, id } = await withVideo();
+    await session.renameAsset(id, '  Twitch tag ');
+    await session.renameAsset(id, '   ');
+    expect(session.state.assets.get(id)?.name).toBe('Twitch tag');
+    expect((await api.library()).assets.find((each) => each.id === id)?.name).toBe('Twitch tag');
+    // The same file again is still that one, whatever it is called now.
+    expect(await session.import([file('tag.png', 300)], null)).toEqual([id]);
+    expect(session.state.assets.size).toBe(2);
+  });
+
+  it('collections are kept, changed and deleted, and never take a file with them', async () => {
+    const { api, session, id } = await withVideo();
+    const one = { id: 'collection1', tab: 'elements', name: 'Twitch', items: [id] } as const;
+    expect(await session.saveCollection({ ...one, items: [...one.items] })).toBe(true);
+    expect((await open(api)).state.collections).toEqual([one]);
+    await session.saveCollection({ ...one, name: 'Tags', items: [] });
+    expect((await api.library()).collections).toMatchObject([{ name: 'Tags', items: [] }]);
+    await session.deleteCollection(one.id);
+    expect(session.state.collections).toEqual([]);
+    expect(session.state.assets.has(id)).toBe(true);
+  });
+
+  it('a collection that was deleted in another tab goes away here too', async () => {
+    const { api, session, id } = await withVideo();
+    const one = { id: 'collection1', tab: 'elements' as const, name: 'Twitch', items: [id] };
+    await session.saveCollection(one);
+    await api.deleteCollection(one.id);
+    expect(await session.saveCollection({ ...one, name: 'Tags' })).toBe(false);
+    expect(session.state.collections).toEqual([]);
+    expect(session.state.notice?.bad).toBe(true);
+  });
+});
+
 describe('deleting a file', () => {
   it('names the projects that use it first', async () => {
     const api = memoryApi();

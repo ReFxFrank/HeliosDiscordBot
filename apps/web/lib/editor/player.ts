@@ -1,3 +1,4 @@
+import type { VideoSample } from 'mediabunny';
 import { asPicture, asStill, drawFrame, fileTime, seenAt, type Picture } from './draw';
 import { mix, TOO_LOUD } from './mix';
 import {
@@ -13,6 +14,7 @@ import {
 } from './model';
 import type { Frame } from './media';
 import { Missing, Sound, type Sources } from './sources';
+import type { Still } from './still';
 
 /**
  * Plays a project: the sound sets the pace and the picture follows it. Paused,
@@ -242,6 +244,7 @@ export class Player {
       this.volumeNode.connect(this.audio.destination);
     }
     this.set({ playing: true, waiting: true, loud: null });
+    if (!this.stillBusy) this.letGo(null);
     await this.audio.resume();
     // Pressed twice while the sound was starting: the other press already goes on.
     if (!this.state.playing || this.disposed || this.pumping) return;
@@ -401,14 +404,16 @@ export class Player {
     if (this.state.waiting) return;
 
     for (const clip of this.doc.clips) {
-      if (clip.line !== 'video' && clip.line !== 'alert') continue;
+      const kind = this.sources.assets.get(clip.asset)?.kind;
+      if (kind === 'audio') continue;
       // The next one starts reading a second before its turn, so a cut plays through.
       const soon = clip.start - tick;
       if (endOf(clip) <= tick || soon > TICKS) {
         this.readers.get(clip.id)?.stop();
         this.readers.delete(clip.id);
-      } else if (soon > 0 && this.sources.assets.get(clip.asset)?.kind === 'video') {
-        this.reader(clip, tick);
+      } else if (soon > 0 && kind === 'video') this.reader(clip, tick);
+      else if (soon > 0 && kind === 'image' && !this.stills.has(clip.asset)) {
+        void this.loadStill(clip.asset);
       }
     }
     if (!this.ctx) return;
@@ -424,8 +429,8 @@ export class Player {
         else if (!reader.done && !reader.missing) late = true;
         missing ||= reader.missing && !frame;
       } else if (kind === 'image') {
-        const picture = this.stills.get(clip.asset);
-        if (picture) pictures.set(clip.id, asStill(picture));
+        const still = this.stills.get(clip.asset);
+        if (still) pictures.set(clip.id, asStill(still, fileTime(clip, tick)));
         else void this.loadStill(clip.asset);
       } else if (!kind) missing = true;
     }
@@ -434,22 +439,37 @@ export class Player {
     this.set({ missing });
   };
 
-  private readonly stills = new Map<string, ImageBitmap>();
-  private async loadStill(asset: string): Promise<ImageBitmap | null> {
+  private readonly stills = new Map<string, Still>();
+  private async loadStill(asset: string): Promise<Still | null> {
     try {
-      const picture = await this.sources.picture(asset);
-      this.stills.set(asset, picture);
-      return picture;
+      const still = await this.sources.picture(asset);
+      this.stills.set(asset, still);
+      return still;
     } catch {
       return null;
     }
   }
   forget(asset: string): void {
     this.stills.delete(asset);
+    this.letGo(asset);
     this.refresh(asset);
   }
 
   // ── Paused ────────────────────────────────────────────────────────────────
+
+  /**
+   * The videos' pictures that were drawn last, by file and time: while a sticker
+   * is dragged over a paused video, that doesn't have to be read again and again.
+   */
+  private readonly shown = new Map<string, VideoSample>();
+  /** Lets go of the ones of a file, or of all but `keep`. */
+  private letGo(asset: string | null, keep: ReadonlySet<string> = new Set()): void {
+    for (const [key, sample] of this.shown) {
+      if (keep.has(key) || (asset !== null && !key.startsWith(`${asset}:`))) continue;
+      this.shown.delete(key);
+      sample.close();
+    }
+  }
 
   /** Draws the exact picture at the playhead. While that is busy, only the latest wish counts. */
   private still(): void {
@@ -459,7 +479,11 @@ export class Player {
     void (async () => {
       while (this.stillWanted && !this.state.playing && !this.disposed) {
         this.stillWanted = false;
-        await this.drawStill(this.doc, Math.min(this.at, Math.max(0, docEnd(this.doc) - 1)));
+        try {
+          await this.drawStill(this.doc, Math.min(this.at, Math.max(0, docEnd(this.doc) - 1)));
+        } catch {
+          // A file was deleted while it was being drawn; that asks for a new picture itself.
+        }
       }
       this.stillBusy = false;
     })();
@@ -468,21 +492,31 @@ export class Player {
   private async drawStill(doc: Doc, tick: number): Promise<void> {
     let missing = false;
     const pictures = new Map<string, Picture>();
-    const samples: { close(): void }[] = [];
+    const used = new Set<string>();
     await Promise.all(
       seenAt(doc, tick).map(async (clip) => {
         const kind = this.sources.assets.get(clip.asset)?.kind;
         try {
           if (kind === 'video') {
             const time = fileTime(clip, tick);
+            const key = `${clip.asset}:${time}`;
             const { media } = await this.sources.at(clip.asset, time);
-            const sample = await media.frameAt(time);
-            if (!sample) return;
-            samples.push(sample);
+            let sample = this.shown.get(key) ?? null;
+            if (!sample) {
+              sample = await media.frameAt(time);
+              if (!sample) return;
+              // Asked for twice at once: one is enough.
+              const other = this.shown.get(key);
+              if (other) {
+                sample.close();
+                sample = other;
+              } else this.shown.set(key, sample);
+            }
+            used.add(key);
             pictures.set(clip.id, asPicture(sample));
           } else if (kind === 'image') {
-            const picture = await this.loadStill(clip.asset);
-            if (picture) pictures.set(clip.id, asStill(picture));
+            const still = await this.loadStill(clip.asset);
+            if (still) pictures.set(clip.id, asStill(still, fileTime(clip, tick)));
             else missing = true;
           } else if (!kind) missing = true;
         } catch (err) {
@@ -494,12 +528,13 @@ export class Player {
       drawFrame(this.ctx, doc, tick, (clip) => pictures.get(clip.id) ?? null);
       this.set({ missing });
     }
-    for (const sample of samples) sample.close();
+    this.letGo(null, this.state.playing || this.disposed ? undefined : used);
   }
 
   dispose(): void {
     this.pause();
     this.disposed = true;
+    if (!this.stillBusy) this.letGo(null);
     void this.audio?.close();
   }
 }

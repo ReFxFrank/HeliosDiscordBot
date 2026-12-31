@@ -4,6 +4,9 @@ import { ensureGuildRow } from '../../guild-row';
 import {
   ASSET_NAME_MAX,
   CHUNK_BYTES,
+  COLLECTION_ITEMS_MAX,
+  COLLECTION_NAME_MAX,
+  COLLECTIONS_MAX,
   docSchema,
   idSchema,
   isComplete,
@@ -11,15 +14,19 @@ import {
   newId,
   PART_SECONDS,
   PROJECT_NAME_MAX,
+  SHELF_KIND,
+  SHELVES,
   WHOLE,
   WHOLE_MAX_BYTES,
   type Asset,
+  type Collection,
   type Doc,
   type Kind,
   type Library,
   type Meta,
   type Project,
   type ProjectRow,
+  type Shelf,
   type Stored,
   type VodLink,
 } from '../model';
@@ -110,7 +117,7 @@ async function usedBytes(db: Prisma.TransactionClient = prisma): Promise<number>
 
 export async function library(guildId: string): Promise<Omit<Library, 'imports'>> {
   void sweep();
-  const [projects, assets, used, edited] = await Promise.all([
+  const [projects, assets, collections, used, edited] = await Promise.all([
     prisma.editorProject.findMany({
       where: { guildId },
       select: { id: true, guildId: true, name: true, updatedAt: true, card: cardSelect },
@@ -123,6 +130,7 @@ export async function library(guildId: string): Promise<Omit<Library, 'imports'>
       orderBy: { createdAt: 'desc' },
       take: 2000,
     }),
+    prisma.editorCollection.findMany({ where: { guildId }, orderBy: { createdAt: 'asc' } }),
     usedBytes(),
     prisma.editorAsset.findMany({
       where: { guildId, vodId: { not: null }, uses: { some: {} } },
@@ -133,6 +141,7 @@ export async function library(guildId: string): Promise<Omit<Library, 'imports'>
   return {
     projects: projects.map(asRow),
     assets: assets.map(asAsset),
+    collections: collections.map(asCollection),
     edited: edited.flatMap((row) => row.vodId ?? []),
     used,
     limit: maxBytes(),
@@ -343,10 +352,19 @@ const vodSchema = z
   })
   .strict();
 
-/** Notes that a file is the recording of a past stream. */
-export async function linkAsset(guildId: string, id: string, body: unknown): Promise<Asset> {
-  const { vod } = parse(vodSchema, body);
-  await prisma.editorAsset.updateMany({ where: { id, guildId }, data: vodData(vod) });
+const renameSchema = z.object({ name: text(ASSET_NAME_MAX) }).strict();
+
+/** Gives a file another name, or notes that it is the recording of a past stream. */
+export async function changeAsset(guildId: string, id: string, body: unknown): Promise<Asset> {
+  const change = parse(z.union([vodSchema, renameSchema]), body);
+  const { name, meta } = asAsset(await assetOf(guildId, id));
+  await prisma.editorAsset.updateMany({
+    where: { id, guildId },
+    data:
+      'vod' in change
+        ? vodData(change.vod)
+        : { ...change, meta: { ...meta, file: meta.file ?? name } },
+  });
   return asAsset(await assetOf(guildId, id));
 }
 
@@ -456,9 +474,90 @@ export async function deleteAsset(guildId: string, id: string, sure: boolean): P
       });
     }
   }
-  await prisma.editorAsset.deleteMany({ where: { id, guildId } });
+  await prisma.$transaction([
+    prisma.editorAsset.deleteMany({ where: { id, guildId } }),
+    prisma.$executeRaw`UPDATE "EditorCollection" SET "items" = array_remove("items", ${id}) WHERE "guildId" = ${guildId} AND ${id} = ANY("items")`,
+  ]);
   await Promise.all(asset.files.map((file) => removeFile(file.id)));
 }
+
+// ── Collections ─────────────────────────────────────────────────────────────
+
+const collectionFields = {
+  name: text(COLLECTION_NAME_MAX),
+  items: z
+    .array(idSchema)
+    .max(COLLECTION_ITEMS_MAX)
+    .transform((ids) => [...new Set(ids)]),
+};
+const newCollectionSchema = z
+  .object({ id: idSchema, tab: z.enum(SHELVES), ...collectionFields })
+  .strict();
+const collectionSchema = z.object(collectionFields).strict();
+
+const asCollection = (row: {
+  id: string;
+  tab: string;
+  name: string;
+  items: string[];
+}): Collection => ({ id: row.id, tab: row.tab as Shelf, name: row.name, items: row.items });
+
+/** Only what is there, and belongs in that tab. In the order it was chosen. */
+async function itemsThere(guildId: string, tab: Shelf, ids: string[]): Promise<string[]> {
+  const there = await prisma.editorAsset.findMany({
+    where: { guildId, id: { in: ids }, kind: SHELF_KIND[tab] },
+    select: { id: true },
+  });
+  const known = new Set(there.map((row) => row.id));
+  return ids.filter((id) => known.has(id));
+}
+
+/** Makes a collection. The same id again is the same one. */
+export async function createCollection(
+  guildId: string,
+  userId: string,
+  body: unknown,
+): Promise<Collection> {
+  const { id, tab, name, items } = parse(newCollectionSchema, body);
+  await ensureGuildRow(guildId);
+  const had = await prisma.editorCollection.findFirst({ where: { id, guildId } });
+  // The answer got lost the first time, and it may have changed since.
+  if (had) return saveCollection(guildId, id, { name, items });
+  if ((await prisma.editorCollection.count({ where: { guildId } })) >= COLLECTIONS_MAX) {
+    throw new EditorError(409, `There can be ${COLLECTIONS_MAX} collections at most.`);
+  }
+  return asCollection(
+    await prisma.editorCollection.create({
+      data: {
+        ...{ id, guildId, tab, name, createdBy: userId },
+        items: await itemsThere(guildId, tab, items),
+      },
+    }),
+  );
+}
+
+export async function saveCollection(
+  guildId: string,
+  id: string,
+  body: unknown,
+): Promise<Collection> {
+  const { name, items } = parse(collectionSchema, body);
+  const row = await prisma.editorCollection.findFirst({ where: { id, guildId } });
+  if (!row) throw notFound('That collection isn’t here any more.');
+  return asCollection(
+    await prisma.editorCollection.update({
+      where: { id },
+      data: { name, items: await itemsThere(guildId, row.tab as Shelf, items) },
+    }),
+  );
+}
+
+/** What is in it stays. */
+export async function deleteCollection(guildId: string, id: string): Promise<void> {
+  await prisma.editorCollection.deleteMany({ where: { id, guildId } });
+}
+
+// ── Sending files ───────────────────────────────────────────────────────────
 
 export async function fileOf(guildId: string, id: string) {
   const row = await prisma.editorFile.findFirst({

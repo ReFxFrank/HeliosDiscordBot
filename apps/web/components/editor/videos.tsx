@@ -29,7 +29,7 @@ import {
 import { endAt, partProblem, secondsIn, startAt } from '../../lib/editor/streams';
 import { BrandIcon } from '../pond/brand-icon';
 import { Files, Room } from './files';
-import { Confirm, Pop } from './parts';
+import { Confirm, NameField, Pop } from './parts';
 import { useEditor } from './use-editor';
 
 /** The Videos tab: where to pick what to edit. */
@@ -70,10 +70,7 @@ export function Videos() {
       {view === 'projects' && <Projects />}
       {view === 'files' && (
         <section className="ed-sec" aria-label={VIEWS.files}>
-          <Files
-            kind="video"
-            none="Videos you import, and parts you bring in from Twitch, show up here."
-          />
+          <Files none="Videos you import, and parts you bring in from Twitch, show up here." />
           <Room />
         </section>
       )}
@@ -616,6 +613,8 @@ function Projects() {
             <li key={project.id} data-id={project.id} data-on={open ? '' : undefined}>
               {naming === project.id ? (
                 <NameField
+                  label="Project name"
+                  max={PROJECT_NAME_MAX}
                   name={name}
                   onDone={(now, byKey) => {
                     setNaming(null);
@@ -707,41 +706,5 @@ function Projects() {
         </Confirm>
       )}
     </section>
-  );
-}
-
-/** The name, being changed. Enter or a press elsewhere keeps it, Esc doesn't. */
-function NameField({
-  name,
-  onDone,
-}: {
-  name: string;
-  onDone: (name: string | null, byKey: boolean) => void;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
-  const finish = (now: string | null, byKey: boolean) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(now, byKey);
-  };
-  useEffect(() => input.current?.select(), []);
-  return (
-    <input
-      ref={input}
-      autoFocus
-      className="n-input"
-      aria-label="Project name"
-      defaultValue={name}
-      maxLength={PROJECT_NAME_MAX}
-      onBlur={(event) => finish(event.target.value, false)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') finish(event.currentTarget.value, true);
-        if (event.key !== 'Escape') return;
-        // Only this, not the whole tab.
-        event.stopPropagation();
-        finish(null, true);
-      }}
-    />
   );
 }

@@ -1,5 +1,5 @@
 import { answer, editorRoute, readJson } from '../../../../../../../lib/editor/server/access';
-import { addPart, deleteAsset, linkAsset } from '../../../../../../../lib/editor/server/store';
+import { addPart, changeAsset, deleteAsset } from '../../../../../../../lib/editor/server/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,9 +8,9 @@ export const POST = editorRoute<{ asset: string }>(async ({ request, guildId, pa
   answer(await addPart(guildId, params.asset, await readJson(request)), 201),
 );
 
-/** `{ vod }`: the past stream this file is the recording of. */
+/** `{ name }`, or `{ vod }`: the past stream this file is the recording of. */
 export const PUT = editorRoute<{ asset: string }>(async ({ request, guildId, params }) =>
-  answer(await linkAsset(guildId, params.asset, await readJson(request))),
+  answer(await changeAsset(guildId, params.asset, await readJson(request))),
 );
 
 /** `?sure=1` deletes it even when projects use it; without, a 409 names them. */

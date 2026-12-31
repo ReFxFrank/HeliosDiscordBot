@@ -2,8 +2,10 @@ import { ApiError, type EditorApi } from './api';
 import { Exporter, type ExportState } from './exporter';
 import { forgetHandle, recall, remember, type Picked } from './handles';
 import { change, redo, rewrite, settle, startHistory, undo, type History } from './history';
+import { Listen } from './listen';
 import { cellsFor, cutPiece, MediaError, probe } from './media';
 import {
+  ASSET_NAME_MAX,
   blankDoc,
   docEnd,
   gainOf,
@@ -20,16 +22,19 @@ import {
   TICKS,
   type Asset,
   type Clip,
+  type Collection,
   type Doc,
   type Kind,
   type Line,
   type PartImport,
+  type Place,
   type Project,
   type ProjectRow,
   type Stored,
   type Vod,
 } from './model';
 import { TOO_LOUD } from './mix';
+import { canPlace, placeOf, spotOf } from './draw';
 import * as ops from './ops';
 import { Player, type PlayerState } from './player';
 import { Sources } from './sources';
@@ -53,6 +58,10 @@ export interface State extends PlayerState {
   problem: string | null;
   projects: ProjectRow[];
   assets: ReadonlyMap<string, Asset>;
+  /** Oldest first. */
+  collections: readonly Collection[];
+  /** The sound from the library that is being listened to. */
+  hearing: string | null;
   used: number;
   limit: number;
   id: string;
@@ -87,6 +96,14 @@ export const MOST_PIECES = 20;
 export const MOST_PIECES_MINUTES = (MOST_PIECES * PART_SECONDS) / 60;
 /** Sounds shorter than this go on the Sounds line, longer ones on Audios. */
 const SHORT_SOUND = 10;
+
+/** Where to put something on the timeline, and on the picture for what sits on it. */
+export interface Where {
+  line: Line | null;
+  at: number | null;
+  /** The middle, as a share of the picture. */
+  spot?: Pick<Place, 'x' | 'y'>;
+}
 
 const DEFAULT_LINE = (kind: Kind, seconds: number): Line =>
   kind === 'video'
@@ -168,6 +185,7 @@ export class Session {
   private readonly ended = new AbortController();
   private readonly exporter: Exporter;
   readonly streams: Streams;
+  private readonly listener: Listen;
   private photo: ReturnType<typeof setTimeout> | null = null;
   /** Files that wait until a drag ends; null when nothing is dragged. */
   private held: (() => void)[] | null = null;
@@ -198,11 +216,18 @@ export class Session {
       (one, project) => this.arrived(one, project),
       (text, bad) => this.say(text, bad),
     );
+    this.listener = new Listen((bad) => {
+      this.set({ hearing: null });
+      if (bad)
+        this.say('This sound can’t be played here. Add it to the timeline to hear it.', true);
+    });
     this.state = {
       phase: 'loading',
       problem: null,
       projects: [],
       assets: new Map(),
+      collections: [],
+      hearing: null,
       used: 0,
       limit: 0,
       id: newId(),
@@ -269,7 +294,10 @@ export class Session {
         this.at = tick;
         for (const ticker of this.tickers) ticker(tick);
       },
-      (state) => this.set(state),
+      (state) => {
+        if (state.playing) this.hear(null);
+        this.set(state);
+      },
     );
     this.player = player;
     player.setVolume(this.volume);
@@ -291,14 +319,15 @@ export class Session {
     this.set({ phase: 'loading', problem: null });
     try {
       await Promise.race([Session.leaving, new Promise((resolve) => setTimeout(resolve, 3000))]);
-      const { projects, assets, used, limit, edited, imports } = await this.api.library();
+      const { projects, assets, collections, used, limit, edited, imports } =
+        await this.api.library();
       if (this.ended.signal.aborted) return;
       globalThis.addEventListener?.('pagehide', this.keepSpot, { signal: this.ended.signal });
       this.setAssets(assets);
       // What only this computer has is in the list too, so it can always be opened.
       const kept = this.drafts().filter((draft) => !projects.some((row) => row.id === draft.id));
       const all = [...kept.map(({ id, name, at }) => rowOf(id, name, at)), ...projects];
-      this.set({ projects: all, used, limit, edited: new Set(edited) });
+      this.set({ projects: all, collections, used, limit, edited: new Set(edited) });
       const last = this.last();
       const wanted = all.find((row) => row.id === last) ?? all[0];
       if (wanted) await this.load(wanted.id);
@@ -900,7 +929,7 @@ export class Session {
   }
 
   /** Puts a file on the timeline. Without a place, videos go at the end and the rest at the playhead. */
-  add(id: string, where?: { line: Line | null; at: number | null }): void {
+  add(id: string, where?: Where): void {
     if (this.held) {
       this.held.push(() => this.add(id, where));
       return;
@@ -910,9 +939,26 @@ export class Session {
     const fits = where?.line && TAKES[where.line].includes(asset.kind);
     const line = fits ? where.line! : DEFAULT_LINE(asset.kind, asset.meta.duration);
     const clip = this.clipOf(asset, line);
-    if (line === 'video' && (where?.at ?? null) === null) {
+    const at = where?.at ?? null;
+    if (line === 'video' && at === null) {
       this.putIn(ops.append(this.doc, clip), clip);
-    } else this.insert(clip, where?.at ?? this.at);
+      return;
+    }
+    const end = docEnd(this.doc);
+    // With the playhead at the very end it goes on the last bit, not after the video.
+    const place = at ?? (this.at < end ? this.at : Math.max(0, end - clip.len));
+    let doc = ops.insert(this.doc, clip, place, newId());
+    if (where?.spot && canPlace(clip) && asset.meta.width) {
+      const { shape } = doc;
+      const spot = placeOf(spotOf(clip, asset.meta, shape), shape);
+      doc = ops.setPlace(doc, clip.id, { ...spot, ...where.spot });
+    }
+    this.putIn(doc, clip);
+  }
+
+  /** Moves, resizes or turns a sticker on the picture. The same `key` is one step to undo. */
+  putAt(id: string, to: Place, key: string): void {
+    this.apply(ops.setPlace(this.doc, id, to), `place:${id}:${key}`);
   }
 
   /** How much of a clip's file there is, in ticks. */
@@ -943,6 +989,23 @@ export class Session {
   setPreviewVolume(volume: number): void {
     this.volume = volume;
     this.player?.setVolume(volume);
+    this.listener.setVolume(volume);
+  }
+  /** Plays a sound from the library by itself; null, or the same one again, stops it. */
+  hear(id: string | null): void {
+    const { hearing } = this.state;
+    if (hearing === null && id === null) return;
+    this.listener.stop();
+    const file = id && id !== hearing ? this.source(id) : null;
+    this.set({ hearing: file ? id : null });
+    if (!file) return;
+    this.pause();
+    this.listener.start(file);
+  }
+  /** Where a whole file can be read: on this computer, or the address of what is saved. */
+  private source(id: string): File | string | null {
+    const saved = this.state.assets.get(id)?.files.find(isComplete);
+    return this.sources.local(id) ?? (saved ? this.api.url(saved.id) : null);
   }
   /** Goes through a clip's sound, telling the loudest level found so far. */
   loudest(clip: Clip, signal: AbortSignal, report: (peak: number) => void): void {
@@ -1010,7 +1073,68 @@ export class Session {
     return best;
   }
 
+  // ── Collections ───────────────────────────────────────────────────────────
+
+  /** Makes a collection, or changes the one with this id. False when that didn't work. */
+  async saveCollection(collection: Collection): Promise<boolean> {
+    const { collections } = this.state;
+    const had = collections.some((each) => each.id === collection.id);
+    try {
+      const saved = await (had
+        ? this.api.saveCollection(collection)
+        : this.api.createCollection(collection));
+      const now = this.state.collections;
+      this.set({
+        collections: now.some((each) => each.id === saved.id)
+          ? now.map((each) => (each.id === saved.id ? saved : each))
+          : [...now, saved],
+      });
+      return true;
+    } catch (err) {
+      this.lostCollection(collection.id, err);
+      return false;
+    }
+  }
+
+  /** What is in it stays. */
+  async deleteCollection(id: string): Promise<void> {
+    try {
+      await this.api.deleteCollection(id);
+      this.set({ collections: this.state.collections.filter((each) => each.id !== id) });
+    } catch (err) {
+      this.lostCollection(id, err);
+    }
+  }
+
+  private lostCollection(id: string, err: unknown): void {
+    // Deleted in another tab.
+    if (err instanceof ApiError && err.status === 404) {
+      this.set({ collections: this.state.collections.filter((each) => each.id !== id) });
+    }
+    this.sorry(err);
+  }
+
   // ── Files ─────────────────────────────────────────────────────────────────
+
+  /** The address of a small file that is saved whole; null when it isn't, or is here anyway. */
+  savedUrl(asset: Asset): string | null {
+    const saved = asset.files.find(isComplete);
+    return saved && !this.sources.local(asset.id) ? this.api.url(saved.id) : null;
+  }
+
+  async renameAsset(id: string, name: string): Promise<void> {
+    const clean = name.trim().slice(0, ASSET_NAME_MAX);
+    const asset = this.state.assets.get(id);
+    if (!clean || !asset || clean === asset.name) return;
+    try {
+      const renamed = await this.api.renameAsset(id, clean);
+      // Its upload may have gone on meanwhile.
+      const now = this.state.assets.get(id);
+      if (now) this.putAsset({ ...now, name: renamed.name, meta: renamed.meta });
+    } catch (err) {
+      this.sorry(err);
+    }
+  }
 
   private setAssets(all: Iterable<Asset>): void {
     const assets = new Map([...all].map((asset) => [asset.id, asset]));
@@ -1049,15 +1173,16 @@ export class Session {
   /**
    * Brings files in: looks at them, tells the server and starts saving them. They
    * can be used at once, from this computer. `where`: also put them on the
-   * timeline; null leaves them in their tab.
+   * timeline; null leaves them in their tab. Gives back which files they are.
    */
   async import(
     picked: readonly Picked[],
-    where: { line: Line | null; at: number | null } | null,
+    where: Where | null,
     /** The past stream these are the recording of. */
     vod?: Vod,
-  ): Promise<void> {
-    if (!picked.length || this.state.phase !== 'ready') return;
+  ): Promise<string[]> {
+    const ids: string[] = [];
+    if (!picked.length || this.state.phase !== 'ready') return ids;
     this.hush();
     this.set({ importing: this.state.importing + picked.length });
     let place = where;
@@ -1068,14 +1193,15 @@ export class Session {
         const had = [...this.state.assets.values()].find(
           (each) =>
             each.size === file.size &&
-            each.name === file.name.trim() &&
+            (each.meta.file ?? each.name) === file.name.trim() &&
             each.kind === kind &&
             Math.abs(each.meta.duration - meta.duration) < 0.01,
         );
         const asset =
           had ??
           (await this.api.addAsset({ id: newId(), kind, name: file.name, size: file.size, meta }));
-        if (this.ended.signal.aborted) return;
+        if (this.ended.signal.aborted) return ids;
+        ids.push(asset.id);
         if (!had) this.putAsset(asset);
         void remember(asset.id, handle);
         this.connect(asset, file);
@@ -1104,6 +1230,7 @@ export class Session {
       }
     }
     void this.refreshRoom();
+    return ids;
   }
 
   /** A part of a past stream came in. */
@@ -1184,6 +1311,7 @@ export class Session {
       this.sorry(err);
       return null;
     }
+    if (this.state.hearing === id) this.hear(null);
     this.queue = this.queue.filter((each) => each.asset !== id);
     this.setJob(id, null);
     this.setLocal(id, false);
@@ -1335,6 +1463,7 @@ export class Session {
   dispose(): void {
     if ((this.dirty || this.saveRun) && !this.state.conflict) Session.leaving = this.save();
     this.listening?.abort();
+    this.listener.stop();
     this.exporter.dispose();
     this.streams.dispose();
     this.keepSpot();

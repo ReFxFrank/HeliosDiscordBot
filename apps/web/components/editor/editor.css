@@ -488,7 +488,6 @@
     position: relative;
     width: min(100cqw, 100cqh * 9 / 16);
     aspect-ratio: 9 / 16;
-    overflow: hidden;
     border-radius: 6px;
     background: #000;
     container-type: size;
@@ -501,6 +500,82 @@
     display: block;
     width: 100%;
     height: 100%;
+    border-radius: inherit;
+  }
+  /* Over the picture: what can be picked up. Its handles may stick out. */
+  .ed-hands {
+    position: absolute;
+    inset: 0;
+  }
+  .ed-hands[data-any] {
+    touch-action: none;
+  }
+  /* The outline of one that is bigger than the picture stops there. */
+  .ed-grip-in {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    overflow-clip-margin: 3px;
+    pointer-events: none;
+  }
+  .ed-grip {
+    position: absolute;
+    translate: -50% -50%;
+    outline: 2px solid #fff;
+    box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
+  .ed-grip:focus-visible {
+    outline-color: var(--accent);
+  }
+  .ed-corner,
+  .ed-knob {
+    position: absolute;
+    translate: -50% -50%;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border: 2px solid #0c0d0f;
+    border-radius: 50%;
+    background: #fff;
+    color: #0c0d0f;
+    touch-action: none;
+  }
+  /* Easier to hit than they look. */
+  .ed-corner::after,
+  .ed-knob::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+  .ed-knob {
+    width: 24px;
+    height: 24px;
+    cursor: grab;
+  }
+  .ed-knob:active {
+    cursor: grabbing;
+  }
+  .ed-corner:focus-visible,
+  .ed-knob:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .ed-guide {
+    position: absolute;
+    background: var(--accent);
+    pointer-events: none;
+  }
+  .ed-guide[data-way='down'] {
+    inset: 0 auto 0 50%;
+    width: 2px;
+    margin-left: -1px;
+  }
+  .ed-guide[data-way='across'] {
+    inset: 50% 0 auto;
+    height: 2px;
+    margin-top: -1px;
   }
   .ed-stage {
     position: relative;
@@ -518,6 +593,7 @@
     justify-content: center;
     gap: 8px;
     padding: 12px;
+    border-radius: inherit;
     background: var(--surface);
     color: var(--text-3);
     font-size: 14px;
@@ -930,6 +1006,184 @@
     max-width: 58px;
     max-height: 44px;
   }
+  .ed-files .ed-about > .n-input {
+    width: 100%;
+    min-height: 34px;
+  }
+
+  /* Elements and Audios: collections, and what is in them. */
+  .ed-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .ed-chips .n-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 34px;
+    max-width: 100%;
+    padding: 0 12px;
+  }
+  .ed-chips small {
+    color: var(--text-3);
+    font-size: 12.5px;
+  }
+  .ed-showing {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-block: -8px -12px;
+  }
+  .night .ed-showing h3 {
+    font: 600 16px/1.3 var(--display);
+  }
+  .ed-draft {
+    display: grid;
+    gap: 10px;
+    padding-right: 8px;
+  }
+  .ed-draft .n-hint b {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .ed-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 10px;
+  }
+  .ed-tiles > li {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 5px;
+    min-width: 0;
+  }
+  .ed-tiles > li:has(.ed-stopped) {
+    grid-column: 1 / -1;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+  }
+  .ed-tiles > li:has(.ed-stopped) > .ed-tile {
+    grid-row: span 2;
+  }
+  .ed-tiles > li > b {
+    color: var(--text-2);
+    font: 400 13px/1.35 var(--body-night);
+  }
+  .ed-tiles .n-input {
+    width: 100%;
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .ed-tile {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    /* Halfway between light and dark, so white stickers show as well as black ones. */
+    background: #3a4048;
+  }
+  .ed-tile:hover {
+    border-color: var(--line-strong);
+    background: #454c55;
+  }
+  .ed-tiles > li[draggable='true'] > .ed-tile {
+    cursor: grab;
+  }
+  .ed-tile[aria-pressed='true'] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .ed-tile > .ed-thumb {
+    position: absolute;
+    inset: 9px;
+    display: grid;
+    place-items: center;
+    width: auto;
+    aspect-ratio: auto;
+    border-radius: 0;
+    background: none;
+  }
+  .ed-tile :is(img, canvas) {
+    max-width: 100%;
+    max-height: 100%;
+    min-width: 0;
+    min-height: 0;
+    object-fit: contain;
+  }
+  .ed-tick {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #08130c;
+  }
+  .pg-editor .ed-tiles .ed-dots {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 26px;
+    min-height: 26px;
+    border-color: transparent;
+    border-radius: 8px;
+    background: rgba(12, 13, 15, 0.62);
+    color: #fff;
+  }
+  .pg-editor .ed-tiles .ed-dots:hover {
+    background: rgba(12, 13, 15, 0.9);
+  }
+  .ed-tiles > li:has(.ed-stopped) .ed-dots {
+    right: auto;
+    left: 66px;
+  }
+  .ed-sounds > li {
+    gap: 6px;
+    padding-left: 8px;
+  }
+  .pg-editor .ed-hear {
+    width: 36px;
+    min-height: 36px;
+    margin-right: 6px;
+    border-radius: 50%;
+  }
+  .ed-check {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin: 3px 7px;
+    border: 2px solid var(--line-strong);
+    border-radius: 7px;
+  }
+  .ed-check[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #08130c;
+  }
+  /* The whole row is easier to hit than the little box. */
+  .ed-sounds > li:has(> .ed-check) {
+    position: relative;
+  }
+  .ed-check::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .ed-sounds > li:has(> .ed-check) > .ed-hear {
+    z-index: 1;
+    position: relative;
+  }
   .ed-projects .ed-open {
     gap: 4px;
   }
@@ -1025,15 +1279,6 @@
     color: var(--text-3);
     font-weight: 400;
     font-size: 12.5px;
-  }
-  .ed-says {
-    text-align: left;
-    line-height: 1.2;
-  }
-  .ed-says small {
-    display: block;
-    font-weight: 400;
-    font-size: 12px;
   }
   .ed-loud[disabled] small {
     color: inherit;
@@ -1135,7 +1380,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    height: var(--row);
+    height: calc(var(--rows, 1) * var(--row));
     padding: 0 12px;
     color: var(--text-2);
     font-size: 13px;
@@ -1175,7 +1420,7 @@
   }
   .ed-lane {
     position: relative;
-    height: var(--row);
+    height: calc(var(--rows, 1) * var(--row));
     border-bottom: 1px solid var(--line-soft);
   }
   .ed-lane[data-over] {
@@ -1192,9 +1437,10 @@
     font-size: 12.5px;
   }
   .ed-item {
+    --off: 3px;
     position: absolute;
-    top: 3px;
-    bottom: 3px;
+    top: calc(var(--at, 0) * var(--row) + var(--off));
+    height: calc(var(--row) - 2 * var(--off) - 1px);
     border-radius: 6px;
     background: #2b2f45;
     color: #dfe3ff;
@@ -1309,7 +1555,7 @@
     z-index: 4;
     inset: 0 auto 0 var(--names);
     width: 0;
-    height: calc(var(--top) + 8 * var(--row));
+    height: calc(var(--top) + var(--all, 8) * var(--row));
     pointer-events: none;
   }
   .ed-head > b {
@@ -1347,8 +1593,7 @@
     padding-bottom: 4px;
   }
   .pg-editor[data-full] .ed-item {
-    top: 1px;
-    bottom: 1px;
+    --off: 1px;
     font-size: 12px;
   }
 
@@ -1399,8 +1644,7 @@
       padding-bottom: 4px;
     }
     .ed-item {
-      top: 1px;
-      bottom: 1px;
+      --off: 1px;
     }
   }
 

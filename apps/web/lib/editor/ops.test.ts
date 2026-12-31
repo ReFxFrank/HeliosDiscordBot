@@ -8,7 +8,9 @@ import {
   endOf,
   gainOf,
   lineClips,
+  markOf,
   MAX_TICKS,
+  MAX_WIDTH,
   MIN_LEN,
   type Clip,
   type Doc,
@@ -79,13 +81,13 @@ describe('deleting', () => {
     expect(row(ops.remove(d, 's'), 'sound')).toEqual([['t', 400, 10, 0]]);
   });
 
-  it('never pushes something into what stayed', () => {
+  it('keeps what was placed on the rest with it, whatever else is on that line', () => {
     const d = doc(...ABC.clips, clip('s', 'sound', 110, 45), clip('t', 'sound', 165, 10));
     const left = ops.remove(d, 'b');
     expect(ops.problems(left)).toEqual([]);
     expect(row(left, 'sound')).toEqual([
+      ['t', 105, 10, 0],
       ['s', 110, 45, 0],
-      ['t', 155, 10, 0],
     ]);
   });
 });
@@ -122,7 +124,7 @@ describe('moving', () => {
     expect(row(ops.move(d, 'b', 40))).toEqual(row(d));
   });
 
-  it('makes room for a sound dropped on another', () => {
+  it('leaves the others alone when a sound is dropped on one', () => {
     const d = doc(
       clip('s', 'sound', 0, 10),
       clip('t', 'sound', 100, 30),
@@ -132,8 +134,8 @@ describe('moving', () => {
     expect(ops.problems(moved)).toEqual([]);
     expect(row(moved, 'sound')).toEqual([
       ['s', 100, 10, 0],
-      ['t', 110, 30, 0],
-      ['u', 140, 30, 0],
+      ['t', 100, 30, 0],
+      ['u', 131, 30, 0],
     ]);
   });
 });
@@ -150,6 +152,12 @@ describe('trimming', () => {
   it('can bring back what was trimmed off, and no more', () => {
     const d = doc(clip('b', 'video', 100, 60, { in: 25 }));
     expect(row(ops.trim(d, 'b', 'start', 0, FILE))).toEqual([['b', 75, 85, 0]]);
+  });
+
+  it('lets a sticker get longer under the next one', () => {
+    const d = doc(clip('p', 'element', 0, 60), clip('q', 'element', 80, 60));
+    expect(row(ops.trim(d, 'p', 'end', 200, MAX_TICKS), 'element')[0]).toEqual(['p', 0, 200, 0]);
+    expect(row(ops.trim(d, 'q', 'start', 10, MAX_TICKS), 'element')[1]).toEqual(['q', 10, 130, 0]);
   });
 
   it('lets a picture grow both ways', () => {
@@ -186,25 +194,78 @@ describe('putting something in', () => {
     expect(row(ops.insert(ABC, clip('n', 'video', 0, 30), 2, 'z'))[0]).toEqual(['n', 0, 30, 0]);
   });
 
-  it('lets a sound wait for the one that is playing', () => {
+  it('lets a sound play over the one that is there', () => {
     const d = doc(clip('s', 'sound', 0, 50), clip('t', 'sound', 55, 20));
     const put = ops.insert(d, clip('n', 'sound', 0, 30), 20, 'z');
     expect(row(put, 'sound')).toEqual([
       ['s', 0, 50, 0],
-      ['n', 50, 30, 0],
-      ['t', 80, 20, 0],
+      ['n', 20, 30, 0],
+      ['t', 55, 20, 0],
     ]);
   });
 });
 
+describe('rows of a line', () => {
+  it('puts what plays together on different rows, the newest in front', () => {
+    const d = doc(
+      clip('tag', 'element', 0, 600),
+      clip('a', 'element', 100, 50),
+      clip('b', 'element', 120, 50),
+      clip('c', 'element', 300, 50),
+      clip('s', 'sound', 0, 600),
+    );
+    const { rows, count } = ops.rowsOf(d, 'element');
+    expect(Object.fromEntries(rows)).toEqual({ tag: 0, a: 1, b: 2, c: 1 });
+    expect(count).toBe(3);
+    // One right after the other fits on one row, and an empty line still has one.
+    expect(ops.rowsOf(ABC, 'video').count).toBe(1);
+    expect(ops.rowsOf(ABC, 'alert').count).toBe(1);
+  });
+});
+
+describe('placing a sticker', () => {
+  const d = doc(clip('p', 'element', 0, 60));
+  const at = { x: 0.25, y: 0.75, w: 300, turn: 10 };
+
+  it('writes down where it is, and only when it changed', () => {
+    const put = ops.setPlace(d, 'p', at);
+    expect(put.clips[0]?.place).toEqual(at);
+    expect(ops.setPlace(put, 'p', { ...at })).toBe(put);
+    expect(ops.setPlace(d, 'zz', at)).toBe(d);
+    expect(ops.setPlace(d, 'p', { ...at, w: NaN })).toBe(d);
+  });
+
+  it('never gets lost, too small or too big, and can be saved', () => {
+    const far = ops.setPlace(d, 'p', { x: -3, y: 9, w: 0, turn: 725 });
+    expect(far.clips[0]?.place).toEqual({ x: 0, y: 1, w: 1, turn: 5 });
+    const big = ops.setPlace(d, 'p', { ...at, w: 1e9, turn: -190 });
+    expect(big.clips[0]?.place).toMatchObject({ w: MAX_WIDTH, turn: 170 });
+    for (const each of [far, big]) {
+      const clips = each.clips.map((c) => ({ ...c, id: 'sticker1' }));
+      expect(docSchema.safeParse({ ...each, clips }).success).toBe(true);
+    }
+  });
+
+  it('stays the same on both sides of a cut, and in a copy', () => {
+    const cut = ops.split(ops.setPlace(d, 'p', at), 'p', 30, 'z');
+    expect(cut.clips.map((c) => c.place)).toEqual([at, at]);
+  });
+
+  it('counts as a change to the project', () => {
+    const put = ops.setPlace(d, 'p', at);
+    expect(markOf('x', put)).not.toBe(markOf('x', d));
+    expect(markOf('x', ops.setPlace(put, 'p', { ...at, turn: 11 }))).not.toBe(markOf('x', put));
+  });
+});
+
 describe('changing lines', () => {
-  it('takes it off one and puts it where there is room on the other', () => {
+  it('takes it off one and puts it on the other, where it was dropped', () => {
     const d = doc(clip('s', 'sound', 0, 50), clip('m', 'audio', 20, 40));
     const moved = ops.toLine(d, 's', 'audio', 30, 'z');
     expect(row(moved, 'sound')).toEqual([]);
     expect(row(moved, 'audio')).toEqual([
       ['m', 20, 40, 0],
-      ['s', 60, 50, 0],
+      ['s', 30, 50, 0],
     ]);
     expect(ops.toLine(d, 's', 'sound', 30, 'z')).toBe(d);
   });
