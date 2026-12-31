@@ -35,12 +35,14 @@ export interface Premade {
   name: string;
   shape: Doc['shape'];
   areas: readonly Area[];
+  blur?: boolean;
 }
 
 const area = (of: Part, x: number, y: number, w: number, h: number): Area => ({ of, x, y, w, h });
 
 export const PREMADE: readonly Premade[] = [
   { name: 'Whole picture', shape: 'tall', areas: [] },
+  { name: 'Blurred background', shape: 'tall', areas: [], blur: true },
   {
     name: 'Facecam on top',
     shape: 'tall',

@@ -49,9 +49,13 @@ import { useEditor } from './use-editor';
  * where, and layouts of your own.
  */
 
-export function LayoutPicture({ shape, areas }: Pick<Premade, 'shape' | 'areas'>) {
+export function LayoutPicture({ shape, areas, blur }: Pick<Premade, 'shape' | 'areas' | 'blur'>) {
   return (
-    <span className="ed-lay" data-wide={shape === 'wide' ? '' : undefined}>
+    <span
+      className="ed-lay"
+      data-wide={shape === 'wide' ? '' : undefined}
+      data-blur={blur ? '' : undefined}
+    >
       {areas.length ? (
         areas.map((area, i) => (
           <span
@@ -507,24 +511,25 @@ export function LayoutContent() {
   }, [session]);
   const doc = state.history.now;
   const own = now?.layouts?.[doc.shape] ? now : null;
-  const current = useMemo(() => layoutOf(doc, piece)?.areas ?? [], [doc, piece]);
+  const chosen = useMemo(() => layoutOf(doc, piece), [doc, piece]);
+  const current = chosen?.areas ?? [];
 
   if (state.making) return <MakingContent />;
 
-  const isOn = (shape: Doc['shape'], areas: readonly Area[]) =>
-    !waits && doc.shape === shape && sameAreas(areas, current);
+  const isOn = (shape: Doc['shape'], areas: readonly Area[], blur = false) =>
+    !waits && doc.shape === shape && sameAreas(areas, current) && blur === Boolean(chosen?.blur);
   const premade = (shape: Doc['shape']) => (
     <ul className="ed-grid" data-wide={shape === 'wide' ? '' : undefined}>
-      {PREMADE.filter((each) => each.shape === shape).map(({ name, areas }) => (
+      {PREMADE.filter((each) => each.shape === shape).map(({ name, areas, blur }) => (
         <li key={name}>
           <button
             type="button"
             className="ed-use"
-            aria-pressed={isOn(shape, areas)}
+            aria-pressed={isOn(shape, areas, blur)}
             disabled={waits}
-            onClick={() => session.useLayout(shape, { areas: [...areas] }, piece?.id)}
+            onClick={() => session.useLayout(shape, { areas: [...areas], blur }, piece?.id)}
           >
-            <LayoutPicture shape={shape} areas={areas} />
+            <LayoutPicture shape={shape} areas={areas} blur={blur} />
             <span>{name}</span>
           </button>
         </li>

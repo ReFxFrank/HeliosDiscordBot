@@ -1206,13 +1206,15 @@ export class Session {
    */
   useLayout(
     shape: Doc['shape'],
-    layout: Pick<Layout, 'areas'> & { cuts?: Cuts },
+    layout: Pick<Layout, 'areas' | 'blur'> & { cuts?: Cuts },
     id?: string,
   ): void {
     const clip = this.doc.clips.find((each) => each.id === id) ?? null;
     if (id !== undefined && !clip) return;
     const cuts = this.cutsFor(clip, layout.cuts);
-    this.apply(setLayout(this.doc, shape, { areas: [...layout.areas], cuts }, id ?? null));
+    const { areas, blur } = layout;
+    const next = { areas: [...areas], cuts, ...(blur && { blur }) };
+    this.apply(setLayout(this.doc, shape, next, id ?? null));
   }
   /** Points out where a part is in the recording. The same `key` is one step to undo. */
   pointOut(id: string | null, part: Part, rect: Rect, key: string): void {

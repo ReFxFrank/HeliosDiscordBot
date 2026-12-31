@@ -78,6 +78,8 @@ export const layoutSchema = z
   .object({
     /** From the back to the front. */
     areas: z.array(areaSchema).max(AREAS_MAX),
+    /** Behind them a big, blurred copy of the recording, instead of black. */
+    blur: z.boolean().optional(),
     cuts: cutsSchema,
   })
   .strict();
@@ -356,6 +358,7 @@ export function markOf(name: string, doc: Doc): string {
         ? [
             layout.areas.map((area) => [area.of, area.round ?? null, ...box(area)]),
             PARTS.map((part) => box(layout.cuts[part])),
+            ...(layout.blur ? ['blur'] : []),
           ]
         : 0;
     });

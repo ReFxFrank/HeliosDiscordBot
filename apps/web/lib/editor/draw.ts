@@ -162,6 +162,38 @@ function drawArea(ctx: Ctx, picture: Picture, area: Area, cut: Rect, shape: Doc[
   }
 }
 
+const WHOLE: Rect = { x: 0, y: 0, w: 1, h: 1 };
+/** The blurred copy is made this many times smaller: it looks the same, at every export size, and costs little. */
+const TINY = 8;
+const BLUR = 7;
+/** Around it, so the dark outside doesn't come in at the edges. */
+const RIM = 3 * BLUR;
+let tiny: OffscreenCanvasRenderingContext2D[] | null = null;
+
+/** The recording again, big enough to fill everything, blurred and a little darker. */
+function drawBlurred(ctx: Ctx, picture: Picture, shape: Doc['shape']): void {
+  const { w: W, h: H } = SIZE[shape];
+  const w = W / TINY;
+  const h = H / TINY;
+  const all = { w: w + 2 * RIM, h: h + 2 * RIM };
+  tiny ??= [0, 1].map(() => new OffscreenCanvas(1, 1).getContext('2d', { alpha: false })!);
+  const [sharp, soft] = tiny as [
+    OffscreenCanvasRenderingContext2D,
+    OffscreenCanvasRenderingContext2D,
+  ];
+  for (const { canvas } of [sharp, soft]) {
+    if (canvas.width !== all.w) canvas.width = all.w;
+    if (canvas.height !== all.h) canvas.height = all.h;
+  }
+  sharp.imageSmoothingQuality = 'high';
+  picture.draw(sharp, 0, 0, all.w, all.h, fill(picture, WHOLE, all));
+  soft.filter = `blur(${BLUR}px)`;
+  soft.drawImage(sharp.canvas, 0, 0);
+  ctx.drawImage(soft.canvas, RIM, RIM, w, h, 0, 0, W, H);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.fillRect(0, 0, W, H);
+}
+
 /** False when something that should be seen wasn't ready. */
 export function drawFrame(ctx: Ctx, doc: Doc, tick: number, get: GetPicture): boolean {
   const box = SIZE[doc.shape];
@@ -178,13 +210,15 @@ export function drawFrame(ctx: Ctx, doc: Doc, tick: number, get: GetPicture): bo
     if (!picture.width || !picture.height) continue;
     if (!canPlace(clip)) {
       const layout = layoutOf(doc, clip);
+      const { x, y, w, h } = fit(picture, box, 1, true);
+      // Not when nothing of it would show.
+      if (layout?.blur && (box.w - w > 1 || box.h - h > 1)) drawBlurred(ctx, picture, doc.shape);
       if (layout?.areas.length) {
         for (const area of layout.areas) {
           drawArea(ctx, picture, area, layout.cuts[area.of], doc.shape);
         }
         continue;
       }
-      const { x, y, w, h } = fit(picture, box, 1, true);
       picture.draw(ctx, x, y, w, h);
       continue;
     }

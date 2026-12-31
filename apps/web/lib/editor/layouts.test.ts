@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { boxOf, drawFrame, fill, type Ctx } from './draw';
 import { circle, layoutOf, PREMADE, setCut, setLayout, tidy, USUAL_CUTS } from './layouts';
 import { blankDoc, docSchema, markOf, SIZE, type Clip, type Doc, type Layout } from './model';
@@ -98,6 +98,56 @@ describe('drawing a layout', () => {
       '270,156,540,540 part',
       'restore',
     ]);
+  });
+});
+
+describe('the blurred background', () => {
+  const blurred = (project = doc(clip('pieceone'))) =>
+    setLayout(project, 'tall', { ...layout('Whole picture'), blur: true });
+  const draw = (picture: { width: number; height: number }) => {
+    const did: string[] = [];
+    const context = (name: string) => ({
+      canvas: { width: 1, height: 1 },
+      fillRect: () => undefined,
+      drawImage: (_: unknown, ...at: number[]) => did.push(`${name} image ${at.join()}`),
+    });
+    let n = 0;
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        made = context(`tiny${++n}`);
+        getContext = () => this.made;
+      },
+    );
+    const ctx = context('video') as unknown as Ctx;
+    drawFrame(ctx, blurred(), 10, () => ({
+      ...picture,
+      draw: (on, x, y, w, h) => did.push(`${on === ctx ? 'video' : 'tiny'} ${x},${y},${w},${h}`),
+    }));
+    vi.unstubAllGlobals();
+    return did;
+  };
+
+  it('is behind the whole recording, and fills everything', () => {
+    expect(draw(recording)).toEqual([
+      'tiny 0,0,177,282',
+      'tiny2 image 0,0',
+      'video image 21,21,135,240,0,0,1080,1920',
+      'video 0,656.25,1080,607.5',
+    ]);
+  });
+  it('isn’t made when the recording fills the video already', () => {
+    expect(draw({ width: 1080, height: 1920 })).toEqual(['video 0,0,1080,1920']);
+  });
+  it('is saved, and choosing or leaving it is a change', () => {
+    const plain = setLayout(doc(clip('pieceone')), 'tall', layout('Whole picture'));
+    const project = blurred(plain);
+    expect(docSchema.parse(project)).toEqual(project);
+    expect(project).not.toBe(plain);
+    expect(markOf('a', project)).not.toBe(markOf('a', plain));
+    expect(setCut(project, null, 'cam', { x: 0, y: 0, w: 0.2, h: 0.2 }).layouts?.tall?.blur).toBe(
+      true,
+    );
   });
 });
 

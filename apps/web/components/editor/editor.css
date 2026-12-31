@@ -352,6 +352,9 @@
     inset: 34% 0;
     background: linear-gradient(90deg, #e9a595 0 22%, #2f5a43 22%);
   }
+  .ed-lay[data-blur] {
+    background: linear-gradient(90deg, #7d5f58, #24412f 55%, #1d3626);
+  }
   .ed-lay[data-wide] > .ed-whole {
     inset: 0;
     background: #2f5a43;
