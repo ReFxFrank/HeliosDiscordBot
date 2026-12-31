@@ -30,6 +30,8 @@ export function useShortcuts(session: Session | null): void {
         else if (key === 'c' && session.selected && !String(getSelection())) {
           act = () => session.copy();
         } else if (key === 'v') act = () => session.paste();
+        // Not the browser's bookmark, which nobody means in here.
+        else if (key === 'd') act = () => session.again();
       } else if (key === ' ') {
         if (!tabbed || !el?.matches('button, a')) act = () => session.toggle();
       } else if (key === 'delete' || key === 'backspace') act = () => session.remove();

@@ -1,5 +1,5 @@
 import { boxOf, fill, fit } from './draw';
-import { layoutOf } from './layouts';
+import { isClear, layoutOf } from './layouts';
 import { docEnd, SIDES, SIZE, TICKS, USUAL, type Asset, type Doc, type Quality } from './model';
 
 /** What the finished video is made like: its size in pixels, its data rate, its length. */
@@ -69,7 +69,17 @@ const MADE: Record<Quality['side'], Record<Quality['fps'], { bits: number; codec
     60: { bits: 66_000_000, codec: 'avc1.640034' },
   },
 };
-export const madeWith = ({ side, fps }: Quality) => MADE[side][fps];
+/** The same for a see-through video, which MP4 can't be: VP9 in a WebM file. */
+const CLEAR: Record<Quality['side'], Record<Quality['fps'], string>> = {
+  720: { 30: 'vp09.00.31.08', 60: 'vp09.00.40.08' },
+  1080: { 30: 'vp09.00.40.08', 60: 'vp09.00.41.08' },
+  1440: { 30: 'vp09.00.50.08', 60: 'vp09.00.50.08' },
+  2160: { 30: 'vp09.00.50.08', 60: 'vp09.00.51.08' },
+};
+export const madeWith = ({ side, fps }: Quality, clear = false) =>
+  clear ? { bits: MADE[side][fps].bits, codec: CLEAR[side][fps] } : MADE[side][fps];
+export type FileKind = 'mp4' | 'webm';
+export const kindOf = (doc: Doc): FileKind => (isClear(doc) ? 'webm' : 'mp4');
 export const SOUND_BITS = 192_000;
 
 /** How many ticks one frame of the export lasts. */
@@ -84,10 +94,11 @@ export const bytesOf = (doc: Doc): number =>
 export async function canMake(
   shape: Doc['shape'],
   quality: Quality,
+  clear = false,
 ): Promise<'hardware' | 'software' | null> {
   if (typeof VideoEncoder === 'undefined') return null;
   const { w, h } = pixels(shape, quality.side);
-  const { bits, codec } = madeWith(quality);
+  const { bits, codec } = madeWith(quality, clear);
   for (const how of ['hardware', 'software'] as const) {
     const answer = await VideoEncoder.isConfigSupported({
       codec,
@@ -103,12 +114,12 @@ export async function canMake(
 }
 
 /** The project's name as a file name every computer takes. */
-export function fileName(name: string): string {
+export function fileName(name: string, kind: FileKind = 'mp4'): string {
   const clean = name
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f<>:"/\\|?*]+/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^[. ]+|[. ]+$/g, '');
   const safe = /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(clean) ? `${clean} video` : clean;
-  return `${safe || 'Video'}.mp4`;
+  return `${safe || 'Video'}.${kind}`;
 }

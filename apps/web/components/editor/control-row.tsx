@@ -5,6 +5,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   ClipboardPaste,
   Copy,
+  CopyPlus,
   Headphones,
   Pause,
   Play,
@@ -16,7 +17,7 @@ import {
 } from 'lucide-react';
 import { TOO_LOUD } from '../../lib/editor/mix';
 import { clock, docEnd, isHeard, type Clip } from '../../lib/editor/model';
-import { cutTarget, patchClip } from '../../lib/editor/ops';
+import { cutTargets, patchClip } from '../../lib/editor/ops';
 import { Pop } from './parts';
 import { useEditor } from './use-editor';
 
@@ -61,12 +62,18 @@ export const volumeOf = (slider: HTMLInputElement): number => {
 
 const LABEL = 'Clip volume (changes your export)';
 
-/** The volume of one clip: 0 to 200%, mute, and back to how it was recorded. */
-function ClipVolume({ clip }: { clip: Clip }) {
+/**
+ * The volume of what is selected: 0 to 200%, mute, and back to how it was
+ * recorded. With more than one, all get what is set; it shows the first.
+ */
+function ClipVolume({ clips }: { clips: readonly Clip[] }) {
   const { session, state } = useEditor();
   const doc = state.history.now;
   const [peak, setPeak] = useState(0);
+  const clip = clips[0]!;
   const { id, asset, in: from, len } = clip;
+  const patch = (to: Parameters<typeof patchClip>[2]) =>
+    clips.reduce((next, each) => patchClip(next, each.id, to), session.doc);
 
   // Goes through the clip's sound once, to tell whether this volume is too much for it.
   const current = useRef(clip);
@@ -84,7 +91,7 @@ function ClipVolume({ clip }: { clip: Clip }) {
   return (
     <div className="ed-vol">
       <p>
-        <b>{LABEL}</b>
+        <b>{clips.length > 1 ? `Volume of ${clips.length} clips (changes your export)` : LABEL}</b>
         <span className="num">{clip.muted ? 'Muted' : `${percent}%`}</span>
       </p>
       <input
@@ -98,11 +105,8 @@ function ClipVolume({ clip }: { clip: Clip }) {
         style={{ '--v': `${percent / 2}%` } as CSSProperties}
         onChange={(event) =>
           session.apply(
-            patchClip(session.doc, id, {
-              volume: volumeOf(event.target),
-              muted: false,
-            }),
-            `volume:${id}`,
+            patch({ volume: volumeOf(event.target), muted: false }),
+            `volume:${clips.map((each) => each.id).join()}`,
           )
         }
         onPointerUp={() => session.settle()}
@@ -123,7 +127,7 @@ function ClipVolume({ clip }: { clip: Clip }) {
           type="button"
           className="n-btn n-btn-sm"
           aria-pressed={clip.muted}
-          onClick={() => session.apply(patchClip(doc, id, { muted: !clip.muted }))}
+          onClick={() => session.apply(patch({ muted: !clip.muted }))}
         >
           <VolumeX aria-hidden className="i" size={16} />
           {clip.muted ? 'Unmute' : 'Mute'}
@@ -131,8 +135,8 @@ function ClipVolume({ clip }: { clip: Clip }) {
         <button
           type="button"
           className="n-btn n-btn-sm"
-          disabled={clip.volume === 1 && !clip.muted}
-          onClick={() => session.apply(patchClip(doc, id, { volume: 1, muted: false }))}
+          disabled={clips.every((each) => each.volume === 1 && !each.muted)}
+          onClick={() => session.apply(patch({ volume: 1, muted: false }))}
         >
           Reset to 100%
         </button>
@@ -210,10 +214,10 @@ function useCanCut(): boolean {
   const { session, state } = useEditor();
   const [can, setCan] = useState(false);
   const doc = state.history.now;
-  const { selected } = state;
+  const { picked } = state;
   useEffect(
-    () => session.onTick((tick) => setCan(cutTarget(doc, selected, tick) !== null)),
-    [session, doc, selected],
+    () => session.onTick((tick) => setCan(cutTargets(doc, picked, tick).length > 0)),
+    [session, doc, picked],
   );
   return can;
 }
@@ -224,9 +228,10 @@ export function ControlRow() {
   const canCut = useCanCut();
   const doc = state.history.now;
   const end = docEnd(doc);
-  const clip = doc.clips.find((each) => each.id === state.selected) ?? null;
-  const heard =
-    clip !== null && isHeard(clip.line) && state.assets.get(clip.asset)?.meta.sound === true;
+  const any = state.picked.length > 0;
+  const heard = session.picked.filter(
+    (each) => isHeard(each.line) && state.assets.get(each.asset)?.meta.sound === true,
+  );
   return (
     <div className="ed-controls" role="group" aria-label="Controls">
       <div>
@@ -235,7 +240,7 @@ export function ControlRow() {
           label="Copy"
           keys="Ctrl+C"
           words
-          disabled={!clip}
+          disabled={!any}
           onClick={() => session.copy()}
         />
         <Control
@@ -243,8 +248,16 @@ export function ControlRow() {
           label="Paste"
           keys="Ctrl+V"
           words
-          disabled={!state.copied}
+          disabled={!state.copied.length}
           onClick={() => session.paste()}
+        />
+        <Control
+          icon={CopyPlus}
+          label="Duplicate"
+          keys="Ctrl+D"
+          words
+          disabled={!any}
+          onClick={() => session.again()}
         />
         <Control
           icon={Scissors}
@@ -256,11 +269,11 @@ export function ControlRow() {
         <Pop
           label={LABEL}
           className="n-btn n-btn-ghost n-btn-sm ed-loud"
-          disabled={!heard}
-          title={heard ? LABEL : `${LABEL}: select something with sound first`}
+          disabled={!heard.length}
+          title={heard.length ? LABEL : `${LABEL}: select something with sound first`}
           button={
             <>
-              {clip?.muted ? (
+              {heard[0]?.muted ? (
                 <VolumeX aria-hidden className="i" size={18} />
               ) : (
                 <Volume2 aria-hidden className="i" size={18} />
@@ -272,7 +285,7 @@ export function ControlRow() {
             </>
           }
         >
-          {clip && heard && <ClipVolume clip={clip} />}
+          {heard.length > 0 && <ClipVolume clips={heard} />}
         </Pop>
       </div>
       <div>

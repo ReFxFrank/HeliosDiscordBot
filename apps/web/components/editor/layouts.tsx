@@ -15,12 +15,18 @@ import {
 } from 'lucide-react';
 import { seenAt } from '../../lib/editor/draw';
 import {
+  backOf,
   circle,
+  covers,
   layoutOf,
+  moveSplit,
   partsOf,
   PART_NAMES,
   PREMADE,
+  putArea,
   sameAreas,
+  sizeArea,
+  splitsOf,
   type Premade,
 } from '../../lib/editor/layouts';
 import {
@@ -49,13 +55,9 @@ import { useEditor } from './use-editor';
  * where, and layouts of your own.
  */
 
-export function LayoutPicture({ shape, areas, blur }: Pick<Premade, 'shape' | 'areas' | 'blur'>) {
+export function LayoutPicture({ shape, areas, back }: Pick<Premade, 'shape' | 'areas' | 'back'>) {
   return (
-    <span
-      className="ed-lay"
-      data-wide={shape === 'wide' ? '' : undefined}
-      data-blur={blur ? '' : undefined}
-    >
+    <span className="ed-lay" data-wide={shape === 'wide' ? '' : undefined} data-back={back}>
       {areas.length ? (
         areas.map((area, i) => (
           <span
@@ -76,6 +78,12 @@ export function LayoutPicture({ shape, areas, blur }: Pick<Premade, 'shape' | 'a
     </span>
   );
 }
+
+const BACKS = [
+  { back: 'black', name: 'Black' },
+  { back: 'blur', name: 'Blurred' },
+  { back: 'clear', name: 'Transparent' },
+] as const;
 
 const SHAPES = [
   { shape: 'tall', name: 'Vertical 9:16', icon: RectangleVertical },
@@ -210,14 +218,21 @@ function useFor() {
   const { session, state } = useEditor();
   const many = videosOf(state.history.now).length > 1;
   const one = many && state.onePiece;
-  const piece = one && session.selected?.line === 'video' ? session.selected : null;
-  return { many, one, piece, waits: one && !piece };
+  const videos = one ? session.picked.filter((clip) => clip.line === 'video') : [];
+  const piece = videos[0] ?? null;
+  return {
+    many,
+    one,
+    piece,
+    pieces: piece ? videos.map((clip) => clip.id) : null,
+    waits: one && !piece,
+  };
 }
 
 export function LayoutTop() {
   const { session, state } = useEditor();
   const { draft, showing } = useShelf('layout');
-  const { piece, waits } = useFor();
+  const { piece, pieces, waits } = useFor();
   if (state.making) return <MakingTop key={state.making.id} />;
   if (draft) return <DraftTop key={draft.id} tab="layout" draft={draft} />;
   const begin = () => {
@@ -233,7 +248,7 @@ export function LayoutTop() {
       shape: doc.shape,
       areas: [...areas],
       isNew: true,
-      use: piece ? { piece: piece.id } : 'all',
+      use: pieces ? { pieces } : 'all',
     });
   };
   return (
@@ -360,8 +375,8 @@ function MakingContent() {
       <section className="ed-sec">
         <h3>What goes where</h3>
         <p className="n-hint">
-          Drag the boxes on the preview, and pull their corners. They’re always filled, never
-          stretched.
+          Drag the boxes on the preview, pull their corners, or move the line between them. They’re
+          always filled, never stretched.
         </p>
         <div className="ed-row">
           {PARTS.map((part) => (
@@ -455,40 +470,90 @@ function MakingContent() {
   );
 }
 
+/** What is where, as boxes for the preview. Their ids are their places in the list. */
+const boxesOf = (areas: readonly Area[]): Box[] => {
+  const names = areaNames(areas);
+  return areas.map(({ of, round, x, y, w, h }, i) => ({
+    id: String(i),
+    of,
+    name: names[i]!,
+    rect: { x, y, w, h },
+    round,
+  }));
+};
+
+/** The boxes of the layout the video has, over the preview: what is where can be changed right there. */
+export function LayoutBoxes() {
+  const { session, state } = useEditor();
+  const now = useNow();
+  const [at, setAt] = useState<number | null>(null);
+  const doc = state.history.now;
+  const { w, h } = SIZE[doc.shape];
+  const empty = !videosOf(doc).length;
+  const areas = now || empty ? (layoutOf(doc, now)?.areas ?? []) : [];
+  if (!areas.length) return null;
+  const line = session.selected?.line;
+  const put = (to: Area[], key: string) => session.placeAreas(now?.id ?? null, to, key);
+  /** What was selected on the timeline isn't what the keys are for now. */
+  const pick = () => {
+    if (now && session.choosingOne) {
+      if (!state.picked.includes(now.id)) session.select(now.id);
+    } else if (line && line !== 'video') session.select(null);
+  };
+  return (
+    <Boxes
+      lines
+      filled={empty}
+      ratio={w / h}
+      boxes={boxesOf(areas)}
+      selected={at === null || (line && line !== 'video') ? null : String(at)}
+      onSelect={(id) => {
+        setAt(Number(id));
+        pick();
+      }}
+      onChange={(id, rect, key, how) => {
+        const i = Number(id);
+        const to =
+          how === 'size' ? { areas: sizeArea(areas, i, rect), at: i } : putArea(areas, i, rect);
+        setAt(to.at);
+        put(to.areas, `${id}:${key}`);
+      }}
+      onDone={() => session.settle()}
+      splits={splitsOf(areas)}
+      onSplit={(split, to, key) => {
+        pick();
+        put(moveSplit(areas, split, to), `line:${key}`);
+      }}
+    />
+  );
+}
+
 /** The boxes of the layout that is being made, over the preview. */
 export function MakingBoxes({ filled }: { filled: boolean }) {
   const { session, state } = useEditor();
   const making = state.making!;
   const { layout, shape, at } = making;
-  const names = areaNames(layout.areas);
   const { w, h } = SIZE[shape];
+  const put = (areas: Area[], key: string) =>
+    session.changeMaking({ layout: { ...layout, areas } }, key);
   return (
     <Boxes
       lines
       filled={filled}
       ratio={w / h}
-      boxes={layout.areas.map((area, i) => ({
-        id: String(i),
-        of: area.of,
-        name: names[i]!,
-        rect: { x: area.x, y: area.y, w: area.w, h: area.h },
-        round: area.round,
-      }))}
+      boxes={boxesOf(layout.areas)}
       selected={at === null ? null : String(at)}
       onSelect={(id) => session.changeMaking({ at: Number(id) })}
-      onChange={(id, rect, key) =>
-        session.changeMaking(
-          {
-            layout: {
-              ...layout,
-              areas: layout.areas.map((area, i) =>
-                String(i) === id ? { ...area, ...rect } : area,
-              ),
-            },
-          },
+      onChange={(id, rect, key, how) =>
+        put(
+          how === 'size'
+            ? sizeArea(layout.areas, Number(id), rect)
+            : layout.areas.map((area, i) => (String(i) === id ? { ...area, ...rect } : area)),
           `area:${id}:${key}`,
         )
       }
+      splits={splitsOf(layout.areas)}
+      onSplit={(split, to, key) => put(moveSplit(layout.areas, split, to), `line:${key}`)}
       onDone={() => session.settleMaking()}
       onRemove={(id) =>
         session.changeMaking({
@@ -504,7 +569,7 @@ export function LayoutContent() {
   const { session, state } = useEditor();
   const { showing, draft, set } = useShelf('layout');
   const now = useNow();
-  const { many, one, piece, waits } = useFor();
+  const { many, one, piece, pieces, waits } = useFor();
   useEffect(() => {
     session.showMaking(true);
     return () => session.showMaking(false);
@@ -513,23 +578,25 @@ export function LayoutContent() {
   const own = now?.layouts?.[doc.shape] ? now : null;
   const chosen = useMemo(() => layoutOf(doc, piece), [doc, piece]);
   const current = chosen?.areas ?? [];
+  const places = Boolean((now || !videosOf(doc).length) && layoutOf(doc, now)?.areas.length);
 
   if (state.making) return <MakingContent />;
 
-  const isOn = (shape: Doc['shape'], areas: readonly Area[], blur = false) =>
-    !waits && doc.shape === shape && sameAreas(areas, current) && blur === Boolean(chosen?.blur);
+  const behind = backOf(chosen);
+  const isOn = (shape: Doc['shape'], areas: readonly Area[], back = behind) =>
+    !waits && doc.shape === shape && sameAreas(areas, current) && back === behind;
   const premade = (shape: Doc['shape']) => (
     <ul className="ed-grid" data-wide={shape === 'wide' ? '' : undefined}>
-      {PREMADE.filter((each) => each.shape === shape).map(({ name, areas, blur }) => (
+      {PREMADE.filter((each) => each.shape === shape).map(({ name, areas, back }) => (
         <li key={name}>
           <button
             type="button"
             className="ed-use"
-            aria-pressed={isOn(shape, areas, blur)}
+            aria-pressed={isOn(shape, areas, back)}
             disabled={waits}
-            onClick={() => session.useLayout(shape, { areas: [...areas], blur }, piece?.id)}
+            onClick={() => session.useLayout(shape, { areas: [...areas], back }, pieces)}
           >
-            <LayoutPicture shape={shape} areas={areas} blur={blur} />
+            <LayoutPicture shape={shape} areas={areas} back={back} />
             <span>{name}</span>
           </button>
         </li>
@@ -564,7 +631,9 @@ export function LayoutContent() {
               saved={each}
               on={isOn(each.shape, each.layout.areas)}
               disabled={waits}
-              onUse={() => session.useLayout(each.shape, each.layout, piece?.id)}
+              onUse={() =>
+                session.useLayout(each.shape, { ...each.layout, back: undefined }, pieces)
+              }
               picking={
                 draft && {
                   on: draft.items.includes(each.id),
@@ -601,7 +670,17 @@ export function LayoutContent() {
       <Recording
         layout={layoutOf(doc, now)}
         clip={now}
-        note={own && <p className="n-hint">This piece of video has a layout of its own.</p>}
+        note={
+          <>
+            {places && (
+              <p className="n-hint">
+                On the big preview, drag the boxes to move them, or the line between them to give
+                one more room.
+              </p>
+            )}
+            {own && <p className="n-hint">This piece of video has a layout of its own.</p>}
+          </>
+        }
         onChange={(part, rect, key) => session.pointOut(now?.id ?? null, part, rect, key)}
         onDone={() => session.settle()}
       />
@@ -612,7 +691,12 @@ export function LayoutContent() {
             {(
               [
                 [false, 'All videos'],
-                [true, 'Only the selected piece'],
+                [
+                  true,
+                  pieces && pieces.length > 1
+                    ? `The ${pieces.length} selected pieces`
+                    : 'Only the selected piece',
+                ],
               ] as const
             ).map(([only, name]) => (
               <button
@@ -626,9 +710,42 @@ export function LayoutContent() {
               </button>
             ))}
           </div>
-          {waits && <p className="n-hint">Click a piece of video on the timeline first.</p>}
+          {one && (
+            <p className="n-hint">
+              {waits
+                ? 'Click a piece of video on the timeline first. Hold Shift to select more.'
+                : 'Hold Shift and click to select more pieces.'}
+            </p>
+          )}
         </fieldset>
       )}
+      <fieldset className="ed-choices ed-live">
+        <legend>Background</legend>
+        <div>
+          {BACKS.map(({ back, name }) => (
+            <button
+              key={back}
+              type="button"
+              className="n-pick"
+              aria-pressed={!waits && behind === back}
+              disabled={waits}
+              onClick={() => session.useBack(back, pieces)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <p className="n-hint">
+          {!waits && behind === 'clear'
+            ? 'Exports a WebM file that is see-through where the squares show: for OBS, or to put over other videos. For TikTok or YouTube, choose Black or Blurred.'
+            : 'What shows where the video leaves room.'}
+        </p>
+        {!waits && behind !== 'black' && covers(current) && (
+          <p className="n-hint">
+            This layout leaves no room now. Make a box on the preview smaller to see it.
+          </p>
+        )}
+      </fieldset>
       <p className="ed-key">
         <span data-of="cam" /> Facecam <span data-of="game" /> Gameplay
         {others && (

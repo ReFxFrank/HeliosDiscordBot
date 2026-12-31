@@ -36,7 +36,16 @@ import {
   type Clip,
   type Line,
 } from '../../lib/editor/model';
-import { closeGap, gaps, move, patchLevel, rowsOf, snap, toLine, trim } from '../../lib/editor/ops';
+import {
+  closeGap,
+  gaps,
+  moveAll,
+  patchLevel,
+  rowsOf,
+  snap,
+  toLine,
+  trim,
+} from '../../lib/editor/ops';
 import { volumeOf } from './control-row';
 import { follow } from './drag';
 import { Pop } from './parts';
@@ -85,6 +94,10 @@ const spanFor = (end: number): number => {
 
 type Mode = 'move' | 'start' | 'end';
 
+/** A click that adds to what is selected. */
+const isMore = (event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
+  event.shiftKey || event.ctrlKey || event.metaKey;
+
 /** One line for each kind of thing, under a ruler. The lines with sound have a volume of their own. */
 export function Timeline() {
   const { session, state } = useEditor();
@@ -97,6 +110,8 @@ export function Timeline() {
   const [zoom, setZoom] = useState(0);
   /** While something is dragged the scale stays as it is. */
   const [held, setHeld] = useState<number | null>(null);
+  /** The click that ends a drag selects nothing. */
+  const dragged = useRef(false);
   /** And no line gets lower: the ones under it would come up to the mouse. */
   const most = useRef(new Map<string, number>());
   const [over, setOver] = useState<{ line: Line | null; at: number } | null>(null);
@@ -170,8 +185,20 @@ export function Timeline() {
   const drag = (event: PointerDown, clip: Clip, mode: Mode) => {
     if (event.button !== 0) return;
     event.stopPropagation();
-    session.select(clip.id);
+    dragged.current = false;
+    if (isMore(event)) {
+      session.selectMore(clip.id);
+      return;
+    }
+    // One of several takes the others along; a click without moving selects only that one.
+    if (!session.state.picked.includes(clip.id)) session.select(clip.id);
     const base = session.doc;
+    const picked = new Set(session.state.picked);
+    // What moves along is nothing to line up with.
+    const still = {
+      ...base,
+      clips: base.clips.filter((each) => each.id === clip.id || !picked.has(each.id)),
+    };
     const key = `drag:${newId()}`;
     const cutId = newId();
     const from = { x: event.clientX, y: event.clientY, tick: tickAt(event.clientX) };
@@ -183,6 +210,7 @@ export function Timeline() {
         if (!moving) {
           if (Math.abs(at.clientX - from.x) < 4 && Math.abs(at.clientY - from.y) < 8) return;
           moving = true;
+          dragged.current = true;
           session.hold();
           setHeld(span);
         }
@@ -196,11 +224,12 @@ export function Timeline() {
         const reach = Math.round(8 / px);
         if (mode === 'move') {
           let to = clip.start + by;
-          to += snap(base, clip.id, [to, to + clip.len], session.tick, reach);
+          to += snap(still, clip.id, [to, to + clip.len], session.tick, reach);
           const line = lineAt(at.clientY);
-          const other = line && line !== clip.line && kind && TAKES[line].includes(kind);
+          const other =
+            picked.size < 2 && line && line !== clip.line && kind && TAKES[line].includes(kind);
           session.apply(
-            other ? toLine(base, clip.id, line, to, cutId) : move(base, clip.id, to),
+            other ? toLine(base, clip.id, line, to, cutId) : moveAll(base, picked, clip.id, to),
             key,
           );
         } else {
@@ -392,7 +421,7 @@ export function Timeline() {
                 data-line={line}
                 data-over={takes ? '' : undefined}
                 onPointerDown={(event) => {
-                  if (event.button === 0) session.select(null);
+                  if (event.button === 0 && !isMore(event)) session.select(null);
                   scrub(event);
                 }}
               >
@@ -415,17 +444,28 @@ export function Timeline() {
                           '--at': lane.rows - 1 - lane.rowOf(clip.id),
                         } as CSSProperties
                       }
-                      data-on={clip.id === state.selected ? '' : undefined}
+                      data-on={state.picked.includes(clip.id) ? '' : undefined}
                       data-gone={session.sources.has(clip) ? undefined : ''}
                       data-mute={shows && quiet ? '' : undefined}
                     >
                       <button
                         type="button"
-                        aria-pressed={clip.id === state.selected}
+                        aria-pressed={state.picked.includes(clip.id)}
                         aria-label={`${name}, ${lane.label}, from ${clock(clip.start, true)} to ${clock(endOf(clip), true)}`}
-                        title={session.sources.has(clip) ? name : `${name}: this file isn’t here`}
+                        title={
+                          session.sources.has(clip)
+                            ? `${name}. Shift-click to select more.`
+                            : `${name}: this file isn’t here`
+                        }
                         onPointerDown={(event) => drag(event, clip, 'move')}
-                        onClick={() => session.select(clip.id)}
+                        // Or Shift marks the text of the page up to here.
+                        onMouseDown={(event) => event.shiftKey && event.preventDefault()}
+                        onClick={(event) => {
+                          // With the keyboard; the mouse did it when it was pressed.
+                          if (isMore(event)) {
+                            if (!event.detail) session.selectMore(clip.id);
+                          } else if (!dragged.current || !event.detail) session.select(clip.id);
+                        }}
                       >
                         <span>
                           {shows && clip.muted && <VolumeX aria-hidden className="i" size={13} />}

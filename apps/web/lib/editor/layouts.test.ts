@@ -1,6 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import { boxOf, drawFrame, fill, type Ctx } from './draw';
-import { circle, layoutOf, PREMADE, setCut, setLayout, tidy, USUAL_CUTS } from './layouts';
+import {
+  circle,
+  covers,
+  isClear,
+  layoutOf,
+  moveSplit,
+  PREMADE,
+  putArea,
+  setAreas,
+  setBack,
+  setCut,
+  setLayout,
+  sizeArea,
+  splitsOf,
+  tidy,
+  USUAL_CUTS,
+} from './layouts';
 import { blankDoc, docSchema, markOf, SIZE, type Clip, type Doc, type Layout } from './model';
 import { split } from './ops';
 import { originalOf, pixels } from './quality';
@@ -148,6 +164,139 @@ describe('the blurred background', () => {
     expect(setCut(project, null, 'cam', { x: 0, y: 0, w: 0.2, h: 0.2 }).layouts?.tall?.blur).toBe(
       true,
     );
+  });
+});
+
+describe('moving things on the preview', () => {
+  const { areas } = layout('Facecam on top');
+  const [line] = splitsOf(areas);
+
+  it('finds the line between parts that fit together, and no others', () => {
+    expect(splitsOf(areas)).toMatchObject([
+      { way: 'y', at: 0.35, from: 0, to: 1, low: 0, high: 1, before: [0], after: [1] },
+    ]);
+    expect(splitsOf(layout('Side by side', 'wide').areas)).toMatchObject([
+      { way: 'x', at: 0.68, before: [0], after: [1] },
+    ]);
+    for (const name of ['Small facecam', 'Round facecam', 'Gameplay only', 'Whole picture']) {
+      expect(splitsOf(layout(name).areas)).toEqual([]);
+    }
+  });
+  it('finds a line with two parts on one side', () => {
+    const three = [
+      { of: 'cam' as const, x: 0, y: 0, w: 0.5, h: 0.4 },
+      { of: 'other' as const, x: 0.5, y: 0, w: 0.5, h: 0.4 },
+      { of: 'game' as const, x: 0, y: 0.4, w: 1, h: 0.6 },
+    ];
+    const found = splitsOf(three);
+    expect(found.map(({ way, at, before, after }) => [way, at, before, after])).toEqual([
+      ['y', 0.4, [0, 1], [2]],
+      ['x', 0.5, [0], [1]],
+    ]);
+    expect(moveSplit(three, found[0]!, 0.5).map(({ y, h }) => [y, h])).toEqual([
+      [0, 0.5],
+      [0, 0.5],
+      [0.5, 0.5],
+    ]);
+  });
+  it('gives one side what the other loses, without a gap at any size', () => {
+    for (const to of [0.5, 0.8, 0.37, 0.2]) {
+      const moved = moveSplit(areas, line!, to);
+      expect(moved.map(({ y, h }) => [y, h])).toEqual([
+        [0, to],
+        [to, tidy({ x: 0, y: 0, w: 1, h: 1 - to }).h],
+      ]);
+      const [a, b] = moved.map((area) => boxOf(area, 'tall'));
+      expect(a!.y + a!.h).toBe(b!.y);
+      expect(b!.y + b!.h).toBe(1920);
+      expect(splitsOf(moved)).toHaveLength(1);
+      expect(docSchema.safeParse(setAreas(blurless(), null, moved)).success).toBe(true);
+    }
+  });
+  it('leaves something of both', () => {
+    expect(moveSplit(areas, line!, 0).map((area) => area.h)).toEqual([0.05, 0.95]);
+    expect(moveSplit(areas, line!, 2).map((area) => area.h)).toEqual([0.95, 0.05]);
+  });
+  it('takes the other one along when a corner at the line is pulled', () => {
+    const sized = sizeArea(areas, 0, { x: 0, y: 0, w: 1, h: 0.5 });
+    expect(sized.map(({ y, h }) => [y, h])).toEqual([
+      [0, 0.5],
+      [0.5, 0.5],
+    ]);
+    // The other side isn't against anything.
+    expect(sizeArea(areas, 0, { x: 0, y: 0.1, w: 1, h: 0.25 })[1]).toEqual(areas[1]);
+  });
+  it('brings what is put over something bigger in front of it', () => {
+    const put = putArea(areas, 0, { x: 0.2, y: 0.4, w: 0.4, h: 0.2 });
+    expect(put.at).toBe(1);
+    expect(put.areas.map((area) => area.of)).toEqual(['game', 'cam']);
+    // Not when it is moved where it hides nothing, or lies in front already.
+    expect(putArea(areas, 0, { x: 0, y: 0, w: 0.4, h: 0.2 }).at).toBe(0);
+    expect(putArea(layout('Small facecam').areas, 0, { x: 0, y: 0, w: 1, h: 1 }).at).toBe(0);
+  });
+  it('changes all pieces, or the one that is for', () => {
+    const project = setLayout(doc(clip('one'), clip('two', 300)), 'tall', layout('Facecam on top'));
+    const moved = moveSplit(areas, line!, 0.5);
+    const all = setAreas(project, project.clips[1]!, moved);
+    expect(all.layouts?.tall?.areas).toEqual(moved);
+    expect(all.clips).toBe(project.clips);
+    const single = setAreas(project, project.clips[1]!, moved, true);
+    expect(single.clips.map((each) => layoutOf(single, each)?.areas)).toEqual([areas, moved]);
+    // One of its own stays its own.
+    const again = setAreas(single, single.clips[1]!, moveSplit(areas, line!, 0.8));
+    expect(again.clips.map((each) => layoutOf(again, each)?.areas[0]!.h)).toEqual([0.35, 0.8]);
+    expect(setAreas(project, null, [...areas])).toBe(project);
+  });
+  const blurless = () => setLayout(blankDoc(), 'tall', layout('Facecam on top'));
+});
+
+describe('a see-through background', () => {
+  const clear = (id: string | null = null) =>
+    setBack(doc(clip('pieceone'), clip('piecetwo', 300)), id ? [id] : null, 'clear', USUAL_CUTS);
+
+  it('is kept with the project, and changes its mark', () => {
+    const project = clear();
+    expect(isClear(project)).toBe(true);
+    expect(docSchema.parse(project)).toEqual(project);
+    const black = setBack(project, null, 'black', USUAL_CUTS);
+    expect(isClear(black)).toBe(false);
+    expect(markOf('a', black)).not.toBe(markOf('a', project));
+    expect(setBack(project, null, 'clear', USUAL_CUTS)).toBe(project);
+  });
+  it('changes nothing else, also in pieces with a layout of their own', () => {
+    const own = setLayout(
+      setLayout(doc(clip('one'), clip('two', 300)), 'tall', layout('Facecam on top')),
+      'tall',
+      layout('Small facecam'),
+      'two',
+    );
+    const project = setBack(own, null, 'blur', USUAL_CUTS);
+    expect(project.clips.map((each) => layoutOf(project, each))).toEqual(
+      own.clips.map((each) => ({ ...layoutOf(own, each), blur: true })),
+    );
+  });
+  it('leaves nothing under the video, and black under the pieces that aren’t', () => {
+    const draw = (project: Doc, tick: number) => {
+      const did: string[] = [];
+      const ctx = {
+        clearRect: () => did.push('clear'),
+        fillRect: () => did.push('black'),
+      } as unknown as Ctx;
+      drawFrame(ctx, project, tick, () => ({ ...recording, draw: () => did.push('video') }));
+      return did;
+    };
+    expect(draw(clear(), 10)).toEqual(['clear', 'video']);
+    expect(draw(clear('piecetwo'), 310)).toEqual(['clear', 'video']);
+    expect(draw(clear('piecetwo'), 10)).toEqual(['clear', 'black', 'video']);
+    expect(draw(doc(clip('one')), 10)).toEqual(['black', 'video']);
+  });
+  it('knows whether a layout leaves room', () => {
+    for (const { name, areas } of PREMADE) {
+      if (areas.length) expect([name, covers(areas)]).toEqual([name, true]);
+    }
+    expect(covers([{ of: 'cam', x: 0, y: 0, w: 1, h: 0.4 }])).toBe(false);
+    expect(covers([{ of: 'cam', x: 0, y: 0, w: 1, h: 1, round: true }])).toBe(false);
+    expect(covers([])).toBe(false);
   });
 });
 

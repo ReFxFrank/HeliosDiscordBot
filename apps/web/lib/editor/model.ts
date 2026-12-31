@@ -80,6 +80,8 @@ export const layoutSchema = z
     areas: z.array(areaSchema).max(AREAS_MAX),
     /** Behind them a big, blurred copy of the recording, instead of black. */
     blur: z.boolean().optional(),
+    /** Behind them nothing: the video is see-through there. */
+    clear: z.boolean().optional(),
     cuts: cutsSchema,
   })
   .strict();
@@ -359,6 +361,7 @@ export function markOf(name: string, doc: Doc): string {
             layout.areas.map((area) => [area.of, area.round ?? null, ...box(area)]),
             PARTS.map((part) => box(layout.cuts[part])),
             ...(layout.blur ? ['blur'] : []),
+            ...(layout.clear ? ['clear'] : []),
           ]
         : 0;
     });

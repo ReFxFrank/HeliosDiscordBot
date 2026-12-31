@@ -2,13 +2,16 @@ import {
   AudioSample,
   AudioSampleSource,
   BufferTarget,
+  EncodedVideoPacketSource,
   Mp4OutputFormat,
   Output,
   StreamTarget,
   VideoSample,
   VideoSampleSource,
+  WebMOutputFormat,
   type StreamTargetChunk,
 } from 'mediabunny';
+import { ClearEncoder } from './clear';
 import { asPicture, asStill, drawFrame, fileTime, seenAt, type Picture } from './draw';
 import { MediaError, type Frame } from './media';
 import { mix, TOO_LOUD } from './mix';
@@ -27,6 +30,7 @@ import {
   canMake,
   EXPORTS,
   framesOf,
+  kindOf,
   madeWith,
   pixels,
   qualityOf,
@@ -146,7 +150,10 @@ async function openStore(name: string): Promise<Store> {
     const target = new BufferTarget();
     return {
       target,
-      file: () => Promise.resolve(new Blob([target.buffer!], { type: 'video/mp4' })),
+      file: () =>
+        Promise.resolve(
+          new Blob([target.buffer!], { type: name.endsWith('webm') ? 'video/webm' : 'video/mp4' }),
+        ),
       close: () => undefined,
     };
   }
@@ -213,38 +220,64 @@ async function make(
 
   const { w, h, scale } = pixels(doc.shape, quality.side);
   const canvas = new OffscreenCanvas(w, h);
-  const ctx = canvas.getContext('2d', { alpha: false });
+  // MP4s can't be see-through, so then it is a WebM.
+  const clear = kindOf(doc) === 'webm';
+  const ctx = canvas.getContext('2d', { alpha: clear });
   if (!ctx) throw new Error('No canvas');
   ctx.scale(scale, scale);
 
-  const { bits, codec } = madeWith(quality);
+  const { bits, codec } = madeWith(quality, clear);
   const store = await openStore(job.store);
   const output = new Output({
     // The index goes first, so the video starts playing before it is loaded whole.
-    format: new Mp4OutputFormat({ fastStart: 'reserve' }),
+    format: clear ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: 'reserve' }),
     target: store.target,
   });
-  const video = new VideoSampleSource({
-    codec: 'avc',
-    fullCodecString: codec,
-    bitrate: bits,
-    keyFrameInterval: 1,
-    hardwareAcceleration: graphicsCard ? 'prefer-hardware' : 'no-preference',
-  });
-  const audio = new AudioSampleSource({ codec: 'aac', bitrate: SOUND_BITS });
+  const hardwareAcceleration = graphicsCard ? 'prefer-hardware' : 'no-preference';
+  const video = clear
+    ? new EncodedVideoPacketSource('vp9')
+    : new VideoSampleSource({
+        codec: 'avc',
+        fullCodecString: codec,
+        bitrate: bits,
+        keyFrameInterval: 1,
+        hardwareAcceleration,
+      });
+  const audio = new AudioSampleSource({ codec: clear ? 'opus' : 'aac', bitrate: SOUND_BITS });
   const total = framesOf(doc);
   const step = stepOf(quality);
   const end = docEnd(doc);
-  output.addVideoTrack(video, { frameRate: quality.fps, maximumPacketCount: total + 8 });
+  output.addVideoTrack(video, {
+    frameRate: quality.fps,
+    maximumPacketCount: total + 8,
+  });
   output.addAudioTrack(audio, {
     maximumPacketCount: Math.ceil((end * SAMPLES_PER_TICK) / 1024) + 16,
   });
 
-  const yuv = ToYuv.make(w, h);
+  const yuv = ToYuv.make(w, h, clear);
+  if (clear && !yuv) {
+    store.close();
+    throw new ExportProblem(
+      'This browser can’t make a transparent video. Choose another background under Layout.',
+    );
+  }
+  let through: ClearEncoder | null = null;
   const strips = new Map<string, Strip>();
   let loud: number | null = null;
   try {
     await output.start();
+    if (video instanceof EncodedVideoPacketSource) {
+      const config: VideoEncoderConfig = {
+        codec,
+        width: w,
+        height: h,
+        bitrate: bits,
+        framerate: quality.fps,
+        hardwareAcceleration,
+      };
+      through = new ClearEncoder(video, config, quality.fps);
+    }
     for (let n = 0; n < total; n++) {
       const tick = n * step;
 
@@ -299,12 +332,17 @@ async function make(
       }
       drawFrame(ctx, doc, tick, (clip) => pictures.get(clip.id) ?? null);
       const time = [n / quality.fps, 1 / quality.fps] as const;
-      const frame =
-        yuv?.sample(canvas, ...time) ??
-        new VideoSample(canvas, { timestamp: time[0], duration: time[1] });
-      await video.add(frame).finally(() => frame.close());
+      if (video instanceof EncodedVideoPacketSource) {
+        await through!.add(yuv!.halves(canvas, ...time), n);
+      } else {
+        const frame =
+          yuv?.sample(canvas, ...time) ??
+          new VideoSample(canvas, { timestamp: time[0], duration: time[1] });
+        await video.add(frame).finally(() => frame.close());
+      }
       progress((n + 1) / total);
     }
+    await through?.finish();
     await output.finalize();
     return { file: await store.file(), loud };
   } catch (err) {
@@ -313,6 +351,7 @@ async function make(
   } finally {
     store.close();
     yuv?.close();
+    through?.close();
     for (const strip of strips.values()) await strip.close().catch(() => undefined);
     sources.dispose();
   }
@@ -322,7 +361,7 @@ export async function exportVideo(
   job: ExportJob,
   progress: (done: number) => void,
 ): Promise<Exported> {
-  const how = await canMake(job.doc.shape, qualityOf(job.doc));
+  const how = await canMake(job.doc.shape, qualityOf(job.doc), kindOf(job.doc) === 'webm');
   if (!how) {
     throw new ExportProblem(
       'This browser can’t make a video of this quality. Choose a lower one under Quality, or use Chrome, Edge or Opera on a computer.',

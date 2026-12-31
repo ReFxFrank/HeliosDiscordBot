@@ -13,7 +13,9 @@ import {
   isComplete,
   MAX_CLIPS,
   MAX_TICKS,
+  endOf,
   lengthOf,
+  lineClips,
   markOf,
   newId,
   PART_SECONDS,
@@ -41,7 +43,20 @@ import {
 } from './model';
 import { TOO_LOUD } from './mix';
 import { canPlace, placeOf, spotOf } from './draw';
-import { cutsIn, moveAreas, setCut, setLayout, USUAL_CUTS } from './layouts';
+import {
+  backOf,
+  cutsIn,
+  layoutOf,
+  moveAreas,
+  sameAreas,
+  setAreas,
+  setBack,
+  setCut,
+  setLayout,
+  USUAL_CUTS,
+  withBack,
+  type Back,
+} from './layouts';
 import * as ops from './ops';
 import { Player, type PlayerState } from './player';
 import { Sources } from './sources';
@@ -72,7 +87,7 @@ export interface State extends PlayerState {
   layouts: readonly SavedLayout[];
   /** The layout that is being made or changed. Nothing is saved, or changed in the project, before Done. */
   making: Making | null;
-  /** Whether that is what the preview shows: only while its tab is open. */
+  /** Whether the Layout tab is open: then the preview shows that, with boxes to move. */
   makingShown: boolean;
   /** A click on a layout is only for the selected piece of video. */
   onePiece: boolean;
@@ -83,8 +98,11 @@ export interface State extends PlayerState {
   id: string;
   name: string;
   history: History;
+  /** The last one that was clicked: what the handles and sliders are of. */
   selected: string | null;
-  copied: Clip | null;
+  /** Everything that is selected, that one too. */
+  picked: readonly string[];
+  copied: readonly Clip[];
   /** `held`: the server can't be reached; the changes are kept on this computer meanwhile. */
   saving: 'saved' | 'saving' | 'held';
   /** The newer version somebody else, or another tab, saved. */
@@ -94,6 +112,8 @@ export interface State extends PlayerState {
   local: ReadonlySet<string>;
   importing: number;
   notice: { text: string; bad: boolean; id: number } | null;
+  /** Every piece of video becomes a video of its own in an export. */
+  apart: boolean;
   /** The export that is running, or how the last one went. */
   exporting: ExportState | null;
   /** Past streams the open project, or another, has pieces of. */
@@ -110,8 +130,8 @@ export interface Making extends Look {
   id: string;
   name: string;
   isNew: boolean;
-  /** What gets it after Done: all videos, one piece, or nothing in this project. */
-  use: 'all' | 'none' | { piece: string };
+  /** What gets it after Done: all videos, some pieces, or nothing in this project. */
+  use: 'all' | 'none' | { pieces: readonly string[] };
   /** Which of its areas is selected. */
   at: number | null;
   /** Where the parts of the recording were at the start. */
@@ -269,6 +289,7 @@ export class Session {
       making: null,
       makingShown: false,
       onePiece: false,
+      apart: false,
       hearing: null,
       used: 0,
       limit: 0,
@@ -276,7 +297,8 @@ export class Session {
       name: NAME,
       history: startHistory(blankDoc()),
       selected: null,
-      copied: null,
+      picked: [],
+      copied: [],
       saving: 'saved',
       conflict: null,
       jobs: new Map(),
@@ -323,8 +345,8 @@ export class Session {
     if (!making || !makingShown) return doc;
     if (this.tried?.doc !== doc || this.tried.making !== making) {
       const { shape, layout, use } = making;
-      const piece = typeof use === 'object' && this.has(use.piece) ? use.piece : null;
-      this.tried = { doc, making, shown: setLayout(doc, shape, layout, piece) };
+      const pieces = typeof use === 'object' ? use.pieces.filter((id) => this.has(id)) : [];
+      this.tried = { doc, making, shown: this.laid(shape, layout, pieces.length ? pieces : null) };
     }
     return this.tried.shown;
   }
@@ -447,13 +469,14 @@ export class Session {
       this.exporter.clear();
       // A layout that is being made can still be saved, but it wasn't made for this one.
       const { making } = this.state;
-      this.set({ onePiece: false, making: making && { ...making, use: 'none' } });
+      this.set({ onePiece: false, apart: false, making: making && { ...making, use: 'none' } });
     }
     this.set({
       id: project.id,
       name: project.name,
       history: startHistory(doc),
       selected: null,
+      picked: [],
       conflict: null,
       saving: dirty ? 'saving' : 'saved',
       loud: null,
@@ -914,9 +937,14 @@ export class Session {
 
   private toHistory(history: History): void {
     if (history === this.state.history || this.state.phase !== 'ready') return;
+    const there = new Set(history.now.clips.map((clip) => clip.id));
+    const picked = this.state.picked.filter((id) => there.has(id));
     const { selected } = this.state;
-    const there = history.now.clips.some((clip) => clip.id === selected);
-    this.set({ history, selected: there ? selected : null });
+    this.set({
+      history,
+      picked,
+      selected: selected && there.has(selected) ? selected : (picked.at(-1) ?? null),
+    });
     this.player?.setDoc(this.shown);
     if (this.at > docEnd(history.now)) this.seek(docEnd(history.now));
     this.changed();
@@ -964,35 +992,66 @@ export class Session {
   }
 
   select(id: string | null): void {
-    if (id !== this.state.selected) this.set({ selected: id });
+    if (id !== this.state.selected || this.state.picked.length > 1) {
+      this.set({ selected: id, picked: id === null ? [] : [id] });
+    }
+  }
+  /** Also selects this one, or leaves it out again. */
+  selectMore(id: string): void {
+    const { picked } = this.state;
+    const next = picked.includes(id) ? picked.filter((each) => each !== id) : [...picked, id];
+    this.set({ picked: next, selected: next.at(-1) ?? null });
+  }
+  private selectAll(picked: readonly string[]): void {
+    this.set({ picked, selected: picked.at(-1) ?? null });
+  }
+  /** Everything that is selected: in the project's order, not that of the clicks, so copies keep what is in front. */
+  get picked(): Clip[] {
+    return this.doc.clips.filter((clip) => this.state.picked.includes(clip.id));
   }
   get selected(): Clip | null {
     return this.doc.clips.find((clip) => clip.id === this.state.selected) ?? null;
   }
 
   copy(): void {
-    if (this.selected) this.set({ copied: this.selected });
+    if (this.selected) this.set({ copied: this.picked });
   }
   paste(): void {
-    const { copied } = this.state;
-    if (!copied) return;
-    if (!this.state.assets.has(copied.asset)) {
-      this.say('That file was deleted, so it can’t be pasted.', true);
-      return;
+    this.putCopies(this.state.copied, this.at);
+  }
+  /** Puts copies on the timeline, and selects them. */
+  private putCopies(clips: readonly Clip[], at: number): void {
+    const there = clips.filter((clip) => this.state.assets.has(clip.asset));
+    if (there.length < clips.length) {
+      this.say(
+        there.length
+          ? 'Some of those files were deleted, so they were left out.'
+          : 'That file was deleted, so it can’t be copied.',
+        true,
+      );
     }
-    this.insert({ ...copied, id: newId() }, this.at);
+    if (!there.length) return;
+    const { doc, ids } = ops.insertAll(this.doc, there, at, newId);
+    this.apply(doc);
+    if (this.doc === doc) this.selectAll(ids);
+  }
+  /** A copy of what is selected, right after it. Later videos make room for a video's copy. */
+  again(): void {
+    const { picked } = this;
+    if (!picked.length) return;
+    const videos = picked.filter((clip) => clip.line === 'video');
+    this.putCopies(picked, Math.max(...(videos.length ? videos : picked).map(endOf)));
   }
   cut(): void {
-    const clip = ops.cutTarget(this.doc, this.state.selected, this.at);
-    if (clip) this.apply(ops.split(this.doc, clip.id, this.at, newId()));
+    const clips = ops.cutTargets(this.doc, this.state.picked, this.at);
+    this.apply(clips.reduce((doc, clip) => ops.split(doc, clip.id, this.at, newId()), this.doc));
   }
   remove(): void {
-    if (this.state.selected) this.apply(ops.remove(this.doc, this.state.selected));
+    // The last one first: then what comes after them only moves for what is before it.
+    const last = this.picked.sort((a, b) => b.start - a.start);
+    this.apply(last.reduce((doc, clip) => ops.remove(doc, clip.id), this.doc));
   }
 
-  private insert(clip: Clip, at: number): void {
-    this.putIn(ops.insert(this.doc, clip, at, newId()), clip);
-  }
   private putIn(doc: Doc, clip: Clip): void {
     this.apply(doc);
     if (this.doc === doc) this.select(clip.id);
@@ -1117,21 +1176,45 @@ export class Session {
     ]);
   }
 
+  exportApart(apart: boolean): void {
+    this.set({ apart });
+  }
+  /** What an export makes now: the whole project, or each piece of video with everything on it. */
+  get parts(): { name: string; from: number; doc: Doc }[] {
+    const { doc } = this;
+    const { name, apart } = this.state;
+    const videos = lineClips(doc, 'video');
+    if (!apart || videos.length < 2) return [{ name, from: 0, doc }];
+    return videos.map((clip, i) => ({
+      name: `${name} - cut ${i + 1}`,
+      from: clip.start,
+      doc: ops.partOf(doc, clip.start, endOf(clip)),
+    }));
+  }
+
   /** Makes the video of the project as it is now; what is changed after this isn't in it. */
   export(): void {
     if (this.state.phase !== 'ready' || !this.doc.clips.length || this.exporter.running) return;
     this.exportOf = this.state.id;
     this.pause();
-    const used = new Set(this.doc.clips.map((clip) => clip.asset));
-    void this.exporter.start(this.state.name, {
-      doc: this.doc,
-      assets: [...this.state.assets.values()].filter((asset) => used.has(asset.id)),
-      files: [...used].flatMap((id): [string, File][] => {
-        const file = this.sources.local(id);
-        return file ? [[id, file]] : [];
+    void this.exporter.start(
+      this.parts.map(({ name, from, doc }) => {
+        const used = new Set(doc.clips.map((clip) => clip.asset));
+        return {
+          name,
+          from,
+          job: {
+            doc,
+            assets: [...this.state.assets.values()].filter((asset) => used.has(asset.id)),
+            files: [...used].flatMap((id): [string, File][] => {
+              const file = this.sources.local(id);
+              return file ? [[id, file]] : [];
+            }),
+            url: this.api.url(''),
+          },
+        };
       }),
-      url: this.api.url(''),
-    });
+    );
   }
   cancelExport(): void {
     this.exporter.cancel();
@@ -1139,8 +1222,8 @@ export class Session {
   clearExport(): void {
     this.exporter.clear();
   }
-  downloadExport(): void {
-    this.exporter.download();
+  downloadExport(which: number): void {
+    this.exporter.download(which);
   }
 
   /** The most frames a second the project's videos have; 0 without a video. */
@@ -1201,31 +1284,76 @@ export class Session {
     this.set({ onePiece });
   }
   /**
-   * Puts all videos in a layout, or only the piece with this id. A layout says
-   * where things go; where the facecam is in the recording stays as it was.
+   * Puts all videos in a layout, or only these pieces. A layout says where things
+   * go; where the facecam is in the recording stays as it was.
    */
   useLayout(
     shape: Doc['shape'],
-    layout: Pick<Layout, 'areas' | 'blur'> & { cuts?: Cuts },
-    id?: string,
+    { areas, back, cuts }: Pick<Layout, 'areas'> & { back?: Back; cuts?: Cuts },
+    pieces: readonly string[] | null = null,
   ): void {
-    const clip = this.doc.clips.find((each) => each.id === id) ?? null;
-    if (id !== undefined && !clip) return;
-    const cuts = this.cutsFor(clip, layout.cuts);
-    const { areas, blur } = layout;
-    const next = { areas: [...areas], cuts, ...(blur && { blur }) };
-    this.apply(setLayout(this.doc, shape, next, id ?? null));
+    this.apply(
+      this.laid(
+        shape,
+        (clip) => ({ areas: [...areas], cuts: this.cutsFor(clip, cuts) }),
+        pieces,
+        back,
+      ),
+    );
+  }
+  /** The project with this layout; what is behind the parts stays as it was unless that is told. */
+  private laid(
+    shape: Doc['shape'],
+    layout: Layout | ((clip: Clip | null) => Layout),
+    pieces: readonly string[] | null,
+    back?: Back,
+  ): Doc {
+    const { doc } = this;
+    const clips = pieces ? doc.clips.filter((clip) => pieces.includes(clip.id)) : [null];
+    return clips.reduce((next, clip) => {
+      const to = typeof layout === 'function' ? layout(clip) : layout;
+      const behind = back ?? backOf(layoutOf(doc, clip));
+      return setLayout(next, shape, withBack(to, behind), clip?.id ?? null);
+    }, doc);
+  }
+  /** What is behind the parts: in all videos, or only in these pieces. */
+  useBack(back: Back, pieces: readonly string[] | null): void {
+    this.apply(setBack(this.doc, pieces, back, this.cutsFor(null)));
   }
   /** Points out where a part is in the recording. The same `key` is one step to undo. */
   pointOut(id: string | null, part: Part, rect: Rect, key: string): void {
     const clip = () => this.doc.clips.find((each) => each.id === id) ?? null;
-    const next = setCut(this.doc, clip(), part, rect);
-    const { history } = this.state;
-    const step = `cut:${part}:${key}`;
-    // Dragged back, or called off: as if nothing happened.
-    const before = history.key === step ? history.past.at(-1) : undefined;
-    this.apply(before && sameDoc(before, next) ? before : next, step);
+    this.dragged(setCut(this.doc, clip(), part, rect), `cut:${part}:${key}`);
     this.keepCuts(this.cutsFor(clip()));
+  }
+  /**
+   * Puts the parts in other places on the picture. Seen on this piece of video:
+   * that is the only one that changes when it has a layout of its own, or when
+   * layouts are being chosen for one piece.
+   */
+  placeAreas(id: string | null, areas: Layout['areas'], key: string): void {
+    const clip = this.doc.clips.find((each) => each.id === id) ?? null;
+    if (id !== null && !clip) return;
+    const step = `area:${key}`;
+    const before = this.before(step);
+    const was = before?.clips.find((each) => each.id === id) ?? null;
+    // Back where it was, a piece doesn't keep the layout of its own it got on the way.
+    const back = before && sameAreas(layoutOf(before, was)?.areas ?? [], areas);
+    this.apply(back ? before : setAreas(this.doc, clip, areas, this.choosingOne), step);
+  }
+  /** Whether a layout is for one piece of video; only a question when there are more. */
+  get choosingOne(): boolean {
+    return this.state.onePiece && this.doc.clips.filter((c) => c.line === 'video').length > 1;
+  }
+  /** Dragged back, or called off: as if nothing happened. */
+  private dragged(next: Doc, step: string): void {
+    const before = this.before(step);
+    this.apply(before && sameDoc(before, next) ? before : next, step);
+  }
+  /** The project before this drag, once it changed something. */
+  private before(step: string): Doc | undefined {
+    const { history } = this.state;
+    return history.key === step ? history.past.at(-1) : undefined;
   }
 
   /** Begins to make a layout, or to change a saved one. */
@@ -1236,7 +1364,7 @@ export class Session {
     },
   ): void {
     const { areas, use, ...rest } = from;
-    const piece = typeof use === 'object' ? use.piece : null;
+    const piece = typeof use === 'object' ? use.pieces[0] : null;
     const clip = this.doc.clips.find((each) => each.id === piece) ?? null;
     const cuts = this.cutsFor(clip, from.cuts);
     this.select(null);
@@ -1311,12 +1439,12 @@ export class Session {
     const pointed = JSON.stringify(layout.cuts) !== JSON.stringify(making.cuts);
     if (pointed) this.keepCuts(layout.cuts);
     if (isNew) {
-      const piece = typeof use === 'object' ? use.piece : null;
-      if (use === 'none' || (piece !== null && !this.has(piece))) {
+      const pieces = typeof use === 'object' ? use.pieces.filter((id) => this.has(id)) : null;
+      if (use === 'none' || pieces?.length === 0) {
         this.say('Your layout is saved under My layouts.');
       } else {
-        this.apply(setLayout(this.doc, shape, layout, piece));
-        this.select(piece);
+        this.apply(this.laid(shape, layout, pieces));
+        this.selectAll(pieces ?? []);
       }
       const into = this.state.collections.find((each) => each.id === collection);
       if (into) await this.saveCollection({ ...into, items: [...into.items, id] });

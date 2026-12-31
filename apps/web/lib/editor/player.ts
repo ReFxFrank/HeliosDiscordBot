@@ -149,7 +149,8 @@ export class Player {
     private readonly onState: (state: PlayerState) => void,
   ) {
     this.sound = new Sound(sources);
-    this.ctx = canvas.getContext('2d', { alpha: false });
+    // See-through where the project is.
+    this.ctx = canvas.getContext('2d');
     this.size();
     this.still();
   }

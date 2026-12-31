@@ -1,16 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CircleCheck, Download, FolderSearch, TriangleAlert, X } from 'lucide-react';
 import {
   clock,
   docEnd,
+  lineClips,
   SIDES,
   SPEEDS,
   type Asset,
   type Doc,
   type Quality,
 } from '../../lib/editor/model';
+import type { Made } from '../../lib/editor/exporter';
+import { isClear } from '../../lib/editor/layouts';
 import { setQuality } from '../../lib/editor/ops';
 import {
   bytesOf,
@@ -27,18 +30,20 @@ import { useEditor } from './use-editor';
 /** The Quality and Export tabs. */
 
 /** Which of the choices this browser can make; everything until that is known. */
-function useMakeable(shape: Doc['shape']): (quality: Quality) => boolean {
+function useMakeable(shape: Doc['shape'], clear: boolean): (quality: Quality) => boolean {
   const [not, setNot] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     let gone = false;
     const all = SIDES.flatMap((side) => SPEEDS.map((fps) => ({ side, fps })));
     void Promise.all(
-      all.map(async (each) => ((await canMake(shape, each)) ? '' : `${each.side}:${each.fps}`)),
+      all.map(async (each) =>
+        (await canMake(shape, each, clear)) ? '' : `${each.side}:${each.fps}`,
+      ),
     ).then((found) => !gone && setNot(new Set(found)));
     return () => {
       gone = true;
     };
-  }, [shape]);
+  }, [shape, clear]);
   return ({ side, fps }) => !not.has(`${side}:${fps}`);
 }
 
@@ -46,7 +51,7 @@ export function QualityPanel() {
   const { session, state } = useEditor();
   const doc = state.history.now;
   const quality = qualityOf(doc);
-  const can = useMakeable(doc.shape);
+  const can = useMakeable(doc.shape, isClear(doc));
   const [speed, setSpeed] = useState(0);
   // Only another file or another first piece can change it.
   const videos = doc.clips.filter((clip) => clip.line === 'video').map((clip) => clip.asset);
@@ -135,10 +140,20 @@ function Progress() {
   const now = state.exporting;
   if (!now) return null;
   const percent = Math.floor(now.done * 100);
+  const many = now.count > 1;
   return (
     <div className="ed-export">
       <b>Making {now.file}</b>
-      <progress max={100} value={percent} aria-label="Making your video" />
+      {many && (
+        <p className="num">
+          Video {now.made.length + 1} of {now.count}
+        </p>
+      )}
+      <progress
+        max={100}
+        value={percent}
+        aria-label={many ? 'Making your videos' : 'Making your video'}
+      />
       <span className="num">
         {percent}%{now.left !== null && `, ${wait(now.left)}`}
       </span>
@@ -148,11 +163,20 @@ function Progress() {
       </button>
       <p className="n-hint">
         Keep this tab open and in front until it’s done. You can go on editing, but what you change
-        now isn’t in this video.
+        now isn’t in {many ? 'these videos' : 'this video'}.
       </p>
+      {many && <Allow />}
     </div>
   );
 }
+
+/** A browser asks this once for a site, at the second file. */
+const Allow = () => (
+  <p className="n-hint">
+    Each one downloads when it’s ready. If your browser asks whether this site may download several
+    files, choose Allow.
+  </p>
+);
 
 function PutAway() {
   const { session } = useEditor();
@@ -177,15 +201,43 @@ function Result() {
         <PutAway />
         <b>
           <TriangleAlert aria-hidden className="i" size={18} />
-          The video wasn’t made
+          {now.made.length > 0 ? 'Not all videos were made' : 'The video wasn’t made'}
         </b>
         <p>{now.file}</p>
         <p>{now.message}</p>
+        {now.made.length > 0 && (
+          <p>
+            {now.made.length} of {now.count} {now.made.length === 1 ? 'was' : 'were'} done before
+            that:
+          </p>
+        )}
+        {now.made.length > 0 && <Files made={now.made} />}
         <p className="n-hint">Your project is safe.</p>
       </div>
     );
   }
   if (now?.phase !== 'done') return null;
+  if (now.count > 1) {
+    const loud = now.made.filter((each) => each.loud !== null);
+    return (
+      <div className="ed-export" role="status">
+        <PutAway />
+        <b>
+          <CircleCheck aria-hidden className="i" size={18} />
+          Your {now.count} videos are ready
+        </b>
+        <p>They’re in your downloads. Is one missing? Download it here:</p>
+        <Files made={now.made} />
+        {loud.length > 0 && (
+          <p className="ed-warn">
+            The sound distorts at {loud.map((each) => clock(each.loud!)).join(', ')} on the
+            timeline, because it is too loud there. Turn something down and export again to fix it.
+          </p>
+        )}
+      </div>
+    );
+  }
+  const { file, size, loud } = now.made[0]!;
   return (
     <div className="ed-export" role="status">
       <PutAway />
@@ -194,19 +246,43 @@ function Result() {
         Your video is ready
       </b>
       <p>
-        {now.file} ({readable(now.size)}) is in your downloads.
+        {file} ({readable(size)}) is in your downloads.
       </p>
-      {now.loud !== null && (
+      {loud !== null && (
         <p className="ed-warn">
-          The sound distorts at {clock(now.loud)}, because it is too loud there. Turn something down
-          and export again to fix it.
+          The sound distorts at {clock(loud)}, because it is too loud there. Turn something down and
+          export again to fix it.
         </p>
       )}
-      <button type="button" className="n-btn n-btn-sm" onClick={() => session.downloadExport()}>
+      <button type="button" className="n-btn n-btn-sm" onClick={() => session.downloadExport(0)}>
         <Download aria-hidden className="i" size={16} />
         Download it again
       </button>
     </div>
+  );
+}
+
+/** The finished ones, to download again. */
+function Files({ made }: { made: readonly Made[] }) {
+  const { session } = useEditor();
+  return (
+    <ul className="ed-files">
+      {made.map(({ file, size }, i) => (
+        <li key={file}>
+          <button
+            type="button"
+            className="n-btn n-btn-sm"
+            aria-label={`Download ${file} again`}
+            title="Download it again"
+            onClick={() => session.downloadExport(i)}
+          >
+            <Download aria-hidden className="i" size={16} />
+            <span className="cut">{file}</span>
+          </button>
+          <span className="num">{readable(size)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -239,9 +315,16 @@ export function ExportPanel() {
   const [live, setLive] = useState<'no' | 'asking' | 'yes'>('no');
   const doc = state.history.now;
   const quality = qualityOf(doc);
-  const can = useMakeable(doc.shape)(quality);
+  const can = useMakeable(doc.shape, isClear(doc))(quality);
   const { w, h } = pixels(doc.shape, quality.side);
   const end = docEnd(doc);
+  const cuts = lineClips(doc, 'video').length;
+  const apart = state.apart && cuts > 1;
+  const webm = isClear(doc);
+  // Only when the project, its name or the choice changes, not with every bit of progress.
+  const parts = useMemo(() => session.parts, [session, doc, state.name, state.apart]); // eslint-disable-line react-hooks/exhaustive-deps
+  const length = parts.reduce((sum, part) => sum + docEnd(part.doc), 0);
+  const size = parts.reduce((sum, part) => sum + bytesOf(part.doc), 0);
   const running = state.exporting?.phase === 'running';
   const lacking = running ? [] : session.lacking;
 
@@ -253,14 +336,42 @@ export function ExportPanel() {
   };
   return (
     <>
+      {cuts > 1 && !running && (
+        <fieldset className="ed-choices ed-live">
+          <legend>Export as</legend>
+          <div>
+            {(
+              [
+                [false, 'One whole video'],
+                [true, `${cuts} separate videos`],
+              ] as const
+            ).map(([each, label]) => (
+              <button
+                key={label}
+                type="button"
+                className="n-pick"
+                aria-pressed={apart === each}
+                onClick={() => session.exportApart(each)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="n-hint">
+            {apart
+              ? 'Every cut on the Video line becomes its own file, with the layout, stickers and sounds that are on it.'
+              : 'Everything on the timeline in one file.'}
+          </p>
+        </fieldset>
+      )}
       <dl className="ed-facts">
         <div>
-          <dt>Length</dt>
-          <dd className="num">{clock(end)}</dd>
+          <dt>{apart ? 'Length together' : 'Length'}</dt>
+          <dd className="num">{clock(length)}</dd>
         </div>
         <div>
-          <dt>Size</dt>
-          <dd className="num">{end ? `About ${readable(bytesOf(doc))}` : '–'}</dd>
+          <dt>{apart ? 'Size together' : 'Size'}</dt>
+          <dd className="num">{end ? `About ${readable(size)}` : '–'}</dd>
         </div>
         <div>
           <dt>Resolution</dt>
@@ -285,15 +396,23 @@ export function ExportPanel() {
             onClick={() => void press()}
           >
             <Download aria-hidden className="i" size={16} />
-            Export video
+            {apart ? `Export ${cuts} videos` : 'Export video'}
           </button>
           <p className="n-hint">
             {!end
               ? 'Put a video on the timeline first.'
               : can
-                ? 'The finished MP4 downloads to this computer. Change its size under Quality.'
+                ? `The finished ${apart ? 'files download' : `${webm ? 'WebM' : 'MP4'} downloads`} to this computer. Change ${apart ? 'their' : 'its'} size under Quality.`
                 : 'This computer can’t make videos of this quality. Choose a lower one under Quality.'}
           </p>
+          {webm && end > 0 && can && (
+            <p className="n-hint">
+              With the transparent background it’s a WebM file, and takes longer to make. OBS and
+              this editor show it see-through. For TikTok or YouTube, choose another background
+              under Layout.
+            </p>
+          )}
+          {apart && end > 0 && can && <Allow />}
           <Result />
         </>
       )}

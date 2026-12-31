@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, memoryApi, type EditorApi } from './api';
-import { blankDoc, isComplete, type Asset, type Clip, type Meta } from './model';
+import { blankDoc, docEnd, isComplete, type Asset, type Clip, type Meta } from './model';
 import { layoutOf, USUAL_CUTS } from './layouts';
 import { MOST_PIECES, Session, wantedCells } from './session';
 
@@ -510,6 +510,111 @@ describe('stickers and sounds', () => {
     expect(session.doc.clips[1]?.place).toBeUndefined();
   });
 
+  it('several can be selected, and are copied, cut and deleted together', async () => {
+    const { session, id } = await withVideo();
+    session.add(id);
+    const [video, sticker] = session.doc.clips.map((clip) => clip.id);
+    session.select(video!);
+    session.selectMore(sticker!);
+    expect(session.state).toMatchObject({ selected: sticker, picked: [video, sticker] });
+    const before = session.doc;
+    session.again();
+    expect(session.doc.clips).toHaveLength(4);
+    expect(session.state.picked).toHaveLength(2);
+    expect(session.state.picked).not.toContain(video);
+    session.remove();
+    expect(session.doc).toEqual(before);
+    session.undo();
+    session.undo();
+    expect(session.doc).toBe(before);
+    expect(session.state.picked).toEqual([]);
+
+    session.select(video!);
+    session.selectMore(sticker!);
+    session.selectMore(sticker!);
+    expect(session.state).toMatchObject({ selected: video, picked: [video] });
+    session.selectMore(sticker!);
+    session.seek(100);
+    session.cut();
+    expect(session.doc.clips).toHaveLength(4);
+    session.copy();
+    session.seek(1200);
+    session.paste();
+    expect(session.doc.clips).toHaveLength(6);
+  });
+
+  it('the order of the clicks makes no difference', async () => {
+    const { session, id } = await withVideo();
+    for (const at of [800, 400]) {
+      session.select(null);
+      session.seek(at);
+      session.cut();
+    }
+    session.seek(1000);
+    session.add(id);
+    session.add(id);
+    // Or they are the same, and nothing would show which is in front.
+    session.putAt(session.selected!.id, { x: 0.2, y: 0.2, w: 100, turn: 0 }, 'x');
+    const base = session.doc;
+    const ids = (line: Clip['line']) =>
+      base.clips
+        .filter((clip) => clip.line === line)
+        .sort((a, b) => a.start - b.start)
+        .map((clip) => clip.id);
+    const after = (picked: string[], work: () => void) => {
+      session.select(picked[0]!);
+      for (const each of picked.slice(1)) session.selectMore(each);
+      work();
+      const clips = session.doc.clips.map(({ id: _, ...clip }) => clip);
+      const added = session.doc.clips.length - base.clips.length;
+      const front = session.doc.clips.slice(-2).map((clip) => clip.start);
+      session.undo();
+      expect(session.doc).toBe(base);
+      return { clips, added, front };
+    };
+    const last = ids('video').slice(1);
+    const remove = () => session.remove();
+    expect(after(last, remove)).toEqual(after([...last].reverse(), remove));
+    const two = ids('element');
+    const again = () => session.again();
+    expect(after(two, again)).toEqual(after([...two].reverse(), again));
+  });
+
+  it('a box dragged back leaves a piece without a layout of its own', async () => {
+    const { session } = await withVideo();
+    session.seek(400);
+    session.cut();
+    const areas = (y: number) => [
+      { of: 'cam' as const, x: 0, y: 0, w: 1, h: y },
+      { of: 'game' as const, x: 0, y, w: 1, h: 1 - y },
+    ];
+    session.useLayout('tall', { areas: areas(0.4) });
+    session.onlyOne(true);
+    const before = session.doc;
+    const piece = before.clips[0]!.id;
+    session.placeAreas(piece, areas(0.5), 'drag');
+    expect(session.doc.clips[0]?.layouts).toBeDefined();
+    session.placeAreas(piece, areas(0.4), 'drag');
+    expect(session.doc).toBe(before);
+  });
+
+  it('every cut can be exported as a video of its own', async () => {
+    const { session, id } = await withVideo();
+    session.add(id);
+    session.rename('Frogs');
+    expect(session.parts.map((part) => part.name)).toEqual(['Frogs']);
+    session.exportApart(true);
+    // One piece is the whole video.
+    expect(session.parts.map((part) => part.name)).toEqual(['Frogs']);
+    session.select(null);
+    session.seek(400);
+    session.cut();
+    expect(session.parts.map(({ name, from, doc }) => [name, from, docEnd(doc)])).toEqual([
+      ['Frogs - cut 1', 0, 400],
+      ['Frogs - cut 2', 400, 800],
+    ]);
+  });
+
   it('can get another name, which stays', async () => {
     const { api, session, id } = await withVideo();
     await session.renameAsset(id, '  Twitch tag ');
@@ -686,13 +791,13 @@ describe('layouts', () => {
     session.seek(300);
     session.cut();
     const [one, two] = session.doc.clips.map((clip) => clip.id);
-    session.make({ ...making, use: { piece: two! } });
+    session.make({ ...making, use: { pieces: [two!] } });
     await session.saveMaking(null);
     const has = () =>
       session.doc.clips.map((clip) => layoutOf(session.doc, clip)?.areas.length ?? 0);
     expect(has()).toEqual([0, 1]);
     expect(session.state.selected).toBe(two);
-    session.make({ ...making, id: 'layouttwo', use: { piece: two! } });
+    session.make({ ...making, id: 'layouttwo', use: { pieces: [two!] } });
     session.select(two!);
     session.remove();
     await session.saveMaking(null);
@@ -754,7 +859,7 @@ describe('layouts', () => {
     await session.import([file()], atEnd);
     await session.saveLayout(saved());
     const { id } = session.doc.clips[0]!;
-    session.useLayout('wide', { areas }, id);
+    session.useLayout('wide', { areas }, [id]);
     session.make({ ...making, isNew: false, use: 'all' });
     const { layout } = session.state.making!;
     const cam = { x: 0.7, y: 0.6, w: 0.25, h: 0.3 };

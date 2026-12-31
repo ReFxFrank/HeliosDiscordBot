@@ -5,10 +5,10 @@ import { FolderSearch, LoaderCircle, Plus, TriangleAlert } from 'lucide-react';
 import { seenAt } from '../../lib/editor/draw';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
 import { clock } from '../../lib/editor/model';
-import { layoutOf } from '../../lib/editor/layouts';
+import { isClear, layoutOf } from '../../lib/editor/layouts';
 import { findFile } from './files';
 import { Hands } from './hands';
-import { MakingBoxes } from './layouts';
+import { LayoutBoxes, MakingBoxes } from './layouts';
 import { useEditor } from './use-editor';
 
 /** Over the picture, when something that belongs there is only on another computer. */
@@ -51,6 +51,8 @@ export function Stage() {
   const { shown } = session;
   const { shape } = shown;
   const making = state.making !== null && state.makingShown;
+  // The Layout tab is open. Playing, nothing is in the way of the picture.
+  const placing = state.makingShown && !making && !state.playing && state.phase === 'ready';
   /** Chosen before there is a video: it shows where everything will go. */
   const areas = clips.length ? [] : (layoutOf(shown, null)?.areas ?? []);
 
@@ -58,15 +60,20 @@ export function Stage() {
 
   return (
     <div className="ed-stage">
-      <div className="ed-frame" data-wide={shape === 'wide' ? '' : undefined}>
+      <div
+        className="ed-frame"
+        data-wide={shape === 'wide' ? '' : undefined}
+        data-clear={isClear(shown) ? '' : undefined}
+      >
         <canvas
           ref={canvas}
           role="img"
           aria-label={`Preview, ${shape === 'wide' ? 'horizontal 16:9' : 'vertical 9:16'}`}
         />
         {making && <MakingBoxes filled={!clips.some((clip) => clip.line === 'video')} />}
-        {clips.length > 0 && !making && <Hands />}
-        {!making && areas.length > 0 && (
+        {clips.length > 0 && !making && <Hands>{placing && <LayoutBoxes />}</Hands>}
+        {clips.length === 0 && placing && <LayoutBoxes />}
+        {!making && !placing && areas.length > 0 && (
           <div className="ed-plan" aria-hidden>
             {areas.map((area, i) => (
               <span

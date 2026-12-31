@@ -1,25 +1,44 @@
 import type { ExportJob } from './export';
 import type { ExportNews } from './export.worker';
-import { newId } from './model';
-import { EXPORTS, fileName } from './quality';
+import { docEnd, newId } from './model';
+import { EXPORTS, fileName, kindOf } from './quality';
 
 /** Runs an export for the page: starts the worker, follows it, and downloads the result. */
 
-export interface ExportState {
-  phase: 'running' | 'done' | 'failed';
+/** A video that is finished. */
+export interface Made {
   /** What the file is called. */
   file: string;
-  /** From 0 to 1. */
+  /** In bytes. */
+  size: number;
+  /** The first place in the project (in ticks) that distorts. */
+  loud: number | null;
+}
+
+export interface ExportState {
+  phase: 'running' | 'done' | 'failed';
+  /** What the one that is being made is called. */
+  file: string;
+  /** How many videos there will be. */
+  count: number;
+  made: readonly Made[];
+  /** From 0 to 1, of all of them together. */
   done: number;
   /** Seconds left, once that can be told. */
   left: number | null;
   /** Why it failed. */
   message: string | null;
-  /** The finished file's size in bytes. */
-  size: number;
-  /** The first place (in ticks) that distorts. */
-  loud: number | null;
 }
+
+/** One video to make. */
+export interface ExportPart {
+  name: string;
+  /** Where it begins in the project, in ticks. */
+  from: number;
+  job: Omit<ExportJob, 'store'>;
+}
+
+const nameOf = ({ name, job }: ExportPart) => fileName(name, kindOf(job.doc));
 
 const FAILED =
   'Something went wrong while making the video. Try again, and close other programs that use the graphics card if it keeps happening.';
@@ -66,7 +85,8 @@ export class Exporter {
   private worker: Worker | null = null;
   private watch: ReturnType<typeof setInterval> | null = null;
   private awake: WakeLockSentinel | null = null;
-  private result: Blob | null = null;
+  private results: { file: string; blob: Blob; release: () => void }[] = [];
+  /** Of the file that is being written. */
   private release: (() => void) | null = null;
   private disposed = false;
 
@@ -83,56 +103,74 @@ export class Exporter {
     if (!this.disposed) this.onState(state);
   }
 
-  async start(name: string, job: Omit<ExportJob, 'store'>): Promise<void> {
-    if (this.running || this.disposed) return;
+  /** Makes these one after the other. Each is downloaded as soon as it is done. */
+  async start(parts: readonly ExportPart[]): Promise<void> {
+    if (this.running || this.disposed || !parts.length) return;
     const state: ExportState = {
       phase: 'running',
-      file: fileName(name),
+      file: nameOf(parts[0]!),
+      count: parts.length,
+      made: [],
       done: 0,
       left: null,
       message: null,
-      size: 0,
-      loud: null,
     };
     this.set(state);
-    // The one before was downloaded by now.
-    this.result = null;
-    this.release?.();
-    this.release = null;
+    // The ones before were downloaded by now.
+    this.forget();
     await sweep();
     // Cancelled meanwhile, or the page was left.
     if (this.state !== state || this.disposed) return;
 
-    const store = `${newId()}.mp4`;
-    this.release = hold(store);
     this.stayAwake();
     document.addEventListener('visibilitychange', this.stayAwake);
+    const sizes = parts.map(({ job }) => docEnd(job.doc));
+    const all = sizes.reduce((sum, size) => sum + size, 0);
+    let began: { at: number; done: number } | null = null;
+    this.next(parts, (index, part) => {
+      const before = sizes.slice(0, index).reduce((sum, size) => sum + size, 0);
+      const done = (before + sizes[index]! * part) / all;
+      const now = performance.now();
+      // It started over without the graphics card.
+      if (began === null || done < this.state!.done) began = { at: now, done };
+      const took = (now - began.at) / 1000;
+      const did = done - began.done;
+      const left = took > 2 && did > 0 ? (took / did) * (1 - done) : null;
+      this.set({ ...this.state!, done, left });
+    });
+  }
+
+  private next(
+    parts: readonly ExportPart[],
+    progress: (index: number, done: number) => void,
+    index = 0,
+  ): void {
+    const { from, job } = parts[index]!;
+    const file = nameOf(parts[index]!);
+    const store = `${newId()}.${kindOf(job.doc)}`;
+    this.release = hold(store);
     const worker = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' });
     this.worker = worker;
-    let began: number | null = null;
     let quiet = 0;
     worker.onmessage = ({ data }: MessageEvent<ExportNews>) => {
       if (this.worker !== worker || !this.state) return;
       quiet = 0;
-      if (data.type === 'progress') {
-        const now = performance.now();
-        // It started over without the graphics card.
-        if (began === null || data.done < this.state.done) began = now;
-        const took = (now - began) / 1000;
-        const left = took > 2 && data.done > 0 ? (took / data.done) * (1 - data.done) : null;
-        this.set({ ...this.state, done: data.done, left });
-      } else if (data.type === 'done') {
-        this.stop();
-        this.result = data.file;
-        this.set({
-          ...this.state,
-          phase: 'done',
-          done: 1,
-          left: 0,
-          size: data.file.size,
-          loud: data.loud,
-        });
-        this.download();
+      if (data.type === 'progress') progress(index, data.done);
+      else if (data.type === 'done') {
+        this.stopWorker();
+        this.results.push({ file, blob: data.file, release: this.release! });
+        this.release = null;
+        const loud = data.loud === null ? null : from + data.loud;
+        const made = [...this.state.made, { file, size: data.file.size, loud }];
+        const more = parts[index + 1];
+        if (more) {
+          this.set({ ...this.state, made, file: nameOf(more) });
+          this.next(parts, progress, index + 1);
+        } else {
+          this.stop();
+          this.set({ ...this.state, phase: 'done', made, done: 1, left: 0 });
+        }
+        this.download(index);
       } else {
         console.warn('[editor] export failed:', data.detail);
         this.fail(data.message ?? FAILED);
@@ -162,50 +200,62 @@ export class Exporter {
     );
   };
 
-  private stop(): void {
-    if (!this.worker) return;
-    document.removeEventListener('visibilitychange', this.stayAwake);
+  private stopWorker(): void {
     if (this.watch) clearInterval(this.watch);
     this.watch = null;
     this.worker?.terminate();
     this.worker = null;
+  }
+  private stop(): void {
+    if (!this.running) return;
+    this.stopWorker();
+    document.removeEventListener('visibilitychange', this.stayAwake);
     void this.awake?.release().catch(() => undefined);
     this.awake = null;
+    // Of one that didn't get done.
+    this.release?.();
+    this.release = null;
+  }
+
+  /** The finished videos may go. */
+  private forget(): void {
+    for (const { release } of this.results) release();
+    this.results = [];
   }
 
   private fail(message: string): void {
     this.stop();
-    this.release?.();
-    this.release = null;
     if (this.state) this.set({ ...this.state, phase: 'failed', left: null, message });
     void sweep(20);
   }
 
+  /** The ones that were done already stay in the downloads. */
   cancel(): void {
     if (!this.running) return;
     this.stop();
-    this.release?.();
-    this.release = null;
     this.set(null);
+    // The browser may still be copying the last one there.
+    const { results } = this;
+    this.results = [];
+    setTimeout(() => results.forEach(({ release }) => release()), 60_000);
     void sweep(20);
   }
 
-  /** Puts away the last one: what it said, and its file. */
+  /** Puts away the last one: what it said, and its files. */
   clear(): void {
     if (this.running || !this.state) return;
-    this.result = null;
-    this.release?.();
-    this.release = null;
+    this.forget();
     this.set(null);
     void sweep();
   }
 
-  download(): void {
-    if (!this.result || !this.state) return;
+  download(which: number): void {
+    const result = this.results[which];
+    if (!result) return;
     const link = document.createElement('a');
-    const url = URL.createObjectURL(this.result);
+    const url = URL.createObjectURL(result.blob);
     link.href = url;
-    link.download = this.state.file;
+    link.download = result.file;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
@@ -213,7 +263,6 @@ export class Exporter {
   dispose(): void {
     this.disposed = true;
     this.stop();
-    this.release?.();
-    this.release = null;
+    this.forget();
   }
 }

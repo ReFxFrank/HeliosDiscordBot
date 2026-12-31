@@ -54,12 +54,17 @@ describe('cutting', () => {
   });
 
   it('goes for the selected clip, or the video under the playhead', () => {
-    expect(ops.cutTarget(ABC, null, 130)?.id).toBe('b');
-    expect(ops.cutTarget(ABC, 'a', 50)?.id).toBe('a');
-    expect(ops.cutTarget(ABC, 'a', 130)?.id).toBe('b');
-    expect(ops.cutTarget(doc(...ABC.clips, clip('s', 'sound', 0, 40)), 's', 130)?.id).toBe('b');
-    expect(ops.cutTarget(doc(...ABC.clips, clip('s', 'sound', 0, 40)), 's', 20)?.id).toBe('s');
-    expect(ops.cutTarget(ABC, null, 100)).toBeNull();
+    const cut = (d: Doc, picked: string[], at: number) =>
+      ops.cutTargets(d, picked, at).map((c) => c.id);
+    const d = doc(...ABC.clips, clip('s', 'sound', 0, 40), clip('m', 'audio', 0, 200));
+    expect(cut(ABC, [], 130)).toEqual(['b']);
+    expect(cut(ABC, ['a'], 50)).toEqual(['a']);
+    expect(cut(ABC, ['a'], 130)).toEqual(['b']);
+    expect(cut(d, ['s'], 130)).toEqual(['b']);
+    expect(cut(d, ['s'], 20)).toEqual(['s']);
+    expect(cut(d, ['a', 's', 'm'], 20)).toEqual(['a', 's', 'm']);
+    expect(cut(d, ['a', 's', 'm'], 90)).toEqual(['a', 'm']);
+    expect(cut(ABC, [], 100)).toEqual([]);
   });
 });
 
@@ -338,6 +343,100 @@ describe('undo', () => {
   });
 });
 
+describe('several at once', () => {
+  let n = 0;
+  const id = () => `new${n++}`;
+  const S = clip('s', 'element', 110, 30);
+  const d = doc(...ABC.clips, S);
+  const pick = (...ids: string[]) => new Set(ids);
+  const spans = (e: Doc, line: Clip['line'] = 'video') =>
+    lineClips(e, line).map((c) => [c.start, c.len]);
+
+  it('duplicates go right after, and later videos make room', () => {
+    const { doc: next, ids } = ops.insertAll(d, [ABC.clips[1]!, S], 160, id);
+    expect(spans(next)).toEqual([
+      [0, 100],
+      [100, 60],
+      [160, 60],
+      [220, 40],
+    ]);
+    // The sticker is on the copy like it was on the original.
+    expect(spans(next, 'element')).toEqual([
+      [110, 30],
+      [170, 30],
+    ]);
+    expect(ids.map((each) => next.clips.find((c) => c.id === each)?.start)).toEqual([160, 170]);
+    expect(new Set(next.clips.map((c) => c.id)).size).toBe(next.clips.length);
+  });
+  it('copies of videos that weren’t together are put together', () => {
+    const later = clip('t', 'sound', 165, 10);
+    const { doc: next } = ops.insertAll(
+      doc(...ABC.clips, later),
+      [ABC.clips[2]!, ABC.clips[0]!, later],
+      200,
+      id,
+    );
+    expect(spans(next).slice(3)).toEqual([
+      [200, 100],
+      [300, 40],
+    ]);
+    expect(spans(next, 'sound').at(-1)).toEqual([305, 10]);
+    expect(ops.problems(next)).toEqual([]);
+  });
+  it('in the middle of a video they go in between', () => {
+    const { doc: next } = ops.insertAll(ABC, [ABC.clips[1]!, ABC.clips[2]!], 50, id);
+    expect(spans(next)).toEqual([
+      [0, 50],
+      [50, 60],
+      [110, 40],
+      [150, 50],
+      [200, 60],
+      [260, 40],
+    ]);
+  });
+  it('move by the same amount, and never before the beginning', () => {
+    const e = doc(clip('s', 'sound', 50, 10), clip('m', 'audio', 80, 10), clip('x', 'sound', 0, 5));
+    expect(ops.moveAll(e, pick('s', 'm'), 'm', 100).clips.map((c) => c.start)).toEqual([
+      70, 100, 0,
+    ]);
+    expect(ops.moveAll(e, pick('s', 'm'), 'm', 0).clips.map((c) => c.start)).toEqual([0, 30, 0]);
+    expect(ops.moveAll(e, pick('s'), 's', 20)).toEqual(ops.move(e, 's', 20));
+  });
+  it('videos pass others like one long one, with what is on them', () => {
+    const moved = ops.moveAll(d, pick('a', 'b', 's'), 'b', 260);
+    expect(row(moved).map(([name, start]) => [name, start])).toEqual([
+      ['c', 0],
+      ['a', 40],
+      ['b', 140],
+    ]);
+    expect(moved.clips.find((c) => c.id === 's')?.start).toBe(150);
+  });
+  it('videos with others in between come together', () => {
+    const moved = ops.moveAll(ABC, pick('a', 'c'), 'c', 162);
+    expect(row(moved).map(([name, start]) => [name, start])).toEqual([
+      ['b', 0],
+      ['a', 62],
+      ['c', 162],
+    ]);
+  });
+});
+
+it('a part of a project is exactly what shows and is heard there', () => {
+  const d = doc(
+    ...ABC.clips,
+    clip('m', 'audio', 20, 500, { in: 7 }),
+    clip('s', 'element', 0, 90),
+    clip('t', 'sound', 150, 30),
+  );
+  const part = ops.partOf(d, 100, 160);
+  expect(part.clips.map((c) => [c.id, c.start, c.len, c.in])).toEqual([
+    ['b', 0, 60, 0],
+    ['m', 0, 60, 87],
+    ['t', 50, 10, 0],
+  ]);
+  expect(docEnd(part)).toBe(60);
+});
+
 describe('a long session of random edits', () => {
   it('never overlaps, never reads past the file, and always undoes', () => {
     let seed = 7;
@@ -345,6 +444,8 @@ describe('a long session of random edits', () => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
       return seed % n;
     };
+    const some = (d: Doc, id: string) =>
+      new Set([id, ...d.clips.filter(() => rnd(6) === 0).map((c) => c.id)]);
     const lines = ['video', 'sound', 'audio', 'alert'] as const;
     let h = startHistory(blankDoc());
     const seen: Doc[] = [h.now];
@@ -368,7 +469,16 @@ describe('a long session of random edits', () => {
               () => ops.trim(d, pick.id, rnd(2) ? 'end' : 'start', at, FILE),
               () => ops.remove(d, pick.id),
               () => ops.closeGap(d, ops.gaps(d)[0]?.start ?? 0),
-            ][rnd(5)]!();
+              () => ops.moveAll(d, some(d, pick.id), pick.id, at),
+              () => {
+                let n = 0;
+                const picked = some(d, pick.id);
+                const clips = d.clips.filter((c) => picked.has(c.id));
+                return ops.insertAll(d, clips, at, () => `${id}${n++}`).doc;
+              },
+              // Or it only gets longer.
+              () => [...some(d, pick.id)].reduce(ops.remove, d),
+            ][rnd(8)]!();
       h = change(h, made);
       if (h.now !== seen.at(-1)) seen.push(h.now);
       expect(ops.problems(h.now)).toEqual([]);

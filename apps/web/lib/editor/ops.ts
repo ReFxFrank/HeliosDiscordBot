@@ -286,6 +286,118 @@ export function rowsOf(doc: Doc, line: Line): { rows: Map<string, number>; count
   return { rows, count };
 }
 
+/** Which selected thing a sticker or sound goes along with: the video it begins on. */
+const under = (videos: readonly Clip[], clip: Clip) =>
+  videos.find((video) => video.start <= clip.start && clip.start < endOf(video));
+
+/**
+ * Puts copies in at `at`: the videos right after each other, and everything
+ * else as it was to them. Gives back which clips the copies are, in the order of `clips`.
+ */
+export function insertAll(
+  doc: Doc,
+  clips: readonly Clip[],
+  at: number,
+  id: () => string,
+): { doc: Doc; ids: string[] } {
+  if (!clips.length) return { doc, ids: [] };
+  const ids = new Map(clips.map((clip) => [clip.id, id()]));
+  const videos = clips.filter((clip) => clip.line === 'video').sort((a, b) => a.start - b.start);
+  const starts = new Map<string, number>();
+  let next = doc;
+  let from = Math.max(0, Math.round(at));
+  const [first] = videos;
+  if (first) {
+    // One long video makes the room, wherever that is; then they take its place.
+    const len = videos.reduce((sum, clip) => sum + clip.len, 0);
+    const block = id();
+    next = insert(doc, { ...first, id: block, len }, from, id());
+    from = byId(next, block)!.start;
+    next = { ...next, clips: next.clips.filter((clip) => clip.id !== block) };
+    let start = from;
+    for (const clip of videos) {
+      starts.set(clip.id, start);
+      start += clip.len;
+    }
+  }
+  const begin = first?.start ?? Math.min(...clips.map((clip) => clip.start));
+  const added = clips.map((clip) => {
+    const video = under(videos, clip);
+    const start = video
+      ? starts.get(video.id)! + clip.start - video.start
+      : from + clip.start - begin;
+    return { ...clip, id: ids.get(clip.id)!, start: Math.max(0, start) };
+  });
+  return { doc: { ...next, clips: [...next.clips, ...added] }, ids: [...ids.values()] };
+}
+
+/**
+ * Moves everything selected along with the one that is dragged. The videos stay
+ * together (they come together when others were in between) and pass other
+ * videos like one long one would; the rest stays where it was on them.
+ */
+export function moveAll(doc: Doc, ids: ReadonlySet<string>, id: string, to: number): Doc {
+  const dragged = byId(doc, id);
+  const picked = doc.clips.filter((clip) => ids.has(clip.id));
+  if (!dragged || !ids.has(id) || picked.length < 2) return move(doc, id, to);
+  const least = Math.min(...picked.map((clip) => clip.start));
+  const by = Math.max(-least, Math.round(to) - dragged.start);
+  const line = lineClips(doc, 'video');
+  const videos = line.filter((clip) => ids.has(clip.id));
+  const starts = new Map<string, number>();
+  if (videos.length) {
+    const anchor = videos.find((clip) => clip.id === id) ?? videos[0]!;
+    const near = together(doc, line, videos, anchor);
+    const [first] = videos;
+    const start = byId(near, first!.id)!.start;
+    const block = { ...first!, start, len: endOf(byId(near, videos.at(-1)!.id)!) - start };
+    const rest = near.clips.filter((clip) => clip.line === 'video' && !ids.has(clip.id));
+    const inner = byId(near, anchor.id)!.start - start;
+    const moved = move({ ...near, clips: [...rest, block] }, block.id, anchor.start + by - inner);
+    const went = byId(moved, block.id)!.start - start;
+    for (const clip of rest) starts.set(clip.id, byId(moved, clip.id)!.start);
+    for (const clip of videos) starts.set(clip.id, byId(near, clip.id)!.start + went);
+  }
+  for (const clip of picked) {
+    if (clip.line === 'video') continue;
+    const video = under(videos, clip);
+    const went = video ? starts.get(video.id)! - video.start : by;
+    starts.set(clip.id, within(clip.start + went, 0, MAX_TICKS - clip.len));
+  }
+  return withStarts(doc, starts);
+}
+
+/** Puts the selected videos right after each other, around `anchor`. */
+function together(doc: Doc, line: readonly Clip[], videos: readonly Clip[], anchor: Clip): Doc {
+  const at = line.indexOf(videos[0]!);
+  if (videos.every((clip, i) => line[at + i] === clip)) return doc;
+  const others = line.filter((clip) => !videos.includes(clip));
+  const index = others.filter((clip) => clip.start < anchor.start).length;
+  const starts = new Map<string, number>();
+  let end = 0;
+  for (const clip of [...others.slice(0, index), ...videos, ...others.slice(index)]) {
+    const before = line[line.indexOf(clip) - 1];
+    const gap = videos.includes(clip) ? 0 : clip.start - (before ? endOf(before) : 0);
+    starts.set(clip.id, end + gap);
+    end += gap + clip.len;
+  }
+  return withStarts(doc, starts);
+}
+
+/**
+ * The project from `from` to `to` as one of its own: everything that shows or
+ * is heard there, exactly as it is there.
+ */
+export function partOf(doc: Doc, from: number, to: number): Doc {
+  const clips = doc.clips.flatMap((clip) => {
+    const start = Math.max(from, clip.start);
+    const end = Math.min(to, endOf(clip));
+    if (start >= end) return [];
+    return [{ ...clip, start: start - from, len: end - start, in: clip.in + start - clip.start }];
+  });
+  return { ...doc, clips };
+}
+
 /** Puts a new clip after everything on its line. */
 export function append(doc: Doc, clip: Clip): Doc {
   const last = lineClips(doc, clip.line).at(-1);
@@ -309,11 +421,11 @@ export function toLine(doc: Doc, id: string, line: Line, at: number, cutId: stri
   );
 }
 
-/** What the scissors cut: the selected clip when the playhead is on it, otherwise the video there. */
-export function cutTarget(doc: Doc, selected: string | null, at: number): Clip | null {
-  const chosen = selected ? byId(doc, selected) : undefined;
-  if (chosen && canSplit(chosen, at)) return chosen;
-  return lineClips(doc, 'video').find((clip) => canSplit(clip, at)) ?? null;
+/** What the scissors cut: what is selected and at the playhead, otherwise the video there. */
+export function cutTargets(doc: Doc, picked: readonly string[], at: number): Clip[] {
+  const chosen = doc.clips.filter((clip) => picked.includes(clip.id) && canSplit(clip, at));
+  if (chosen.length) return chosen;
+  return lineClips(doc, 'video').filter((clip) => canSplit(clip, at));
 }
 
 /**

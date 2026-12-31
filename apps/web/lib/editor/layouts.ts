@@ -31,18 +31,34 @@ export const USUAL_CUTS: Cuts = {
   other: { x: 0.72, y: 0.1, w: 0.26, h: 0.5 },
 };
 
+/** What is behind the parts, where the video leaves room. */
+export type Back = 'black' | 'blur' | 'clear';
+export const backOf = (layout: Pick<Layout, 'blur' | 'clear'> | null): Back =>
+  layout?.clear ? 'clear' : layout?.blur ? 'blur' : 'black';
+export const withBack = ({ areas, cuts }: Layout, back: Back): Layout => ({
+  areas,
+  cuts,
+  ...(back === 'blur' && { blur: true }),
+  ...(back === 'clear' && { clear: true }),
+});
+
 export interface Premade {
   name: string;
   shape: Doc['shape'];
   areas: readonly Area[];
-  blur?: boolean;
+  /** Without it, what is behind stays as it was. */
+  back?: Back;
 }
+
+/** This close together, edges are the same line. */
+const SAME = 0.002;
 
 const area = (of: Part, x: number, y: number, w: number, h: number): Area => ({ of, x, y, w, h });
 
 export const PREMADE: readonly Premade[] = [
-  { name: 'Whole picture', shape: 'tall', areas: [] },
-  { name: 'Blurred background', shape: 'tall', areas: [], blur: true },
+  { name: 'Whole picture', shape: 'tall', areas: [], back: 'black' },
+  { name: 'Blurred background', shape: 'tall', areas: [], back: 'blur' },
+  { name: 'Transparent background', shape: 'tall', areas: [], back: 'clear' },
   {
     name: 'Facecam on top',
     shape: 'tall',
@@ -84,6 +100,25 @@ export function layoutOf(doc: Doc, clip: Pick<Clip, 'layouts'> | null): Layout |
   return clip?.layouts?.[doc.shape] ?? doc.layouts?.[doc.shape] ?? null;
 }
 
+/** Whether any of it is see-through: then it is made into a file that can be. */
+export const isClear = (doc: Doc): boolean =>
+  doc.clips.some((clip) => clip.line === 'video')
+    ? doc.clips.some((clip) => clip.line === 'video' && layoutOf(doc, clip)?.clear)
+    : Boolean(doc.layouts?.[doc.shape]?.clear);
+
+/** Whether the areas leave nothing of what is behind them. */
+export function covers(areas: readonly Area[]): boolean {
+  const square = areas.filter((area) => !area.round);
+  const lines = (way: 'x' | 'y', size: 'w' | 'h') =>
+    [0, 1, ...square.flatMap((area) => [area[way], area[way] + area[size]])]
+      .sort((a, b) => a - b)
+      .flatMap((n, i, all) => (i && n - all[i - 1]! > SAME ? [(n + all[i - 1]!) / 2] : []));
+  const ys = lines('y', 'h');
+  return lines('x', 'w').every((x) =>
+    ys.every((y) => square.some((a) => a.x <= x && x <= a.x + a.w && a.y <= y && y <= a.y + a.h)),
+  );
+}
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 /** Whether two layouts have the same things in the same places. */
 export const sameAreas = (a: readonly Area[], b: readonly Area[]): boolean =>
@@ -111,6 +146,27 @@ export function cutsIn(doc: Doc, clip: Clip | null): Cuts | null {
   const own = clip?.layouts;
   const all = doc.layouts;
   return (own?.[doc.shape] ?? all?.tall ?? all?.wide ?? own?.tall ?? own?.wide)?.cuts ?? null;
+}
+
+/** Changes what is behind the parts, in all videos or only in these; what goes where stays. */
+export function setBack(doc: Doc, ids: readonly string[] | null, back: Back, cuts: Cuts): Doc {
+  const { shape } = doc;
+  const to = (layout: Layout | null | undefined) => withBack(layout ?? { areas: [], cuts }, back);
+  if (ids) {
+    return doc.clips
+      .filter((clip) => ids.includes(clip.id) && backOf(layoutOf(doc, clip)) !== back)
+      .reduce((next, clip) => setLayout(next, shape, to(layoutOf(doc, clip)), clip.id), doc);
+  }
+  const clips = doc.clips.map((clip) => {
+    const own = clip.layouts?.[shape];
+    return own && backOf(own) !== back
+      ? { ...clip, layouts: { ...clip.layouts, [shape]: to(own) } }
+      : clip;
+  });
+  const all = doc.layouts?.[shape];
+  const next =
+    backOf(all ?? null) === back ? doc : { ...doc, layouts: { ...doc.layouts, [shape]: to(all) } };
+  return clips.some((clip, i) => clip !== doc.clips[i]) ? { ...next, clips } : next;
 }
 
 /** Gives all videos this layout, or only the piece with this id. */
@@ -151,7 +207,7 @@ export function moveAreas(
     const layout = of.layouts?.[shape];
     if (!layout || !sameAreas(layout.areas, from)) return of;
     if (sameAreas(from, to) && (!cuts || same(layout.cuts, cuts))) return of;
-    const next = { areas: [...to], cuts: cuts ?? layout.cuts };
+    const next = { ...layout, areas: [...to], cuts: cuts ?? layout.cuts };
     return { ...of, layouts: { ...withCuts(of.layouts!, next.cuts), [shape]: next } };
   };
   const clips = doc.clips.map(moved);
@@ -172,6 +228,135 @@ export function tidy({ x, y, w, h }: Rect, least = LEAST): Rect {
     w: width,
     h: height,
   };
+}
+
+const LEAST_SHARE = 0.05;
+const near = (a: number, b: number) => Math.abs(a - b) <= SAME;
+const ends = (areas: readonly Area[], way: 'x' | 'y') => {
+  const size = way === 'x' ? 'w' : 'h';
+  return {
+    from: Math.min(...areas.map((each) => each[way])),
+    to: Math.max(...areas.map((each) => each[way] + each[size])),
+  };
+};
+
+/** A line with areas against it on both sides: moving it gives one side what the other loses. */
+export interface Split {
+  /** 'y' for a line across, with areas above and below it. */
+  way: 'x' | 'y';
+  at: number;
+  /** Where the line itself begins and ends. */
+  from: number;
+  to: number;
+  /** What the two sides share: from where the first begins to where the second ends. */
+  low: number;
+  high: number;
+  before: readonly number[];
+  after: readonly number[];
+}
+
+/** The lines between areas that fit together exactly. */
+export function splitsOf(areas: readonly Area[]): Split[] {
+  const found: Split[] = [];
+  for (const way of ['y', 'x'] as const) {
+    const [size, across] = way === 'y' ? (['h', 'x'] as const) : (['w', 'y'] as const);
+    const square = areas.map((area, i) => ({ area, i })).filter(({ area }) => !area.round);
+    for (const { area } of square) {
+      const at = area[way] + area[size];
+      if (found.some((each) => each.way === way && near(each.at, at))) continue;
+      const before = square.filter((each) => near(each.area[way] + each.area[size], at));
+      const after = square.filter((each) => near(each.area[way], at));
+      if (!after.length) continue;
+      const one = ends(
+        before.map((each) => each.area),
+        across,
+      );
+      const other = ends(
+        after.map((each) => each.area),
+        across,
+      );
+      if (!near(one.from, other.from) || !near(one.to, other.to)) continue;
+      found.push({
+        way,
+        at,
+        ...one,
+        low: Math.max(...before.map((each) => each.area[way])),
+        high: Math.min(...after.map((each) => each.area[way] + each.area[size])),
+        before: before.map((each) => each.i),
+        after: after.map((each) => each.i),
+      });
+    }
+  }
+  return found;
+}
+
+/** Moves the line between areas; both sides stay against it. */
+export function moveSplit(areas: readonly Area[], split: Split, to: number): Area[] {
+  const { way, before, after } = split;
+  const size = way === 'x' ? 'w' : 'h';
+  const low = Math.max(...before.map((i) => areas[i]![way])) + LEAST_SHARE;
+  const high = Math.min(...after.map((i) => areas[i]![way] + areas[i]![size])) - LEAST_SHARE;
+  if (low > high) return [...areas];
+  const at = four(within(to, low, high));
+  return areas.map((area, i) => {
+    if (before.includes(i)) return { ...area, [size]: four(at - area[way]) };
+    if (after.includes(i)) return { ...area, [way]: at, [size]: four(area[way] + area[size] - at) };
+    return area;
+  });
+}
+
+/** Resizes an area. What is against the side that moves goes along, so no gap or overlap comes in. */
+export function sizeArea(areas: readonly Area[], at: number, rect: Rect): Area[] {
+  let next = areas.map((area, i) => (i === at ? { ...area, ...rect } : area));
+  for (const split of splitsOf(areas)) {
+    const first = split.before.includes(at);
+    if (!first && !split.after.includes(at)) continue;
+    const { way } = split;
+    const side = rect[way] + (first ? rect[way === 'x' ? 'w' : 'h'] : 0);
+    if (Math.abs(side - split.at) > 0.0001) next = moveSplit(next, split, side);
+  }
+  return next;
+}
+
+const overlap = (a: Rect, b: Rect) =>
+  a.x + SAME < b.x + b.w &&
+  b.x + SAME < a.x + a.w &&
+  a.y + SAME < b.y + b.h &&
+  b.y + SAME < a.y + a.h;
+
+/**
+ * Moves an area. Put over a bigger one that would hide it, it comes in front of
+ * that one. Gives back which one it is by then.
+ */
+export function putArea(
+  areas: readonly Area[],
+  at: number,
+  rect: Rect,
+): { areas: Area[]; at: number } {
+  const was = areas[at]!;
+  const now = { ...was, ...rect };
+  const next = areas.map((area, i) => (i === at ? now : area));
+  const over = areas.findLastIndex(
+    (each, i) =>
+      i > at && each.w * each.h >= now.w * now.h && overlap(each, now) && !overlap(each, was),
+  );
+  // Two of a kind keep their order: they are told apart by it.
+  if (over < 0 || areas.slice(at + 1, over + 1).some((each) => each.of === was.of)) {
+    return { areas: next, at };
+  }
+  next.splice(over + 1, 0, now);
+  next.splice(at, 1);
+  return { areas: next, at: over };
+}
+
+/** Puts things in other places: in this piece when it has a layout of its own or is `alone`, else in all. */
+export function setAreas(doc: Doc, clip: Clip | null, areas: readonly Area[], alone = false): Doc {
+  const layout = layoutOf(doc, clip);
+  if (!layout || sameAreas(layout.areas, areas)) return doc;
+  const next = { ...layout, areas: [...areas] };
+  return clip && (alone || clip.layouts?.[doc.shape])
+    ? setLayout(doc, doc.shape, next, clip.id)
+    : { ...doc, layouts: { ...doc.layouts, [doc.shape]: next } };
 }
 
 /** Says where the parts are in the recording: for this piece when it has a layout of its own, else for all. */

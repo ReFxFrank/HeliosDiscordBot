@@ -2,7 +2,7 @@
 
 import { useRef, useState, type KeyboardEvent, type PointerEvent as PointerDown } from 'react';
 import { newId, type Part, type Rect } from '../../lib/editor/model';
-import { tidy } from '../../lib/editor/layouts';
+import { tidy, type Split } from '../../lib/editor/layouts';
 import { follow } from './drag';
 
 /** Within this many pixels of the screen, an edge lines up with another. */
@@ -37,6 +37,8 @@ export function Boxes({
   onChange,
   onDone,
   onRemove,
+  splits = [],
+  onSplit,
   filled,
   lines = false,
 }: {
@@ -45,9 +47,12 @@ export function Boxes({
   selected: string | null;
   onSelect: (id: string) => void;
   /** The same `key` is the same drag. */
-  onChange: (id: string, rect: Rect, key: string) => void;
+  onChange: (id: string, rect: Rect, key: string, how: 'move' | 'size') => void;
   onDone?: () => void;
   onRemove?: (id: string) => void;
+  /** Lines between boxes that can be moved, and where one goes. */
+  splits?: readonly Split[];
+  onSplit?: (split: Split, to: number, key: string) => void;
   /** Coloured in, for when there is no picture under them. */
   filled?: boolean;
   /** Whether edges line up with the middle and with each other. */
@@ -93,11 +98,13 @@ export function Boxes({
     }
     return best;
   };
-  const drag = (box: Box, event: PointerDown, change: (at: Point) => Rect) => {
-    if (event.button !== 0) return;
+  const drag = (
+    event: PointerDown,
+    /** Null puts everything back. */
+    change: (at: Point | null, key: string) => void,
+  ) => {
     event.preventDefault();
     event.stopPropagation();
-    onSelect(box.id);
     const grip = event.currentTarget as HTMLElement;
     grip.focus({ preventScroll: true });
     const key = newId();
@@ -106,20 +113,31 @@ export function Boxes({
     follow(
       (at) => {
         moving ||= Math.hypot(at.clientX - from.x, at.clientY - from.y) >= 3;
-        if (moving) onChange(box.id, tidy(change(point(at))), key);
+        if (moving) change(point(at), key);
       },
       (cancelled) => {
-        if (cancelled && moving) onChange(box.id, box.rect, key);
+        if (cancelled && moving) change(null, key);
         setGuides({ x: null, y: null });
         onDone?.();
       },
     );
   };
 
+  const dragBox = (
+    box: Box,
+    how: 'move' | 'size',
+    event: PointerDown,
+    change: (at: Point) => Rect,
+  ) => {
+    onSelect(box.id);
+    drag(event, (at, key) => onChange(box.id, at ? tidy(change(at)) : box.rect, key, how));
+  };
+
   const move = (box: Box) => (event: PointerDown) => {
+    if (event.button !== 0) return;
     const start = point(event);
     const { rect } = box;
-    drag(box, event, (at) => {
+    dragBox(box, 'move', event, (at) => {
       let x = rect.x + at.x - start.x;
       let y = rect.y + at.y - start.y;
       const px = pull(box.id, [x, x + rect.w / 2, x + rect.w], 'x', at.px);
@@ -148,10 +166,11 @@ export function Boxes({
     return { x: cx ? still.x : still.x - w, y: cy ? still.y : still.y - h, w, h };
   };
   const resize = (box: Box, corner: readonly [number, number]) => (event: PointerDown) => {
+    if (event.button !== 0) return;
     const start = point(event);
     const { rect } = box;
     const at0 = { x: rect.x + rect.w * corner[0], y: rect.y + rect.h * corner[1] };
-    drag(box, event, (at) => {
+    dragBox(box, 'size', event, (at) => {
       let x = at0.x + at.x - start.x;
       let y = at0.y + at.y - start.y;
       const px = pull(box.id, [x], 'x', at.px);
@@ -163,8 +182,22 @@ export function Boxes({
     });
   };
 
+  /** Which way an arrow key goes; the timeline doesn't get it. */
+  const arrow = (event: KeyboardEvent) => {
+    const step = {
+      ArrowLeft: { x: -1, y: 0 },
+      ArrowRight: { x: 1, y: 0 },
+      ArrowUp: { x: 0, y: -1 },
+      ArrowDown: { x: 0, y: 1 },
+    }[event.key];
+    if (!step || event.ctrlKey || event.metaKey || event.altKey) return null;
+    event.preventDefault();
+    event.stopPropagation();
+    return step;
+  };
   const keys =
-    (box: Box, change: (by: { x: number; y: number }) => Rect) => (event: KeyboardEvent) => {
+    (box: Box, how: 'move' | 'size', change: (by: { x: number; y: number }) => Rect) =>
+    (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === 'Delete' || event.key === 'Backspace') {
         // Also when a box can't be removed: the key must not reach the timeline.
@@ -177,31 +210,47 @@ export function Boxes({
         }
         return;
       }
-      const step = {
-        ArrowLeft: { x: -1, y: 0 },
-        ArrowRight: { x: 1, y: 0 },
-        ArrowUp: { x: 0, y: -1 },
-        ArrowDown: { x: 0, y: 1 },
-      }[event.key];
+      const step = arrow(event);
       if (!step) return;
-      event.preventDefault();
-      event.stopPropagation();
       const by = event.shiftKey ? 0.02 : 0.002;
-      onChange(box.id, tidy(change({ x: step.x * by, y: step.y * by })), 'keys');
+      onChange(box.id, tidy(change({ x: step.x * by, y: step.y * by })), 'keys', how);
     };
+
+  /** How much of what both sides share is before the line. */
+  const shareOf = ({ at, low, high }: Split) => Math.round(((at - low) / (high - low)) * 100);
+  const splitTo = (split: Split, share: number, key: string) =>
+    onSplit?.(split, split.low + (share / 100) * (split.high - split.low), key);
+  const slide = (split: Split) => (event: PointerDown) => {
+    if (event.button !== 0) return;
+    const { way, low, high } = split;
+    const start = point(event)[way];
+    drag(event, (at, key) => {
+      if (!at) return onSplit?.(split, split.at, key);
+      const to = split.at + at[way] - start;
+      const half = Math.abs(to - (low + high) / 2) <= (way === 'x' ? at.px : at.py);
+      splitTo(split, half ? 50 : Math.round(((to - low) / (high - low)) * 100), key);
+    });
+  };
+  /** Whether it is in front of what a line is between: then it is in front of the line too. */
+  const isOver = (i: number) =>
+    splits.some(({ before, after }) => [...before, ...after].every((each) => each < i));
+  const nameOf = (which: readonly number[]) =>
+    which.map((i) => boxes.find((box) => box.id === String(i))?.name).join(' and ');
 
   return (
     <div ref={layer} className="ed-boxes" data-filled={filled ? '' : undefined}>
-      {boxes.map((box) => {
+      {boxes.map((box, i) => {
         const { rect } = box;
         const on = box.id === selected;
         return (
           <div
-            key={box.id}
+            // Not its place in the list: when it comes in front, the keyboard stays with it.
+            key={`${box.of}${boxes.slice(0, i).filter((each) => each.of === box.of).length}`}
             className="ed-box"
             data-of={box.of}
             data-on={on ? '' : undefined}
             data-round={box.round ? '' : undefined}
+            data-over={isOver(i) ? '' : undefined}
             style={{
               left: `${rect.x * 100}%`,
               top: `${rect.y * 100}%`,
@@ -216,7 +265,11 @@ export function Boxes({
               aria-label={`${box.name}. Move it with the arrow keys.`}
               onFocus={() => onSelect(box.id)}
               onPointerDown={move(box)}
-              onKeyDown={keys(box, ({ x, y }) => ({ ...rect, x: rect.x + x, y: rect.y + y }))}
+              onKeyDown={keys(box, 'move', ({ x, y }) => ({
+                ...rect,
+                x: rect.x + x,
+                y: rect.y + y,
+              }))}
               onKeyUp={onDone}
             >
               <span>{box.name}</span>
@@ -238,7 +291,7 @@ export function Boxes({
                     cursor: CURSORS[i % 2],
                   }}
                   onPointerDown={resize(box, corner)}
-                  onKeyDown={keys(box, ({ x, y }) =>
+                  onKeyDown={keys(box, 'size', ({ x, y }) =>
                     resized(
                       box,
                       [1, 1],
@@ -250,6 +303,49 @@ export function Boxes({
                   onKeyUp={onDone}
                 />
               ))}
+          </div>
+        );
+      })}
+      {splits.map((split) => {
+        const { way, at, from, to } = split;
+        const share = shareOf(split);
+        const [side, start, length] =
+          way === 'y' ? (['top', 'left', 'width'] as const) : (['left', 'top', 'height'] as const);
+        return (
+          <div
+            key={`${way}${split.before.join()}-${split.after.join()}`}
+            className="ed-split"
+            data-way={way === 'y' ? 'across' : 'down'}
+            role="separator"
+            tabIndex={0}
+            aria-orientation={way === 'y' ? 'horizontal' : 'vertical'}
+            aria-label={`Line between ${nameOf(split.before)} and ${nameOf(split.after)}. Move it with the arrow keys.`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={share}
+            aria-valuetext={`${share} to ${100 - share}`}
+            title="Drag to change how much room each gets"
+            style={{
+              [side]: `${at * 100}%`,
+              [start]: `${from * 100}%`,
+              [length]: `${(to - from) * 100}%`,
+            }}
+            onPointerDown={slide(split)}
+            onKeyDown={(event) => {
+              if (event.key === 'Delete' || event.key === 'Backspace') {
+                // Not for the timeline either.
+                event.preventDefault();
+                return;
+              }
+              const step = arrow(event);
+              const by = step?.[way] ?? 0;
+              if (by) splitTo(split, share + by * (event.shiftKey ? 10 : 1), 'keys');
+            }}
+            onKeyUp={onDone}
+          >
+            <span>
+              {share} / {100 - share}
+            </span>
           </div>
         );
       })}

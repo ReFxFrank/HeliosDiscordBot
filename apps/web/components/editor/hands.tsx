@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as KeyDown,
   type PointerEvent as PointerDown,
+  type ReactNode,
 } from 'react';
 import { RotateCw } from 'lucide-react';
 import { canPlace, isOn, placeOf, seenAt, spotOf, type Spot } from '../../lib/editor/draw';
@@ -35,8 +36,9 @@ const within = (n: number, min: number, max: number) => Math.min(max, Math.max(m
  * Over the preview: stickers and alerts can be picked up and moved, and the
  * selected one has corners to resize it and a round handle to turn it. The
  * picture itself is drawn by drawFrame; this only shows what can be grabbed.
+ * `children` lie under them: the boxes of the layout.
  */
-export function Hands() {
+export function Hands({ children }: { children?: ReactNode }) {
   const { session, state } = useEditor();
   const doc = state.history.now;
   const box = SIZE[doc.shape];
@@ -225,6 +227,14 @@ export function Hands() {
       ref={layer}
       className="ed-hands"
       data-any={shown ? '' : undefined}
+      onPointerDownCapture={(event) => {
+        // A sticker lies over the boxes of the layout, but not over their handles.
+        if (!(event.target as Element).closest('.ed-box-in')) return;
+        const at = point(event);
+        if (!seen(session.tick).some((clip) => isOn(spot(clip), at.x, at.y))) return;
+        event.stopPropagation();
+        pickUp(event);
+      }}
       onPointerDown={pickUp}
       onPointerMove={(event) => {
         if (event.buttons || !layer.current) return;
@@ -233,6 +243,7 @@ export function Hands() {
         layer.current.style.cursor = over ? 'move' : '';
       }}
     >
+      {children}
       {guides.x && <i className="ed-guide" data-way="down" />}
       {guides.y && <i className="ed-guide" data-way="across" />}
       {selected && now && (
