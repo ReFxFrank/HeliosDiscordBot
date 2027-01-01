@@ -1,9 +1,12 @@
+import { isHex, type Hex } from './colour';
 import {
+  sameDoc,
   SIZE,
   type Area,
   type Clip,
   type Cuts,
   type Doc,
+  type Key,
   type Layout,
   type Part,
   type Rect,
@@ -31,15 +34,20 @@ export const USUAL_CUTS: Cuts = {
   other: { x: 0.72, y: 0.1, w: 0.26, h: 0.5 },
 };
 
-/** What is behind the parts, where the video leaves room. */
-export type Back = 'black' | 'blur' | 'clear';
-export const backOf = (layout: Pick<Layout, 'blur' | 'clear'> | null): Back =>
-  layout?.clear ? 'clear' : layout?.blur ? 'blur' : 'black';
+/** What is behind the parts, where the video leaves room: one of these, or a colour. */
+export type Back = 'black' | 'blur' | 'clear' | Hex;
+export const backOf = (layout: Pick<Layout, 'blur' | 'clear' | 'colour'> | null): Back =>
+  layout?.clear
+    ? 'clear'
+    : layout?.blur
+      ? 'blur'
+      : ((layout?.colour as Hex | undefined) ?? 'black');
 export const withBack = ({ areas, cuts }: Layout, back: Back): Layout => ({
   areas,
   cuts,
   ...(back === 'blur' && { blur: true }),
   ...(back === 'clear' && { clear: true }),
+  ...(isHex(back) && { colour: back }),
 });
 
 export interface Premade {
@@ -167,6 +175,15 @@ export function setBack(doc: Doc, ids: readonly string[] | null, back: Back, cut
   const next =
     backOf(all ?? null) === back ? doc : { ...doc, layouts: { ...doc.layouts, [shape]: to(all) } };
   return clips.some((clip, i) => clip !== doc.clips[i]) ? { ...next, clips } : next;
+}
+
+/** Takes a colour out of a recording, wherever a piece of it is; null leaves it as it was filmed. */
+export function setKey(doc: Doc, asset: string, key: Key | null): Doc {
+  if (sameDoc(doc.keys?.[asset] ?? null, key)) return doc;
+  const { [asset]: _, ...others } = doc.keys ?? {};
+  const keys = key ? { ...others, [asset]: key } : others;
+  const { keys: __, ...rest } = doc;
+  return Object.keys(keys).length ? { ...rest, keys } : rest;
 }
 
 /** Gives all videos this layout, or only the piece with this id. */

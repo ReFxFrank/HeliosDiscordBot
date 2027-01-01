@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEditor } from './use-editor';
 
 /** A button that opens a small box right over it, or under it near the top of the window. Esc or a press elsewhere closes it. */
 export function Pop({
@@ -153,5 +154,82 @@ export function NameField({
         finish(null, true);
       }}
     />
+  );
+}
+
+/** A slider with what it is set to. All of one drag is one step to undo. */
+export function Slider({
+  label,
+  value,
+  shown,
+  min,
+  max,
+  step = 1,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  shown: string;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (value: number) => void;
+}) {
+  const { session } = useEditor();
+  const at = Math.min(max, Math.max(min, value));
+  return (
+    <label className="ed-slide">
+      <span>
+        {label} <b className="num">{shown}</b>
+      </span>
+      <input
+        type="range"
+        className="n-range"
+        min={min}
+        max={max}
+        step={step}
+        value={at}
+        aria-valuetext={shown}
+        style={{ '--v': `${((at - min) / (max - min)) * 100}%` } as CSSProperties}
+        onChange={(event) => onChange(Number(event.target.value))}
+        onPointerUp={() => session.settle()}
+        onBlur={() => session.settle()}
+      />
+    </label>
+  );
+}
+
+/** Something that is on or off, with its settings under it while it is on. */
+export function Switched({
+  name,
+  about,
+  on,
+  onTurn,
+  children,
+}: {
+  name: string;
+  about: string;
+  on: boolean;
+  onTurn: (on: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="ed-fx" data-on={on ? '' : undefined}>
+      <div>
+        <span className="ed-about">
+          <b>{name}</b>
+          <small>{about}</small>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={name}
+          className="n-switch"
+          onClick={() => onTurn(!on)}
+        />
+      </div>
+      {on && children}
+    </div>
   );
 }

@@ -3,10 +3,8 @@
 import {
   useEffect,
   useRef,
-  type CSSProperties,
   type KeyboardEvent as KeyDown,
   type PointerEvent as PointerDown,
-  type ReactNode,
 } from 'react';
 import { Crosshair, Play, Trash2, Vibrate, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react';
 import { canPlace } from '../../lib/editor/draw';
@@ -25,6 +23,7 @@ import {
 } from '../../lib/editor/model';
 import { remove, trim } from '../../lib/editor/ops';
 import { follow } from './drag';
+import { Slider, Switched } from './parts';
 import { useEditor } from './use-editor';
 
 /**
@@ -46,47 +45,6 @@ const ABOUT: Record<EffectKind, string> = {
 };
 
 const seconds = (ticks: number) => `${(ticks / TICKS).toFixed(1)} s`;
-
-function Slider({
-  label,
-  value,
-  shown,
-  min,
-  max,
-  step = 1,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  shown: string;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (value: number) => void;
-}) {
-  const { session } = useEditor();
-  const at = Math.min(max, Math.max(min, value));
-  return (
-    <label className="ed-slide">
-      <span>
-        {label} <b className="num">{shown}</b>
-      </span>
-      <input
-        type="range"
-        className="n-range"
-        min={min}
-        max={max}
-        step={step}
-        value={at}
-        aria-valuetext={shown}
-        style={{ '--v': `${((at - min) / (max - min)) * 100}%` } as CSSProperties}
-        onChange={(event) => onChange(Number(event.target.value))}
-        onPointerUp={() => session.settle()}
-        onBlur={() => session.settle()}
-      />
-    </label>
-  );
-}
 
 function Choices<T extends string>({
   label,
@@ -237,41 +195,6 @@ const NEW_FX = {
 /** How long appearing takes until that is changed. */
 const EDGE = 24;
 
-/** An effect that is on or off, with its settings under it while it is on. */
-function Part({
-  name,
-  about,
-  on,
-  onTurn,
-  children,
-}: {
-  name: string;
-  about: string;
-  on: boolean;
-  onTurn: (on: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="ed-fx" data-on={on ? '' : undefined}>
-      <div>
-        <span className="ed-about">
-          <b>{name}</b>
-          <small>{about}</small>
-        </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={name}
-          className="n-switch"
-          onClick={() => onTurn(!on)}
-        />
-      </div>
-      {on && children}
-    </div>
-  );
-}
-
 const PACE = [
   ['once', 'Once'],
   ['swings', 'Back and forth'],
@@ -313,7 +236,7 @@ function ElementEffects({ clips }: { clips: readonly Clip[] }) {
       <h3 className="cut" title={name}>
         {clips.length > 1 ? `On these ${clips.length} elements` : `On “${name}”`}
       </h3>
-      <Part
+      <Switched
         name="Zoom"
         about="It slowly gets bigger or smaller."
         on={Boolean(zoom)}
@@ -347,8 +270,8 @@ function ElementEffects({ clips }: { clips: readonly Clip[] }) {
             />
           </>
         )}
-      </Part>
-      <Part
+      </Switched>
+      <Switched
         name="Move"
         about="It glides away from where you put it."
         on={Boolean(move)}
@@ -383,8 +306,8 @@ function ElementEffects({ clips }: { clips: readonly Clip[] }) {
             />
           </>
         )}
-      </Part>
-      <Part
+      </Switched>
+      <Switched
         name="Shake"
         about="From a light wobble to a strong one."
         on={shake !== undefined}
@@ -399,7 +322,7 @@ function ElementEffects({ clips }: { clips: readonly Clip[] }) {
           step={5}
           onChange={(value) => slide({ shake: value / 100 }, 'shake')}
         />
-      </Part>
+      </Switched>
       <Choices
         label="How it appears"
         options={EDGES}

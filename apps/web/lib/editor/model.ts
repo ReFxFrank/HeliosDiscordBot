@@ -58,6 +58,9 @@ const placeSchema = z
   .strict();
 export type Place = z.infer<typeof placeSchema>;
 
+/** See colour.ts. */
+const colour = z.string().regex(/^#[0-9a-f]{6}$/);
+
 /** A box, in shares of the picture it is on. */
 const share = z.number().min(0).max(1);
 const side = z.number().min(0.01).max(1);
@@ -83,6 +86,8 @@ export const layoutSchema = z
     blur: z.boolean().optional(),
     /** Behind them nothing: the video is see-through there. */
     clear: z.boolean().optional(),
+    /** Behind them this, instead of black. */
+    colour: colour.optional(),
     cuts: cutsSchema,
   })
   .strict();
@@ -92,6 +97,10 @@ export type Cuts = Layout['cuts'];
 const layoutsSchema = z
   .object({ tall: layoutSchema.optional(), wide: layoutSchema.optional() })
   .strict();
+
+/** A colour to take out of a recording, and how much around it. See key.ts. */
+const keySchema = z.object({ colour, by: z.number().min(0).max(1) }).strict();
+export type Key = z.infer<typeof keySchema>;
 
 /** What an effect on the videos can do. See effects.ts. */
 export const EFFECTS = ['in', 'out', 'to', 'shake'] as const;
@@ -194,6 +203,11 @@ export const docSchema = z
     quality: qualitySchema.optional(),
     /** Where the videos show. Left out until one is chosen: the whole picture. */
     layouts: layoutsSchema.optional(),
+    /** For recordings whose own background is taken away, by asset: every piece of one has the same. */
+    keys: z
+      .record(idSchema, keySchema)
+      .refine((keys) => Object.keys(keys).length <= MAX_CLIPS)
+      .optional(),
     clips: z.array(clipSchema).max(MAX_CLIPS),
     levels: z
       .object({ video: levelSchema, alert: levelSchema, audio: levelSchema, sound: levelSchema })
@@ -423,6 +437,7 @@ export function markOf(name: string, doc: Doc): string {
             PARTS.map((part) => box(layout.cuts[part])),
             ...(layout.blur ? ['blur'] : []),
             ...(layout.clear ? ['clear'] : []),
+            ...(layout.colour ? [layout.colour] : []),
           ]
         : 0;
     });
@@ -438,6 +453,7 @@ export function markOf(name: string, doc: Doc): string {
       ...(c.layouts ? [layouts(c.layouts)] : []),
       ...(c.effect || c.fx ? [plain([c.effect, c.fx, c.span])] : []),
     ]),
+    ...(doc.keys ? [plain(doc.keys)] : []),
   ]);
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;

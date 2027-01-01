@@ -48,6 +48,7 @@ import {
   toLine,
   trim,
 } from '../../lib/editor/ops';
+import type { Session } from '../../lib/editor/session';
 import { volumeOf } from './control-row';
 import { follow } from './drag';
 import { EFFECT_ICONS, effectName } from './effects';
@@ -97,9 +98,13 @@ const spanFor = (end: number): number => {
 
 type Mode = 'move' | 'start' | 'end';
 
-/** A click that adds to what is selected. */
-const isMore = (event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
-  event.shiftKey || event.ctrlKey || event.metaKey;
+/** From the top to the bottom. */
+const ORDER = [...new Set(LANES.flatMap((lane) => lane.line ?? []))];
+type Held = { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean };
+/** With Shift a click selects everything up to there, with Ctrl it adds only that one. */
+const isMore = (event: Held) => event.shiftKey || event.ctrlKey || event.metaKey;
+const more = (session: Session, event: Held, id: string) =>
+  event.shiftKey ? session.selectTo(id, ORDER) : session.selectMore(id);
 
 /** One line for each kind of thing, under a ruler. The lines with sound have a volume of their own. */
 export function Timeline({ onEffect }: { onEffect: () => void }) {
@@ -190,7 +195,7 @@ export function Timeline({ onEffect }: { onEffect: () => void }) {
     event.stopPropagation();
     dragged.current = false;
     if (isMore(event)) {
-      session.selectMore(clip.id);
+      more(session, event, clip.id);
       return;
     }
     // One of several takes the others along; a click without moving selects only that one.
@@ -462,7 +467,7 @@ export function Timeline({ onEffect }: { onEffect: () => void }) {
                         aria-label={`${name}, ${lane.label}, from ${clock(clip.start, true)} to ${clock(endOf(clip), true)}`}
                         title={
                           session.sources.has(clip)
-                            ? `${name}. Shift-click to select more.`
+                            ? `${name}. Ctrl-click to add one, Shift-click to select up to here.`
                             : `${name}: this file isn’t here`
                         }
                         onPointerDown={(event) => drag(event, clip, 'move')}
@@ -471,7 +476,7 @@ export function Timeline({ onEffect }: { onEffect: () => void }) {
                         onClick={(event) => {
                           // With the keyboard; the mouse did it when it was pressed.
                           if (isMore(event)) {
-                            if (!event.detail) session.selectMore(clip.id);
+                            if (!event.detail) more(session, event, clip.id);
                           } else if (!dragged.current || !event.detail) {
                             session.select(clip.id);
                             if (clip.effect) onEffect();

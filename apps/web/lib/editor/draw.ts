@@ -1,5 +1,6 @@
 import type { VideoSample } from 'mediabunny';
 import { drifted, motionAt, viewAt } from './effects';
+import { keyed } from './key';
 import { covers, isClear, layoutOf } from './layouts';
 import { endOf, SIZE, TICKS, type Area, type Clip, type Doc, type Place, type Rect } from './model';
 import type { Still } from './still';
@@ -234,28 +235,32 @@ function drawBlurred(ctx: Ctx, picture: Picture, shape: Doc['shape']): void {
   ctx.fillRect(0, 0, W, H);
 }
 
-/** A piece of video, where its layout puts it. `clear`: some of the videos are see-through. */
+/** A piece of video, where its layout puts it. `behind`: the colour that is there already, null for see-through. */
 function drawVideo(
   ctx: Ctx,
   doc: Doc,
   clip: Clip,
-  picture: Picture,
-  clear: boolean,
+  recording: Picture,
+  behind: string | null,
   zoomed: boolean,
 ): void {
   const box = SIZE[doc.shape];
+  const key = doc.keys?.[clip.asset];
   const layout = layoutOf(doc, clip);
-  const { x, y, w, h } = fit(picture, box, 1, true);
-  if (clear && !layout?.clear) {
-    // Only other pieces are see-through.
-    ctx.fillStyle = '#000';
+  const { x, y, w, h } = fit(recording, box, 1, true);
+  const own = layout?.clear ? null : (layout?.colour ?? '#000');
+  if (own !== null && own !== behind) {
+    // Other pieces have another background.
+    ctx.fillStyle = own;
     ctx.fillRect(0, 0, box.w, box.h);
   }
   if (layout?.blur) {
     // Not when nothing of it would show.
-    const full = layout.areas.length ? covers(layout.areas) : box.w - w <= 1 && box.h - h <= 1;
-    if (!full) drawBlurred(ctx, picture, doc.shape);
+    const full =
+      !key && (layout.areas.length ? covers(layout.areas) : box.w - w <= 1 && box.h - h <= 1);
+    if (!full) drawBlurred(ctx, recording, doc.shape);
   }
+  const picture = key ? keyed(recording, key) : recording;
   if (layout?.areas.length) {
     for (const area of layout.areas) {
       drawArea(ctx, picture, area, layout.cuts[area.of], doc.shape, zoomed);
@@ -278,10 +283,10 @@ export function drawFrame(
 ): boolean {
   const box = SIZE[doc.shape];
   ctx.imageSmoothingQuality = 'high';
-  const clear = isClear(doc);
-  if (clear) ctx.clearRect(0, 0, box.w, box.h);
+  const behind = isClear(doc) ? null : (doc.layouts?.[doc.shape]?.colour ?? '#000');
+  if (behind === null) ctx.clearRect(0, 0, box.w, box.h);
   else {
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = behind;
     ctx.fillRect(0, 0, box.w, box.h);
   }
   const view = plain ? null : viewAt(doc, tick);
@@ -295,14 +300,14 @@ export function drawFrame(
     if (!picture.width || !picture.height) continue;
     if (!canPlace(clip)) {
       if (!view) {
-        drawVideo(ctx, doc, clip, picture, clear, false);
+        drawVideo(ctx, doc, clip, picture, behind, false);
         continue;
       }
       ctx.save();
       try {
         ctx.translate(view.x, view.y);
         ctx.scale(view.by, view.by);
-        drawVideo(ctx, doc, clip, picture, clear, true);
+        drawVideo(ctx, doc, clip, picture, behind, true);
       } finally {
         ctx.restore();
       }

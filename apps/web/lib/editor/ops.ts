@@ -478,6 +478,28 @@ export function partOf(doc: Doc, from: number, to: number): Doc {
   return { ...doc, clips };
 }
 
+/**
+ * Everything from one clip to another: on their lines and on those in between,
+ * as far as the two reach. `lines`: in the order they are on the screen.
+ */
+export function between(doc: Doc, from: string, to: string, lines: readonly Line[]): string[] {
+  const two = doc.clips.filter((clip) => clip.id === from || clip.id === to);
+  const rows = two.map((clip) => lines.indexOf(clip.line));
+  const start = Math.min(...two.map((clip) => clip.start));
+  const end = Math.max(...two.map(endOf));
+  return doc.clips
+    .filter((clip) => {
+      const row = lines.indexOf(clip.line);
+      return (
+        row >= Math.min(...rows) &&
+        row <= Math.max(...rows) &&
+        clip.start < end &&
+        endOf(clip) > start
+      );
+    })
+    .map((clip) => clip.id);
+}
+
 /** Puts a new clip after everything on its line. */
 export function append(doc: Doc, clip: Clip): Doc {
   const last = lineClips(doc, clip.line).at(-1);

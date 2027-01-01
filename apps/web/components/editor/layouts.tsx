@@ -17,7 +17,6 @@ import { seenAt } from '../../lib/editor/draw';
 import {
   backOf,
   circle,
-  covers,
   layoutOf,
   moveSplit,
   partsOf,
@@ -45,6 +44,7 @@ import {
   type SavedLayout,
 } from '../../lib/editor/model';
 import { setShape } from '../../lib/editor/ops';
+import { Background } from './background';
 import { Boxes, type Box } from './boxes';
 import { Confirm, Pop } from './parts';
 import { Chips, DraftTop, NewCollection, Showing, useShelf } from './shelf';
@@ -78,12 +78,6 @@ export function LayoutPicture({ shape, areas, back }: Pick<Premade, 'shape' | 'a
     </span>
   );
 }
-
-const BACKS = [
-  { back: 'black', name: 'Black' },
-  { back: 'blur', name: 'Blurred' },
-  { back: 'clear', name: 'Transparent' },
-] as const;
 
 const SHAPES = [
   { shape: 'tall', name: 'Vertical 9:16', icon: RectangleVertical },
@@ -713,39 +707,13 @@ export function LayoutContent() {
           {one && (
             <p className="n-hint">
               {waits
-                ? 'Click a piece of video on the timeline first. Hold Shift to select more.'
-                : 'Hold Shift and click to select more pieces.'}
+                ? 'Click a piece of video on the timeline first. Hold Ctrl to add single ones, or Shift for all up to where you click.'
+                : 'Hold Ctrl and click to add single pieces, or Shift for all up to where you click.'}
             </p>
           )}
         </fieldset>
       )}
-      <fieldset className="ed-choices ed-live">
-        <legend>Background</legend>
-        <div>
-          {BACKS.map(({ back, name }) => (
-            <button
-              key={back}
-              type="button"
-              className="n-pick"
-              aria-pressed={!waits && behind === back}
-              disabled={waits}
-              onClick={() => session.useBack(back, pieces)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        <p className="n-hint">
-          {!waits && behind === 'clear'
-            ? 'Exports a WebM file that is see-through where the squares show: for OBS, or to put over other videos. For TikTok or YouTube, choose Black or Blurred.'
-            : 'What shows where the video leaves room.'}
-        </p>
-        {!waits && behind !== 'black' && covers(current) && (
-          <p className="n-hint">
-            This layout leaves no room now. Make a box on the preview smaller to see it.
-          </p>
-        )}
-      </fieldset>
+      <Background behind={behind} areas={current} now={now} pieces={pieces} waits={waits} />
       <p className="ed-key">
         <span data-of="cam" /> Facecam <span data-of="game" /> Gameplay
         {others && (

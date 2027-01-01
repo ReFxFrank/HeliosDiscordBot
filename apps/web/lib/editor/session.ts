@@ -2,6 +2,8 @@ import { ApiError, type EditorApi } from './api';
 import { Exporter, type ExportState, type Saving } from './exporter';
 import { forgetHandle, recall, remember, type Picked } from './handles';
 import { change, redo, rewrite, settle, startHistory, undo, type History } from './history';
+import type { Hex } from './colour';
+import { usualBy } from './key';
 import { Listen } from './listen';
 import { cellsFor, cutPiece, MediaError, probe } from './media';
 import {
@@ -33,6 +35,7 @@ import {
   type Effect,
   type EffectKind,
   type Fx,
+  type Key,
   type Kind,
   type Layout,
   type Line,
@@ -57,6 +60,7 @@ import {
   sameAreas,
   setAreas,
   setBack,
+  setKey,
   setCut,
   setLayout,
   USUAL_CUTS,
@@ -1019,17 +1023,33 @@ export class Session {
   }
 
   select(id: string | null): void {
+    this.anchor = id;
     if (id !== this.state.selected || this.state.picked.length > 1) {
       this.set({ selected: id, picked: id === null ? [] : [id] });
     }
   }
+  /** Where a stretch that is selected begins: what was clicked last without Shift. */
+  private anchor: string | null = null;
   /** Also selects this one, or leaves it out again. */
   selectMore(id: string): void {
+    this.anchor = id;
     const { picked } = this.state;
     const next = picked.includes(id) ? picked.filter((each) => each !== id) : [...picked, id];
     this.set({ picked: next, selected: next.at(-1) ?? null });
   }
+  /** Selects everything from what was clicked before up to this one. */
+  selectTo(id: string, lines: readonly Line[]): void {
+    const from = this.anchor !== null && this.has(this.anchor) ? this.anchor : this.state.selected;
+    if (from === null) {
+      this.select(id);
+      return;
+    }
+    this.anchor = from;
+    const all = ops.between(this.doc, from, id, lines);
+    this.set({ picked: [...all.filter((each) => each !== id), id], selected: id });
+  }
   private selectAll(picked: readonly string[]): void {
+    this.anchor = picked.at(-1) ?? null;
     this.set({ picked, selected: picked.at(-1) ?? null });
   }
   /** Everything that is selected: in the project's order, not that of the clicks, so copies keep what is in front. */
@@ -1041,13 +1061,19 @@ export class Session {
   }
 
   copy(): void {
-    if (this.selected) this.set({ copied: this.picked });
+    if (!this.selected) return;
+    this.copiedFrom = { id: this.state.id, keys: this.doc.keys ?? {} };
+    this.set({ copied: this.picked });
   }
+  private copiedFrom: { id: string; keys: NonNullable<Doc['keys']> } | null = null;
   paste(): void {
-    this.putCopies(this.state.copied, this.at);
+    const from = this.copiedFrom;
+    // In another project the recordings look as they did where they come from.
+    const keys = from && from.id !== this.state.id ? from.keys : {};
+    this.putCopies(this.state.copied, this.at, keys);
   }
   /** Puts copies on the timeline, and selects them. */
-  private putCopies(clips: readonly Clip[], at: number): void {
+  private putCopies(clips: readonly Clip[], at: number, keys: NonNullable<Doc['keys']> = {}): void {
     const there = clips.filter((c) => c.line === 'effect' || this.state.assets.has(c.asset));
     if (there.length < clips.length) {
       this.say(
@@ -1058,7 +1084,13 @@ export class Session {
       );
     }
     if (!there.length) return;
-    const { doc, ids } = ops.insertAll(this.doc, there, at, newId);
+    const { doc: put, ids } = ops.insertAll(this.doc, there, at, newId);
+    const fresh = new Set(there.map((clip) => clip.asset));
+    for (const clip of this.doc.clips) fresh.delete(clip.asset);
+    const doc = [...fresh].reduce(
+      (next, asset) => (keys[asset] ? setKey(next, asset, keys[asset]) : next),
+      put,
+    );
     this.apply(doc);
     if (this.doc === doc) this.selectAll(ids);
   }
@@ -1412,14 +1444,13 @@ export class Session {
     { areas, back, cuts }: Pick<Layout, 'areas'> & { back?: Back; cuts?: Cuts },
     pieces: readonly string[] | null = null,
   ): void {
-    this.apply(
-      this.laid(
-        shape,
-        (clip) => ({ areas: [...areas], cuts: this.cutsFor(clip, cuts) }),
-        pieces,
-        back,
-      ),
+    const doc = this.laid(
+      shape,
+      (clip) => ({ areas: [...areas], cuts: this.cutsFor(clip, cuts) }),
+      pieces,
+      back,
     );
+    this.apply(back ? this.without(doc, back, pieces) : doc);
   }
   /** The project with this layout; what is behind the parts stays as it was unless that is told. */
   private laid(
@@ -1438,7 +1469,36 @@ export class Session {
   }
   /** What is behind the parts: in all videos, or only in these pieces. */
   useBack(back: Back, pieces: readonly string[] | null): void {
-    this.apply(setBack(this.doc, pieces, back, this.cutsFor(null)));
+    const doc = setBack(this.doc, pieces, back, this.cutsFor(null));
+    this.apply(this.without(doc, back, pieces));
+  }
+  /** While a colour for it is being picked: one step to undo until that is settled. */
+  tintBack(colour: Hex, pieces: readonly string[] | null): void {
+    this.apply(setBack(this.doc, pieces, colour, this.cutsFor(null)), 'tint');
+  }
+  /**
+   * A recording with a plain background of its own would hide the new one, so
+   * that is taken away along with it. Only what the playhead is on can be seen.
+   */
+  private without(doc: Doc, back: Back, pieces: readonly string[] | null): Doc {
+    if (back === 'black' || back === 'blur') return doc;
+    const edge = this.player?.edge();
+    if (!edge?.plain || doc.keys?.[edge.asset]) return doc;
+    const used = doc.clips.some(
+      (clip) =>
+        clip.line === 'video' && clip.asset === edge.asset && (!pieces || pieces.includes(clip.id)),
+    );
+    return used ? setKey(doc, edge.asset, { colour: edge.colour, by: usualBy(edge.colour) }) : doc;
+  }
+  /** Takes the background of a recording away, whatever it looks like, or puts it back. */
+  takeAway(asset: string, on: boolean): void {
+    const edge = on ? this.player?.edge() : null;
+    const colour = edge?.asset === asset ? edge.colour : '#000000';
+    this.apply(setKey(this.doc, asset, on ? { colour, by: usualBy(colour) } : null));
+  }
+  changeKey(asset: string, patch: Partial<Key>): void {
+    const key = this.doc.keys?.[asset];
+    if (key) this.apply(setKey(this.doc, asset, { ...key, ...patch }), `key:${asset}`);
   }
   /** Points out where a part is in the recording. The same `key` is one step to undo. */
   pointOut(id: string | null, part: Part, rect: Rect, key: string): void {

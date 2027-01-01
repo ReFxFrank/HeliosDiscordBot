@@ -1,4 +1,5 @@
 import type { VideoSample } from 'mediabunny';
+import { edgeOf, type Edge } from './key';
 import { asPicture, asStill, drawFrame, fileTime, seenAt, type Picture } from './draw';
 import { mix, TOO_LOUD } from './mix';
 import {
@@ -188,6 +189,7 @@ export class Player {
     if (!canvas || !ctx) return;
     const clip = seenAt(doc, tick).find((each) => each.line === 'video');
     const picture = clip && pictures.get(clip.id);
+    this.mirroredAsset = null;
     if (!picture?.width || !picture.height) {
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -200,6 +202,17 @@ export class Player {
     if (canvas.height !== h) canvas.height = h;
     ctx.imageSmoothingQuality = 'high';
     picture.draw(ctx, 0, 0, w, h);
+    this.mirroredAsset = clip!.asset;
+  }
+  private mirroredAsset: string | null = null;
+  /** The colour around what the recording at the playhead shows. Known while it is shown by itself. */
+  edge(): (Edge & { asset: string }) | null {
+    if (!this.mirrored || this.mirroredAsset === null) return null;
+    const [w, h] = [64, 64];
+    const small = new OffscreenCanvas(w, h).getContext('2d', { alpha: false });
+    if (!small) return null;
+    small.drawImage(this.mirrored, 0, 0, w, h);
+    return { ...edgeOf(small.getImageData(0, 0, w, h).data, w, h), asset: this.mirroredAsset };
   }
 
   private plain = false;

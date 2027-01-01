@@ -543,6 +543,54 @@ describe('stickers and sounds', () => {
     expect(session.doc.clips).toHaveLength(6);
   });
 
+  it('Shift selects from what was clicked before, and Ctrl starts a new place to go from', async () => {
+    const { session } = await withVideo();
+    for (const at of [200, 400, 600, 800]) {
+      session.select(null);
+      session.seek(at);
+      session.cut();
+    }
+    const lines = ['element', 'video'] as const;
+    const ids = session.doc.clips.toSorted((a, b) => a.start - b.start).map((clip) => clip.id);
+    const now = () => session.picked.map((clip) => ids.indexOf(clip.id)).sort();
+    session.select(null);
+    session.selectTo(ids[2]!, lines);
+    expect(now()).toEqual([2]);
+    session.selectTo(ids[4]!, lines);
+    expect(now()).toEqual([2, 3, 4]);
+    expect(session.state.selected).toBe(ids[4]);
+    session.selectTo(ids[1]!, lines);
+    expect(now()).toEqual([1, 2]);
+    session.selectMore(ids[4]!);
+    expect(now()).toEqual([1, 2, 4]);
+    session.selectTo(ids[3]!, lines);
+    expect(now()).toEqual([3, 4]);
+    // What it started from is gone: from what is selected then.
+    session.select(ids[0]!);
+    session.remove();
+    session.selectTo(ids[2]!, lines);
+    expect(now()).toEqual([2]);
+  });
+
+  it('a recording without its background is pasted like that into another project', async () => {
+    const { session } = await withVideo();
+    const { asset } = session.doc.clips[0]!;
+    session.takeAway(asset, true);
+    session.changeKey(asset, { by: 0.5 });
+    const keys = { [asset]: { colour: '#000000', by: 0.5 } };
+    expect(session.doc.keys).toEqual(keys);
+    session.select(session.doc.clips[0]!.id);
+    session.copy();
+    session.takeAway(asset, false);
+    session.paste();
+    expect(session.doc.keys).toBeUndefined();
+    await later();
+    await session.fresh();
+    session.paste();
+    expect(session.doc.clips).toHaveLength(1);
+    expect(session.doc.keys).toEqual(keys);
+  });
+
   it('the order of the clicks makes no difference', async () => {
     const { session, id } = await withVideo();
     for (const at of [800, 400]) {
