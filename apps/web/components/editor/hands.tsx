@@ -9,7 +9,7 @@ import {
   type PointerEvent as PointerDown,
   type ReactNode,
 } from 'react';
-import { LockKeyhole, RotateCw } from 'lucide-react';
+import { LockKeyhole, RotateCw, WandSparkles } from 'lucide-react';
 import { canPlace, isOn, placeOf, seenAt, sizeOf, spotOf, type Spot } from '../../lib/editor/draw';
 import { driftAt, drifted, undrifted } from '../../lib/editor/effects';
 import { figureOf } from '../../lib/editor/figures';
@@ -23,6 +23,7 @@ import {
 } from '../../lib/editor/model';
 import { setPlace } from '../../lib/editor/ops';
 import { linesOf, moved, resized, type Grip, type Near } from '../../lib/editor/sizing';
+import { PathLine } from './animate';
 import { follow } from './drag';
 import { nameOf } from './effects';
 import { useClipMenu } from './menu';
@@ -64,8 +65,11 @@ const within = (n: number, min: number, max: number) => Math.min(max, Math.max(m
 export function Hands({
   children,
   onElement,
+  onAnimate,
 }: {
   children?: ReactNode;
+  /** Shows what it can do by itself. */
+  onAnimate: () => void;
   /** Shows the settings of what is selected. */
   onElement: () => void;
 }) {
@@ -77,7 +81,7 @@ export function Hands({
   /** Which of them show at the playhead, and how far they have moved. Text, so it only redraws when that changes. */
   const [shown, setShown] = useState('');
   const [guides, setGuides] = useState<Near>(NOWHERE);
-  const { open: openMenu, menu } = useClipMenu(onElement);
+  const { open: openMenu, menu } = useClipMenu(onElement, onAnimate);
   /** Which side the turning handle is on. It stays there during a drag. */
   const [side, setSide] = useState<number | null>(null);
 
@@ -330,6 +334,19 @@ export function Hands({
       )}
       {selected && now && (
         <>
+          {!state.playing && <PathLine clip={selected} />}
+          {!state.playing && (
+            <button
+              type="button"
+              className="ed-animate-it"
+              style={handle(0, (-knob * now.h) / 2, '26px')}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={onAnimate}
+            >
+              <WandSparkles aria-hidden className="i" size={14} />
+              Animate
+            </button>
+          )}
           <div className="ed-grip-in">
             <div
               ref={grip}

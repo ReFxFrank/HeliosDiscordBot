@@ -12,6 +12,7 @@ import {
   LockOpen,
   Palette,
   Trash2,
+  WandSparkles,
   type LucideIcon,
 } from 'lucide-react';
 import { canPlace, sizeOf } from '../../lib/editor/draw';
@@ -41,7 +42,7 @@ export const canCutOut = (clip: Clip, width: number | undefined): boolean =>
   canPlace(clip) && !clip.figure && (width ?? 0) > 0;
 
 /** The menu, and what opens it. */
-export function useClipMenu(onElement: () => void) {
+export function useClipMenu(onElement: () => void, onAnimate: () => void) {
   const { session } = useEditor();
   const [at, setAt] = useState<MenuAt | null>(null);
   const open = (event: MouseEvent, clip: Clip, from: MenuAt['from']) => {
@@ -64,6 +65,7 @@ export function useClipMenu(onElement: () => void) {
       key={`${at.x} ${at.y} ${at.id}`}
       at={at}
       onElement={onElement}
+      onAnimate={onAnimate}
       onClose={() => setAt(null)}
     />
   );
@@ -73,10 +75,12 @@ export function useClipMenu(onElement: () => void) {
 function ClipMenu({
   at,
   onElement,
+  onAnimate,
   onClose,
 }: {
   at: MenuAt;
   onElement: () => void;
+  onAnimate: () => void;
   onClose: () => void;
 }) {
   const { session, state } = useEditor();
@@ -184,6 +188,7 @@ function ClipMenu({
         item(locked ? 'Unlock' : 'Lock position', locked ? LockOpen : Lock, () =>
           session.lock(ids, !locked),
         )}
+      {placed.length > 0 && item('Animate', WandSparkles, onAnimate)}
       {clip.figure && item('Change its colour', Palette, onElement)}
       {cuts &&
         item(isCut ? 'Put its background back' : 'Remove background', Eraser, () => {

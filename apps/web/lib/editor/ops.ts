@@ -208,10 +208,12 @@ export function setFx(doc: Doc, ids: readonly string[], patch: Partial<Fx>, chos
     let { from, len } = spanOf(clip);
     if (chosen && clip.span) {
       const all = (patch.zoom && !clip.fx?.zoom) || (patch.move && !clip.fx?.move);
-      if (from > 0 && (all || patch.enter)) {
+      if (from > 0 && (all || patch.enter || patch.pan || patch.scrap || patch.path)) {
         len -= from;
         from = 0;
-        next.enter = patch.enter;
+        for (const begins of ['enter', 'pan', 'scrap', 'path'] as const) {
+          Object.assign(next, { [begins]: patch[begins] });
+        }
       }
       if (from + clip.len < len && (all || patch.leave)) {
         len = from + clip.len;

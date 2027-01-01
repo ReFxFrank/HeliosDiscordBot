@@ -430,8 +430,7 @@ export function drawFrame(
     const picture = key && !found.cut ? keyed(found, key) : found;
     const motion = motionAt(clip, tick, doc.shape);
     const spot = spotOf(clip, picture, doc.shape);
-    const { x, y, w, h } = motion ? drifted(spot, motion) : spot;
-    const turn = spot.turn + (motion?.turn ?? 0);
+    const { x, y, w, h, turn } = motion ? drifted(spot, motion) : spot;
     const see = motion?.see ?? 1;
     if (see <= 0 || w < 0.5 || h < 0.5) continue;
     if (!turn && see === 1) {

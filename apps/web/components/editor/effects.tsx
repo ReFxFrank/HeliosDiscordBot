@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { Crosshair, Play, Trash2, Vibrate, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react';
 import { canPlace, sizeOf } from '../../lib/editor/draw';
-import { aimOf, EFFECT_NAMES, wholeAt } from '../../lib/editor/effects';
+import { aimOf, EFFECT_NAMES } from '../../lib/editor/effects';
 import { figureOf } from '../../lib/editor/figures';
 import {
   docEnd,
@@ -20,11 +20,11 @@ import {
   type Clip,
   type Doc,
   type EffectKind,
-  type Fx,
 } from '../../lib/editor/model';
 import { remove, trim } from '../../lib/editor/ops';
+import { Animate } from './animate';
 import { follow } from './drag';
-import { Choices, Slider, Switched } from './parts';
+import { Choices, Slider } from './parts';
 import { useEditor } from './use-editor';
 
 /**
@@ -45,9 +45,9 @@ const ABOUT: Record<EffectKind, string> = {
   shake: 'Rattles the picture, like for a jump scare.',
 };
 
-const seconds = (ticks: number) => `${(ticks / TICKS).toFixed(1)} s`;
+export const seconds = (ticks: number) => `${(ticks / TICKS).toFixed(1)} s`;
 
-function TryOut({ id }: { id: string }) {
+export function TryOut({ id }: { id: string }) {
   const { session } = useEditor();
   return (
     <button type="button" className="n-btn n-btn-sm" onClick={() => session.tryOut(id)}>
@@ -157,199 +157,6 @@ function EffectSettings({ clip }: { clip: Clip }) {
   );
 }
 
-const NEW_FX = {
-  zoom: { way: 'in', by: 0.3 },
-  move: { way: 'up', by: 0.15 },
-  shake: 0.4,
-} as const satisfies Fx;
-/** How long appearing takes until that is changed. */
-const EDGE = 24;
-
-const PACE = [
-  ['once', 'Once'],
-  ['swings', 'Back and forth'],
-] as const;
-const EDGES = [
-  ['none', 'At once'],
-  ['fade', 'Fade'],
-  ['pop', 'Pop'],
-] as const;
-
-/** What the selected sticker does. With more selected, all of them get the same; it shows the last one. */
-function ElementEffects({ clips }: { clips: readonly Clip[] }) {
-  const { session, state } = useEditor();
-  const clip = clips.find((each) => each.id === state.selected) ?? clips[0]!;
-  const fx: Fx = clip.fx ?? {};
-  const ids = clips.map((each) => each.id);
-  const name = nameOf(clip, state.assets) ?? '';
-  /** A click shows what it does; a slider is left alone until Play it. */
-  const pick = (patch: Partial<Fx>, show: 'start' | 'end' | false = 'start') => {
-    session.changeFx(ids, patch);
-    if (show) session.tryOut(clip.id, show);
-  };
-  /** On a side that was cut off, nothing appears or disappears. */
-  const whole = wholeAt(clip);
-  const enter = whole.start ? fx.enter : undefined;
-  const leave = whole.end ? fx.leave : undefined;
-  const slide = (patch: Partial<Fx>, key: string) => session.changeFx(ids, patch, key);
-  const edge = (which: 'enter' | 'leave') => (id: 'none' | 'fade' | 'pop') =>
-    pick(
-      {
-        [which]: id === 'none' ? undefined : { how: id, len: (enter ?? leave)?.len ?? EDGE },
-      },
-      id !== 'none' && (which === 'enter' ? 'start' : 'end'),
-    );
-  const long = (enter ?? leave)?.len;
-  const { zoom, move, shake } = fx;
-  return (
-    <section className="ed-sec">
-      <h3 className="cut" title={name}>
-        {clips.length > 1 ? `On these ${clips.length} elements` : `On “${name}”`}
-      </h3>
-      <Switched
-        name="Zoom"
-        about="It slowly gets bigger or smaller."
-        on={Boolean(zoom)}
-        onTurn={(on) => pick({ zoom: on ? NEW_FX.zoom : undefined }, on && 'start')}
-      >
-        {zoom && (
-          <>
-            <Choices
-              label="Which way"
-              options={[
-                ['in', 'Bigger'],
-                ['out', 'Smaller'],
-              ]}
-              on={zoom.way}
-              onPick={(way) => pick({ zoom: { ...zoom, way } })}
-            />
-            <Slider
-              label="Strength"
-              value={Math.round(zoom.by * 100)}
-              shown={`${Math.round(zoom.by * 100)}%`}
-              min={5}
-              max={200}
-              step={5}
-              onChange={(value) => slide({ zoom: { ...zoom, by: value / 100 } }, 'zoom')}
-            />
-            <Choices
-              label="How often"
-              options={PACE}
-              on={zoom.swings ? 'swings' : 'once'}
-              onPick={(id) => pick({ zoom: { ...zoom, swings: id === 'swings' || undefined } })}
-            />
-          </>
-        )}
-      </Switched>
-      <Switched
-        name="Move"
-        about="It glides away from where you put it."
-        on={Boolean(move)}
-        onTurn={(on) => pick({ move: on ? NEW_FX.move : undefined }, on && 'start')}
-      >
-        {move && (
-          <>
-            <Choices
-              label="Which way"
-              options={[
-                ['up', 'Up'],
-                ['down', 'Down'],
-                ['left', 'Left'],
-                ['right', 'Right'],
-              ]}
-              on={move.way}
-              onPick={(way) => pick({ move: { ...move, way } })}
-            />
-            <Slider
-              label="How far"
-              value={Math.round(move.by * 100)}
-              shown={`${Math.round(move.by * 100)}% of the picture`}
-              min={1}
-              max={100}
-              onChange={(value) => slide({ move: { ...move, by: value / 100 } }, 'move')}
-            />
-            <Choices
-              label="How often"
-              options={PACE}
-              on={move.swings ? 'swings' : 'once'}
-              onPick={(id) => pick({ move: { ...move, swings: id === 'swings' || undefined } })}
-            />
-          </>
-        )}
-      </Switched>
-      <Switched
-        name="Shake"
-        about="From a light wobble to a strong one."
-        on={shake !== undefined}
-        onTurn={(on) => pick({ shake: on ? NEW_FX.shake : undefined }, on && 'start')}
-      >
-        <Slider
-          label="Strength"
-          value={Math.round((shake ?? 0) * 100)}
-          shown={`${Math.round((shake ?? 0) * 100)}%`}
-          min={5}
-          max={100}
-          step={5}
-          onChange={(value) => slide({ shake: value / 100 }, 'shake')}
-        />
-      </Switched>
-      <Choices
-        label="How it appears"
-        options={EDGES}
-        on={enter?.how ?? 'none'}
-        onPick={edge('enter')}
-      />
-      <Choices
-        label="How it disappears"
-        options={EDGES}
-        on={leave?.how ?? 'none'}
-        onPick={edge('leave')}
-      />
-      {long !== undefined && (
-        <Slider
-          label="How long that takes"
-          value={long}
-          shown={seconds(long)}
-          min={6}
-          max={2 * TICKS}
-          step={6}
-          onChange={(len) =>
-            slide(
-              {
-                ...(fx.enter && { enter: { ...fx.enter, len } }),
-                ...(fx.leave && { leave: { ...fx.leave, len } }),
-              },
-              'edges',
-            )
-          }
-        />
-      )}
-      <div className="ed-row">
-        <TryOut id={clip.id} />
-        <button
-          type="button"
-          className="n-btn n-btn-sm"
-          disabled={clips.every((each) => !each.fx)}
-          onClick={() =>
-            pick(
-              {
-                zoom: undefined,
-                move: undefined,
-                shake: undefined,
-                enter: undefined,
-                leave: undefined,
-              },
-              false,
-            )
-          }
-        >
-          No effects
-        </button>
-      </div>
-    </section>
-  );
-}
-
 export function VfxContent() {
   const { session, state } = useEditor();
   const { selected } = session;
@@ -357,12 +164,18 @@ export function VfxContent() {
     (clip) => clip.line !== 'effect' && hasEffects(clip, state.assets),
   );
   // The target only makes sense with its settings beside it.
-  useEffect(() => () => session.aim(null), [session]);
+  useEffect(
+    () => () => {
+      session.aim(null);
+      session.trace(null);
+    },
+    [session],
+  );
   const empty = docEnd(state.history.now) === 0;
   return (
     <>
       {selected?.effect && <EffectSettings key={selected.id} clip={selected} />}
-      {elements.length > 0 && <ElementEffects clips={elements} />}
+      {elements.length > 0 && <Animate clips={elements} />}
       <section className="ed-sec">
         <h3>Add to the video</h3>
         <p className="n-hint">
@@ -391,10 +204,10 @@ export function VfxContent() {
       </section>
       {!elements.length && (
         <section className="ed-sec">
-          <h3>On a sticker or alert</h3>
+          <h3>Animate a sticker or alert</h3>
           <p className="n-hint">
-            Select one on the preview or the timeline, and choose here how it zooms, moves, shakes
-            or fades.
+            Click one on the preview and press Animate. It can pulse, wiggle, come in from a side,
+            or go along a path you draw.
           </p>
         </section>
       )}

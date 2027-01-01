@@ -43,6 +43,7 @@ import {
   type Line,
   type PartImport,
   type Part,
+  type Pin,
   type Place,
   type Project,
   type ProjectRow,
@@ -54,7 +55,7 @@ import {
 import { TOO_LOUD } from './mix';
 import { canPlace, placeOf, seenAt, sizeOf, spotOf } from './draw';
 import { FIGURE_COLOUR, FIGURES, figureOf, type FigureKind } from './figures';
-import { edgesOf, NEW_EFFECT } from './effects';
+import { arrival, edgesOf, NEW_EFFECT, offBy, pathTime, pinOf } from './effects';
 import {
   backOf,
   cutsIn,
@@ -105,6 +106,8 @@ export interface State extends PlayerState {
   makingShown: boolean;
   /** The zoom that is being pointed at a spot: the preview shows the videos without effects then. */
   aiming: string | null;
+  /** The sticker whose path is being drawn on the preview, and the point of it that is held. */
+  tracing: { id: string; pin: Pin } | null;
   /** A click on a layout is only for the selected piece of video. */
   onePiece: boolean;
   /** The sound from the library that is being listened to. */
@@ -323,6 +326,7 @@ export class Session {
       making: null,
       makingShown: false,
       aiming: null,
+      tracing: null,
       onePiece: false,
       apart: false,
       hearing: null,
@@ -370,7 +374,10 @@ export class Session {
   private set(patch: Partial<State>): void {
     if (this.ended.signal.aborted) return;
     this.state = { ...this.state, ...patch };
-    const { aiming, playing, selected, picked, makingShown } = this.state;
+    const { aiming, tracing, playing, selected, picked, makingShown } = this.state;
+    if (tracing && (playing || selected !== tracing.id || picked.length > 1)) {
+      this.state = { ...this.state, tracing: null };
+    }
     // Something else is going on now.
     if (aiming !== null && (playing || selected !== aiming || picked.length > 1)) {
       this.state = { ...this.state, aiming: null };
@@ -1332,6 +1339,40 @@ export class Session {
     if (this.at < clip.start || this.at >= endOf(clip)) this.seek(clip.start);
     this.set({ aiming: clip.id, selected: clip.id, picked: [clip.id] });
   }
+  /** Starts drawing a path for a sticker on the preview; null when that is done. */
+  trace(id: string | null, pin: Pin = 'c'): void {
+    const clip = this.doc.clips.find((each) => each.id === id);
+    if (!clip) {
+      this.set({ tracing: null });
+      return;
+    }
+    this.pause();
+    if (this.at < clip.start || this.at >= endOf(clip)) this.seek(clip.start);
+    this.set({ aiming: null, tracing: { id: clip.id, pin }, selected: clip.id, picked: [clip.id] });
+  }
+  /** Where that point of a sticker sits without its effects, in the sizes of SIZE. */
+  homeOf(clip: Clip, pin: Pin): { x: number; y: number } | null {
+    const size = sizeOf(clip, this.state.assets.get(clip.asset)?.meta);
+    return size && pinOf(spotOf(clip, size, this.doc.shape), pin);
+  }
+  /** Another point goes along the path: the path itself stays where it is on the picture. */
+  changePin(id: string, pin: Pin): void {
+    const clip = this.doc.clips.find((each) => each.id === id);
+    const path = clip?.fx?.path;
+    if (!clip || !path || path.pin === pin) return;
+    const was = this.homeOf(clip, path.pin);
+    const now = this.homeOf(clip, pin);
+    if (!was || !now) return;
+    const { w, h } = SIZE[this.doc.shape];
+    // A smaller path is smaller around where the point sits: it has to end up in the same place.
+    const by = Math.max(path.by, 0.01);
+    const [x, y] = [(was.x - now.x) / w / by, (was.y - now.y) / h / by];
+    const points = path.points.map(
+      ([t, px, py]) => [t, offBy(px + x), offBy(py + y)] as [number, number, number],
+    );
+    this.changeFx([id], { path: { ...path, pin, points } }, 'pin');
+    this.settle();
+  }
   /**
    * Plays what has the effect, and goes back to where the playhead was. Of
    * something long only the beginning or the end, when that is what changed.
@@ -1343,13 +1384,15 @@ export class Session {
     const was = this.trying?.back ?? this.at;
     this.pause();
     // Where it can be seen, not halfway appearing.
-    const { enter, leave } = edgesOf(clip.fx, clip.len);
-    const first = Math.ceil(clip.start + enter);
+    const { leave } = edgesOf(clip.fx, clip.len);
+    const first = Math.ceil(clip.start + arrival(clip.fx, clip.len));
     const last = Math.max(first, Math.floor(endOf(clip) - leave) - 1);
     const back = clip.effect ? was : Math.min(last, Math.max(first, was));
     const from = what === 'end' ? Math.max(clip.start, last - TICKS) : clip.start;
     this.seek(from);
-    this.trying = { id, back, until: what === 'start' ? from + TRY : Infinity };
+    // A path is shown to its end.
+    const path = clip.fx?.path ? pathTime(clip.fx.path) + TICKS / 2 : 0;
+    this.trying = { id, back, until: what === 'start' ? from + Math.max(TRY, path) : Infinity };
     this.play();
   }
   private trying: { id: string; back: number; until: number } | null = null;

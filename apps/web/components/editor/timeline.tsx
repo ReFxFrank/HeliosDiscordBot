@@ -110,9 +110,17 @@ const more = (session: Session, event: Held, id: string) =>
   event.shiftKey ? session.selectTo(id, ORDER) : session.selectMore(id);
 
 /** One line for each kind of thing, under a ruler. The lines with sound have a volume of their own. */
-export function Timeline({ onEffect, onElement }: { onEffect: () => void; onElement: () => void }) {
+export function Timeline({
+  onEffect,
+  onElement,
+  onAnimate,
+}: {
+  onEffect: () => void;
+  onElement: () => void;
+  onAnimate: () => void;
+}) {
   const { session, state } = useEditor();
-  const { open: openMenu, menu } = useClipMenu(onElement);
+  const { open: openMenu, menu } = useClipMenu(onElement, onAnimate);
   const doc = state.history.now;
   const box = useRef<HTMLElement>(null);
   const names = useRef<HTMLDivElement>(null);

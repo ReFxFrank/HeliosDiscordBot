@@ -148,7 +148,7 @@ describe('the effects of a sticker', () => {
 
   it('starts where it was put and ends as far as was asked', () => {
     const fx: Fx = { zoom: { way: 'in', by: 0.5 }, move: { way: 'up', by: 0.25 } };
-    expect(at(fx, 0)).toEqual({ x: 0, y: -0, by: 1, turn: 0, see: 1 });
+    expect(at(fx, 0)).toEqual({ x: 0, y: 0, by: 1, turn: 0, pin: 'c', see: 1 });
     const end = motionAt(clip({ fx }), 300, 'tall')!;
     expect(end.by).toBeCloseTo(1.5);
     expect(end.y).toBeCloseTo(-480);

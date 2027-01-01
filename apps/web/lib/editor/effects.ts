@@ -1,5 +1,6 @@
 import {
   endOf,
+  FAR_OFF,
   SIZE,
   TICKS,
   type Clip,
@@ -7,6 +8,8 @@ import {
   type Effect,
   type EffectKind,
   type Fx,
+  type Path,
+  type Pin,
   type Span,
 } from './model';
 
@@ -157,33 +160,148 @@ const SWING = 2 * TICKS;
 const SHAKE = 60;
 const SHAKE_TURN = 9;
 
-/** How far it has moved from its place and how many times bigger it is: what the handles go along with. */
+/** Ticks a pulse, a wiggle and a turn at full speed take, and what the strongest does. */
+const PULSE = 72;
+const PULSE_BY = 0.5;
+const WIGGLE = 48;
+const WIGGLE_TURN = 20;
+const ROUND = 90;
+/** How long coming in from a side takes, and being put down like paper, which goes in a few jumps. */
+const COME_IN = 60;
+const PAPER = 48;
+const PAPER_STEP = 8;
+
+/** Where that point is, seen from the middle, in halves of its size. */
+const AT: Record<Pin, readonly [number, number]> = {
+  tl: [-1, -1],
+  tr: [1, -1],
+  c: [0, 0],
+  bl: [-1, 1],
+  br: [1, 1],
+};
+
+/** From the middle to that point, turned as it is. */
+function arm(pin: Pin, w: number, h: number, turn: number): { x: number; y: number } {
+  const a = (turn * Math.PI) / 180;
+  const [x, y] = [(AT[pin][0] * w) / 2, (AT[pin][1] * h) / 2];
+  return { x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) };
+}
+/** Where that point of it is. */
+export const pinOf = (spot: Placed, pin: Pin): { x: number; y: number } => {
+  const to = arm(pin, spot.w, spot.h, spot.turn);
+  return { x: spot.x + to.x, y: spot.y + to.y };
+};
+
+/** How far along a path each of its points is. Worked out once. */
+const lengths = new WeakMap<Path['points'], { w: number; made: number[] }>();
+function lengthsOf(points: Path['points'], w: number, h: number): number[] {
+  const known = lengths.get(points);
+  if (known?.w === w) return known.made;
+  let all = 0;
+  const made = points.map(([, x, y], i) => {
+    const was = points[i - 1];
+    if (was) all += Math.hypot((x - was[1]) * w, (y - was[2]) * h);
+    return all;
+  });
+  lengths.set(points, { w, made });
+  return made;
+}
+
+/** How a distance on a path is written down. */
+export const offBy = (share: number): number =>
+  Math.round(within(share, -FAR_OFF, FAR_OFF) * 1e4) / 1e4;
+
+/** How long it takes to go along a path once. */
+export const pathTime = ({ points }: Pick<Path, 'points'>): number => points[points.length - 1]![0];
+
+/** Where on its path it is by then, as a share of the picture. */
+export function pathAt(path: Path, at: number, shape: Doc['shape']): { x: number; y: number } {
+  const { points, by, even, again } = path;
+  const time = pathTime(path);
+  const t = again && time > 0 ? at % time : Math.min(at, time);
+  const { w, h } = SIZE[shape];
+  const marks = even ? lengthsOf(points, w, h) : points.map(([when]) => when);
+  const to = even ? (time ? (marks[marks.length - 1]! * t) / time : 0) : t;
+  let i = marks.findIndex((mark) => mark >= to);
+  if (i < 0) i = marks.length - 1;
+  const [, x, y] = points[i]!;
+  const was = points[i - 1];
+  if (!was) return { x: x * by, y: y * by };
+  const gap = marks[i]! - marks[i - 1]!;
+  const part = gap > 0 ? (to - marks[i - 1]!) / gap : 1;
+  return { x: (was[1] + (x - was[1]) * part) * by, y: (was[2] + (y - was[2]) * part) * by };
+}
+
+/** What was drawn with fewer points, never further than `near` from where the mouse was at that moment. */
+export function thinned(points: Path['points'], near: number, most: number): Path['points'] {
+  for (let off = near; ; off *= 1.5) {
+    const keep = new Set([0, points.length - 1]);
+    const todo: [number, number][] = [[0, points.length - 1]];
+    while (todo.length) {
+      const [a, z] = todo.pop()!;
+      const [t0, x0, y0] = points[a]!;
+      const [t1, x1, y1] = points[z]!;
+      let worst = 0;
+      let which = -1;
+      for (let i = a + 1; i < z; i++) {
+        const [t, x, y] = points[i]!;
+        const part = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
+        const far = Math.hypot(x - (x0 + (x1 - x0) * part), y - (y0 + (y1 - y0) * part));
+        if (far > worst) [worst, which] = [far, i];
+      }
+      if (worst <= off || which < 0) continue;
+      keep.add(which);
+      todo.push([a, which], [which, z]);
+    }
+    if (keep.size <= most) return points.filter((_, i) => keep.has(i));
+  }
+}
+
+/** How far it has moved from its place, turned and grown: what the handles go along with. */
 export interface Drift {
   x: number;
   y: number;
   by: number;
+  turn: number;
+  /** What stays put while it turns and grows. */
+  pin: Pin;
 }
-const STILL: Drift = { x: 0, y: 0, by: 1 };
+const STILL: Drift = { x: 0, y: 0, by: 1, turn: 0, pin: 'c' };
 
 export function driftAt(clip: Clip, tick: number, shape: Doc['shape']): Drift {
   const { fx } = clip;
-  if (!fx?.zoom && !fx?.move) return STILL;
+  if (!fx) return STILL;
   const { at, len } = timeIn(clip, tick);
+  const box = SIZE[shape];
   const go = (swings?: boolean) =>
     swings ? (1 - Math.cos((2 * Math.PI * at) / SWING)) / 2 : smooth(at / len);
-  let [x, y, by] = [0, 0, 1];
+  let [x, y, by, turn] = [0, 0, 1, 0];
+  if (fx.pulse) by *= 1 + (PULSE_BY * fx.pulse * (1 - Math.cos((2 * Math.PI * at) / PULSE))) / 2;
+  if (fx.wiggle) turn += WIGGLE_TURN * fx.wiggle * Math.sin((2 * Math.PI * at) / WIGGLE);
+  if (fx.rotate) turn += ((360 * at) / ROUND) * fx.rotate;
+  if (fx.pan) {
+    // At its fullest from a whole picture away.
+    const left = (1 - Math.min(1, at / Math.min(COME_IN, len / 2))) ** 3 * fx.pan.by;
+    if (fx.pan.way === 'up' || fx.pan.way === 'down') {
+      y += (fx.pan.way === 'up' ? 1 : -1) * left * box.h;
+    } else x += (fx.pan.way === 'left' ? 1 : -1) * left * box.w;
+  }
+  if (fx.path) {
+    const to = pathAt(fx.path, at, shape);
+    x += to.x * box.w;
+    y += to.y * box.h;
+  }
   if (fx.zoom) {
     const bigger = 1 + fx.zoom.by * go(fx.zoom.swings);
-    by = fx.zoom.way === 'in' ? bigger : 1 / bigger;
+    by *= fx.zoom.way === 'in' ? bigger : 1 / bigger;
   }
   if (fx.move) {
-    const { w, h } = SIZE[shape];
     const { way } = fx.move;
     const far = fx.move.by * go(fx.move.swings) * (way === 'up' || way === 'left' ? -1 : 1);
-    if (way === 'up' || way === 'down') y = far * h;
-    else x = far * w;
+    if (way === 'up' || way === 'down') y += far * box.h;
+    else x += far * box.w;
   }
-  return { x, y, by };
+  return { x, y, by, turn, pin: fx.path?.pin ?? 'c' };
 }
 
 interface Placed {
@@ -191,26 +309,24 @@ interface Placed {
   y: number;
   w: number;
   h: number;
+  turn: number;
 }
 /** Where it is once it has drifted, and back again. */
-export const drifted = <T extends Placed>(spot: T, { x, y, by }: Drift): T => ({
-  ...spot,
-  x: spot.x + x,
-  y: spot.y + y,
-  w: spot.w * by,
-  h: spot.h * by,
-});
-export const undrifted = <T extends Placed>(spot: T, { x, y, by }: Drift): T => ({
-  ...spot,
-  x: spot.x - x,
-  y: spot.y - y,
-  w: spot.w / by,
-  h: spot.h / by,
-});
+export function drifted<T extends Placed>(spot: T, { x, y, by, turn, pin }: Drift): T {
+  const to = { w: spot.w * by, h: spot.h * by, turn: spot.turn + turn };
+  const stays = arm(pin, spot.w, spot.h, spot.turn);
+  const now = arm(pin, to.w, to.h, to.turn);
+  return { ...spot, ...to, x: spot.x + stays.x + x - now.x, y: spot.y + stays.y + y - now.y };
+}
+export function undrifted<T extends Placed>(spot: T, { x, y, by, turn, pin }: Drift): T {
+  const to = { w: spot.w / by, h: spot.h / by, turn: spot.turn - turn };
+  const stays = arm(pin, spot.w, spot.h, spot.turn);
+  const was = arm(pin, to.w, to.h, to.turn);
+  return { ...spot, ...to, x: spot.x + stays.x - x - was.x, y: spot.y + stays.y - y - was.y };
+}
 
 /** Everything a sticker's effects do to it: how it drifts, and what comes on top of that. */
 export interface Motion extends Drift {
-  turn: number;
   /** 0 can't be seen, 1 is as it is. */
   see: number;
 }
@@ -227,15 +343,33 @@ export const edgesOf = (fx: Fx | undefined, len: number): { enter: number; leave
   leave: Math.min(fx?.leave?.len ?? 0, len / 2),
 });
 
+/** How long it takes until it is there, whichever way it appears. */
+export const arrival = (fx: Fx | undefined, len: number): number =>
+  Math.min(
+    len / 2,
+    Math.max(fx?.enter?.len ?? 0, fx?.pan?.by ? COME_IN : 0, fx?.scrap ? PAPER : 0),
+  );
+
 export function motionAt(clip: Clip, tick: number, shape: Doc['shape']): Motion | null {
   const { fx } = clip;
   if (!fx) return null;
   const { at, len } = timeIn(clip, tick);
-  const all: Motion = { ...driftAt(clip, tick, shape), turn: 0, see: 1 };
+  const all: Motion = { ...driftAt(clip, tick, shape), see: 1 };
+  // Not all at once at half the way.
+  if (fx.pan?.by) all.see *= Math.min(1, at / Math.min(COME_IN / 3, len / 4));
+  if (fx.scrap && at < Math.min(PAPER, len / 2)) {
+    // A new picture only now and then, as if somebody moved it by hand.
+    const step = Math.floor(at / PAPER_STEP);
+    const left = 1 - step / (PAPER / PAPER_STEP);
+    all.by *= 1 + fx.scrap * 0.6 * left ** 2;
+    all.turn += (step % 2 ? 1 : -1) * fx.scrap * 24 * left;
+    all.x += jolt(step, 5) * fx.scrap * 90 * left;
+    all.y += jolt(step, 6) * fx.scrap * 90 * left;
+  }
   if (fx.shake) {
     all.x += rattle(at, 2) * fx.shake * SHAKE;
     all.y += rattle(at, 3) * fx.shake * SHAKE;
-    all.turn = rattle(at, 4) * fx.shake * SHAKE_TURN;
+    all.turn += rattle(at, 4) * fx.shake * SHAKE_TURN;
   }
   const { enter, leave } = edgesOf(fx, len);
   for (const [how, t] of [

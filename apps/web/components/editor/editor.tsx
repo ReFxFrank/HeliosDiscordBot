@@ -218,8 +218,16 @@ function Screen({ start }: { start: EditorTabId | null }) {
     setOpen('elements');
     setAsked((n) => n + 1);
   };
+  const onAnimate = () => {
+    setOpen('vfx');
+    setAsked((n) => n + 1);
+  };
   useEffect(() => {
-    if (asked) document.querySelector('#ed-panel .ed-own')?.scrollIntoView({ block: 'center' });
+    if (!asked) return;
+    const own = document.querySelector('#ed-panel .ed-own');
+    // The Animate menu is higher than the panel: then it starts at its top.
+    const block = own?.matches('.ed-animate') ? 'start' : 'center';
+    own?.scrollIntoView({ block });
   }, [asked]);
   const close = () => {
     if (!open) return;
@@ -370,10 +378,14 @@ function Screen({ start }: { start: EditorTabId | null }) {
       )}
 
       <div className="ed-work">
-        <Stage onElement={onElement} />
+        <Stage onElement={onElement} onAnimate={onAnimate} />
         <ControlRow onEffects={() => setOpen('vfx')} />
         {/* An effect's settings are in its tab. The full view keeps its room. */}
-        <Timeline onEffect={() => open !== 'editor' && setOpen('vfx')} onElement={onElement} />
+        <Timeline
+          onEffect={() => open !== 'editor' && setOpen('vfx')}
+          onElement={onElement}
+          onAnimate={onAnimate}
+        />
         <Notices />
       </div>
 

@@ -6,6 +6,7 @@ import { seenAt } from '../../lib/editor/draw';
 import { ACCEPT, pickFiles } from '../../lib/editor/handles';
 import { clock, docEnd } from '../../lib/editor/model';
 import { isClear, layoutOf } from '../../lib/editor/layouts';
+import { Trace } from './animate';
 import { Aim } from './effects';
 import { findFile } from './files';
 import { Hands } from './hands';
@@ -45,7 +46,7 @@ function Missing() {
 }
 
 /** The preview: the whole picture at its own shape, as big as fits, never stretched or cut. */
-export function Stage({ onElement }: { onElement: () => void }) {
+export function Stage({ onElement, onAnimate }: { onElement: () => void; onAnimate: () => void }) {
   const { session, state } = useEditor();
   const canvas = useRef<HTMLCanvasElement>(null);
   const { clips } = state.history.now;
@@ -81,9 +82,12 @@ export function Stage({ onElement }: { onElement: () => void }) {
           aria-label={`Preview, ${shape === 'wide' ? 'horizontal 16:9' : 'vertical 9:16'}`}
         />
         {making && <MakingBoxes filled={!clips.some((clip) => clip.line === 'video')} />}
-        {any && !making && state.aiming === null && (
-          <Hands onElement={onElement}>{placing && <LayoutBoxes />}</Hands>
+        {any && !making && state.aiming === null && !state.tracing && (
+          <Hands onElement={onElement} onAnimate={onAnimate}>
+            {placing && <LayoutBoxes />}
+          </Hands>
         )}
+        {any && !making && state.tracing && <Trace key={state.tracing.id} />}
         {any && !making && state.aiming !== null && <Aim key={state.aiming} />}
         {!any && placing && <LayoutBoxes />}
         {!making && !placing && areas.length > 0 && (

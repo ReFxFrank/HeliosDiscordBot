@@ -1015,6 +1015,82 @@
     outline: 2px solid #fff;
     outline-offset: 2px;
   }
+  .ed-path {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: clip;
+    pointer-events: none;
+  }
+  .ed-path > polyline {
+    fill: none;
+    stroke: rgba(0, 0, 0, 0.6);
+    stroke-width: 6px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .ed-path > polyline + polyline {
+    stroke: var(--accent);
+    stroke-width: 3px;
+    stroke-dasharray: 1 7;
+  }
+  .ed-path > circle {
+    fill: var(--accent);
+    stroke: #0c0d0f;
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+  }
+  .ed-trace-pin {
+    position: absolute;
+    translate: -50% -50%;
+    width: 18px;
+    height: 18px;
+    border: 3px solid #0c0d0f;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px #fff;
+    pointer-events: none;
+  }
+  .ed-trace > p {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    translate: -50%;
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: rgba(12, 13, 15, 0.85);
+    color: #fff;
+    font-size: 14px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .ed-animate-it {
+    position: absolute;
+    z-index: 3;
+    translate: -50% -50%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 11px;
+    border: 2px solid #0c0d0f;
+    border-radius: 999px;
+    background: #fff;
+    color: #0c0d0f;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ed-animate-it:hover {
+    background: var(--accent);
+  }
+  .ed-animate-it:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .ed-guide {
     position: absolute;
     background: var(--accent);
@@ -1653,6 +1729,216 @@
   .ed-figure > svg {
     max-width: 82%;
     height: auto;
+  }
+  /* The Animate menu: a button for each, which shows what it does under the mouse. */
+  .ed-moves {
+    display: grid;
+    gap: 10px;
+  }
+  .ed-moves > h4 {
+    color: var(--text-2);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .ed-moves > ul {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .ed-move {
+    display: grid;
+    justify-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 13px 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .ed-move > span {
+    display: grid;
+    color: var(--accent);
+  }
+  .ed-move:hover {
+    border-color: var(--line-strong);
+    background: var(--raised);
+  }
+  .ed-move[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--raised);
+    font-weight: 600;
+  }
+  .ed-move:focus-visible,
+  .ed-pins > button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .ed-choices > .ed-pins {
+    display: grid;
+    grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+    width: 116px;
+    height: 84px;
+    border: 1px dashed var(--line-strong);
+    border-radius: 8px;
+    gap: 0;
+  }
+  .ed-pins > button {
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .ed-pins > button::after {
+    content: '';
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--text-2);
+    border-radius: 50%;
+  }
+  .ed-pins > button:hover::after,
+  .ed-pins > button[aria-pressed='true']::after {
+    border-color: var(--accent);
+  }
+  .ed-pins > button[aria-pressed='true']::after {
+    background: var(--accent);
+  }
+  .ed-pins > [data-pin='tl'] {
+    grid-area: 1 / 1;
+  }
+  .ed-pins > [data-pin='tr'] {
+    grid-area: 1 / 3;
+  }
+  .ed-pins > [data-pin='c'] {
+    grid-area: 2 / 2;
+  }
+  .ed-pins > [data-pin='bl'] {
+    grid-area: 3 / 1;
+  }
+  .ed-pins > [data-pin='br'] {
+    grid-area: 3 / 3;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ed-move:is(:hover, :focus-visible) > span {
+      animation: ed-pulse 0.9s ease-in-out infinite;
+    }
+    .ed-move[data-move='wiggle']:is(:hover, :focus-visible) > span {
+      animation-name: ed-wiggle;
+    }
+    .ed-move[data-move='rotate']:is(:hover, :focus-visible) > span {
+      animation: ed-rotate 1.4s linear infinite;
+    }
+    .ed-move[data-move='shake']:is(:hover, :focus-visible) > span {
+      animation: ed-shake 0.3s linear infinite;
+    }
+    .ed-move[data-move='fade']:is(:hover, :focus-visible) > span {
+      animation: ed-fade 1.2s ease-out infinite;
+    }
+    .ed-move[data-move='up']:is(:hover, :focus-visible) > span {
+      animation: ed-up 1.2s ease-out infinite;
+    }
+    .ed-move[data-move='down']:is(:hover, :focus-visible) > span {
+      animation: ed-down 1.2s ease-out infinite;
+    }
+    .ed-move[data-move='side']:is(:hover, :focus-visible) > span {
+      animation: ed-across 1.2s ease-out infinite;
+    }
+    .ed-move[data-move='scrap']:is(:hover, :focus-visible) > span {
+      animation: ed-paper 1.2s steps(1) infinite;
+    }
+    .ed-move[data-move='move']:is(:hover, :focus-visible) > span {
+      animation: ed-glide 1.2s ease-in-out infinite;
+    }
+  }
+  @keyframes ed-pulse {
+    50% {
+      scale: 1.35;
+    }
+  }
+  @keyframes ed-wiggle {
+    25% {
+      rotate: 18deg;
+    }
+    75% {
+      rotate: -18deg;
+    }
+  }
+  @keyframes ed-rotate {
+    to {
+      rotate: 360deg;
+    }
+  }
+  @keyframes ed-shake {
+    25% {
+      translate: 3px -2px;
+    }
+    50% {
+      translate: -3px 2px;
+    }
+    75% {
+      translate: 2px 2px;
+    }
+  }
+  @keyframes ed-fade {
+    from {
+      opacity: 0;
+    }
+    60% {
+      opacity: 1;
+    }
+  }
+  @keyframes ed-up {
+    from {
+      translate: 0 14px;
+      opacity: 0;
+    }
+    60% {
+      translate: 0;
+      opacity: 1;
+    }
+  }
+  @keyframes ed-down {
+    from {
+      translate: 0 -14px;
+      opacity: 0;
+    }
+    60% {
+      translate: 0;
+      opacity: 1;
+    }
+  }
+  @keyframes ed-across {
+    from {
+      translate: -22px;
+      opacity: 0;
+    }
+    60% {
+      translate: 0;
+      opacity: 1;
+    }
+  }
+  @keyframes ed-paper {
+    from {
+      rotate: -22deg;
+      scale: 1.5;
+    }
+    20% {
+      rotate: 15deg;
+      scale: 1.25;
+    }
+    40% {
+      rotate: -8deg;
+      scale: 1.1;
+    }
+    60% {
+      rotate: 0deg;
+      scale: 1;
+    }
+  }
+  @keyframes ed-glide {
+    50% {
+      translate: 0 -7px;
+    }
   }
   /* What is selected, over the lists. */
   .ed-own {

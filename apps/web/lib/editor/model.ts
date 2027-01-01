@@ -149,9 +149,48 @@ const effectSchema = z
 export type Effect = z.infer<typeof effectSchema>;
 
 const edgeSchema = z.object({ how: z.enum(['fade', 'pop']), len: ticks }).strict();
+/** The point of a sticker that follows its path: a corner, or the middle. */
+export const PINS = ['tl', 'tr', 'c', 'bl', 'br'] as const;
+export type Pin = (typeof PINS)[number];
+export const MAX_POINTS = 300;
+/** As far beside where it sits as a path can go, in pictures. */
+export const FAR_OFF = 4;
+const off = z.number().min(-FAR_OFF).max(FAR_OFF);
+const pathSchema = z
+  .object({
+    /**
+     * When, and how far from where that point sits by itself, as a share of the
+     * picture. So the path goes along when the sticker is put somewhere else.
+     */
+    points: z
+      .array(z.tuple([ticks, off, off]))
+      .min(1)
+      .max(MAX_POINTS),
+    pin: z.enum(PINS),
+    /** 1 is as it was drawn, less is a smaller one. */
+    by: share,
+    /** At one speed, instead of as fast as the mouse went. */
+    even: z.boolean().optional(),
+    /** From the start again when it is done, instead of staying at the end. */
+    again: z.boolean().optional(),
+  })
+  .strict();
+export type Path = z.infer<typeof pathSchema>;
 /** What a sticker or alert does by itself, all at once. */
 const fxSchema = z
   .object({
+    /** All the time, from 0 to 1. */
+    pulse: share.optional(),
+    wiggle: share.optional(),
+    rotate: share.optional(),
+    /** Comes in from a side, `way` is where it goes. */
+    pan: z
+      .object({ way: z.enum(['up', 'down', 'left', 'right']), by: share })
+      .strict()
+      .optional(),
+    /** Is put down like a piece of paper. */
+    scrap: share.optional(),
+    path: pathSchema.optional(),
     /** `swings`: back and forth, instead of once over its whole length. */
     zoom: z
       .object({ way: z.enum(['in', 'out']), by: strength, swings: z.boolean().optional() })
