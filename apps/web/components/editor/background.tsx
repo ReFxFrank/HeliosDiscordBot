@@ -121,9 +121,10 @@ function TakeAway({ asset, name, behind }: { asset: string; name: string; behind
     >
       {key && (
         <>
-          {behind === 'black' && (
+          {behind === 'black' && !state.history.now.clips.some(({ z = 0 }) => z < 0) && (
             <p className="n-hint">
-              It’s gone, but the background above is black too. Choose another one to see it.
+              It’s gone, but the background above is black too. Choose another one, or push a
+              picture behind the video, to see it.
             </p>
           )}
           <button

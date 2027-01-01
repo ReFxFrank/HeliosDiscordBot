@@ -212,6 +212,15 @@ function Screen({ start }: { start: EditorTabId | null }) {
     }
   }, [failed, session]);
 
+  /** Counts how often the settings of what is selected were asked for: then they scroll into view. */
+  const [asked, setAsked] = useState(0);
+  const onElement = () => {
+    setOpen('elements');
+    setAsked((n) => n + 1);
+  };
+  useEffect(() => {
+    if (asked) document.querySelector('#ed-panel .ed-own')?.scrollIntoView({ block: 'center' });
+  }, [asked]);
   const close = () => {
     if (!open) return;
     setOpen(null);
@@ -361,10 +370,10 @@ function Screen({ start }: { start: EditorTabId | null }) {
       )}
 
       <div className="ed-work">
-        <Stage />
+        <Stage onElement={onElement} />
         <ControlRow onEffects={() => setOpen('vfx')} />
         {/* An effect's settings are in its tab. The full view keeps its room. */}
-        <Timeline onEffect={() => open !== 'editor' && setOpen('vfx')} />
+        <Timeline onEffect={() => open !== 'editor' && setOpen('vfx')} onElement={onElement} />
         <Notices />
       </div>
 

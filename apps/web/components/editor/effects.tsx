@@ -7,8 +7,9 @@ import {
   type PointerEvent as PointerDown,
 } from 'react';
 import { Crosshair, Play, Trash2, Vibrate, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react';
-import { canPlace } from '../../lib/editor/draw';
+import { canPlace, sizeOf } from '../../lib/editor/draw';
 import { aimOf, EFFECT_NAMES, wholeAt } from '../../lib/editor/effects';
+import { figureOf } from '../../lib/editor/figures';
 import {
   docEnd,
   EFFECTS,
@@ -23,7 +24,7 @@ import {
 } from '../../lib/editor/model';
 import { remove, trim } from '../../lib/editor/ops';
 import { follow } from './drag';
-import { Slider, Switched } from './parts';
+import { Choices, Slider, Switched } from './parts';
 import { useEditor } from './use-editor';
 
 /**
@@ -45,37 +46,6 @@ const ABOUT: Record<EffectKind, string> = {
 };
 
 const seconds = (ticks: number) => `${(ticks / TICKS).toFixed(1)} s`;
-
-function Choices<T extends string>({
-  label,
-  options,
-  on,
-  onPick,
-}: {
-  label: string;
-  options: readonly (readonly [T, string])[];
-  on: T;
-  onPick: (id: T) => void;
-}) {
-  return (
-    <fieldset className="ed-choices ed-live">
-      <legend>{label}</legend>
-      <div>
-        {options.map(([id, name]) => (
-          <button
-            key={id}
-            type="button"
-            className="n-pick"
-            aria-pressed={id === on}
-            onClick={() => onPick(id)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
 
 function TryOut({ id }: { id: string }) {
   const { session } = useEditor();
@@ -211,7 +181,7 @@ function ElementEffects({ clips }: { clips: readonly Clip[] }) {
   const clip = clips.find((each) => each.id === state.selected) ?? clips[0]!;
   const fx: Fx = clip.fx ?? {};
   const ids = clips.map((each) => each.id);
-  const name = state.assets.get(clip.asset)?.name ?? '';
+  const name = nameOf(clip, state.assets) ?? '';
   /** A click shows what it does; a slider is left alone until Play it. */
   const pick = (patch: Partial<Fx>, show: 'start' | 'end' | false = 'start') => {
     session.changeFx(ids, patch);
@@ -522,6 +492,9 @@ export function Aim() {
 export const hasEffects = (clip: Clip, assets: ReadonlyMap<string, Asset>): boolean =>
   clip.line === 'effect' ||
   // An alert that is only a sound has nothing to see.
-  (canPlace(clip) && (assets.get(clip.asset)?.meta.width ?? 0) > 0);
+  (canPlace(clip) && sizeOf(clip, assets.get(clip.asset)?.meta) !== null);
+/** What something is called, on the timeline and everywhere else. Undefined when its file was deleted. */
+export const nameOf = (clip: Clip, assets: ReadonlyMap<string, Asset>): string | undefined =>
+  clip.figure ? figureOf(clip.figure.kind).name : assets.get(clip.asset)?.name;
 /** What an effect is called on the timeline. */
 export const effectName = ({ effect }: Clip): string => (effect ? EFFECT_NAMES[effect.kind] : '');

@@ -348,6 +348,9 @@ describe('drawing effects', () => {
   it('zooms the videos and leaves stickers where they are', () => {
     const of = doc(video(), clip({ place }), effect({ kind: 'to', by: 1, to: { x: 0.5, y: 0.5 } }));
     expect(draw(of, 150)).toEqual([
+      // Its background first: a sticker can be between the two.
+      ['translate', -540, -960],
+      ['scale', 2],
       ['translate', -540, -960],
       ['scale', 2],
       ['video001', 0, 0, 1080, 1920, 1],

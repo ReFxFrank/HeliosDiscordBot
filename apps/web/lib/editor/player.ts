@@ -1,4 +1,5 @@
 import type { VideoSample } from 'mediabunny';
+import { isBare } from './cutout';
 import { edgeOf, type Edge } from './key';
 import { asPicture, asStill, drawFrame, fileTime, seenAt, type Picture } from './draw';
 import { mix, TOO_LOUD } from './mix';
@@ -30,11 +31,28 @@ const AHEAD = RATE / 5;
 /** How far ahead files are read. */
 const READ_AHEAD = 3 * RATE;
 const QUEUE = 6;
+/** Paused, a picture that takes longer than this (in ms) gets a loading circle. */
+const SLOW = 250;
+
+/** Lets the screen show what was just changed on it, before something that keeps the computer busy. */
+const painted = () =>
+  new Promise<void>((resolve) => {
+    // In a tab that is put away nothing is painted.
+    const late = setTimeout(resolve, 100);
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        clearTimeout(late);
+        resolve();
+      }),
+    );
+  });
 
 export interface PlayerState {
   playing: boolean;
   /** Playing, but held up by a file that is still being read. */
   waiting: boolean;
+  /** Paused, and the picture that belongs here is still being read or worked out. */
+  busy: boolean;
   /** The last place (in ticks) that was too loud, so it distorts. */
   loud: number | null;
   /** Something that should be on the picture is neither here nor on the server. */
@@ -126,7 +144,13 @@ export class Player {
   private volumeNode: GainNode | null = null;
   private volume = 1;
 
-  private state: PlayerState = { playing: false, waiting: false, loud: null, missing: false };
+  private state: PlayerState = {
+    playing: false,
+    waiting: false,
+    busy: false,
+    loud: null,
+    missing: false,
+  };
   private at = 0;
 
   /** While playing: timeline sample `anchor.pos` is heard at `anchor.time`. */
@@ -213,6 +237,20 @@ export class Player {
     if (!small) return null;
     small.drawImage(this.mirrored, 0, 0, w, h);
     return { ...edgeOf(small.getImageData(0, 0, w, h).data, w, h), asset: this.mirroredAsset };
+  }
+
+  /** The same of a sticker or alert that is at the playhead, paused. */
+  edgeOf(asset: string): (Edge & { bare: boolean }) | null {
+    const [w, h] = [64, 64];
+    const small = new OffscreenCanvas(w, h).getContext('2d');
+    if (!small) return null;
+    const still = this.stills.get(asset);
+    const sample = [...this.shown].find(([key]) => key.startsWith(`${asset}:`))?.[1];
+    if (still) small.drawImage(still.at(0), 0, 0, w, h);
+    else if (sample) sample.draw(small, 0, 0, w, h);
+    else return null;
+    const { data } = small.getImageData(0, 0, w, h);
+    return { ...edgeOf(data, w, h), bare: isBare(data, w, h) };
   }
 
   private plain = false;
@@ -456,7 +494,7 @@ export class Player {
 
     for (const clip of this.doc.clips) {
       const kind = this.sources.assets.get(clip.asset)?.kind;
-      if (kind === 'audio') continue;
+      if (kind === 'audio' || clip.figure) continue;
       // The next one starts reading a second before its turn, so a cut plays through.
       const soon = clip.start - tick;
       if (endOf(clip) <= tick || soon > TICKS) {
@@ -472,6 +510,7 @@ export class Player {
     let missing = false;
     const pictures = new Map<string, Picture>();
     for (const clip of seenAt(this.doc, tick)) {
+      if (clip.figure) continue;
       const kind = this.sources.assets.get(clip.asset)?.kind;
       if (kind === 'video') {
         const reader = this.reader(clip, tick);
@@ -481,7 +520,8 @@ export class Player {
         missing ||= reader.missing && !frame;
       } else if (kind === 'image') {
         const still = this.stills.get(clip.asset);
-        if (still) pictures.set(clip.id, asStill(still, fileTime(clip, tick)));
+        const key = this.doc.keys?.[clip.asset];
+        if (still) pictures.set(clip.id, asStill(still, fileTime(clip, tick), key));
         else void this.loadStill(clip.asset);
       } else if (!kind) missing = true;
     }
@@ -525,11 +565,32 @@ export class Player {
     }
   }
 
+  /** Says so when it takes long. Every picture that does come starts the count again: nothing flickers while dragging. */
+  private slow: ReturnType<typeof setTimeout> | null = null;
+  private drawn = false;
+  private watchSlow(): void {
+    if (this.slow) clearTimeout(this.slow);
+    this.slow = setTimeout(
+      () => {
+        if (this.stillBusy && !this.state.playing && !this.disposed) this.set({ busy: true });
+      },
+      // Until the first one there is nothing but black.
+      this.drawn ? SLOW : 0,
+    );
+  }
+  private readonly waitingFor: (() => void)[] = [];
+  /** Once the picture at the playhead is there. */
+  settled(): Promise<void> {
+    if (!this.stillBusy) return Promise.resolve();
+    return new Promise((resolve) => this.waitingFor.push(resolve));
+  }
+
   /** Draws the exact picture at the playhead. While that is busy, only the latest wish counts. */
   private still(): void {
     this.stillWanted = true;
     if (this.stillBusy) return;
     this.stillBusy = true;
+    this.watchSlow();
     void (async () => {
       while (this.stillWanted && !this.state.playing && !this.disposed) {
         this.stillWanted = false;
@@ -538,8 +599,13 @@ export class Player {
         } catch {
           // A file was deleted while it was being drawn; that asks for a new picture itself.
         }
+        this.drawn = true;
+        if (this.stillWanted) this.watchSlow();
       }
       this.stillBusy = false;
+      if (this.slow) clearTimeout(this.slow);
+      this.set({ busy: false });
+      for (const resolve of this.waitingFor.splice(0)) resolve();
     })();
   }
 
@@ -549,6 +615,7 @@ export class Player {
     const used = new Set<string>();
     await Promise.all(
       seenAt(doc, tick).map(async (clip) => {
+        if (clip.figure) return;
         const kind = this.sources.assets.get(clip.asset)?.kind;
         try {
           if (kind === 'video') {
@@ -570,8 +637,14 @@ export class Player {
             pictures.set(clip.id, asPicture(sample));
           } else if (kind === 'image') {
             const still = await this.loadStill(clip.asset);
-            if (still) pictures.set(clip.id, asStill(still, fileTime(clip, tick)));
-            else missing = true;
+            if (!still) {
+              missing = true;
+              return;
+            }
+            const time = fileTime(clip, tick);
+            const key = doc.keys?.[clip.asset];
+            if (key && still.waits(time, key)) await painted();
+            pictures.set(clip.id, asStill(still, time, key));
           } else if (!kind) missing = true;
         } catch (err) {
           missing ||= err instanceof Missing;
@@ -589,6 +662,7 @@ export class Player {
   dispose(): void {
     this.pause();
     this.disposed = true;
+    if (this.slow) clearTimeout(this.slow);
     if (!this.stillBusy) this.letGo(null);
     void this.audio?.close();
   }

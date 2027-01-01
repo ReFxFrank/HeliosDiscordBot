@@ -307,13 +307,14 @@ async function make(
       const pictures = new Map<string, Picture>();
       const used = new Set<string>();
       for (const clip of seenAt(doc, tick)) {
+        if (clip.figure) continue;
         const kind = sources.assets.get(clip.asset)?.kind;
         if (kind === 'audio') continue;
         await read(clip, tick, async () => {
           if (!kind) throw new Missing();
           if (kind === 'image') {
             const still = await sources.picture(clip.asset);
-            pictures.set(clip.id, asStill(still, fileTime(clip, tick)));
+            pictures.set(clip.id, asStill(still, fileTime(clip, tick), doc.keys?.[clip.asset]));
             return;
           }
           // The same for pieces that play on after a cut, so they are read in one go.

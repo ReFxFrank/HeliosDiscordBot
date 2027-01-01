@@ -233,3 +233,35 @@ export function Switched({
     </div>
   );
 }
+
+/** One of a few, as buttons beside each other. */
+export function Choices<T extends string>({
+  label,
+  options,
+  on,
+  onPick,
+}: {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  on: T;
+  onPick: (id: T) => void;
+}) {
+  return (
+    <fieldset className="ed-choices ed-live">
+      <legend>{label}</legend>
+      <div>
+        {options.map(([id, name]) => (
+          <button
+            key={id}
+            type="button"
+            className="n-pick"
+            aria-pressed={id === on}
+            onClick={() => onPick(id)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}

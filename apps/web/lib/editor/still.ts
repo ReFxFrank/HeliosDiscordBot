@@ -1,3 +1,6 @@
+import { cutOut } from './cutout';
+import { measureOf, takeFrom } from './key';
+import type { Key } from './model';
 import { SNIFF_BYTES, sniffMedia } from './sniff';
 
 /**
@@ -105,6 +108,9 @@ export async function show(
   }
 }
 
+/** Without its background a picture is never kept wider or higher than this: working it out has to stay quick. */
+const MOST_CUT = 2048;
+
 export class Still {
   private constructor(
     private readonly pictures: readonly ImageBitmap[],
@@ -167,9 +173,41 @@ export class Still {
     }
   }
 
-  /** The picture that shows at a file time, in seconds. */
-  at(time: number): ImageBitmap {
-    return this.pictures[frameAt(this.ends, time * 1000)]!;
+  /** The picture that shows at a file time, in seconds. With a `key`: without its background. */
+  at(time: number, key?: Key | null): ImageBitmap | OffscreenCanvas {
+    const i = frameAt(this.ends, time * 1000);
+    return key ? this.without(i, key) : this.pictures[i]!;
+  }
+
+  /** Without their background, as long as how that is done stays the same. */
+  private cut: { mark: string; pictures: (OffscreenCanvas | undefined)[] } | null = null;
+  private static mark = ({ colour, by, edges }: Key) => `${colour} ${by} ${edges ?? false}`;
+  /** Whether that still has to be worked out for this time. */
+  waits(time: number, key: Key): boolean {
+    return (
+      this.cut?.mark !== Still.mark(key) || !this.cut.pictures[frameAt(this.ends, time * 1000)]
+    );
+  }
+  private without(i: number, key: Key): OffscreenCanvas {
+    const mark = Still.mark(key);
+    if (this.cut?.mark !== mark) this.cut = { mark, pictures: [] };
+    const had = this.cut.pictures[i];
+    if (had) return had;
+    const picture = this.pictures[i]!;
+    const scale = Math.min(1, MOST_CUT / Math.max(picture.width, picture.height));
+    const canvas = new OffscreenCanvas(
+      Math.max(1, Math.round(picture.width * scale)),
+      Math.max(1, Math.round(picture.height * scale)),
+    );
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    if (key.edges) cutOut(image.data, canvas.width, canvas.height, key.by);
+    else takeFrom(image.data, measureOf(key));
+    ctx.putImageData(image, 0, 0);
+    this.cut.pictures[i] = canvas;
+    return canvas;
   }
 
   get moves(): boolean {

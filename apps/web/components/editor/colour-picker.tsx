@@ -184,7 +184,7 @@ export function ColourPicker({
         {canDrop && (
           <button type="button" className="n-btn n-btn-sm" onClick={() => void drop()}>
             <Pipette aria-hidden className="i" size={15} />
-            Pick from screen
+            From screen
           </button>
         )}
       </div>

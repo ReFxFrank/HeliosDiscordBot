@@ -45,7 +45,7 @@ function Missing() {
 }
 
 /** The preview: the whole picture at its own shape, as big as fits, never stretched or cut. */
-export function Stage() {
+export function Stage({ onElement }: { onElement: () => void }) {
   const { session, state } = useEditor();
   const canvas = useRef<HTMLCanvasElement>(null);
   const { clips } = state.history.now;
@@ -58,6 +58,13 @@ export function Stage() {
   const placing = state.makingShown && !making && !state.playing && state.phase === 'ready';
   /** Chosen before there is a video: it shows where everything will go. */
   const areas = any ? [] : (layoutOf(shown, null)?.areas ?? []);
+
+  const waits =
+    state.phase === 'loading' ||
+    state.waiting ||
+    state.importing > 0 ||
+    state.working !== null ||
+    (state.busy && any);
 
   useEffect(() => (canvas.current ? session.attach(canvas.current) : undefined), [session]);
 
@@ -74,7 +81,9 @@ export function Stage() {
           aria-label={`Preview, ${shape === 'wide' ? 'horizontal 16:9' : 'vertical 9:16'}`}
         />
         {making && <MakingBoxes filled={!clips.some((clip) => clip.line === 'video')} />}
-        {any && !making && state.aiming === null && <Hands>{placing && <LayoutBoxes />}</Hands>}
+        {any && !making && state.aiming === null && (
+          <Hands onElement={onElement}>{placing && <LayoutBoxes />}</Hands>
+        )}
         {any && !making && state.aiming !== null && <Aim key={state.aiming} />}
         {!any && placing && <LayoutBoxes />}
         {!making && !placing && areas.length > 0 && (
@@ -122,10 +131,10 @@ export function Stage() {
           </div>
         )}
         {state.missing && any && <Missing />}
-        {(state.phase === 'loading' || state.waiting || state.importing > 0) && (
+        {waits && (
           <p className="ed-wait" role="status">
-            <LoaderCircle aria-hidden className="i" size={18} />
-            {state.importing > 0 ? 'Opening the file…' : 'Loading…'}
+            <LoaderCircle aria-hidden className="i" size={44} strokeWidth={2.2} />
+            {state.working ?? (state.importing > 0 ? 'Opening the file…' : 'Loading…')}
           </p>
         )}
       </div>

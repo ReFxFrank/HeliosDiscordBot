@@ -34,6 +34,7 @@ import {
   type Shelf,
 } from '../../lib/editor/model';
 import type { Session, State } from '../../lib/editor/session';
+import { Figures, SelectedElement } from './element';
 import { dragOut, FileMenu, FileName, MovingThumb, Status, Thumb } from './files';
 import { Confirm, Pop } from './parts';
 import { useEditor } from './use-editor';
@@ -50,8 +51,10 @@ interface View {
   draft: Collection | null;
   /** What was in it when changing it began. */
   was: readonly string[];
+  /** In Elements: the ready-made shapes show, instead of her own pictures. */
+  shapes: boolean;
 }
-const START: View = { open: null, draft: null, was: [] };
+const START: View = { open: null, draft: null, was: [], shapes: false };
 
 const Views = createContext<{
   views: Partial<Record<Shelf, View>>;
@@ -99,7 +102,7 @@ export function useShelf(tab: Shelf) {
   const { session, state } = useEditor();
   const all = useContext(Views);
   if (!all) throw new Error('useShelf needs Shelves around it.');
-  const { open, draft, was } = all.views[tab] ?? START;
+  const { open, draft, was, shapes } = all.views[tab] ?? START;
   const collections = state.collections.filter((each) => each.tab === tab);
   const showing = collections.find((each) => each.id === open) ?? null;
   return {
@@ -107,6 +110,7 @@ export function useShelf(tab: Shelf) {
     showing,
     draft,
     was,
+    shapes,
     set: (patch: Partial<View>) => all.set(tab, patch),
     bringIn: async (files: readonly Picked[]) => {
       if (tab !== 'layout')
@@ -144,9 +148,9 @@ const WORDS = {
 
 /** The part that stays put: import and a new collection, or the one being made. */
 export function ShelfTop({ tab }: { tab: FileShelf }) {
-  const { showing, draft, bringIn: take } = useShelf(tab);
+  const { showing, draft, shapes, set, bringIn: take } = useShelf(tab);
   if (draft) return <DraftTop key={draft.id} tab={tab} draft={draft} />;
-  return (
+  const row = (
     <div className="ed-row">
       <button
         type="button"
@@ -159,6 +163,28 @@ export function ShelfTop({ tab }: { tab: FileShelf }) {
       <NewCollection tab={tab} />
       {showing && <span className="sr">Imported files go into {showing.name}.</span>}
     </div>
+  );
+  if (tab !== 'elements') return row;
+  return (
+    <>
+      <div className="ed-chips" role="group" aria-label="What to show">
+        {[
+          { name: 'My pictures', on: false },
+          { name: 'Shapes', on: true },
+        ].map(({ name, on }) => (
+          <button
+            key={name}
+            type="button"
+            className="n-pick"
+            aria-pressed={shapes === on}
+            onClick={() => set({ shapes: on })}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {!shapes && row}
+    </>
   );
 }
 
@@ -332,7 +358,7 @@ export function Showing({ tab, collection }: { tab: Shelf; collection: Collectio
 /** What is in the tab, or in the collection that is showing. While one is made: everything, to choose from. */
 export function ShelfContent({ tab }: { tab: FileShelf }) {
   const { session, state } = useEditor();
-  const { showing, draft, set } = useShelf(tab);
+  const { showing, draft, shapes, set } = useShelf(tab);
   useEffect(() => () => session.hear(null), [session]);
   const all = [...state.assets.values()].filter((asset) => asset.kind === SHELF_KIND[tab]);
   const items =
@@ -362,8 +388,17 @@ export function ShelfContent({ tab }: { tab: FileShelf }) {
   useEffect(() => {
     if (tab === 'elements') void session.sortPictures();
   }, [session, tab, assets, local]);
+  if (tab === 'elements' && shapes && !draft) {
+    return (
+      <>
+        <SelectedElement />
+        <Figures />
+      </>
+    );
+  }
   return (
     <>
+      {tab === 'elements' && <SelectedElement />}
       {!draft && <Chips tab={tab} count={all.length} />}
       {!draft && showing && <Showing tab={tab} collection={showing} />}
       {!all.length && <p className="n-hint">{WORDS[tab].none}</p>}

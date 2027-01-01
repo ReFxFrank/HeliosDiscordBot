@@ -25,6 +25,7 @@ import {
   PART_SECONDS,
   PROJECT_NAME_MAX,
   sameDoc,
+  SIZE,
   TAKES,
   TICKS,
   type Asset,
@@ -34,6 +35,7 @@ import {
   type Doc,
   type Effect,
   type EffectKind,
+  type FigureLook,
   type Fx,
   type Key,
   type Kind,
@@ -50,7 +52,8 @@ import {
   type Vod,
 } from './model';
 import { TOO_LOUD } from './mix';
-import { canPlace, placeOf, spotOf } from './draw';
+import { canPlace, placeOf, seenAt, sizeOf, spotOf } from './draw';
+import { FIGURE_COLOUR, FIGURES, figureOf, type FigureKind } from './figures';
 import { edgesOf, NEW_EFFECT } from './effects';
 import {
   backOf,
@@ -124,6 +127,8 @@ export interface State extends PlayerState {
   /** Files that can be read from this computer. */
   local: ReadonlySet<string>;
   importing: number;
+  /** What is being worked out right now, in words: the preview shows a loading circle with it. */
+  working: string | null;
   notice: { text: string; bad: boolean; id: number } | null;
   /** Every piece of video becomes a video of its own in an export. */
   apart: boolean;
@@ -164,6 +169,15 @@ const SAVE_AFTER = 800;
 const LISTEN = 900;
 const CHUNK = 8 * 1024 ** 2;
 const IMAGE_TICKS = 5 * TICKS;
+/** What a ready-made shape carries while it is dragged out of its list, before its kind. */
+export const FIGURE_DRAG = 'figure:';
+/** A loading circle stays at least this long (in ms): shorter is only a flicker. */
+const SEEN = 450;
+const BEHIND = 'It’s behind the video now. It shows where the video is see-through or leaves room.';
+/** How much of a picture's background goes at first. */
+const EDGES_BY = 0.35;
+/** A copy on the picture lies this far from what it is a copy of. */
+const BESIDE = 40;
 /** Showing how something begins takes at most this long. */
 const TRY = 6 * TICKS;
 /** Of a recording too big to save whole, at most this much of it. */
@@ -325,6 +339,7 @@ export class Session {
       jobs: new Map(),
       local: new Set(),
       importing: 0,
+      working: null,
       notice: null,
       exporting: null,
       copying: null,
@@ -332,6 +347,7 @@ export class Session {
       streams: this.streams.state,
       playing: false,
       waiting: false,
+      busy: false,
       loud: null,
       missing: false,
     };
@@ -1028,6 +1044,12 @@ export class Session {
       this.set({ selected: id, picked: id === null ? [] : [id] });
     }
   }
+  /** Of several that are selected, the one whose settings show. */
+  lead(id: string): void {
+    const { picked, selected } = this.state;
+    if (!picked.includes(id)) this.select(id);
+    else if (selected !== id) this.selectAll([...picked.filter((each) => each !== id), id]);
+  }
   /** Where a stretch that is selected begins: what was clicked last without Shift. */
   private anchor: string | null = null;
   /** Also selects this one, or leaves it out again. */
@@ -1074,7 +1096,7 @@ export class Session {
   }
   /** Puts copies on the timeline, and selects them. */
   private putCopies(clips: readonly Clip[], at: number, keys: NonNullable<Doc['keys']> = {}): void {
-    const there = clips.filter((c) => c.line === 'effect' || this.state.assets.has(c.asset));
+    const there = clips.filter((c) => !c.asset || this.state.assets.has(c.asset));
     if (there.length < clips.length) {
       this.say(
         there.length
@@ -1133,10 +1155,109 @@ export class Session {
     };
   }
 
+  /** A copy of stickers or alerts at the same moment, a little beside them on the picture. */
+  twin(ids: readonly string[]): void {
+    const clips = this.doc.clips.filter((clip) => ids.includes(clip.id) && canPlace(clip));
+    if (!clips.length) return;
+    const from = Math.min(...clips.map((clip) => clip.start));
+    const copies = ops.insertAll(this.doc, clips, from, newId);
+    const { shape } = copies.doc;
+    const box = SIZE[shape];
+    const doc = copies.ids.reduce(
+      (next, id) => {
+        const clip = next.clips.find((each) => each.id === id)!;
+        const size = sizeOf(clip, this.state.assets.get(clip.asset)?.meta);
+        if (!size) return next;
+        const spot = spotOf(clip, size, shape);
+        // The other way when there is no more room on this side.
+        const x = spot.x + (spot.x + BESIDE > box.w ? -BESIDE : BESIDE);
+        const y = spot.y + (spot.y + BESIDE > box.h ? -BESIDE : BESIDE);
+        const to = placeOf({ ...spot, x, y }, shape, Boolean(clip.figure));
+        return ops.setPlace(next, id, to);
+      },
+      ops.setLocked(copies.doc, copies.ids, false),
+    );
+    this.apply(doc);
+    if (this.doc === doc) this.selectAll(copies.ids);
+  }
+
+  /** Puts a ready-made shape in the video at the playhead. */
+  addFigure(kind: FigureKind, where?: Where): void {
+    if (this.held || this.state.phase !== 'ready') return;
+    const { w, h, hollow } = figureOf(kind);
+    const line = { colour: FIGURE_COLOUR, w: hollow ?? 0 };
+    const end = docEnd(this.doc);
+    const clip: Clip = {
+      id: newId(),
+      line: 'element',
+      asset: '',
+      start: 0,
+      len: IMAGE_TICKS,
+      in: 0,
+      volume: 1,
+      muted: false,
+      figure: { kind, ...(hollow ? { line } : { fill: FIGURE_COLOUR }) },
+      place: { x: 0.5, y: 0.5, ...where?.spot, w, h, turn: 0 },
+    };
+    const at = where?.at ?? (this.at < end ? this.at : Math.max(0, end - clip.len));
+    this.putIn(ops.insert(this.doc, clip, at, newId()), clip);
+  }
+  /** The same `key` is one step to undo. */
+  changeFigure(
+    ids: readonly string[],
+    patch: Partial<FigureLook>,
+    key: string | null = null,
+  ): void {
+    this.apply(ops.setFigure(this.doc, ids, patch), key && `figure:${ids.join()}:${key}`);
+  }
+  /** With an outline or without. Each keeps its own colour; what was only an outline is filled with that. */
+  outline(ids: readonly string[], line: FigureLook['line']): void {
+    const to = (look: FigureLook) =>
+      line ? { line } : { line, fill: look.fill ?? look.line?.colour };
+    this.apply(ops.setFigure(this.doc, ids, to));
+  }
+  /** How thick the lines among these are: of those only the length is dragged. */
+  thicken(ids: readonly string[], h: number): void {
+    const doc = ids.reduce((next, id) => {
+      const clip = next.clips.find((each) => each.id === id);
+      if (!clip?.place || !clip.figure || !figureOf(clip.figure.kind).long) return next;
+      return ops.setPlace(next, id, { ...clip.place, h });
+    }, this.doc);
+    this.apply(doc, `thick:${ids.join()}`);
+  }
+
+  /** What `arrange` would make of it: the same project when they can't go there. */
+  arranged(ids: readonly string[], way: ops.Way): Doc {
+    return ops.arrange(
+      this.doc,
+      ids,
+      way,
+      (clip) => sizeOf(clip, this.state.assets.get(clip.asset)?.meta) !== null,
+    );
+  }
+  /** To the front or the back, one step or all the way. */
+  arrange(ids: readonly string[], way: ops.Way): void {
+    const isBehind = (doc: Doc) =>
+      doc.clips.some((clip) => ids.includes(clip.id) && (clip.z ?? 0) < 0);
+    const was = isBehind(this.doc);
+    this.apply(this.arranged(ids, way));
+    const is = isBehind(this.doc);
+    if (!is && this.state.notice?.text === BEHIND) this.hush();
+    if (!was && is && lineClips(this.doc, 'video').length) this.say(BEHIND);
+  }
+  lock(ids: readonly string[], on: boolean): void {
+    this.apply(ops.setLocked(this.doc, ids, on));
+  }
+
   /** Puts a file on the timeline. Without a place, videos go at the end and the rest at the playhead. */
   add(id: string, where?: Where): void {
     if (this.held) {
       this.held.push(() => this.add(id, where));
+      return;
+    }
+    if (id.startsWith(FIGURE_DRAG)) {
+      const kind = id.slice(FIGURE_DRAG.length);
+      if (Object.hasOwn(FIGURES, kind)) this.addFigure(kind as FigureKind, where);
       return;
     }
     const asset = this.state.assets.get(id);
@@ -1250,7 +1371,7 @@ export class Session {
 
   /** How much of a clip's file there is, in ticks. */
   fileLength(clip: Clip): number {
-    if (clip.line === 'effect') return MAX_TICKS;
+    if (!clip.asset) return MAX_TICKS;
     const asset = this.state.assets.get(clip.asset);
     return asset ? Math.min(MAX_TICKS, lengthOf(asset)) : clip.in + clip.len;
   }
@@ -1450,7 +1571,8 @@ export class Session {
       pieces,
       back,
     );
-    this.apply(back ? this.without(doc, back, pieces) : doc);
+    if (back) this.behind(doc, back, pieces);
+    else this.apply(doc);
   }
   /** The project with this layout; what is behind the parts stays as it was unless that is told. */
   private laid(
@@ -1469,9 +1591,26 @@ export class Session {
   }
   /** What is behind the parts: in all videos, or only in these pieces. */
   useBack(back: Back, pieces: readonly string[] | null): void {
-    const doc = setBack(this.doc, pieces, back, this.cutsFor(null));
-    this.apply(this.without(doc, back, pieces));
+    this.behind(setBack(this.doc, pieces, back, this.cutsFor(null)), back, pieces);
   }
+  /** Paused, and with a loading circle when something has to be taken out of a recording for it. */
+  private behind(to: Doc, back: Back, pieces: readonly string[] | null): void {
+    const doc = this.without(to, back, pieces);
+    if (back === 'clear' || doc !== to) this.pause();
+    this.apply(doc);
+    if (back === 'clear' || doc !== to) void this.work('Removing the background…');
+  }
+  /** Shows a loading circle until the preview shows what was just changed. */
+  private async work(words: string): Promise<void> {
+    const { player } = this;
+    if (!player) return;
+    const mine = (this.worked += 1);
+    this.set({ working: words });
+    const least = new Promise((resolve) => setTimeout(resolve, SEEN));
+    await Promise.all([player.settled(), least]);
+    if (this.worked === mine) this.set({ working: null });
+  }
+  private worked = 0;
   /** While a colour for it is being picked: one step to undo until that is settled. */
   tintBack(colour: Hex, pieces: readonly string[] | null): void {
     this.apply(setBack(this.doc, pieces, colour, this.cutsFor(null)), 'tint');
@@ -1492,12 +1631,47 @@ export class Session {
   }
   /** Takes the background of a recording away, whatever it looks like, or puts it back. */
   takeAway(asset: string, on: boolean): void {
+    if (on) this.pause();
     const edge = on ? this.player?.edge() : null;
     const colour = edge?.asset === asset ? edge.colour : '#000000';
     this.apply(setKey(this.doc, asset, on ? { colour, by: usualBy(colour) } : null));
+    if (on) void this.work('Removing the background…');
+  }
+  /** The same for a sticker or alert: of a picture what is around it goes, of a video one colour. */
+  async cutOut({ id: clip, asset, start, len }: Clip, on: boolean): Promise<void> {
+    if (!on) {
+      this.apply(setKey(this.doc, asset, null));
+      return;
+    }
+    this.pause();
+    const { id } = this.state;
+    if (this.player) this.set({ working: 'Removing the background…' });
+    // It has to be seen: for what colour is around it, and for what becomes of it.
+    if (!seenAt(this.doc, this.at).some((each) => each.id === clip)) {
+      this.seek(start + Math.min(TICKS / 2, len >> 1));
+    }
+    await this.player?.settled();
+    const file = this.state.assets.get(asset);
+    const edge = this.player?.edgeOf(asset);
+    if (!file || this.state.id !== id || !edge || edge.bare) {
+      this.set({ working: null });
+      if (edge?.bare)
+        this.say('There is nothing around it to remove: that is see-through already.');
+      else if (file && this.state.id === id) this.say('It couldn’t be read. Try that again.', true);
+      return;
+    }
+    const { colour } = edge;
+    const key: Key =
+      file.kind === 'image'
+        ? { colour, by: EDGES_BY, edges: true }
+        : { colour, by: usualBy(colour) };
+    this.apply(setKey(this.doc, asset, key));
+    await this.work('Removing the background…');
   }
   changeKey(asset: string, patch: Partial<Key>): void {
     const key = this.doc.keys?.[asset];
+    // What is being set has to be looked at closely.
+    if (key) this.pause();
     if (key) this.apply(setKey(this.doc, asset, { ...key, ...patch }), `key:${asset}`);
   }
   /** Points out where a part is in the recording. The same `key` is one step to undo. */

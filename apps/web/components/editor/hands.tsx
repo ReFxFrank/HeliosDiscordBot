@@ -9,16 +9,30 @@ import {
   type PointerEvent as PointerDown,
   type ReactNode,
 } from 'react';
-import { RotateCw } from 'lucide-react';
-import { canPlace, isOn, placeOf, seenAt, spotOf, type Spot } from '../../lib/editor/draw';
+import { LockKeyhole, RotateCw } from 'lucide-react';
+import { canPlace, isOn, placeOf, seenAt, sizeOf, spotOf, type Spot } from '../../lib/editor/draw';
 import { driftAt, drifted, undrifted } from '../../lib/editor/effects';
-import { docEnd, MIN_WIDTH, newId, SIZE, type Clip } from '../../lib/editor/model';
+import { figureOf } from '../../lib/editor/figures';
+import {
+  docEnd,
+  MAX_WIDTH as MOST,
+  MIN_WIDTH,
+  newId,
+  SIZE,
+  type Clip,
+} from '../../lib/editor/model';
 import { setPlace } from '../../lib/editor/ops';
+import { linesOf, moved, resized, type Grip, type Near } from '../../lib/editor/sizing';
 import { follow } from './drag';
+import { nameOf } from './effects';
+import { useClipMenu } from './menu';
 import { useEditor } from './use-editor';
 
-/** Within this many pixels of the screen it lines up with the middle. */
+/** Within this many pixels of the screen it lines up with an edge, a middle, or something else. */
 const PULL = 8;
+/** Something thin can be picked up this many pixels beside it too. */
+const THIN = 14;
+const NOWHERE: Near = { x: null, y: null };
 /** Within this many degrees it lines up with an eighth of a turn. */
 const PULL_TURN = 3;
 
@@ -28,6 +42,13 @@ const CORNERS = [
   [1, 1],
   [-1, 1],
 ] as const;
+/** Only a shape has these: the rest keeps its proportions. */
+const SIDES = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+] as const;
 const CURSORS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'] as const;
 
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
@@ -35,11 +56,19 @@ const within = (n: number, min: number, max: number) => Math.min(max, Math.max(m
 
 /**
  * Over the preview: stickers and alerts can be picked up and moved, and the
- * selected one has corners to resize it and a round handle to turn it. The
+ * selected one has corners to resize it and a round handle to turn it, unless
+ * it is locked. A right-click has everything else that can be done. The
  * picture itself is drawn by drawFrame; this only shows what can be grabbed.
  * `children` lie under them: the boxes of the layout.
  */
-export function Hands({ children }: { children?: ReactNode }) {
+export function Hands({
+  children,
+  onElement,
+}: {
+  children?: ReactNode;
+  /** Shows the settings of what is selected. */
+  onElement: () => void;
+}) {
   const { session, state } = useEditor();
   const doc = state.history.now;
   const box = SIZE[doc.shape];
@@ -47,7 +76,8 @@ export function Hands({ children }: { children?: ReactNode }) {
   const grip = useRef<HTMLDivElement>(null);
   /** Which of them show at the playhead, and how far they have moved. Text, so it only redraws when that changes. */
   const [shown, setShown] = useState('');
-  const [guides, setGuides] = useState({ x: false, y: false });
+  const [guides, setGuides] = useState<Near>(NOWHERE);
+  const { open: openMenu, menu } = useClipMenu(onElement);
   /** Which side the turning handle is on. It stays there during a drag. */
   const [side, setSide] = useState<number | null>(null);
 
@@ -55,7 +85,7 @@ export function Hands({ children }: { children?: ReactNode }) {
   const drawn = (tick: number) => Math.min(tick, Math.max(0, docEnd(session.doc) - 1));
   const seen = (tick: number): Clip[] =>
     seenAt(session.doc, drawn(tick)).filter(
-      (clip) => canPlace(clip) && (state.assets.get(clip.asset)?.meta.width ?? 0) > 0,
+      (clip) => canPlace(clip) && sizeOf(clip, state.assets.get(clip.asset)?.meta) !== null,
     );
   /** How far its effects have taken it by now. Not a shake: nobody could grab that. */
   const drift = (clip: Clip) => driftAt(clip, drawn(session.tick), session.doc.shape);
@@ -77,9 +107,30 @@ export function Hands({ children }: { children?: ReactNode }) {
   );
 
   const spot = (clip: Clip): Spot =>
-    drifted(spotOf(clip, state.assets.get(clip.asset)!.meta, session.doc.shape), drift(clip));
+    drifted(
+      spotOf(clip, sizeOf(clip, state.assets.get(clip.asset)?.meta)!, session.doc.shape),
+      drift(clip),
+    );
   /** How a spot is written down: where it would be without its effects. */
-  const placed = (clip: Clip, to: Spot) => placeOf(undrifted(to, drift(clip)), session.doc.shape);
+  const placed = (clip: Clip, to: Spot) =>
+    placeOf(undrifted(to, drift(clip)), session.doc.shape, Boolean(clip.figure));
+  /** What is under the mouse, the front one first. */
+  const under = (at: { x: number; y: number; each: number }): Clip[] =>
+    seen(session.tick)
+      .reverse()
+      .filter((clip) => {
+        const to = spot(clip);
+        const least = THIN * at.each;
+        return isOn({ ...to, w: Math.max(to.w, least), h: Math.max(to.h, least) }, at.x, at.y);
+      });
+  /** What else there is to line up with. */
+  const linesFor = (clip: Clip) =>
+    linesOf(
+      box,
+      seen(session.tick)
+        .filter((each) => each.id !== clip.id)
+        .map(spot),
+    );
   /** Where on the picture the mouse is, in the sizes of SIZE. */
   const point = (event: { clientX: number; clientY: number }) => {
     const at = layer.current!.getBoundingClientRect();
@@ -98,6 +149,7 @@ export function Hands({ children }: { children?: ReactNode }) {
     event: PointerDown,
   ) => {
     session.pause();
+    if (clip.locked) return;
     const base = session.doc;
     const key = `place:${newId()}`;
     const from = { x: event.clientX, y: event.clientY };
@@ -116,7 +168,7 @@ export function Hands({ children }: { children?: ReactNode }) {
         if (cancelled && moving) session.apply(base, key);
         session.settle();
         session.letGo();
-        setGuides({ x: false, y: false });
+        setGuides(NOWHERE);
         setSide(null);
       },
     );
@@ -128,32 +180,22 @@ export function Hands({ children }: { children?: ReactNode }) {
   const pickUp = (event: PointerDown) => {
     if (event.button !== 0) return;
     const start = point(event);
-    const there = seen(session.tick)
-      .reverse()
-      .filter((clip) => isOn(spot(clip), start.x, start.y));
+    const there = under(start);
     // The selected one can be moved from under another.
-    const clip = there.find((each) => each.id === state.selected) ?? there[0];
+    const clip = there.find((each) => each.id === state.selected && !each.locked) ?? there[0];
     session.select(clip?.id ?? null);
     if (!clip) return;
     event.preventDefault();
     setTimeout(() => grip.current?.focus({ preventScroll: true }));
     const was = spot(clip);
+    const lines = linesFor(clip);
     drag(
       clip,
       (at) => {
-        let x = was.x + at.x - start.x;
-        let y = was.y + at.y - start.y;
-        const near = { x: false, y: false };
-        if (Math.abs(x - box.w / 2) < PULL * at.each) {
-          x = box.w / 2;
-          near.x = true;
-        }
-        if (Math.abs(y - box.h / 2) < PULL * at.each) {
-          y = box.h / 2;
-          near.y = true;
-        }
+        const to = { ...was, x: was.x + at.x - start.x, y: was.y + at.y - start.y };
+        const { spot: next, near } = moved(to, lines, PULL * at.each);
         setGuides(near);
-        return { ...was, x, y };
+        return next;
       },
       event,
     );
@@ -163,21 +205,36 @@ export function Hands({ children }: { children?: ReactNode }) {
     (clip) =>
       clip.id === state.selected && shown.split(',').some((each) => each.startsWith(`${clip.id} `)),
   );
-  const now = selected && state.assets.has(selected.asset) ? spot(selected) : null;
+  const now =
+    selected && sizeOf(selected, state.assets.get(selected.asset)?.meta) ? spot(selected) : null;
+  const locked = Boolean(selected?.locked);
+  const long = Boolean(selected?.figure && figureOf(selected.figure.kind).long);
 
-  /** Never too small to grab again, unless the picture itself is that small. */
-  const sized = (w: number) => Math.max(w, Math.min(MIN_WIDTH, now?.w ?? MIN_WIDTH));
-  const resize = (event: PointerDown) => {
+  /** It grows from the corner or side that is held; the one across stays where it is. */
+  const resize = (grip: Grip) => (event: PointerDown) => {
     if (event.button !== 0 || !selected || !now) return;
     event.stopPropagation();
     event.preventDefault();
     const start = point(event);
-    const far = Math.max(start.each * 6, Math.hypot(start.x - now.x, start.y - now.y));
+    const lines = linesFor(selected);
     drag(
       selected,
-      (at) => ({ ...now, w: sized((now.w * Math.hypot(at.x - now.x, at.y - now.y)) / far) }),
+      (at) => {
+        const by = { x: at.x - start.x, y: at.y - start.y };
+        const to = resized(now, grip, by, box, MIN_WIDTH, lines, PULL * at.each);
+        setGuides(to.near);
+        return to.spot;
+      },
       event,
     );
+  };
+  /** The same with the keyboard: right and down make it bigger. */
+  const grown = (grip: Grip, step: { x: number; y: number }, big: boolean): Spot => {
+    const by = (step.x + (grip[0] && grip[1] ? -step.y : step.y)) * (big ? 0.1 : 0.02);
+    const a = rad(now!.turn);
+    const [w, h] = [grip[0] * now!.w * by, grip[1] * now!.h * by];
+    const to = { x: w * Math.cos(a) - h * Math.sin(a), y: w * Math.sin(a) + h * Math.cos(a) };
+    return resized(now!, grip, to, box, MIN_WIDTH).spot;
   };
   const turn = (event: PointerDown) => {
     if (event.button !== 0 || !selected || !now) return;
@@ -227,11 +284,15 @@ export function Hands({ children }: { children?: ReactNode }) {
       top: `clamp(0px, calc(${(y / box.h) * 100}% + ${Math.cos(a) * Math.sign(dy)} * ${more}), 100%)`,
     };
   };
-  const name = selected ? (state.assets.get(selected.asset)?.name ?? '') : '';
+  const name = (selected && nameOf(selected, state.assets)) ?? '';
   const size = now ? Math.round((now.w / box.w) * 100) : 0;
   const knob = now ? (side ?? sideOf(now)) : 1;
+  const cursorOf = ([x, y]: Grip) =>
+    CURSORS[
+      Math.round(((Math.atan2(y * now!.h, x * now!.w) * 180) / Math.PI + now!.turn + 360) / 45) % 4
+    ];
 
-  return (
+  const layers = (
     <div
       ref={layer}
       className="ed-hands"
@@ -240,30 +301,43 @@ export function Hands({ children }: { children?: ReactNode }) {
         // A sticker lies over the boxes of the layout, but not over their handles.
         if (!(event.target as Element).closest('.ed-box-in')) return;
         const at = point(event);
-        if (!seen(session.tick).some((clip) => isOn(spot(clip), at.x, at.y))) return;
+        if (!under(at).length) return;
         event.stopPropagation();
         pickUp(event);
       }}
       onPointerDown={pickUp}
+      onContextMenu={(event) => {
+        const grabbed = (event.target as Element).closest('.ed-corner, .ed-knob, .ed-grip');
+        // From the keyboard it is for what has the focus.
+        const clip = grabbed && selected ? selected : under(point(event))[0];
+        if (!clip) return;
+        session.pause();
+        openMenu(event, clip, 'picture');
+      }}
       onPointerMove={(event) => {
         if (event.buttons || !layer.current) return;
         const at = point(event);
-        const over = shown && seen(session.tick).some((clip) => isOn(spot(clip), at.x, at.y));
-        layer.current.style.cursor = over ? 'move' : '';
+        const [over] = shown ? under(at) : [];
+        layer.current.style.cursor = !over ? '' : over.locked ? 'default' : 'move';
       }}
     >
       {children}
-      {guides.x && <i className="ed-guide" data-way="down" />}
-      {guides.y && <i className="ed-guide" data-way="across" />}
+      {guides.x !== null && (
+        <i className="ed-guide" data-way="down" style={{ left: `${(guides.x / box.w) * 100}%` }} />
+      )}
+      {guides.y !== null && (
+        <i className="ed-guide" data-way="across" style={{ top: `${(guides.y / box.h) * 100}%` }} />
+      )}
       {selected && now && (
         <>
           <div className="ed-grip-in">
             <div
               ref={grip}
               className="ed-grip"
+              data-locked={locked ? '' : undefined}
               tabIndex={0}
               role="group"
-              aria-label={`${name} on the picture. Move it with the arrow keys.`}
+              aria-label={`${name} on the picture. ${locked ? 'It is locked.' : 'Move it with the arrow keys.'}`}
               style={{
                 left: `${(now.x / box.w) * 100}%`,
                 top: `${(now.y / box.h) * 100}%`,
@@ -279,7 +353,20 @@ export function Hands({ children }: { children?: ReactNode }) {
               onBlur={letGo}
             />
           </div>
-          {CORNERS.map(([x, y], i) => (
+          {locked && (
+            <button
+              type="button"
+              className="ed-knob ed-locked"
+              aria-label={`Unlock ${name}`}
+              title="It can’t be moved. Click to unlock it."
+              style={handle(0, (knob * now.h) / 2, '26px')}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => session.lock([selected.id], false)}
+            >
+              <LockKeyhole aria-hidden className="i" size={13} />
+            </button>
+          )}
+          {(locked || long ? [] : CORNERS).map(([x, y], i) => (
             <button
               key={i}
               type="button"
@@ -296,44 +383,72 @@ export function Hands({ children }: { children?: ReactNode }) {
               title="Drag to resize"
               style={{
                 ...handle((x * now.w) / 2, (y * now.h) / 2, '0px'),
-                cursor:
-                  CURSORS[
-                    Math.round(
-                      ((Math.atan2(y * now.h, x * now.w) * 180) / Math.PI + now.turn + 360) / 45,
-                    ) % 4
-                  ],
+                cursor: cursorOf([x, y]),
               }}
-              onPointerDown={resize}
-              onKeyDown={keys((step, big) => ({
-                w: sized(now.w * (1 + (step.x - step.y) * (big ? 0.1 : 0.02))),
-              }))}
+              onPointerDown={resize([x, y])}
+              onKeyDown={keys((step, big) => grown([x, y], step, big))}
               onKeyUp={letGo}
               onBlur={letGo}
             />
           ))}
-          <button
-            type="button"
-            className="ed-knob"
-            role="slider"
-            aria-label={`Turn ${name}`}
-            aria-valuemin={-180}
-            aria-valuemax={180}
-            aria-valuenow={Math.round(now.turn)}
-            aria-valuetext={`${Math.round(now.turn)} degrees`}
-            title="Drag to turn"
-            style={handle(0, (knob * now.h) / 2, '26px')}
-            onPointerDown={turn}
-            onKeyDown={keys((step, big) => ({
-              turn: now.turn + (step.x - step.y) * (big ? 15 : 1),
-            }))}
-            onKeyUp={letGo}
-            onBlur={letGo}
-          >
-            <RotateCw aria-hidden className="i" size={13} />
-          </button>
+          {(locked || !selected.figure ? [] : SIDES)
+            .filter(([, y]) => !long || y === 0)
+            .map(([x, y]) => (
+              <button
+                key={`${x} ${y}`}
+                type="button"
+                className="ed-corner ed-side"
+                role="slider"
+                // One for each way is enough for the keyboard.
+                tabIndex={x + y > 0 ? 0 : -1}
+                aria-hidden={x + y > 0 ? undefined : true}
+                aria-label={x ? `Width of ${name}` : `Height of ${name}`}
+                aria-valuemin={1}
+                aria-valuemax={MOST}
+                aria-valuenow={Math.round(x ? now.w : now.h)}
+                title={x ? 'Drag to make it wider or narrower' : 'Drag to make it higher or lower'}
+                style={{
+                  ...handle((x * now.w) / 2, (y * now.h) / 2, '0px'),
+                  cursor: cursorOf([x, y]),
+                }}
+                onPointerDown={resize([x, y])}
+                onKeyDown={keys((step, big) => grown([x, y], step, big))}
+                onKeyUp={letGo}
+                onBlur={letGo}
+              />
+            ))}
+          {!locked && (
+            <button
+              type="button"
+              className="ed-knob"
+              role="slider"
+              aria-label={`Turn ${name}`}
+              aria-valuemin={-180}
+              aria-valuemax={180}
+              aria-valuenow={Math.round(now.turn)}
+              aria-valuetext={`${Math.round(now.turn)} degrees`}
+              title="Drag to turn"
+              style={handle(0, (knob * now.h) / 2, '26px')}
+              onPointerDown={turn}
+              onKeyDown={keys((step, big) => ({
+                turn: now.turn + (step.x - step.y) * (big ? 15 : 1),
+              }))}
+              onKeyUp={letGo}
+              onBlur={letGo}
+            >
+              <RotateCw aria-hidden className="i" size={13} />
+            </button>
+          )}
         </>
       )}
     </div>
+  );
+  // Beside it, not in it: a click in the menu isn't one on the picture.
+  return (
+    <>
+      {layers}
+      {menu}
+    </>
   );
 }
 

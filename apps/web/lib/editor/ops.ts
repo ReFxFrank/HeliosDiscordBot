@@ -1,3 +1,4 @@
+import { canPlace, stacked } from './draw';
 import { spanOf } from './effects';
 import {
   endOf,
@@ -12,6 +13,7 @@ import {
   type Clip,
   type Doc,
   type Effect,
+  type FigureLook,
   type Fx,
   type Heard,
   type Level,
@@ -56,20 +58,111 @@ export function patchClip(
 const round = (n: number, by: number) => Math.round(n * by) / by;
 const within = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
-/** Puts a sticker somewhere on the picture. Its middle stays on it, so it can't get lost. */
+/** Puts a sticker somewhere on the picture, unless it is locked. Its middle stays on it, so it can't get lost. */
 export function setPlace(doc: Doc, id: string, to: Place): Doc {
   const clip = byId(doc, id);
-  if (!clip || !Object.values(to).every(Number.isFinite)) return doc;
+  if (!clip || clip.locked || !Object.values(to).every(Number.isFinite)) return doc;
   const turn = ((((to.turn + 180) % 360) + 360) % 360) - 180;
   const place: Place = {
     x: round(within(to.x, 0, 1), 10_000),
     y: round(within(to.y, 0, 1), 10_000),
     w: round(within(to.w, 1, MAX_WIDTH), 10),
+    ...(clip.figure && to.h !== undefined && { h: round(within(to.h, 1, MAX_WIDTH), 10) }),
     turn: round(turn, 10),
   };
   const was = clip.place;
-  if (was && (['x', 'y', 'w', 'turn'] as const).every((key) => was[key] === place[key])) return doc;
+  if (was && (['x', 'y', 'w', 'h', 'turn'] as const).every((key) => was[key] === place[key]))
+    return doc;
   return { ...doc, clips: doc.clips.map((each) => (each === clip ? { ...clip, place } : each)) };
+}
+
+/** Changes how shapes look; `undefined` takes something away. */
+export function setFigure(
+  doc: Doc,
+  ids: readonly string[],
+  patch: Partial<FigureLook> | ((look: FigureLook) => Partial<FigureLook>),
+): Doc {
+  const clips = doc.clips.map((clip) => {
+    if (!clip.figure || !ids.includes(clip.id)) return clip;
+    const left = Object.entries({
+      ...clip.figure,
+      ...(typeof patch === 'function' ? patch(clip.figure) : patch),
+    }).filter(([, v]) => v !== undefined);
+    const figure = Object.fromEntries(left) as FigureLook;
+    return sameDoc(figure, clip.figure) ? clip : { ...clip, figure };
+  });
+  return clips.some((clip, i) => clip !== doc.clips[i]) ? { ...doc, clips } : doc;
+}
+
+/** Locked, they stay where they are on the picture until they are unlocked. */
+export function setLocked(doc: Doc, ids: readonly string[], on: boolean): Doc {
+  const clips = doc.clips.map((clip) => {
+    if (!ids.includes(clip.id) || !canPlace(clip) || Boolean(clip.locked) === on) return clip;
+    const { locked: _, ...rest } = clip;
+    return on ? { ...rest, locked: true } : rest;
+  });
+  return clips.some((clip, i) => clip !== doc.clips[i]) ? { ...doc, clips } : doc;
+}
+
+/** One step, or all the way. */
+export const WAYS = ['front', 'forward', 'back', 'behind'] as const;
+export type Way = (typeof WAYS)[number];
+const meets = (a: Clip, b: Clip) => a.start < endOf(b) && endOf(a) > b.start;
+
+/**
+ * Brings stickers and alerts to the front or puts them at the back, which is
+ * behind the videos too. One step is past the next thing that is there at the
+ * same time: past something else nothing would be seen to change. `shows`:
+ * whether there is anything to see of it, for an alert can be only a sound.
+ */
+export function arrange(
+  doc: Doc,
+  ids: readonly string[],
+  way: Way,
+  shows: (clip: Clip) => boolean = () => true,
+): Doc {
+  const was = stacked(doc.clips.filter((clip) => canPlace(clip) && shows(clip)));
+  const moves = (clip: Clip) => ids.includes(clip.id);
+  if (!was.some(moves)) return doc;
+  const videos = lineClips(doc, 'video');
+  // The videos are one thing in between, for they all have the same place.
+  const VIDEOS = 'videos';
+  type One = Clip | typeof VIDEOS;
+  const behind = was.filter((clip) => (clip.z ?? 1) < 0);
+  const list: One[] = [...behind, VIDEOS, ...was.slice(behind.length)];
+  const before = list.slice();
+  const isOne = (one: One): one is Clip => one !== VIDEOS;
+  const going = list.filter(isOne).filter(moves);
+  if (way === 'front' || way === 'behind') {
+    const rest = list.filter((one) => !isOne(one) || !moves(one));
+    list.splice(0, list.length, ...(way === 'front' ? [...rest, ...going] : [...going, ...rest]));
+  } else {
+    const step = way === 'forward' ? 1 : -1;
+    // The one that goes first is first, so they don't trip over each other.
+    for (const clip of way === 'forward' ? going.reverse() : going) {
+      const from = list.indexOf(clip);
+      let to = from + step;
+      for (; to >= 0 && to < list.length; to += step) {
+        const one = list[to]!;
+        if (isOne(one) ? meets(one, clip) : videos.some((video) => meets(video, clip))) break;
+      }
+      const next = list[to];
+      // Selected things that are beside each other stay in their order.
+      if (next === undefined || (isOne(next) && moves(next))) continue;
+      list.splice(from, 1);
+      list.splice(to, 0, clip);
+    }
+  }
+  if (list.every((one, i) => one === before[i])) return doc;
+  const middle = list.indexOf(VIDEOS);
+  const turns = new Map(list.map((one, i) => [isOne(one) ? one.id : '', i - middle]));
+  return {
+    ...doc,
+    clips: doc.clips.map((clip) => {
+      const z = turns.get(clip.id);
+      return z === undefined ? clip : { ...clip, z };
+    }),
+  };
 }
 
 export function patchLevel(doc: Doc, line: Heard, patch: Partial<Level>): Doc {
@@ -351,8 +444,8 @@ export function rowsOf(doc: Doc, line: Line): { rows: Map<string, number>; count
   const rows = new Map<string, number>();
   const placed: Clip[] = [];
   let count = 1;
-  for (const clip of doc.clips) {
-    if (clip.line !== line) continue;
+  const clips = doc.clips.filter((clip) => clip.line === line);
+  for (const clip of line === 'element' || line === 'alert' ? stacked(clips) : clips) {
     let row = 0;
     for (const each of placed) {
       if (each.start < endOf(clip) && endOf(each) > clip.start) {
@@ -401,12 +494,40 @@ export function insertAll(
     }
   }
   const begin = first?.start ?? Math.min(...clips.map((clip) => clip.start));
-  const added = clips.map((clip) => {
+  // From the back to the front, for the last one added is in front.
+  const seen = stacked(clips);
+  const order = [...seen, ...clips.filter((clip) => !seen.includes(clip))];
+  // Once somebody changed the order the copies need their turns too, or an
+  // alert among them would be in front again.
+  const turns = new Map<string, number>();
+  if (seen.some(({ z }) => z !== undefined && z > 0)) {
+    const front = stacked(next.clips.filter((clip) => canPlace(clip) && (clip.z ?? 1) > 0));
+    front.forEach((clip, i) => turns.set(clip.id, i + 1));
+    next = {
+      ...next,
+      clips: next.clips.map((clip) => {
+        const z = turns.get(clip.id);
+        return z === undefined ? clip : { ...clip, z };
+      }),
+    };
+    turns.clear();
+    seen
+      .filter((clip) => canPlace(clip) && (clip.z ?? 1) > 0)
+      .forEach((clip, i) => turns.set(clip.id, front.length + i + 1));
+  }
+  const added = order.map(({ z: was, ...clip }) => {
+    // What was behind the videos stays there; the rest comes to the front.
+    const z = was !== undefined && was < 0 ? was : turns.get(clip.id);
     const video = under(videos, clip);
     const start = video
       ? starts.get(video.id)! + clip.start - video.start
       : from + clip.start - begin;
-    return { ...clip, id: ids.get(clip.id)!, start: Math.max(0, start) };
+    return {
+      ...clip,
+      ...(z !== undefined && { z }),
+      id: ids.get(clip.id)!,
+      start: Math.max(0, start),
+    };
   });
   return { doc: { ...next, clips: [...next.clips, ...added] }, ids: [...ids.values()] };
 }

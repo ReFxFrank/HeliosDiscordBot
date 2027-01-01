@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FIGURE_KINDS } from './figures';
 
 /**
  * What a video project is. All times are whole numbers of ticks, 60 to a
@@ -53,6 +54,8 @@ const placeSchema = z
     x: z.number().min(0).max(1),
     y: z.number().min(0).max(1),
     w: z.number().min(1).max(MAX_WIDTH),
+    /** Only for a shape: everything else keeps its proportions. */
+    h: z.number().min(1).max(MAX_WIDTH).optional(),
     turn: z.number().min(-180).max(180),
   })
   .strict();
@@ -99,8 +102,33 @@ const layoutsSchema = z
   .strict();
 
 /** A colour to take out of a recording, and how much around it. See key.ts. */
-const keySchema = z.object({ colour, by: z.number().min(0).max(1) }).strict();
+const keySchema = z
+  .object({
+    colour,
+    by: z.number().min(0).max(1),
+    /** Only of a picture: what runs on from its edges, instead of one colour everywhere. See cutout.ts. */
+    edges: z.boolean().optional(),
+  })
+  .strict();
 export type Key = z.infer<typeof keySchema>;
+
+/** The thickest outline a shape can have, in the sizes of SIZE. */
+export const MAX_OUTLINE = 120;
+/** One of the ready-made shapes, and how it looks. See figures.ts. */
+const figureSchema = z
+  .object({
+    kind: z.enum(FIGURE_KINDS),
+    /** Left out: only its outline shows. */
+    fill: colour.optional(),
+    line: z
+      .object({ colour, w: z.number().min(1).max(MAX_OUTLINE) })
+      .strict()
+      .optional(),
+    /** How solid it is, when it isn't quite. */
+    see: z.number().min(0.05).max(1).optional(),
+  })
+  .strict();
+export type FigureLook = z.infer<typeof figureSchema>;
 
 /** What an effect on the videos can do. See effects.ts. */
 export const EFFECTS = ['in', 'out', 'to', 'shake'] as const;
@@ -157,7 +185,7 @@ const clipSchema = z
   .object({
     id: idSchema,
     line: z.enum(LINES),
-    /** Empty for an effect: that has no file. */
+    /** Empty for an effect or a ready-made shape: those have no file. */
     asset: idSchema.or(z.literal('')),
     /** Where it starts on the timeline. */
     start: ticks,
@@ -168,6 +196,15 @@ const clipSchema = z
     muted: z.boolean(),
     /** Left out until it is moved: then it is in the middle. Only for what sits on the videos. */
     place: placeSchema.optional(),
+    /** For a ready-made shape. */
+    figure: figureSchema.optional(),
+    /**
+     * Its turn from the back to the front, below 0 behind the videos. Left out
+     * until somebody changes the order: then it is in front, the newest first.
+     */
+    z: z.number().int().min(-MAX_CLIPS).max(MAX_CLIPS).optional(),
+    /** It can't be moved, resized or turned on the picture. */
+    locked: z.boolean().optional(),
     /** For a piece of video that has a layout of its own. */
     layouts: layoutsSchema.optional(),
     /** For what is on the Effects line. */
@@ -178,9 +215,11 @@ const clipSchema = z
   })
   .strict()
   .refine(
-    ({ line, asset, effect }) =>
-      (line === 'effect') === (asset === '') && (line === 'effect') === (effect !== undefined),
-    { message: 'Only an effect has no file.' },
+    ({ line, asset, effect, figure }) =>
+      (line === 'effect') === (effect !== undefined) &&
+      (figure === undefined || line === 'element') &&
+      (asset === '') === (effect !== undefined || figure !== undefined),
+    { message: 'Only an effect or a shape has no file.' },
   );
 
 /** The short side of the finished video, and its frames per second. */
@@ -203,7 +242,7 @@ export const docSchema = z
     quality: qualitySchema.optional(),
     /** Where the videos show. Left out until one is chosen: the whole picture. */
     layouts: layoutsSchema.optional(),
-    /** For recordings whose own background is taken away, by asset: every piece of one has the same. */
+    /** For files whose own background is taken away, by asset: every piece of one has the same. */
     keys: z
       .record(idSchema, keySchema)
       .refine((keys) => Object.keys(keys).length <= MAX_CLIPS)
@@ -452,6 +491,8 @@ export function markOf(name: string, doc: Doc): string {
       ...(c.place ? [c.place.x, c.place.y, c.place.w, c.place.turn] : []),
       ...(c.layouts ? [layouts(c.layouts)] : []),
       ...(c.effect || c.fx ? [plain([c.effect, c.fx, c.span])] : []),
+      ...(c.figure ? [plain([c.figure, c.place?.h])] : []),
+      ...(c.z !== undefined || c.locked ? [plain([c.z, c.locked])] : []),
     ]),
     ...(doc.keys ? [plain(doc.keys)] : []),
   ]);

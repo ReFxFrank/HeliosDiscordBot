@@ -170,7 +170,7 @@ export function takeFrom(data: Uint8ClampedArray, measure: Measure): void {
     data[i] = solid ? (r / solid) * 255 : 0;
     data[i + 1] = solid ? (g / solid) * 255 : 0;
     data[i + 2] = solid ? (b / solid) * 255 : 0;
-    data[i + 3] = solid * 255;
+    data[i + 3] = solid * data[i + 3]!;
   }
 }
 

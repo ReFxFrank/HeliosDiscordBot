@@ -1,8 +1,20 @@
 import type { VideoSample } from 'mediabunny';
 import { drifted, motionAt, viewAt } from './effects';
+import { figureOf, outlined } from './figures';
 import { keyed } from './key';
 import { covers, isClear, layoutOf } from './layouts';
-import { endOf, SIZE, TICKS, type Area, type Clip, type Doc, type Place, type Rect } from './model';
+import {
+  endOf,
+  SIZE,
+  TICKS,
+  type Area,
+  type Clip,
+  type Doc,
+  type FigureLook,
+  type Key,
+  type Place,
+  type Rect,
+} from './model';
 import type { Still } from './still';
 
 /**
@@ -15,6 +27,8 @@ import type { Still } from './still';
 export interface Picture {
   width: number;
   height: number;
+  /** Its own background was taken away already. */
+  cut?: boolean;
   /** `part`: only this much of it, in its own pixels. */
   draw(ctx: Ctx, x: number, y: number, w: number, h: number, part?: Rect): void;
 }
@@ -34,21 +48,89 @@ export const asPicture = (sample: VideoSample): Picture => ({
       ? sample.draw(ctx, part.x, part.y, part.w, part.h, x, y, w, h)
       : sample.draw(ctx, x, y, w, h),
 });
-/** A sticker as it is at a file time, in seconds. */
-export const asStill = (still: Still, time: number): Picture => ({
+/** A sticker as it is at a file time, in seconds; with a `key` without its background. */
+export const asStill = (still: Still, time: number, key?: Key): Picture => ({
   width: still.width,
   height: still.height,
-  draw: (ctx, x, y, w, h) => ctx.drawImage(still.at(time), x, y, w, h),
+  cut: true,
+  draw: (ctx, x, y, w, h) => ctx.drawImage(still.at(time, key), x, y, w, h),
 });
 
-const ORDER = ['video', 'element', 'alert'] as const;
+let layer: OffscreenCanvasRenderingContext2D | null = null;
+/** A ready-made shape. */
+export const asFigure = (look: FigureLook): Picture => {
+  const { w: width, h: height, path } = figureOf(look.kind);
+  const { fill, line, see = 1 } = look;
+  const paint = (ctx: Ctx, x: number, y: number, w: number, h: number) => {
+    const { inset, stroke } = line
+      ? outlined(w, h, line.w, fill !== undefined)
+      : { inset: 0, stroke: 0 };
+    const shape = new Path2D(path(w - 2 * inset, h - 2 * inset));
+    ctx.save();
+    try {
+      ctx.translate(x + inset, y + inset);
+      if (line) {
+        ctx.strokeStyle = line.colour;
+        ctx.lineWidth = stroke;
+        ctx.lineJoin = 'round';
+        ctx.stroke(shape);
+      }
+      if (fill !== undefined) {
+        ctx.fillStyle = fill;
+        ctx.fill(shape);
+      }
+    } finally {
+      ctx.restore();
+    }
+  };
+  return {
+    width,
+    height,
+    draw: (ctx, x, y, w, h) => {
+      const alpha = ctx.globalAlpha * see;
+      if (alpha >= 1 || !line || fill === undefined) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        try {
+          paint(ctx, x, y, w, h);
+        } finally {
+          ctx.restore();
+        }
+        return;
+      }
+      // First whole, then see-through as one: or its outline would show under its colour.
+      layer ??= new OffscreenCanvas(1, 1).getContext('2d')!;
+      const { canvas } = ctx;
+      layer.canvas.width = canvas.width;
+      layer.canvas.height = canvas.height;
+      layer.setTransform(ctx.getTransform());
+      paint(layer, x, y, w, h);
+      ctx.save();
+      try {
+        ctx.resetTransform();
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(layer.canvas, 0, 0);
+      } finally {
+        ctx.restore();
+      }
+    },
+  };
+};
+
+/** In front of everything whose order was never changed: alerts, and under them stickers. */
+const NEW = { element: 1e6, alert: 2e6 } as const;
+/** Its turn from the back to the front; the videos are 0. */
+const turnOf = (clip: Clip): number =>
+  clip.line === 'element' || clip.line === 'alert' ? (clip.z ?? NEW[clip.line]) : 0;
+/** What can be seen of these, from the back to the front. With the same turn, the newest is in front. */
+export const stacked = (clips: readonly Clip[]): Clip[] =>
+  clips
+    .filter((clip) => clip.line === 'video' || canPlace(clip))
+    .sort((a, b) => turnOf(a) - turnOf(b));
 
 /** What is seen at a tick, from the back to the front. Effects are only seen in what they do. */
-export function seenAt(doc: Doc, tick: number): Clip[] {
-  return ORDER.flatMap((line) =>
-    doc.clips.filter((clip) => clip.line === line && clip.start <= tick && endOf(clip) > tick),
-  );
-}
+export const seenAt = (doc: Doc, tick: number): Clip[] =>
+  stacked(doc.clips.filter((clip) => clip.start <= tick && endOf(clip) > tick));
 
 /** As big as fits in a box, whole and never stretched, in the middle. */
 export function fit(
@@ -76,6 +158,18 @@ export interface Spot {
 /** Whether it sits on the videos, so it can be moved, resized and turned. */
 export const canPlace = (clip: Clip): boolean => clip.line === 'element' || clip.line === 'alert';
 
+/** How big it is by itself; null for what can't be seen, such as an alert that is only a sound. */
+export function sizeOf(
+  clip: Pick<Clip, 'figure'>,
+  meta: Pick<Picture, 'width' | 'height'> | undefined,
+): Pick<Picture, 'width' | 'height'> | null {
+  if (clip.figure) {
+    const { w, h } = figureOf(clip.figure.kind);
+    return { width: w, height: h };
+  }
+  return meta && meta.width > 0 && meta.height > 0 ? meta : null;
+}
+
 /** Where a sticker or alert goes. Until it is moved: in the middle, at its own size or smaller. */
 export function spotOf(
   clip: Pick<Clip, 'line' | 'place'>,
@@ -85,17 +179,23 @@ export function spotOf(
   const box = SIZE[shape];
   const { place } = clip;
   if (place) {
-    const h = (place.w * picture.height) / picture.width;
+    const h = place.h ?? (place.w * picture.height) / picture.width;
     return { x: place.x * box.w, y: place.y * box.h, w: place.w, h, turn: place.turn };
   }
   const { w, h } = fit(picture, box, clip.line === 'alert' ? 0.7 : 0.45, false);
   return { x: box.w / 2, y: box.h / 2, w, h, turn: 0 };
 }
 
-/** The other way round: how a spot is written down. */
-export function placeOf(spot: Spot, shape: Doc['shape']): Place {
+/** The other way round: how a spot is written down. `free`: with a height of its own, for a shape. */
+export function placeOf(spot: Spot, shape: Doc['shape'], free = false): Place {
   const box = SIZE[shape];
-  return { x: spot.x / box.w, y: spot.y / box.h, w: spot.w, turn: spot.turn };
+  return {
+    x: spot.x / box.w,
+    y: spot.y / box.h,
+    w: spot.w,
+    ...(free && { h: spot.h }),
+    turn: spot.turn,
+  };
 }
 
 /** Whether a point of the picture is on it, turned as it is. */
@@ -235,19 +335,12 @@ function drawBlurred(ctx: Ctx, picture: Picture, shape: Doc['shape']): void {
   ctx.fillRect(0, 0, W, H);
 }
 
-/** A piece of video, where its layout puts it. `behind`: the colour that is there already, null for see-through. */
-function drawVideo(
-  ctx: Ctx,
-  doc: Doc,
-  clip: Clip,
-  recording: Picture,
-  behind: string | null,
-  zoomed: boolean,
-): void {
+/** What is behind a piece of video. `behind`: the colour that is there already, null for see-through. */
+function drawBack(ctx: Ctx, doc: Doc, clip: Clip, recording: Picture, behind: string | null): void {
   const box = SIZE[doc.shape];
   const key = doc.keys?.[clip.asset];
   const layout = layoutOf(doc, clip);
-  const { x, y, w, h } = fit(recording, box, 1, true);
+  const { w, h } = fit(recording, box, 1, true);
   const own = layout?.clear ? null : (layout?.colour ?? '#000');
   if (own !== null && own !== behind) {
     // Other pieces have another background.
@@ -260,6 +353,12 @@ function drawVideo(
       !key && (layout.areas.length ? covers(layout.areas) : box.w - w <= 1 && box.h - h <= 1);
     if (!full) drawBlurred(ctx, recording, doc.shape);
   }
+}
+
+/** A piece of video, where its layout puts it. */
+function drawVideo(ctx: Ctx, doc: Doc, clip: Clip, recording: Picture, zoomed: boolean): void {
+  const key = doc.keys?.[clip.asset];
+  const layout = layoutOf(doc, clip);
   const picture = key ? keyed(recording, key) : recording;
   if (layout?.areas.length) {
     for (const area of layout.areas) {
@@ -267,6 +366,7 @@ function drawVideo(
     }
     return;
   }
+  const { x, y, w, h } = fit(recording, SIZE[doc.shape], 1, true);
   picture.draw(ctx, x, y, w, h);
 }
 
@@ -290,29 +390,44 @@ export function drawFrame(
     ctx.fillRect(0, 0, box.w, box.h);
   }
   const view = plain ? null : viewAt(doc, tick);
+  /** As close as the effects on the videos are now. */
+  const zoomed = (draw: () => void) => {
+    if (!view) {
+      draw();
+      return;
+    }
+    ctx.save();
+    try {
+      ctx.translate(view.x, view.y);
+      ctx.scale(view.by, view.by);
+      draw();
+    } finally {
+      ctx.restore();
+    }
+  };
   let whole = true;
-  for (const clip of seenAt(doc, tick)) {
-    const picture = get(clip);
-    if (!picture) {
+  const seen = seenAt(doc, tick);
+  // Under everything: a sticker can be between the video and its background.
+  for (const clip of seen) {
+    const picture = clip.line === 'video' ? get(clip) : null;
+    if (picture?.width && picture.height) {
+      zoomed(() => drawBack(ctx, doc, clip, picture, behind));
+    }
+  }
+  for (const clip of seen) {
+    const found = clip.figure ? asFigure(clip.figure) : get(clip);
+    if (!found) {
       whole = false;
       continue;
     }
-    if (!picture.width || !picture.height) continue;
+    if (!found.width || !found.height) continue;
     if (!canPlace(clip)) {
-      if (!view) {
-        drawVideo(ctx, doc, clip, picture, behind, false);
-        continue;
-      }
-      ctx.save();
-      try {
-        ctx.translate(view.x, view.y);
-        ctx.scale(view.by, view.by);
-        drawVideo(ctx, doc, clip, picture, behind, true);
-      } finally {
-        ctx.restore();
-      }
+      zoomed(() => drawVideo(ctx, doc, clip, found, view !== null));
       continue;
     }
+    const key = doc.keys?.[clip.asset];
+    // An alert that is a video, in front of a green screen for example.
+    const picture = key && !found.cut ? keyed(found, key) : found;
     const motion = motionAt(clip, tick, doc.shape);
     const spot = spotOf(clip, picture, doc.shape);
     const { x, y, w, h } = motion ? drifted(spot, motion) : spot;

@@ -52,8 +52,8 @@ export class Sources {
 
   /** Whether the stretch a clip plays can be read right now. */
   has(clip: Clip): boolean {
-    // An effect needs none.
-    if (clip.line === 'effect') return true;
+    // An effect or a shape needs none.
+    if (!clip.asset) return true;
     const asset = this.assets.get(clip.asset);
     if (!asset) return false;
     if (this.files.has(asset.id)) return true;

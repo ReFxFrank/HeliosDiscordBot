@@ -15,7 +15,9 @@ import {
   Captions,
   Clapperboard,
   Drum,
+  LockKeyhole,
   Plus,
+  Shapes,
   Sparkles,
   Sticker,
   Volume2,
@@ -51,7 +53,8 @@ import {
 import type { Session } from '../../lib/editor/session';
 import { volumeOf } from './control-row';
 import { follow } from './drag';
-import { EFFECT_ICONS, effectName } from './effects';
+import { EFFECT_ICONS, effectName, nameOf } from './effects';
+import { useClipMenu } from './menu';
 import { Pop } from './parts';
 import { useEditor } from './use-editor';
 
@@ -107,8 +110,9 @@ const more = (session: Session, event: Held, id: string) =>
   event.shiftKey ? session.selectTo(id, ORDER) : session.selectMore(id);
 
 /** One line for each kind of thing, under a ruler. The lines with sound have a volume of their own. */
-export function Timeline({ onEffect }: { onEffect: () => void }) {
+export function Timeline({ onEffect, onElement }: { onEffect: () => void; onElement: () => void }) {
   const { session, state } = useEditor();
+  const { open: openMenu, menu } = useClipMenu(onElement);
   const doc = state.history.now;
   const box = useRef<HTMLElement>(null);
   const names = useRef<HTMLDivElement>(null);
@@ -295,7 +299,7 @@ export function Timeline({ onEffect }: { onEffect: () => void }) {
   });
   const allRows = lanes.reduce((sum, lane) => sum + lane.rows, 0);
 
-  return (
+  const lines = (
     <section
       className="ed-time"
       aria-label="Timeline"
@@ -436,12 +440,14 @@ export function Timeline({ onEffect }: { onEffect: () => void }) {
                 {lineClips(doc, line).map((clip) => {
                   const asset = state.assets.get(clip.asset);
                   if (lane.sound && asset && !asset.meta.sound) return null;
-                  const name = effectName(clip) || (asset?.name ?? 'Deleted file');
+                  const name = effectName(clip) || (nameOf(clip, state.assets) ?? 'Deleted file');
                   const Mark = clip.effect
                     ? EFFECT_ICONS[clip.effect.kind]
                     : clip.fx && !lane.sound
                       ? Sparkles
-                      : null;
+                      : clip.figure
+                        ? Shapes
+                        : null;
                   const quiet = clip.muted || Boolean(level?.muted);
                   const shows = line !== 'video' || lane.sound;
                   const changed = shows && isHeard(line) && clip.volume !== 1 && !clip.muted;
@@ -471,6 +477,7 @@ export function Timeline({ onEffect }: { onEffect: () => void }) {
                             : `${name}: this file isn’t here`
                         }
                         onPointerDown={(event) => drag(event, clip, 'move')}
+                        onContextMenu={(event) => openMenu(event, clip, 'timeline')}
                         // Or Shift marks the text of the page up to here.
                         onMouseDown={(event) => event.shiftKey && event.preventDefault()}
                         onClick={(event) => {
@@ -486,6 +493,7 @@ export function Timeline({ onEffect }: { onEffect: () => void }) {
                         <span>
                           {shows && clip.muted && <VolumeX aria-hidden className="i" size={13} />}
                           {Mark && <Mark aria-hidden className="i" size={13} />}
+                          {clip.locked && <LockKeyhole aria-hidden className="i" size={12} />}
                           <span className="cut">{name}</span>
                           {changed && <small>{Math.round(clip.volume * 100)}%</small>}
                         </span>
@@ -527,5 +535,12 @@ export function Timeline({ onEffect }: { onEffect: () => void }) {
         {over && <b style={{ left: over.at * px }} />}
       </div>
     </section>
+  );
+  // Beside it: a press in the menu isn’t one on the timeline.
+  return (
+    <>
+      {lines}
+      {menu}
+    </>
   );
 }
