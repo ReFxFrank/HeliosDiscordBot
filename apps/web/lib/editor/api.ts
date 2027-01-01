@@ -1,4 +1,5 @@
 import {
+  everyClip,
   newId,
   WHOLE,
   WHOLE_MAX_BYTES,
@@ -219,7 +220,7 @@ export function memoryApi(): EditorApi {
       collections: [...collections.values()],
       layouts: [...layouts.values()],
       edited: [...projects.values()].flatMap((p) =>
-        p.doc.clips.flatMap((clip) => assets.get(clip.asset)?.vod?.id ?? []),
+        everyClip(p.doc).flatMap((clip) => assets.get(clip.asset)?.vod?.id ?? []),
       ),
       imports: [],
       used: [...assets.values()].flatMap((a) => a.files).reduce((sum, f) => sum + f.size, 0),
@@ -266,7 +267,9 @@ export function memoryApi(): EditorApi {
       return row;
     }),
     deleteAsset: run((id, sure) => {
-      const uses = [...projects.values()].filter((p) => p.doc.clips.some((c) => c.asset === id));
+      const uses = [...projects.values()].filter((p) =>
+        everyClip(p.doc).some((c) => c.asset === id),
+      );
       if (uses.length && !sure)
         throw new ApiError(409, 'A project uses this file.', { projects: uses });
       assets.delete(id);

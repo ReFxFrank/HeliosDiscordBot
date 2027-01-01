@@ -13,12 +13,15 @@ import {
 } from 'mediabunny';
 import { ClearEncoder } from './clear';
 import { asPicture, asStill, drawFrame, fileTime, seenAt, type Picture } from './draw';
+import { isClear } from './layouts';
 import { MediaError, type Frame } from './media';
 import { mix, TOO_LOUD } from './mix';
 import {
+  canvasOf,
   clock,
   docEnd,
   endOf,
+  frameOf,
   gainOf,
   RATE,
   SAMPLES_PER_TICK,
@@ -32,6 +35,7 @@ import {
   framesOf,
   kindOf,
   madeWith,
+  pictureSize,
   pixels,
   qualityOf,
   SOUND_BITS,
@@ -56,6 +60,10 @@ export interface ExportJob {
   url: string;
   /** The name to write it under, in the browser's own storage. */
   store: string;
+  /** To make a picture of this moment (in ticks) instead of a video. */
+  picture?: number;
+  /** Its longest side at most, in pixels: for a small one. */
+  small?: number;
 }
 
 export interface Exported {
@@ -189,19 +197,12 @@ const FULL = new ExportProblem(
   'There isn’t enough free space on this computer for the video. Make some room and try again.',
 );
 
-async function make(
-  job: ExportJob,
-  graphicsCard: boolean,
-  progress: (done: number) => void,
-): Promise<Exported> {
+/** Reads what the project needs. What can't be read is told with its name and place. */
+function reading(job: ExportJob) {
   const { doc, assets } = job;
-  const quality = qualityOf(doc);
   const sources = new Sources((file) => job.url + file);
   sources.assets = new Map(assets.map((asset) => [asset.id, asset]));
   for (const [id, file] of job.files) sources.setLocal(id, file);
-  const sound = new Sound(sources);
-
-  /** Anything that goes wrong with a file is told with its name and place. */
   const read = async <T>(clip: Clip, tick: number, work: () => Promise<T>): Promise<T> => {
     try {
       return await work();
@@ -218,13 +219,91 @@ async function make(
     }
   };
 
-  const { w, h, scale } = pixels(doc.shape, quality.side);
+  const strips = new Map<string, Strip>();
+  return {
+    sources,
+    read,
+    /** Everything that shows at that moment. Only ever asked forward. */
+    async pictures(tick: number): Promise<ReadonlyMap<string, Picture>> {
+      const pictures = new Map<string, Picture>();
+      const used = new Set<string>();
+      for (const clip of seenAt(doc, tick)) {
+        if (clip.figure) continue;
+        const kind = sources.assets.get(clip.asset)?.kind;
+        if (kind === 'audio') continue;
+        await read(clip, tick, async () => {
+          if (!kind) throw new Missing();
+          if (kind === 'image') {
+            const still = await sources.picture(clip.asset);
+            pictures.set(clip.id, asStill(still, fileTime(clip, tick), doc.keys?.[clip.asset]));
+            return;
+          }
+          // The same for pieces that play on after a cut, so they are read in one go.
+          const key = `${clip.asset}:${clip.start - clip.in}`;
+          used.add(key);
+          let strip = strips.get(key);
+          if (!strip) strips.set(key, (strip = new Strip(sources, clip.asset)));
+          const frame = await strip.at(fileTime(clip, tick));
+          if (frame) pictures.set(clip.id, asPicture(frame.sample));
+        });
+      }
+      for (const [key, strip] of strips) {
+        if (used.has(key)) continue;
+        strips.delete(key);
+        await strip.close();
+      }
+      return pictures;
+    },
+    async close(): Promise<void> {
+      for (const strip of strips.values()) await strip.close().catch(() => undefined);
+      sources.dispose();
+    },
+  };
+}
+
+/** What the project looks like at one moment, as a PNG. */
+async function makePicture(job: ExportJob, tick: number): Promise<Exported> {
+  const { doc } = job;
+  const from = reading(job);
+  try {
+    const size = pictureSize(doc);
+    const by = job.small ? Math.min(1, job.small / Math.max(size.w, size.h)) : 1;
+    const [w, h] = [size.w, size.h].map((side) => Math.max(1, Math.round(side * by))) as [
+      number,
+      number,
+    ];
+    const canvas = new OffscreenCanvas(w, h);
+    const ctx = canvas.getContext('2d', { alpha: isClear(doc) });
+    if (!ctx) throw new Error('No canvas');
+    const box = canvasOf(doc);
+    ctx.scale(w / box.w, h / box.h);
+    const pictures = await from.pictures(tick);
+    drawFrame(ctx, doc, tick, (clip) => pictures.get(clip.id) ?? null);
+    return { file: await canvas.convertToBlob({ type: 'image/png' }), loud: null };
+  } finally {
+    await from.close();
+  }
+}
+
+async function make(
+  job: ExportJob,
+  graphicsCard: boolean,
+  progress: (done: number) => void,
+): Promise<Exported> {
+  const { doc } = job;
+  const quality = qualityOf(doc);
+  const from = reading(job);
+  const { sources, read } = from;
+  const sound = new Sound(sources);
+
+  const { w, h } = pixels(frameOf(doc), quality.side);
   const canvas = new OffscreenCanvas(w, h);
   // MP4s can't be see-through, so then it is a WebM.
   const clear = kindOf(doc) === 'webm';
   const ctx = canvas.getContext('2d', { alpha: clear });
   if (!ctx) throw new Error('No canvas');
-  ctx.scale(scale, scale);
+  const box = canvasOf(doc);
+  ctx.scale(w / box.w, h / box.h);
 
   const { bits, codec } = madeWith(quality, clear);
   const store = await openStore(job.store);
@@ -263,7 +342,6 @@ async function make(
     );
   }
   let through: ClearEncoder | null = null;
-  const strips = new Map<string, Strip>();
   let loud: number | null = null;
   try {
     await output.start();
@@ -282,7 +360,7 @@ async function make(
       const tick = n * step;
 
       if (tick % BLOCK === 0) {
-        const from = tick * SAMPLES_PER_TICK;
+        const start = tick * SAMPLES_PER_TICK;
         const frames = Math.min(BLOCK, end - tick) * SAMPLES_PER_TICK;
         for (const clip of doc.clips) {
           const a = Math.max(tick, clip.start);
@@ -293,44 +371,18 @@ async function make(
         }
         const data = new Float32Array(frames * 2);
         const out = { l: data.subarray(0, frames), r: data.subarray(frames) };
-        if (mix(doc, from, frames, sound.read, out) > TOO_LOUD) loud ??= tick;
+        if (mix(doc, start, frames, sound.read, out) > TOO_LOUD) loud ??= tick;
         const sample = new AudioSample({
           data,
           format: 'f32-planar',
           numberOfChannels: 2,
           sampleRate: RATE,
-          timestamp: from / RATE,
+          timestamp: start / RATE,
         });
         await audio.add(sample).finally(() => sample.close());
       }
 
-      const pictures = new Map<string, Picture>();
-      const used = new Set<string>();
-      for (const clip of seenAt(doc, tick)) {
-        if (clip.figure) continue;
-        const kind = sources.assets.get(clip.asset)?.kind;
-        if (kind === 'audio') continue;
-        await read(clip, tick, async () => {
-          if (!kind) throw new Missing();
-          if (kind === 'image') {
-            const still = await sources.picture(clip.asset);
-            pictures.set(clip.id, asStill(still, fileTime(clip, tick), doc.keys?.[clip.asset]));
-            return;
-          }
-          // The same for pieces that play on after a cut, so they are read in one go.
-          const key = `${clip.asset}:${clip.start - clip.in}`;
-          used.add(key);
-          let strip = strips.get(key);
-          if (!strip) strips.set(key, (strip = new Strip(sources, clip.asset)));
-          const frame = await strip.at(fileTime(clip, tick));
-          if (frame) pictures.set(clip.id, asPicture(frame.sample));
-        });
-      }
-      for (const [key, strip] of strips) {
-        if (used.has(key)) continue;
-        strips.delete(key);
-        await strip.close();
-      }
+      const pictures = await from.pictures(tick);
       drawFrame(ctx, doc, tick, (clip) => pictures.get(clip.id) ?? null);
       const time = [n / quality.fps, 1 / quality.fps] as const;
       if (video instanceof EncodedVideoPacketSource) {
@@ -353,16 +405,17 @@ async function make(
     store.close();
     yuv?.close();
     through?.close();
-    for (const strip of strips.values()) await strip.close().catch(() => undefined);
-    sources.dispose();
+    await from.close();
   }
 }
 
+/** Makes the video, or the picture when the job is for one. */
 export async function exportVideo(
   job: ExportJob,
   progress: (done: number) => void,
 ): Promise<Exported> {
-  const how = await canMake(job.doc.shape, qualityOf(job.doc), kindOf(job.doc) === 'webm');
+  if (job.picture !== undefined) return makePicture(job, job.picture);
+  const how = await canMake(frameOf(job.doc), qualityOf(job.doc), kindOf(job.doc) === 'webm');
   if (!how) {
     throw new ExportProblem(
       'This browser can’t make a video of this quality. Choose a lower one under Quality, or use Chrome, Edge or Opera on a computer.',

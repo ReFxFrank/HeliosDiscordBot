@@ -273,11 +273,13 @@ describe('ready-made shapes', () => {
     expect(good(clip('sticker1', { asset: '' }))).toBe(false);
   });
 
-  it('has any width and height; a picture keeps its proportions', () => {
+  it('has any width and height; a picture only when it is given one', () => {
     const size = sizeOf(figure('a'), undefined)!;
     const place = { x: 0.5, y: 0.5, w: 300, h: 50, turn: 0 };
     expect(spotOf(figure('a', { place }), size, 'wide')).toMatchObject({ w: 300, h: 50 });
-    expect(setPlace(doc(clip('a')), 'a', place).clips[0]!.place!.h).toBeUndefined();
+    const { h: _, ...own } = place;
+    expect(setPlace(doc(clip('a')), 'a', own).clips[0]!.place!.h).toBeUndefined();
+    expect(setPlace(doc(clip('a')), 'a', place).clips[0]!.place!.h).toBe(50);
     expect(setPlace(doc(figure('a')), 'a', place).clips[0]!.place!.h).toBe(50);
   });
 

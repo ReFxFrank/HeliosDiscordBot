@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { Hex } from '../../lib/editor/colour';
-import { canPlace } from '../../lib/editor/draw';
 import {
   FIGURE_COLOUR,
   FIGURE_GROUPS,
@@ -15,14 +14,13 @@ import { MAX_OUTLINE, type Clip, type FigureLook } from '../../lib/editor/model'
 import { FIGURE_DRAG } from '../../lib/editor/session';
 import { ColourPicker } from './colour-picker';
 import { dragOut } from './files';
-import { canCutOut } from './menu';
 import { Choices, Slider, Switched } from './parts';
 import { useEditor } from './use-editor';
 
 /** In the Elements tab: the ready-made shapes, and the settings of what is selected. */
 
 /** A colour as a button; its wheel opens under it. */
-function ColourButton({
+export function ColourButton({
   label,
   value,
   onChange,
@@ -66,7 +64,7 @@ function FigureSettings({ clips }: { clips: readonly Clip[] }) {
   const ids = clips.map((each) => each.id);
   const change = (patch: Partial<FigureLook>, key?: string) =>
     session.changeFigure(ids, patch, key ?? null);
-  const { fill, line, see = 1 } = look;
+  const { fill, line } = look;
   const outline = line ?? { colour: '#1b1c1f', w: 10 };
   return (
     <section className="ed-sec ed-own" aria-label="What is selected">
@@ -89,14 +87,6 @@ function FigureSettings({ clips }: { clips: readonly Clip[] }) {
           onChange={(h) => session.thicken(ids, h)}
         />
       )}
-      <Slider
-        label="Transparency"
-        value={Math.round((1 - see) * 100)}
-        shown={`${Math.round((1 - see) * 100)}%`}
-        min={0}
-        max={95}
-        onChange={(value) => change({ see: value ? 1 - value / 100 : undefined }, 'see')}
-      />
       <Switched
         name="Outline"
         about="A line around it in a colour of its own."
@@ -138,78 +128,12 @@ function FigureSettings({ clips }: { clips: readonly Clip[] }) {
   );
 }
 
-/** Taking the background of a picture away, and how. */
-function CutOut({ clip }: { clip: Clip }) {
-  const { session, state } = useEditor();
-  const asset = state.assets.get(clip.asset)!;
-  const key = state.history.now.keys?.[asset.id];
-  const isPicture = asset.kind === 'image';
-  return (
-    <section className="ed-sec ed-own" aria-label="What is selected">
-      <h3 className="cut" title={asset.name}>
-        {asset.name}
-      </h3>
-      <Switched
-        name="Remove background"
-        about={
-          isPicture
-            ? 'Takes away what is around it. Works best on a plain or softly shaded background.'
-            : 'Takes one colour, like a green screen, out of it.'
-        }
-        on={Boolean(key)}
-        onTurn={(on) => void session.cutOut(clip, on)}
-      >
-        {key && (
-          <>
-            {isPicture && (
-              <Choices
-                label="What goes"
-                options={[
-                  ['edges', 'What is around it'],
-                  ['all', 'One colour everywhere'],
-                ]}
-                on={key.edges ? 'edges' : 'all'}
-                onPick={(id) => {
-                  session.changeKey(asset.id, { edges: id === 'edges' || undefined });
-                  session.settle();
-                }}
-              />
-            )}
-            {!key.edges && (
-              <ColourButton
-                label="Colour to remove"
-                value={key.colour}
-                onChange={(colour) => session.changeKey(asset.id, { colour })}
-              />
-            )}
-            <Slider
-              label="How much goes"
-              value={Math.round(key.by * 100)}
-              shown={`${Math.round(key.by * 100)}%`}
-              min={5}
-              max={100}
-              onChange={(value) => session.changeKey(asset.id, { by: value / 100 })}
-            />
-            <p className="n-hint">
-              Turn it down if parts of it disappear too, and up if some of the background stays.
-            </p>
-          </>
-        )}
-      </Switched>
-    </section>
-  );
-}
-
-/** What can be set of the sticker, alert or shape that is selected. */
+/** What can be set of the shape that is selected; the rest is in the bar over the preview. */
 export function SelectedElement() {
-  const { session, state } = useEditor();
+  const { session } = useEditor();
   const clip = session.selected;
-  if (!clip || !canPlace(clip)) return null;
-  if (clip.figure) {
-    return <FigureSettings key={clip.id} clips={session.picked.filter((each) => each.figure)} />;
-  }
-  if (!canCutOut(clip, state.assets.get(clip.asset)?.meta.width)) return null;
-  return <CutOut key={clip.id} clip={clip} />;
+  if (!clip?.figure) return null;
+  return <FigureSettings key={clip.id} clips={session.picked.filter((each) => each.figure)} />;
 }
 
 const TILE = 48;

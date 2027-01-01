@@ -1,10 +1,13 @@
 import {
   endOf,
   FAR_OFF,
-  SIZE,
+  boxIn,
+  frameOf,
+  unitOf,
   TICKS,
   type Clip,
   type Doc,
+  type Frame,
   type Effect,
   type EffectKind,
   type Fx,
@@ -97,8 +100,8 @@ export const aimOf = ({ by, to }: Pick<Effect, 'by' | 'to'>): { x: number; y: nu
   };
 };
 
-function viewOf(effect: Effect, at: number, len: number, shape: Doc['shape']): View {
-  const { w, h } = SIZE[shape];
+function viewOf(effect: Effect, at: number, len: number, frame: Frame): View {
+  const { w, h } = boxIn(frame);
   if (effect.kind === 'shake') {
     // A little closer, so what is beside the picture never comes in.
     const far = FAR * effect.by * Math.min(1, at / 6, (len - at) / 6);
@@ -139,7 +142,7 @@ export function viewAt(doc: Doc, tick: number): View | null {
   const rest = now.filter((c) => c.effect!.kind !== 'to');
   for (const clip of [...spots, ...rest]) {
     const { at, len } = timeIn(clip, tick);
-    const view = viewOf(clip.effect!, at, len, doc.shape);
+    const view = viewOf(clip.effect!, at, len, frameOf(doc));
     if (view.by === 1 && !view.x && !view.y) continue;
     all = all
       ? {
@@ -193,17 +196,17 @@ export const pinOf = (spot: Placed, pin: Pin): { x: number; y: number } => {
 };
 
 /** How far along a path each of its points is. Worked out once. */
-const lengths = new WeakMap<Path['points'], { w: number; made: number[] }>();
+const lengths = new WeakMap<Path['points'], { w: number; h: number; made: number[] }>();
 function lengthsOf(points: Path['points'], w: number, h: number): number[] {
   const known = lengths.get(points);
-  if (known?.w === w) return known.made;
+  if (known?.w === w && known.h === h) return known.made;
   let all = 0;
   const made = points.map(([, x, y], i) => {
     const was = points[i - 1];
     if (was) all += Math.hypot((x - was[1]) * w, (y - was[2]) * h);
     return all;
   });
-  lengths.set(points, { w, made });
+  lengths.set(points, { w, h, made });
   return made;
 }
 
@@ -215,11 +218,11 @@ export const offBy = (share: number): number =>
 export const pathTime = ({ points }: Pick<Path, 'points'>): number => points[points.length - 1]![0];
 
 /** Where on its path it is by then, as a share of the picture. */
-export function pathAt(path: Path, at: number, shape: Doc['shape']): { x: number; y: number } {
+export function pathAt(path: Path, at: number, frame: Frame): { x: number; y: number } {
   const { points, by, even, again } = path;
   const time = pathTime(path);
   const t = again && time > 0 ? at % time : Math.min(at, time);
-  const { w, h } = SIZE[shape];
+  const { w, h } = boxIn(frame);
   const marks = even ? lengthsOf(points, w, h) : points.map(([when]) => when);
   const to = even ? (time ? (marks[marks.length - 1]! * t) / time : 0) : t;
   let i = marks.findIndex((mark) => mark >= to);
@@ -268,11 +271,11 @@ export interface Drift {
 }
 const STILL: Drift = { x: 0, y: 0, by: 1, turn: 0, pin: 'c' };
 
-export function driftAt(clip: Clip, tick: number, shape: Doc['shape']): Drift {
+export function driftAt(clip: Clip, tick: number, frame: Frame): Drift {
   const { fx } = clip;
   if (!fx) return STILL;
   const { at, len } = timeIn(clip, tick);
-  const box = SIZE[shape];
+  const box = boxIn(frame);
   const go = (swings?: boolean) =>
     swings ? (1 - Math.cos((2 * Math.PI * at) / SWING)) / 2 : smooth(at / len);
   let [x, y, by, turn] = [0, 0, 1, 0];
@@ -287,7 +290,7 @@ export function driftAt(clip: Clip, tick: number, shape: Doc['shape']): Drift {
     } else x += (fx.pan.way === 'left' ? 1 : -1) * left * box.w;
   }
   if (fx.path) {
-    const to = pathAt(fx.path, at, shape);
+    const to = pathAt(fx.path, at, frame);
     x += to.x * box.w;
     y += to.y * box.h;
   }
@@ -350,11 +353,11 @@ export const arrival = (fx: Fx | undefined, len: number): number =>
     Math.max(fx?.enter?.len ?? 0, fx?.pan?.by ? COME_IN : 0, fx?.scrap ? PAPER : 0),
   );
 
-export function motionAt(clip: Clip, tick: number, shape: Doc['shape']): Motion | null {
+export function motionAt(clip: Clip, tick: number, frame: Frame): Motion | null {
   const { fx } = clip;
   if (!fx) return null;
   const { at, len } = timeIn(clip, tick);
-  const all: Motion = { ...driftAt(clip, tick, shape), see: 1 };
+  const all: Motion = { ...driftAt(clip, tick, frame), see: 1 };
   // Not all at once at half the way.
   if (fx.pan?.by) all.see *= Math.min(1, at / Math.min(COME_IN / 3, len / 4));
   if (fx.scrap && at < Math.min(PAPER, len / 2)) {
@@ -367,8 +370,8 @@ export function motionAt(clip: Clip, tick: number, shape: Doc['shape']): Motion 
     all.y += jolt(step, 6) * fx.scrap * 90 * left;
   }
   if (fx.shake) {
-    all.x += rattle(at, 2) * fx.shake * SHAKE;
-    all.y += rattle(at, 3) * fx.shake * SHAKE;
+    all.x += rattle(at, 2) * fx.shake * SHAKE * unitOf(frame);
+    all.y += rattle(at, 3) * fx.shake * SHAKE * unitOf(frame);
     all.turn += rattle(at, 4) * fx.shake * SHAKE_TURN;
   }
   const { enter, leave } = edgesOf(fx, len);

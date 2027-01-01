@@ -13,6 +13,8 @@ import { PanelContent, PanelTop } from './panels';
 import { Shelves, useShelf } from './shelf';
 import { useShortcuts } from './shortcuts';
 import { Stage } from './stage';
+import { Pages } from './pages';
+import { Tools, TopBar } from './tools';
 import { EDITOR_TABS, panelOf, pressTab, type EditorTabId } from './tabs';
 import { ASSET_DRAG, Timeline } from './timeline';
 import { EditorContext, useEditor } from './use-editor';
@@ -238,160 +240,164 @@ function Screen({ start }: { start: EditorTabId | null }) {
   };
 
   return (
-    <div
-      className="pg-editor"
-      data-menu={menu ? 'open' : 'shut'}
-      data-panel={panel ? '' : undefined}
-      data-full={open === 'editor' ? '' : undefined}
-      data-dropping={dropping ? '' : undefined}
-      onDragOver={(event) => {
-        if (!holds(event)) {
-          setDropping(false);
-          return;
-        }
-        event.preventDefault();
-        event.dataTransfer.dropEffect = 'copy';
-        setDropping(true);
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
-      }}
-      onDropCapture={() => setDropping(false)}
-      onDrop={(event) => {
-        if (!holds(event)) return;
-        event.preventDefault();
-        const spot = spotUnder(event);
-        const where = { line: null, at: null, ...(spot && { spot }) };
-        const id = event.dataTransfer.getData(ASSET_DRAG);
-        if (id) {
-          session.add(id, where);
-          return;
-        }
-        const keep = onShelf(event.target);
-        void dropped(event.dataTransfer).then(async (files) => {
-          await (keep ? shelf.bringIn(files) : session.import(files, where));
-        });
-      }}
-    >
-      <header className="ed-top">
-        <button
-          type="button"
-          className="n-btn n-btn-ghost n-btn-sm"
-          aria-expanded={menu}
-          onClick={() => setMenu(!menu)}
-        >
-          {menu ? (
-            <PanelLeftClose aria-hidden className="i" size={18} />
-          ) : (
-            <PanelLeftOpen aria-hidden className="i" size={18} />
-          )}
-          {menu ? 'Hide dashboard menu' : 'Dashboard menu'}
-        </button>
-        <ProjectName />
-        <SaveState />
-        <button
-          type="button"
-          className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
-          disabled={!session.steps.past.length}
-          aria-label="Undo"
-          title="Undo (Ctrl+Z)"
-          onClick={() => session.undo()}
-        >
-          <Undo2 aria-hidden className="i" size={18} />
-        </button>
-        <button
-          type="button"
-          className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
-          disabled={!session.steps.next.length}
-          aria-label="Redo"
-          title="Redo (Ctrl+Y)"
-          onClick={() => session.redo()}
-        >
-          <Redo2 aria-hidden className="i" size={18} />
-        </button>
-      </header>
-
-      <nav className="ed-tabs" aria-label="Editor tabs" ref={tabs}>
-        {EDITOR_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const on = tab.id === open;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className="ed-tab"
-              data-tab={tab.id}
-              data-on={on ? '' : undefined}
-              aria-pressed={tab.full ? on : undefined}
-              aria-expanded={tab.full ? undefined : on}
-              aria-controls={on && !tab.full ? 'ed-panel' : undefined}
-              onClick={() => setOpen(pressTab(open, tab.id))}
-            >
-              <Icon aria-hidden className="i" size={21} />
-              {tab.label}
-              {tab.id === 'export' && exporting && (
-                <small className="num">{Math.floor(exporting.done * 100)}%</small>
-              )}
-              {tab.id === 'export' && failed && <small data-bad="">Failed</small>}
-            </button>
-          );
-        })}
-      </nav>
-
-      {panel && (
-        <section
-          id="ed-panel"
-          className="ed-panel"
-          aria-labelledby="ed-panel-title"
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || inQuestion(event.target)) return;
-            event.stopPropagation();
-            close();
-          }}
-        >
-          <header className="ed-panel-top">
-            <div className="ed-panel-name">
-              <h2 id="ed-panel-title">{panel.label}</h2>
-              <button
-                type="button"
-                className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
-                aria-label={`Close ${panel.label}`}
-                title="Close"
-                onClick={close}
-              >
-                <X aria-hidden className="i" size={18} />
-              </button>
-            </div>
-            <PanelTop key={panel.id} id={panel.id} />
-          </header>
-          {/* The only part that scrolls. A new tab starts at its top. */}
-          <div
-            className="ed-scroll"
-            key={panel.id}
-            tabIndex={0}
-            role="region"
-            aria-label={`${panel.label} contents`}
+    <Tools value={setOpen}>
+      <div
+        className="pg-editor"
+        data-menu={menu ? 'open' : 'shut'}
+        data-panel={panel ? '' : undefined}
+        data-full={open === 'editor' ? '' : undefined}
+        data-dropping={dropping ? '' : undefined}
+        onDragOver={(event) => {
+          if (!holds(event)) {
+            setDropping(false);
+            return;
+          }
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'copy';
+          setDropping(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+        }}
+        onDropCapture={() => setDropping(false)}
+        onDrop={(event) => {
+          if (!holds(event)) return;
+          event.preventDefault();
+          const spot = spotUnder(event);
+          const where = { line: null, at: null, ...(spot && { spot }) };
+          const id = event.dataTransfer.getData(ASSET_DRAG);
+          if (id) {
+            session.add(id, where);
+            return;
+          }
+          const keep = onShelf(event.target);
+          void dropped(event.dataTransfer).then(async (files) => {
+            await (keep ? shelf.bringIn(files) : session.import(files, where));
+          });
+        }}
+      >
+        <header className="ed-top">
+          <button
+            type="button"
+            className="n-btn n-btn-ghost n-btn-sm"
+            aria-expanded={menu}
+            onClick={() => setMenu(!menu)}
           >
-            <PanelContent id={panel.id} />
-          </div>
-        </section>
-      )}
+            {menu ? (
+              <PanelLeftClose aria-hidden className="i" size={18} />
+            ) : (
+              <PanelLeftOpen aria-hidden className="i" size={18} />
+            )}
+            {menu ? 'Hide dashboard menu' : 'Dashboard menu'}
+          </button>
+          <ProjectName />
+          <SaveState />
+          <button
+            type="button"
+            className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
+            disabled={!session.steps.past.length}
+            aria-label="Undo"
+            title="Undo (Ctrl+Z)"
+            onClick={() => session.undo()}
+          >
+            <Undo2 aria-hidden className="i" size={18} />
+          </button>
+          <button
+            type="button"
+            className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
+            disabled={!session.steps.next.length}
+            aria-label="Redo"
+            title="Redo (Ctrl+Y)"
+            onClick={() => session.redo()}
+          >
+            <Redo2 aria-hidden className="i" size={18} />
+          </button>
+        </header>
 
-      <div className="ed-work">
-        <Stage onElement={onElement} onAnimate={onAnimate} />
-        <ControlRow onEffects={() => setOpen('vfx')} />
-        {/* An effect's settings are in its tab. The full view keeps its room. */}
-        <Timeline
-          onEffect={() => open !== 'editor' && setOpen('vfx')}
-          onElement={onElement}
-          onAnimate={onAnimate}
-        />
-        <Notices />
+        <nav className="ed-tabs" aria-label="Editor tabs" ref={tabs}>
+          {EDITOR_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const on = tab.id === open;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                className="ed-tab"
+                data-tab={tab.id}
+                data-on={on ? '' : undefined}
+                aria-pressed={tab.full ? on : undefined}
+                aria-expanded={tab.full ? undefined : on}
+                aria-controls={on && !tab.full ? 'ed-panel' : undefined}
+                onClick={() => setOpen(pressTab(open, tab.id))}
+              >
+                <Icon aria-hidden className="i" size={21} />
+                {tab.label}
+                {tab.id === 'export' && exporting && (
+                  <small className="num">{Math.floor(exporting.done * 100)}%</small>
+                )}
+                {tab.id === 'export' && failed && <small data-bad="">Failed</small>}
+              </button>
+            );
+          })}
+        </nav>
+
+        {panel && (
+          <section
+            id="ed-panel"
+            className="ed-panel"
+            aria-labelledby="ed-panel-title"
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || inQuestion(event.target)) return;
+              event.stopPropagation();
+              close();
+            }}
+          >
+            <header className="ed-panel-top">
+              <div className="ed-panel-name">
+                <h2 id="ed-panel-title">{panel.label}</h2>
+                <button
+                  type="button"
+                  className="n-btn n-btn-ghost n-btn-sm n-btn-icon"
+                  aria-label={`Close ${panel.label}`}
+                  title="Close"
+                  onClick={close}
+                >
+                  <X aria-hidden className="i" size={18} />
+                </button>
+              </div>
+              <PanelTop key={panel.id} id={panel.id} />
+            </header>
+            {/* The only part that scrolls. A new tab starts at its top. */}
+            <div
+              className="ed-scroll"
+              key={panel.id}
+              tabIndex={0}
+              role="region"
+              aria-label={`${panel.label} contents`}
+            >
+              <PanelContent id={panel.id} />
+            </div>
+          </section>
+        )}
+
+        <div className="ed-work">
+          <TopBar open={open} onAnimate={onAnimate} />
+          <Stage onElement={onElement} onAnimate={onAnimate} />
+          <Pages />
+          <ControlRow onEffects={() => setOpen('vfx')} />
+          {/* An effect's settings are in its tab. The full view keeps its room. */}
+          <Timeline
+            onEffect={() => open !== 'editor' && setOpen('vfx')}
+            onElement={onElement}
+            onAnimate={onAnimate}
+          />
+          <Notices />
+        </div>
+
+        <p className="ed-small">
+          The video editor needs a wider window. Open it on a computer, or make this window bigger.
+        </p>
       </div>
-
-      <p className="ed-small">
-        The video editor needs a wider window. Open it on a computer, or make this window bigger.
-      </p>
-    </div>
+    </Tools>
   );
 }

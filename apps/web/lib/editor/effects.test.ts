@@ -11,6 +11,7 @@ import {
   viewAt,
 } from './effects';
 import {
+  frameOf,
   blankDoc,
   docEnd,
   docSchema,
@@ -204,7 +205,7 @@ describe('a cut', () => {
   const seen = (of: Doc, tick: number) =>
     of.clips
       .filter((each) => each.fx && each.start <= tick && endOf(each) > tick)
-      .map((each) => motionAt(each, tick, of.shape));
+      .map((each) => motionAt(each, tick, frameOf(of)));
 
   it('changes nothing about what effects do, however often', () => {
     const cut = [

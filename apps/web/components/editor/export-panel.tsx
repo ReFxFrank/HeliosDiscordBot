@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CircleCheck, Download, FolderDown, FolderSearch, TriangleAlert, X } from 'lucide-react';
 import {
+  canvasOf,
   clock,
   docEnd,
+  frameOf,
   lineClips,
   SIDES,
   SPEEDS,
@@ -20,10 +22,13 @@ import {
   bytesOf,
   canMake,
   originalOf,
+  pictureSize,
   pixels,
   qualityOf,
   sideName,
 } from '../../lib/editor/quality';
+import { pagesOf } from '../../lib/editor/pages';
+import type { Apart } from '../../lib/editor/session';
 import { findFile, readable } from './files';
 import { Confirm } from './parts';
 import { useEditor } from './use-editor';
@@ -31,20 +36,23 @@ import { useEditor } from './use-editor';
 /** The Quality and Export tabs. */
 
 /** Which of the choices this browser can make; everything until that is known. */
-function useMakeable(shape: Doc['shape'], clear: boolean): (quality: Quality) => boolean {
+function useMakeable(doc: Doc): (quality: Quality) => boolean {
+  const clear = isClear(doc);
+  const { w, h } = canvasOf(doc);
+  const shape = doc.shape === 'picture' ? null : doc.shape;
   const [not, setNot] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     let gone = false;
     const all = SIDES.flatMap((side) => SPEEDS.map((fps) => ({ side, fps })));
     void Promise.all(
       all.map(async (each) =>
-        (await canMake(shape, each, clear)) ? '' : `${each.side}:${each.fps}`,
+        (await canMake(shape ?? { w, h }, each, clear)) ? '' : `${each.side}:${each.fps}`,
       ),
     ).then((found) => !gone && setNot(new Set(found)));
     return () => {
       gone = true;
     };
-  }, [shape, clear]);
+  }, [shape, w, h, clear]);
   return ({ side, fps }) => !not.has(`${side}:${fps}`);
 }
 
@@ -52,7 +60,7 @@ export function QualityPanel() {
   const { session, state } = useEditor();
   const doc = state.history.now;
   const quality = qualityOf(doc);
-  const can = useMakeable(doc.shape, isClear(doc));
+  const can = useMakeable(doc);
   const [speed, setSpeed] = useState(0);
   // Only another file or another first piece can change it.
   const videos = doc.clips.filter((clip) => clip.line === 'video').map((clip) => clip.asset);
@@ -80,21 +88,29 @@ export function QualityPanel() {
       {label}
     </button>
   );
+  /** A picture has a size of its own. */
+  const own = doc.shape === 'picture' ? canvasOf(doc) : null;
   const original = originalOf(doc, state.assets);
   const bigger =
     original.side > 0 && quality.side > original.side && quality.side > original.enough;
   const faster = speed > 0 && quality.fps > speed + 2;
-  const { w, h } = pixels(doc.shape, quality.side);
+  const { w, h } = pixels(frameOf(doc), quality.side);
   return (
     <>
-      <fieldset className="ed-choices ed-live">
-        <legend>Resolution</legend>
-        <div>
-          {SIDES.map((side) =>
-            pick(side === quality.side, can({ ...quality, side }), sideName(side), { side }),
-          )}
-        </div>
-      </fieldset>
+      {own ? (
+        <p className="n-hint">
+          Your canvas is a picture of exactly {own.w} × {own.h}. You can change that under Layout.
+        </p>
+      ) : (
+        <fieldset className="ed-choices ed-live">
+          <legend>Resolution</legend>
+          <div>
+            {SIDES.map((side) =>
+              pick(side === quality.side, can({ ...quality, side }), sideName(side), { side }),
+            )}
+          </div>
+        </fieldset>
+      )}
       <fieldset className="ed-choices ed-live">
         <legend>Frame rate</legend>
         <div>
@@ -104,9 +120,10 @@ export function QualityPanel() {
         </div>
       </fieldset>
       <p className="n-hint">
-        Your video will be {w} × {h}. 1080p at 60 fps suits TikTok and YouTube.
+        {own ? 'As a video it' : 'Your video'} will be {w} × {h}.
+        {!own && ' 1080p at 60 fps suits TikTok and YouTube.'}
       </p>
-      {bigger && (
+      {bigger && !own && (
         <p className="ed-warn">
           Your original video is {sideName(original.side)}. {sideName(quality.side)} makes a bigger
           file, but doesn’t add detail.
@@ -136,6 +153,19 @@ const wait = (seconds: number): string =>
         ? 'about a minute left'
         : `about ${Math.round(seconds / 60)} minutes left`;
 
+/** What each way of exporting makes. */
+const ABOUT = (picture: boolean, many: boolean) => ({
+  whole: picture
+    ? 'What the preview shows now, at the playhead.'
+    : `Everything on the timeline${many ? ' of this page' : ''} in one file.`,
+  cuts: picture
+    ? 'One picture of every cut on the Video line, from its middle.'
+    : 'Every cut on the Video line becomes its own file, with the layout, stickers and sounds that are on it.',
+  pages: `Every page becomes its own file${picture ? ', at the place where its playhead was' : ''}. Empty pages are left out.`,
+});
+const thing = (pictures: boolean, many = false) =>
+  `${pictures ? 'picture' : 'video'}${many ? 's' : ''}`;
+
 function Progress() {
   const { session, state } = useEditor();
   const now = state.exporting;
@@ -147,14 +177,10 @@ function Progress() {
       <b>Making {now.file}</b>
       {many && (
         <p className="num">
-          Video {now.made.length + 1} of {now.count}
+          {now.pictures ? 'Picture' : 'Video'} {now.made.length + 1} of {now.count}
         </p>
       )}
-      <progress
-        max={100}
-        value={percent}
-        aria-label={many ? 'Making your videos' : 'Making your video'}
-      />
+      <progress max={100} value={percent} aria-label={`Making your ${thing(now.pictures, many)}`} />
       <span className="num">
         {percent}%{now.left !== null && `, ${wait(now.left)}`}
       </span>
@@ -164,7 +190,7 @@ function Progress() {
       </button>
       <p className="n-hint">
         Keep this tab open and in front until it’s done. You can go on editing, but what you change
-        now isn’t in {many ? 'these videos' : 'this video'}.
+        now isn’t in {many ? 'these' : 'this'} {thing(now.pictures, many)}.
       </p>
       {many && <Allow />}
     </div>
@@ -225,7 +251,9 @@ function Result() {
         <PutAway />
         <b>
           <TriangleAlert aria-hidden className="i" size={18} />
-          {now.made.length > 0 ? 'Not all videos were made' : 'The video wasn’t made'}
+          {now.made.length > 0
+            ? `Not all ${thing(now.pictures, true)} were made`
+            : `The ${thing(now.pictures)} wasn’t made`}
         </b>
         <p>{now.file}</p>
         <p>{now.message}</p>
@@ -248,7 +276,7 @@ function Result() {
         <PutAway />
         <b>
           <CircleCheck aria-hidden className="i" size={18} />
-          Your {now.count} videos are ready
+          Your {now.count} {thing(now.pictures, true)} are ready
         </b>
         <p>
           They were sent to your downloads. Are some missing? Your browser may only let the first
@@ -271,7 +299,7 @@ function Result() {
       <PutAway />
       <b>
         <CircleCheck aria-hidden className="i" size={18} />
-        Your video is ready
+        Your {thing(now.pictures)} is ready
       </b>
       <p>
         {file} ({readable(size)}) was sent to your downloads. Isn’t it there? Save it here.
@@ -368,20 +396,41 @@ export function ExportPanel() {
   const [live, setLive] = useState<'no' | 'asking' | 'yes'>('no');
   const doc = state.history.now;
   const quality = qualityOf(doc);
-  const can = useMakeable(doc.shape, isClear(doc))(quality);
-  const { w, h } = pixels(doc.shape, quality.side);
-  const end = docEnd(doc);
+  const can = useMakeable(doc)(quality);
   const cuts = lineClips(doc, 'video').length;
-  const apart = state.apart && cuts > 1;
+  const pages = pagesOf(doc).filter((page) => docEnd(page) > 0).length;
+  const each =
+    (state.apart === 'cuts' && cuts > 1) || (state.apart === 'pages' && doc.pages)
+      ? state.apart
+      : null;
+  const apart = each !== null;
+  const picture = session.asPicture;
   const webm = isClear(doc);
+  const able = picture || can;
   // Only when the project, its name or the choice changes, not with every bit of progress.
-  const parts = useMemo(() => session.parts, [session, doc, state.name, state.apart]); // eslint-disable-line react-hooks/exhaustive-deps
+  const parts = useMemo(
+    () => session.parts,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session, doc, state.name, state.apart, state.pictures],
+  );
   const length = parts.reduce((sum, part) => sum + docEnd(part.doc), 0);
+  const end = length;
+  /** What the files have in common; null when the pages differ. */
+  const own = (of: (doc: Doc) => string): string | null => {
+    const all = new Set((parts.length ? parts.map((part) => part.doc) : [doc]).map(of));
+    return all.size === 1 ? [...all][0]! : null;
+  };
+  const sizeText = (of: Doc): string => {
+    const { w, h } = picture ? pictureSize(of) : pixels(frameOf(of), qualityOf(of).side);
+    return `${w} × ${h}`;
+  };
   const size = parts.reduce((sum, part) => sum + bytesOf(part.doc), 0);
   const running = state.exporting?.phase === 'running';
   const lacking = running ? [] : session.lacking;
 
   const press = async () => {
+    // One picture is nothing for the graphics card.
+    if (picture) return session.export();
     setLive('asking');
     const now = await session.isLive();
     setLive(now ? 'yes' : 'no');
@@ -389,53 +438,88 @@ export function ExportPanel() {
   };
   return (
     <>
-      {cuts > 1 && !running && (
+      {!running && (
         <fieldset className="ed-choices ed-live">
-          <legend>Export as</legend>
+          <legend>Make a</legend>
           <div>
             {(
               [
-                [false, 'One whole video'],
-                [true, `${cuts} separate videos`],
+                [false, 'Video'],
+                [true, 'Picture (PNG)'],
               ] as const
             ).map(([each, label]) => (
               <button
                 key={label}
                 type="button"
                 className="n-pick"
-                aria-pressed={apart === each}
-                onClick={() => session.exportApart(each)}
+                aria-pressed={picture === each}
+                onClick={() => session.exportPictures(each)}
               >
                 {label}
               </button>
             ))}
           </div>
-          <p className="n-hint">
-            {apart
-              ? 'Every cut on the Video line becomes its own file, with the layout, stickers and sounds that are on it.'
-              : 'Everything on the timeline in one file.'}
-          </p>
+        </fieldset>
+      )}
+      {(cuts > 1 || doc.pages) && !running && (
+        <fieldset className="ed-choices ed-live">
+          <legend>Export as</legend>
+          <div>
+            {(
+              [
+                [null, doc.pages ? 'Only this page' : picture ? 'One picture' : 'One whole video'],
+                cuts > 1 && [
+                  'cuts',
+                  `${cuts} separate ${doc.pages ? 'cuts' : thing(picture, true)}`,
+                ],
+                doc.pages && ['pages', `Every page (${pages})`],
+              ] as const
+            ).map(
+              (choice) =>
+                choice && (
+                  <button
+                    key={choice[1]}
+                    type="button"
+                    className="n-pick"
+                    aria-pressed={each === choice[0]}
+                    onClick={() => session.exportApart(choice[0] as Apart)}
+                  >
+                    {choice[1]}
+                  </button>
+                ),
+            )}
+          </div>
+          <p className="n-hint">{ABOUT(picture, Boolean(doc.pages))[each ?? 'whole']}</p>
         </fieldset>
       )}
       <dl className="ed-facts">
-        <div>
-          <dt>{apart ? 'Length together' : 'Length'}</dt>
-          <dd className="num">{clock(length)}</dd>
-        </div>
-        <div>
-          <dt>{apart ? 'Size together' : 'Size'}</dt>
-          <dd className="num">{end ? `About ${readable(size)}` : '–'}</dd>
-        </div>
+        {!picture && (
+          <>
+            <div>
+              <dt>{apart ? 'Length together' : 'Length'}</dt>
+              <dd className="num">{clock(length)}</dd>
+            </div>
+            <div>
+              <dt>{apart ? 'Size together' : 'Size'}</dt>
+              <dd className="num">{end ? `About ${readable(size)}` : '–'}</dd>
+            </div>
+          </>
+        )}
         <div>
           <dt>Resolution</dt>
-          <dd className="num">
-            {w} × {h}
-          </dd>
+          <dd className="num">{own(sizeText) ?? 'Each its own'}</dd>
         </div>
-        <div>
-          <dt>Frame rate</dt>
-          <dd className="num">{quality.fps} fps</dd>
-        </div>
+        {picture ? (
+          <div>
+            <dt>Background</dt>
+            <dd>{own((of) => (isClear(of) ? 'Transparent' : 'Filled')) ?? 'Each its own'}</dd>
+          </div>
+        ) : (
+          <div>
+            <dt>Frame rate</dt>
+            <dd className="num">{own((of) => `${qualityOf(of).fps} fps`) ?? 'Each its own'}</dd>
+          </div>
+        )}
       </dl>
       {running ? (
         <Progress />
@@ -445,27 +529,31 @@ export function ExportPanel() {
           <button
             type="button"
             className="n-btn n-btn-go"
-            disabled={!end || lacking.length > 0 || !can || live !== 'no'}
+            disabled={!end || lacking.length > 0 || !able || live !== 'no'}
             onClick={() => void press()}
           >
             <Download aria-hidden className="i" size={16} />
-            {apart ? `Export ${cuts} videos` : 'Export video'}
+            {parts.length > 1
+              ? `Export ${parts.length} ${thing(picture, true)}`
+              : `Export ${thing(picture)}`}
           </button>
           <p className="n-hint">
             {!end
-              ? 'Put a video on the timeline first.'
-              : can
-                ? `The finished ${apart ? 'files download' : `${webm ? 'WebM' : 'MP4'} downloads`} to this computer. Change ${apart ? 'their' : 'its'} size under Quality.`
-                : 'This computer can’t make videos of this quality. Choose a lower one under Quality.'}
+              ? `Put a video${picture ? ' or picture' : ''} on the timeline first.`
+              : picture
+                ? `${apart ? 'The PNGs download' : 'A PNG of what the preview shows now downloads'} to this computer.`
+                : can
+                  ? `The finished ${apart ? 'files download' : `${webm ? 'WebM' : 'MP4'} downloads`} to this computer. Change ${apart ? 'their' : 'its'} size under Quality.`
+                  : 'This computer can’t make videos of this quality. Choose a lower one under Quality.'}
           </p>
-          {webm && end > 0 && can && (
+          {webm && end > 0 && can && !picture && (
             <p className="n-hint">
               With the transparent background it’s a WebM file, and takes longer to make. OBS and
               this editor show it see-through. For TikTok or YouTube, choose another background
               under Layout.
             </p>
           )}
-          {apart && end > 0 && can && <Allow />}
+          {apart && end > 0 && able && <Allow />}
           <Result />
         </>
       )}

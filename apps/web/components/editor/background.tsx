@@ -1,13 +1,13 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { useRef } from 'react';
+import { Eraser } from 'lucide-react';
 import { isHex, type Hex } from '../../lib/editor/colour';
 import { covers, type Back } from '../../lib/editor/layouts';
-import { SIZE, type Area, type Clip } from '../../lib/editor/model';
+import { canvasOf, type Area, type Clip } from '../../lib/editor/model';
 import { ColourPicker } from './colour-picker';
-import { Slider, Switched } from './parts';
 import { useEditor } from './use-editor';
+import { useTools } from './tools';
 
 /** What is behind the videos, and taking away the background a recording has of its own. */
 
@@ -36,6 +36,8 @@ export function Background({
   waits: boolean;
 }) {
   const { session, state } = useEditor();
+  const open = useTools();
+  const onRemove = () => open('back');
   const doc = state.history.now;
   const tinted = !waits && isHex(behind) ? behind : null;
   // Another background was tried in between: back to the colour it was.
@@ -44,7 +46,7 @@ export function Background({
 
   const asset = now ? state.assets.get(now.asset) : undefined;
   const key = now ? doc.keys?.[now.asset] : undefined;
-  const { w, h } = SIZE[doc.shape];
+  const { w, h } = canvasOf(doc);
   const meta = asset?.meta;
   /** Nothing of what is behind can be seen now. */
   const full =
@@ -82,13 +84,17 @@ export function Background({
         </div>
         <p className="n-hint">
           {!waits && behind === 'clear'
-            ? 'Exports a WebM file that is see-through where the squares show: for OBS, or to put over other videos. For TikTok or YouTube, choose another background.'
-            : 'What shows where the video leaves room.'}
+            ? session.asPicture
+              ? 'The PNG is see-through where the squares show.'
+              : 'Exports a WebM file that is see-through where the squares show: for OBS, or to put over other videos. For TikTok or YouTube, choose another background.'
+            : doc.shape === 'picture'
+              ? 'What shows where nothing lies on it.'
+              : 'What shows where the video leaves room.'}
         </p>
         {!waits && behind !== 'black' && full && (
           <p className="n-hint">
             {asset
-              ? `Your recording fills the whole picture, so its own background hides this one. Take that away with the switch below, or ${areas.length ? 'make a box on the preview smaller' : 'choose a layout that leaves room'}.`
+              ? `Your recording fills the whole picture, so its own background hides this one. Take that away with the button below, or ${areas.length ? 'make a box on the preview smaller' : 'choose a layout that leaves room'}.`
               : 'This layout leaves no room now. Make a box on the preview smaller to see it.'}
           </p>
         )}
@@ -102,62 +108,18 @@ export function Background({
         />
       )}
       {now && asset && asset.meta.width > 0 && (
-        <TakeAway key={now.asset} asset={now.asset} name={asset.name} behind={behind} />
+        <button
+          type="button"
+          className="n-btn n-btn-sm ed-which"
+          onClick={() => {
+            session.select(now.id);
+            onRemove();
+          }}
+        >
+          <Eraser aria-hidden className="i" size={16} />
+          {key ? 'Change how its own background goes' : 'Remove the recording’s own background'}
+        </button>
       )}
     </>
-  );
-}
-
-function TakeAway({ asset, name, behind }: { asset: string; name: string; behind: Back }) {
-  const { session, state } = useEditor();
-  const [picking, setPicking] = useState(false);
-  const key = state.history.now.keys?.[asset];
-  return (
-    <Switched
-      name="Remove the recording’s background"
-      about={`Takes one colour, like black or a green screen, out of every piece of “${name}”.`}
-      on={Boolean(key)}
-      onTurn={(on) => session.takeAway(asset, on)}
-    >
-      {key && (
-        <>
-          {behind === 'black' && !state.history.now.clips.some(({ z = 0 }) => z < 0) && (
-            <p className="n-hint">
-              It’s gone, but the background above is black too. Choose another one, or push a
-              picture behind the video, to see it.
-            </p>
-          )}
-          <button
-            type="button"
-            className="n-btn n-btn-sm ed-which"
-            aria-expanded={picking}
-            onClick={() => setPicking(!picking)}
-          >
-            <span aria-hidden className="ed-swatch" style={{ background: key.colour }} />
-            Colour to remove
-            <ChevronDown aria-hidden className="i" size={15} />
-          </button>
-          {picking && (
-            <ColourPicker
-              label="Colour to remove"
-              value={key.colour as Hex}
-              onChange={(colour) => session.changeKey(asset, { colour })}
-              onDone={() => session.settle()}
-            />
-          )}
-          <Slider
-            label="How much goes"
-            value={Math.round(key.by * 100)}
-            shown={`${Math.round(key.by * 100)}%`}
-            min={5}
-            max={100}
-            onChange={(value) => session.changeKey(asset, { by: value / 100 })}
-          />
-          <p className="n-hint">
-            Turn it down if parts of you disappear too, and up if some of the background stays.
-          </p>
-        </>
-      )}
-    </Switched>
   );
 }

@@ -1,5 +1,6 @@
 import { ApiError, type EditorApi } from './api';
-import { Exporter, type ExportState, type Saving } from './exporter';
+import type { ExportJob } from './export';
+import { Exporter, smallPicture, type ExportState, type Saving } from './exporter';
 import { forgetHandle, recall, remember, type Picked } from './handles';
 import { change, redo, rewrite, settle, startHistory, undo, type History } from './history';
 import type { Hex } from './colour';
@@ -25,14 +26,22 @@ import {
   PART_SECONDS,
   PROJECT_NAME_MAX,
   sameDoc,
-  SIZE,
+  boxIn,
+  MAX_PAGES,
+  everyClip,
+  canvasOf,
+  frameOf,
+  unitOf,
   TAKES,
   TICKS,
   type Asset,
+  type Canvas,
   type Clip,
   type Collection,
   type Cuts,
   type Doc,
+  type Frame,
+  type Page,
   type Effect,
   type EffectKind,
   type FigureLook,
@@ -41,6 +50,7 @@ import {
   type Kind,
   type Layout,
   type Line,
+  type Look as Looks,
   type PartImport,
   type Part,
   type Pin,
@@ -53,7 +63,7 @@ import {
   type Vod,
 } from './model';
 import { TOO_LOUD } from './mix';
-import { canPlace, placeOf, seenAt, sizeOf, spotOf } from './draw';
+import { canPlace, placeOf, seenAt, sizeOf, spotOf, type Spot } from './draw';
 import { FIGURE_COLOUR, FIGURES, figureOf, type FigureKind } from './figures';
 import { arrival, edgesOf, NEW_EFFECT, offBy, pathTime, pinOf } from './effects';
 import {
@@ -64,6 +74,7 @@ import {
   sameAreas,
   setAreas,
   setBack,
+  setFrame,
   setKey,
   setCut,
   setLayout,
@@ -72,6 +83,7 @@ import {
   type Back,
 } from './layouts';
 import * as ops from './ops';
+import { addPage, alone, onPages, openPage, pageOf, pagesOf, removePage } from './pages';
 import { Player, type PlayerState } from './player';
 import { whyNot } from './save';
 import { Sources } from './sources';
@@ -134,7 +146,11 @@ export interface State extends PlayerState {
   working: string | null;
   notice: { text: string; bad: boolean; id: number } | null;
   /** Every piece of video becomes a video of its own in an export. */
-  apart: boolean;
+  apart: Apart;
+  /** The export makes pictures, not videos; null until somebody chooses. */
+  pictures: boolean | null;
+  /** The Layout tab shows the sizes for pictures; null until somebody chooses. */
+  sizes: boolean | null;
   /** The export that is running, or how the last one went. */
   exporting: ExportState | null;
   /** The finished video that is being copied to a place somebody chose. */
@@ -168,6 +184,8 @@ const sameLook = (a: Look | undefined, b: Look) =>
 
 const NAME = 'Untitled video';
 const SAVE_AFTER = 800;
+/** The longest side of the small picture of a page. */
+const SHOT = 240;
 /** Paused, this much of each clip that was turned up is checked for distortion. */
 const LISTEN = 900;
 const CHUNK = 8 * 1024 ** 2;
@@ -209,7 +227,7 @@ const DEFAULT_LINE = (kind: Kind, seconds: number): Line =>
 /** The recording is bigger than what is saved whole and this project still uses a lot of it. */
 export function wantedCells(doc: Doc, asset: Asset): { cells: number[]; tooMuch: boolean } {
   const cells = new Set<number>();
-  for (const clip of doc.clips) {
+  for (const clip of everyClip(doc)) {
     if (clip.asset !== asset.id) continue;
     const from = clip.in / TICKS;
     for (const cell of cellsFor(from, from + clip.len / TICKS, asset.meta.duration))
@@ -230,12 +248,24 @@ const copyName = (name: string): string => `${name.slice(0, 73)} (copy)`;
 
 /** What the server wouldn't save, in words; null when it's fine. */
 function tooMuch(doc: Doc): string | null {
-  if (doc.clips.length > MAX_CLIPS) return `A project can hold ${MAX_CLIPS} pieces at most.`;
+  if (everyClip(doc).length > MAX_CLIPS) return `A project can hold ${MAX_CLIPS} pieces at most.`;
   if (lastEnd(doc) > MAX_TICKS || doc.clips.some((clip) => clip.in > MAX_TICKS)) {
     return 'A project can be 12 hours long at most.';
   }
   return null;
 }
+
+/** As an address the page may show: its security rules don't allow blob: for pictures. */
+const dataUrl = (file: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the picture.'));
+    reader.readAsDataURL(file);
+  });
+
+/** What gets a file of its own; null for one file of the open page. */
+export type Apart = 'cuts' | 'pages' | null;
 
 interface Draft {
   /** When it was kept, and by which open editor. */
@@ -328,7 +358,9 @@ export class Session {
       aiming: null,
       tracing: null,
       onePiece: false,
-      apart: false,
+      apart: null,
+      pictures: null,
+      sizes: null,
       hearing: null,
       used: 0,
       limit: 0,
@@ -523,7 +555,13 @@ export class Session {
       this.exporter.clear();
       // A layout that is being made can still be saved, but it wasn't made for this one.
       const { making } = this.state;
-      this.set({ onePiece: false, apart: false, making: making && { ...making, use: 'none' } });
+      this.set({
+        onePiece: false,
+        apart: null,
+        pictures: null,
+        sizes: null,
+        making: making && { ...making, use: 'none' },
+      });
     }
     this.set({
       id: project.id,
@@ -883,7 +921,7 @@ export class Session {
       name: project.name,
       updatedAt: project.updatedAt,
     };
-    const streams = this.doc.clips.flatMap(
+    const streams = everyClip(this.doc).flatMap(
       (clip) => this.state.assets.get(clip.asset)?.vod?.id ?? [],
     );
     this.set({
@@ -1168,18 +1206,18 @@ export class Session {
     if (!clips.length) return;
     const from = Math.min(...clips.map((clip) => clip.start));
     const copies = ops.insertAll(this.doc, clips, from, newId);
-    const { shape } = copies.doc;
-    const box = SIZE[shape];
+    const frame = frameOf(copies.doc);
+    const box = boxIn(frame);
     const doc = copies.ids.reduce(
       (next, id) => {
         const clip = next.clips.find((each) => each.id === id)!;
         const size = sizeOf(clip, this.state.assets.get(clip.asset)?.meta);
         if (!size) return next;
-        const spot = spotOf(clip, size, shape);
+        const spot = spotOf(clip, size, frame);
         // The other way when there is no more room on this side.
         const x = spot.x + (spot.x + BESIDE > box.w ? -BESIDE : BESIDE);
         const y = spot.y + (spot.y + BESIDE > box.h ? -BESIDE : BESIDE);
-        const to = placeOf({ ...spot, x, y }, shape, Boolean(clip.figure));
+        const to = placeOf({ ...spot, x, y }, frame, clip.place?.h !== undefined);
         return ops.setPlace(next, id, to);
       },
       ops.setLocked(copies.doc, copies.ids, false),
@@ -1192,7 +1230,8 @@ export class Session {
   addFigure(kind: FigureKind, where?: Where): void {
     if (this.held || this.state.phase !== 'ready') return;
     const { w, h, hollow } = figureOf(kind);
-    const line = { colour: FIGURE_COLOUR, w: hollow ?? 0 };
+    const by = unitOf(frameOf(this.doc));
+    const line = { colour: FIGURE_COLOUR, w: Math.max(1, (hollow ?? 0) * by) };
     const end = docEnd(this.doc);
     const clip: Clip = {
       id: newId(),
@@ -1204,7 +1243,14 @@ export class Session {
       volume: 1,
       muted: false,
       figure: { kind, ...(hollow ? { line } : { fill: FIGURE_COLOUR }) },
-      place: { x: 0.5, y: 0.5, ...where?.spot, w, h, turn: 0 },
+      place: {
+        x: 0.5,
+        y: 0.5,
+        ...where?.spot,
+        w: Math.max(1, w * by),
+        h: Math.max(1, h * by),
+        turn: 0,
+      },
     };
     const at = where?.at ?? (this.at < end ? this.at : Math.max(0, end - clip.len));
     this.putIn(ops.insert(this.doc, clip, at, newId()), clip);
@@ -1282,8 +1328,8 @@ export class Session {
     const place = at ?? (this.at < end ? this.at : Math.max(0, end - clip.len));
     let doc = ops.insert(this.doc, clip, place, newId());
     if (where?.spot && canPlace(clip) && asset.meta.width) {
-      const { shape } = doc;
-      const spot = placeOf(spotOf(clip, asset.meta, shape), shape);
+      const frame = frameOf(doc);
+      const spot = placeOf(spotOf(clip, asset.meta, frame), frame);
       doc = ops.setPlace(doc, clip.id, { ...spot, ...where.spot });
     }
     this.putIn(doc, clip);
@@ -1353,7 +1399,7 @@ export class Session {
   /** Where that point of a sticker sits without its effects, in the sizes of SIZE. */
   homeOf(clip: Clip, pin: Pin): { x: number; y: number } | null {
     const size = sizeOf(clip, this.state.assets.get(clip.asset)?.meta);
-    return size && pinOf(spotOf(clip, size, this.doc.shape), pin);
+    return size && pinOf(spotOf(clip, size, frameOf(this.doc)), pin);
   }
   /** Another point goes along the path: the path itself stays where it is on the picture. */
   changePin(id: string, pin: Pin): void {
@@ -1363,7 +1409,7 @@ export class Session {
     const was = this.homeOf(clip, path.pin);
     const now = this.homeOf(clip, pin);
     if (!was || !now) return;
-    const { w, h } = SIZE[this.doc.shape];
+    const { w, h } = canvasOf(this.doc);
     // A smaller path is smaller around where the point sits: it has to end up in the same place.
     const by = Math.max(path.by, 0.01);
     const [x, y] = [(was.x - now.x) / w / by, (was.y - now.y) / h / by];
@@ -1467,13 +1513,99 @@ export class Session {
     void this.player?.sound.loudest(clip, signal, report);
   }
 
+  // ── Pages ─────────────────────────────────────────────────────────────────
+
+  /** Of pages that were open: where the playhead was, and what showed there. */
+  private readonly places = new WeakMap<Page, number>();
+  private readonly shots = new WeakMap<Page, Promise<string | null>>();
+  private placeIn(page: Page): number {
+    return Math.min(this.places.get(page) ?? 0, Math.max(0, docEnd(page) - 1));
+  }
+
+  openPage(index: number): void {
+    const to = pagesOf(this.doc)[index];
+    // Not a step of its own: undo takes back what was changed, on whichever page that was.
+    if (to) this.turn(openPage(this.doc, index), this.placeIn(to), false);
+  }
+  /** The same page again after this one, or an empty one. It opens. */
+  addPage(after: number, how: 'copy' | 'empty'): void {
+    if (pagesOf(this.doc).length >= MAX_PAGES) {
+      this.say(`A project can have ${MAX_PAGES} pages at most.`, true);
+      return;
+    }
+    const from = pagesOf(this.doc)[after];
+    if (!from) return;
+    const own = after === pageOf(this.doc) ? this.at : this.placeIn(from);
+    const at = how === 'copy' ? own : 0;
+    this.turn(addPage(this.doc, after, how, newId), at, true);
+  }
+  removePage(index: number): void {
+    const next = removePage(this.doc, index);
+    if (next === this.doc) return;
+    if (index === pageOf(this.doc)) {
+      const to = pagesOf(this.doc)[pagesOf(this.doc)[index + 1] ? index + 1 : index - 1]!;
+      this.turn(next, this.placeIn(to), true);
+    } else this.apply(next);
+    this.say(`Page ${index + 1} is gone. Undo brings it back.`);
+  }
+  /** To another page. */
+  private turn(doc: Doc, at: number, step: boolean): void {
+    if (doc === this.doc || this.held || this.state.phase !== 'ready') return;
+    const full = tooMuch(doc);
+    if (full) {
+      this.say(full, true);
+      return;
+    }
+    this.pause();
+    const { clips } = this.doc;
+    const left = doc.pages?.find((page) => page.clips === clips);
+    const was = { at: this.at, shot: this.shotNow() };
+    const { making } = this.state;
+    this.set({
+      selected: null,
+      picked: [],
+      aiming: null,
+      tracing: null,
+      onePiece: false,
+      pictures: null,
+      sizes: null,
+      making: making && { ...making, use: 'none' },
+    });
+    const { history } = this.state;
+    this.toHistory(step ? change(history, doc) : { ...history, now: doc, key: null });
+    if (left) {
+      this.places.set(left, was.at);
+      this.shots.set(left, Promise.resolve(was.shot));
+    }
+    this.seek(at);
+  }
+  /** A small picture of the open page, as it is on the preview now. */
+  shotNow(): string | null {
+    return this.player?.shot(SHOT) || null;
+  }
+  /** One of a page that isn't open. Made once, one after the other. */
+  shotOf(page: Page): Promise<string | null> {
+    const had = this.shots.get(page);
+    if (had) return had;
+    const make = async () => {
+      const doc: Doc = { v: 1, ...page };
+      const picture = this.placeIn(page);
+      const made = await smallPicture({ ...this.jobFor(doc), picture, small: SHOT });
+      return made && dataUrl(made);
+    };
+    const made = this.shooting.then(make, make);
+    this.shooting = made.catch(() => null);
+    this.shots.set(page, made);
+    return made;
+  }
+  private shooting: Promise<unknown> = Promise.resolve();
+
   // ── Exporting ─────────────────────────────────────────────────────────────
 
   /** Files this project needs that are neither here nor on the server. */
   get lacking(): Asset[] {
-    const ids = new Set(
-      this.doc.clips.filter((clip) => !this.sources.has(clip)).map((clip) => clip.asset),
-    );
+    const clips = this.state.apart === 'pages' ? everyClip(this.doc) : this.doc.clips;
+    const ids = new Set(clips.filter((clip) => !this.sources.has(clip)).map((clip) => clip.asset));
     return [...this.state.assets.values()].filter((asset) => ids.has(asset.id));
   }
 
@@ -1485,15 +1617,47 @@ export class Session {
     ]);
   }
 
-  exportApart(apart: boolean): void {
+  exportApart(apart: Apart): void {
     this.set({ apart });
   }
-  /** What an export makes now: the whole project, or each piece of video with everything on it. */
-  get parts(): { name: string; from: number; doc: Doc }[] {
-    const { doc } = this;
+  /** Whether pictures are made instead of videos. Until somebody chooses, what the canvas is for. */
+  get asPicture(): boolean {
+    return this.state.pictures ?? this.doc.shape === 'picture';
+  }
+  exportPictures(pictures: boolean): void {
+    this.set({ pictures });
+  }
+  /**
+   * What an export makes now: the whole project, or each piece of video with everything on
+   * it, or each page. A picture is of what shows at the playhead, or from the middle of
+   * each piece.
+   */
+  get parts(): { name: string; from: number; doc: Doc; picture?: number }[] {
     const { name, apart } = this.state;
+    const now = Math.max(0, Math.min(this.at, docEnd(this.doc) - 1));
+    if (apart === 'pages' && this.doc.pages) {
+      const open = pageOf(this.doc);
+      return pagesOf(this.doc).flatMap((page, i) => {
+        const doc: Doc = { v: 1, ...page };
+        if (!docEnd(doc)) return [];
+        const picture = i === open ? now : this.placeIn(page);
+        const part = { name: `${name} - page ${i + 1}`, from: 0, doc };
+        return [this.asPicture ? { ...part, picture } : part];
+      });
+    }
+    const doc = alone(this.doc);
     const videos = lineClips(doc, 'video');
-    if (!apart || videos.length < 2) return [{ name, from: 0, doc }];
+    const whole = apart !== 'cuts' || videos.length < 2;
+    if (this.asPicture) {
+      if (whole) return [{ name, from: 0, doc, picture: now }];
+      return videos.map((clip, i) => ({
+        name: `${name} - cut ${i + 1}`,
+        from: 0,
+        doc,
+        picture: clip.start + Math.floor(clip.len / 2),
+      }));
+    }
+    if (whole) return [{ name, from: 0, doc }];
     return videos.map((clip, i) => ({
       name: `${name} - cut ${i + 1}`,
       from: clip.start,
@@ -1503,27 +1667,31 @@ export class Session {
 
   /** Makes the video of the project as it is now; what is changed after this isn't in it. */
   export(): void {
-    if (this.state.phase !== 'ready' || !docEnd(this.doc) || this.exporter.running) return;
+    const { parts } = this;
+    if (this.state.phase !== 'ready' || this.exporter.running) return;
+    if (!parts.some(({ doc }) => docEnd(doc))) return;
     this.exportOf = this.state.id;
     this.pause();
     void this.exporter.start(
-      this.parts.map(({ name, from, doc }) => {
-        const used = new Set(doc.clips.map((clip) => clip.asset));
-        return {
-          name,
-          from,
-          job: {
-            doc,
-            assets: [...this.state.assets.values()].filter((asset) => used.has(asset.id)),
-            files: [...used].flatMap((id): [string, File][] => {
-              const file = this.sources.local(id);
-              return file ? [[id, file]] : [];
-            }),
-            url: this.api.url(''),
-          },
-        };
-      }),
+      parts.map(({ name, from, doc, picture }) => ({
+        name,
+        from,
+        job: { ...this.jobFor(doc), picture },
+      })),
     );
+  }
+  /** What the worker needs to make something of it. */
+  private jobFor(doc: Doc): Omit<ExportJob, 'store'> {
+    const used = new Set(doc.clips.map((clip) => clip.asset));
+    return {
+      doc,
+      assets: [...this.state.assets.values()].filter((asset) => used.has(asset.id)),
+      files: [...used].flatMap((id): [string, File][] => {
+        const file = this.sources.local(id);
+        return file ? [[id, file]] : [];
+      }),
+      url: this.api.url(''),
+    };
   }
   cancelExport(): void {
     this.exporter.cancel();
@@ -1625,12 +1793,30 @@ export class Session {
     back?: Back,
   ): Doc {
     const { doc } = this;
+    const start = shape === 'picture' ? doc : setFrame(doc, shape);
     const clips = pieces ? doc.clips.filter((clip) => pieces.includes(clip.id)) : [null];
     return clips.reduce((next, clip) => {
       const to = typeof layout === 'function' ? layout(clip) : layout;
       const behind = back ?? backOf(layoutOf(doc, clip));
       return setLayout(next, shape, withBack(to, behind), clip?.id ?? null);
-    }, doc);
+    }, start);
+  }
+  /** A video that way up, or a picture of that size. */
+  useFrame(frame: Frame): void {
+    this.apply(setFrame(this.doc, frame));
+    this.set({ sizes: null, pictures: null });
+  }
+  /** The Layout tab shows the sizes for pictures, instead of the layouts for videos. */
+  get inSizes(): boolean {
+    return this.state.sizes ?? this.doc.shape === 'picture';
+  }
+  showSizes(sizes: boolean): void {
+    this.set({ sizes });
+  }
+  /** Keeps a size under a name, to use in any project. */
+  saveSize(name: string, size: Canvas, id = newId()): Promise<boolean> {
+    const layout = { areas: [], cuts: USUAL_CUTS, size };
+    return this.saveLayout({ id, name: name.trim(), shape: 'picture', layout });
   }
   /** What is behind the parts: in all videos, or only in these pieces. */
   useBack(back: Back, pieces: readonly string[] | null): void {
@@ -1675,11 +1861,39 @@ export class Session {
   /** Takes the background of a recording away, whatever it looks like, or puts it back. */
   takeAway(asset: string, on: boolean): void {
     if (on) this.pause();
-    const edge = on ? this.player?.edge() : null;
-    const colour = edge?.asset === asset ? edge.colour : '#000000';
+    const colour = (on && this.player?.edgeOf(asset)?.colour) || '#000000';
     this.apply(setKey(this.doc, asset, on ? { colour, by: usualBy(colour) } : null));
     if (on) void this.work('Removing the background…');
   }
+  /** Whatever it is: looked at where it is on the timeline, for its colour has to be seen. */
+  async removeBack(clip: Clip, on: boolean): Promise<void> {
+    if (clip.line !== 'video') return this.cutOut(clip, on);
+    if (on) {
+      this.pause();
+      const { id } = this.state;
+      if (this.at < clip.start || this.at >= endOf(clip)) this.seek(clip.start);
+      await this.player?.settled();
+      if (this.state.id !== id) return;
+    }
+    this.takeAway(clip.asset, on);
+  }
+  /** How they look. The same `key` is one step to undo. */
+  changeLook(ids: readonly string[], patch: Partial<Looks>, key: string | null = null): void {
+    this.apply(ops.setLook(this.doc, ids, patch), key && `look:${ids.join()}:${key}`);
+  }
+  changeSee(ids: readonly string[], see: number): void {
+    this.apply(ops.setSee(this.doc, ids, see), `see:${ids.join()}`);
+  }
+  /** Where something sits without its effects; null when nothing of it can be put anywhere. */
+  spotOf(clip: Clip): Spot | null {
+    const size = canPlace(clip) && sizeOf(clip, this.state.assets.get(clip.asset)?.meta);
+    return size ? spotOf(clip, size, frameOf(this.doc)) : null;
+  }
+  /** Puts it there. `free`: with a height of its own. */
+  putSpot(id: string, spot: Spot, free: boolean, key: string): void {
+    this.putAt(id, placeOf(spot, frameOf(this.doc), free), key);
+  }
+
   /** The same for a sticker or alert: of a picture what is around it goes, of a video one colour. */
   async cutOut({ id: clip, asset, start, len }: Clip, on: boolean): Promise<void> {
     if (!on) {
@@ -2172,7 +2386,9 @@ export class Session {
 
   /** A file is gone for good, so undo doesn't bring back pieces of it either. */
   private forgetClips(asset: string): void {
-    const history = rewrite(this.state.history, (doc) => ops.forgetAsset(doc, asset));
+    const history = rewrite(this.state.history, (doc) =>
+      onPages(doc, (page) => ops.forgetAsset(page, asset)),
+    );
     if (!sameDoc(history.now, this.doc)) this.toHistory(history);
     else this.set({ history: { ...history, now: this.doc } });
   }

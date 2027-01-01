@@ -10,7 +10,9 @@ import {
   Eraser,
   Lock,
   LockOpen,
+  Move,
   Palette,
+  SlidersHorizontal,
   Trash2,
   WandSparkles,
   type LucideIcon,
@@ -18,6 +20,7 @@ import {
 import { canPlace, sizeOf } from '../../lib/editor/draw';
 import type { Clip } from '../../lib/editor/model';
 import type { Way } from '../../lib/editor/ops';
+import { useTools } from './tools';
 import { useEditor } from './use-editor';
 
 /** What a right-click on something offers, on the preview and on the timeline. */
@@ -37,9 +40,9 @@ export interface MenuAt {
   from: 'picture' | 'timeline';
 }
 
-/** Whether its own background can be taken away in the Elements tab. */
+/** Whether it has a background of its own that can be taken away. */
 export const canCutOut = (clip: Clip, width: number | undefined): boolean =>
-  canPlace(clip) && !clip.figure && (width ?? 0) > 0;
+  (canPlace(clip) || clip.line === 'video') && !clip.figure && (width ?? 0) > 0;
 
 /** The menu, and what opens it. */
 export function useClipMenu(onElement: () => void, onAnimate: () => void) {
@@ -84,6 +87,7 @@ function ClipMenu({
   onClose: () => void;
 }) {
   const { session, state } = useEditor();
+  const openTool = useTools();
   const box = useRef<HTMLDivElement>(null);
   const back = useRef<Element | null>(null);
   const closed = useRef(onClose);
@@ -189,11 +193,14 @@ function ClipMenu({
           session.lock(ids, !locked),
         )}
       {placed.length > 0 && item('Animate', WandSparkles, onAnimate)}
+      {(placed.length > 0 || clip.line === 'video') &&
+        item('Edit its look', SlidersHorizontal, () => openTool('edit'))}
+      {placed.length > 0 && item('Position', Move, () => openTool('position'))}
       {clip.figure && item('Change its colour', Palette, onElement)}
       {cuts &&
         item(isCut ? 'Put its background back' : 'Remove background', Eraser, () => {
-          if (!isCut) onElement();
-          void session.cutOut(clip, !isCut);
+          if (!isCut) openTool('back');
+          void session.removeBack(clip, !isCut);
         })}
       <hr />
       {item('Delete', Trash2, () => session.remove(), { keys: 'Del' })}

@@ -9,7 +9,7 @@ import {
   gainOf,
   RATE,
   SAMPLES_PER_TICK,
-  SIZE,
+  canvasOf,
   TICKS,
   type Clip,
   type Doc,
@@ -193,7 +193,7 @@ export class Player {
   }
 
   private size(): void {
-    const { w, h } = SIZE[this.doc.shape];
+    const { w, h } = canvasOf(this.doc);
     if (this.canvas.width !== w) this.canvas.width = w;
     if (this.canvas.height !== h) this.canvas.height = h;
   }
@@ -239,7 +239,7 @@ export class Player {
     return { ...edgeOf(small.getImageData(0, 0, w, h).data, w, h), asset: this.mirroredAsset };
   }
 
-  /** The same of a sticker or alert that is at the playhead, paused. */
+  /** The same of whatever is at the playhead, paused. */
   edgeOf(asset: string): (Edge & { bare: boolean }) | null {
     const [w, h] = [64, 64];
     const small = new OffscreenCanvas(w, h).getContext('2d');
@@ -292,11 +292,27 @@ export class Player {
     if (!this.state.playing) this.still();
   }
 
+  /** What is showing, small, as an address for a picture. */
+  shot(side: number): string {
+    const small = document.createElement('canvas');
+    const scale = Math.min(1, side / Math.max(this.canvas.width, this.canvas.height));
+    small.width = Math.max(1, Math.round(this.canvas.width * scale));
+    small.height = Math.max(1, Math.round(this.canvas.height * scale));
+    const ctx = small.getContext('2d');
+    if (!ctx) return '';
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(this.canvas, 0, 0, small.width, small.height);
+    return small.toDataURL('image/webp', 0.85);
+  }
+
   /** A small JPEG of what is showing; null when that is nothing much, or isn't there yet. */
   async picture(): Promise<Blob | null> {
     const at = Math.min(this.at, docEnd(this.doc) - 1);
     const shows = this.doc.clips.some(
-      (clip) => clip.line === 'video' && clip.start <= at && at < endOf(clip),
+      (clip) =>
+        (clip.line === 'video' || this.doc.shape === 'picture') &&
+        clip.start <= at &&
+        at < endOf(clip),
     );
     if (!shows || this.stillBusy || this.state.waiting || this.state.missing) return null;
     const small = document.createElement('canvas');

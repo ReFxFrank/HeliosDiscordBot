@@ -1,15 +1,21 @@
 import { isHex, type Hex } from './colour';
 import {
   sameDoc,
-  SIZE,
+  boxIn,
+  canvasOf,
+  MAX_OUTLINE,
+  MAX_WIDTH,
   type Area,
+  type Canvas,
   type Clip,
   type Cuts,
   type Doc,
+  type Frame,
   type Key,
   type Layout,
   type Part,
   type Rect,
+  type VideoShape,
 } from './model';
 
 /**
@@ -52,7 +58,7 @@ export const withBack = ({ areas, cuts }: Layout, back: Back): Layout => ({
 
 export interface Premade {
   name: string;
-  shape: Doc['shape'];
+  shape: VideoShape;
   areas: readonly Area[];
   /** Without it, what is behind stays as it was. */
   back?: Back;
@@ -147,13 +153,15 @@ type Layouts = NonNullable<Doc['layouts']>;
 const withCuts = (layouts: Layouts, cuts: Cuts): Layouts => ({
   ...(layouts.tall && { tall: { ...layouts.tall, cuts } }),
   ...(layouts.wide && { wide: { ...layouts.wide, cuts } }),
+  ...(layouts.picture && { picture: { ...layouts.picture, cuts } }),
 });
 
 /** Where the parts of the recordings are, when that is known in this project. */
 export function cutsIn(doc: Doc, clip: Clip | null): Cuts | null {
   const own = clip?.layouts;
   const all = doc.layouts;
-  return (own?.[doc.shape] ?? all?.tall ?? all?.wide ?? own?.tall ?? own?.wide)?.cuts ?? null;
+  const any = all?.tall ?? all?.wide ?? all?.picture ?? own?.tall ?? own?.wide ?? own?.picture;
+  return (own?.[doc.shape] ?? any)?.cuts ?? null;
 }
 
 /** Changes what is behind the parts, in all videos or only in these; what goes where stays. */
@@ -184,6 +192,41 @@ export function setKey(doc: Doc, asset: string, key: Key | null): Doc {
   const keys = key ? { ...others, [asset]: key } : others;
   const { keys: __, ...rest } = doc;
   return Object.keys(keys).length ? { ...rest, keys } : rest;
+}
+
+/**
+ * Makes it a video that way up, or a picture of that size. What is on it stays
+ * in the same places and as big for it as it was. A picture is see-through
+ * until something else is chosen.
+ */
+export function setFrame(doc: Doc, frame: Frame): Doc {
+  const size = typeof frame === 'string' ? null : frame;
+  const shape: Doc['shape'] = typeof frame === 'string' ? frame : 'picture';
+  if (doc.shape === shape && (!size || sameDoc(doc.size, size))) return doc;
+  const least = ({ w, h }: Canvas) => Math.min(w, h);
+  const by = least(boxIn(frame)) / least(canvasOf(doc));
+  const scaled = (n: number, most: number) => Math.min(most, Math.max(1, n * by));
+  const clips = doc.clips.map((clip) => {
+    const { place, figure } = clip;
+    if (by === 1 || (!place && !figure?.line)) return clip;
+    return {
+      ...clip,
+      ...(place && {
+        place: {
+          ...place,
+          w: scaled(place.w, MAX_WIDTH),
+          ...(place.h !== undefined && { h: scaled(place.h, MAX_WIDTH) }),
+        },
+      }),
+      ...(figure?.line && {
+        figure: { ...figure, line: { ...figure.line, w: scaled(figure.line.w, MAX_OUTLINE) } },
+      }),
+    };
+  });
+  const next: Doc = { ...doc, shape, clips, ...(size && { size: { w: size.w, h: size.h } }) };
+  if (!size || doc.layouts?.picture) return next;
+  const picture = { areas: [], clear: true, cuts: cutsIn(doc, null) ?? USUAL_CUTS };
+  return { ...next, layouts: { ...doc.layouts, picture } };
 }
 
 /** Gives all videos this layout, or only the piece with this id. */
@@ -394,8 +437,8 @@ export function setCut(doc: Doc, clip: Clip | null, part: Part, rect: Rect): Doc
 }
 
 /** The area as a real circle, in the middle of where it was. */
-export function circle(area: Area, shape: Doc['shape']): Area {
-  const { w: W, h: H } = SIZE[shape];
+export function circle(area: Area, frame: Frame): Area {
+  const { w: W, h: H } = boxIn(frame);
   const d = Math.min(area.w * W, area.h * H);
   const [w, h] = [d / W, d / H];
   const x = area.x + (area.w - w) / 2;

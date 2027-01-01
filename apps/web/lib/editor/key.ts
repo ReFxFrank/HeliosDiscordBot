@@ -1,3 +1,4 @@
+import { onCard } from './card';
 import { hexOf, rgbOf, type Hex, type Rgb } from './colour';
 import type { Ctx, Picture } from './draw';
 import type { Key } from './model';
@@ -60,20 +61,11 @@ export function taken(pixel: Rgb, measure: Measure): [number, number, number, nu
   return [left(0), left(1), left(2), solid];
 }
 
-const VERTEX = `#version 300 es
-void main() {
-  gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0);
-}`;
 /** The same as `taken`. */
-const FRAGMENT = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D picture;
-uniform int rows;
+const take = onCard(`
 uniform vec3 key;
 uniform float light;
 uniform vec2 reach;
-out vec4 left;
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec3 c = texelFetch(picture, ivec2(at.x, rows - 1 - at.y), 0).rgb;
@@ -82,77 +74,8 @@ void main() {
   float off = length(vec3(y * light, (d.b - y) / ${BLUE}, (d.r - y) / ${RED}));
   float solid = clamp((off - reach.x) / (reach.y - reach.x), 0.0, 1.0);
   left = vec4(clamp(c - (1.0 - solid) * key, 0.0, solid), solid);
-}`;
-
-interface Card {
-  gl: WebGL2RenderingContext;
-  canvas: OffscreenCanvas;
-  put(measure: Measure, rows: number): void;
-}
-
-function makeCard(): Card | null {
-  const canvas = new OffscreenCanvas(1, 1);
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false });
-  if (!gl) return null;
-  const program = gl.createProgram();
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, FRAGMENT],
-  ] as const) {
-    const shader = gl.createShader(type);
-    if (!shader) return null;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  for (const [name, value] of [
-    [gl.TEXTURE_MIN_FILTER, gl.NEAREST],
-    [gl.TEXTURE_MAG_FILTER, gl.NEAREST],
-    [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
-    [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
-  ] as const) {
-    gl.texParameteri(gl.TEXTURE_2D, name, value);
-  }
-  const at = (name: string) => gl.getUniformLocation(program, name);
-  const [rowsAt, keyAt, lightAt, reachAt] = [at('rows'), at('key'), at('light'), at('reach')];
-  return {
-    gl,
-    canvas,
-    put({ key, light, low, high }, rows) {
-      gl.uniform1i(rowsAt, rows);
-      gl.uniform3f(keyAt, ...key);
-      gl.uniform1f(lightAt, light);
-      gl.uniform2f(reachAt, low, high);
-    },
-  };
-}
-
-/** Undefined until it is needed; null when there is none. */
-let card: Card | null | undefined;
+}`);
 let source: OffscreenCanvasRenderingContext2D | null = null;
-
-/** False when the graphics card can't, or was just reset. */
-function onCard(from: OffscreenCanvas, measure: Measure): OffscreenCanvas | null {
-  if (card === undefined) card = makeCard();
-  if (!card) return null;
-  const { gl, canvas } = card;
-  const { width, height } = from;
-  if (canvas.width !== width) canvas.width = width;
-  if (canvas.height !== height) canvas.height = height;
-  gl.viewport(0, 0, width, height);
-  card.put(measure, height);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-  // Asking waits until it was really done: an export must not get an empty picture.
-  if (gl.getError() === gl.NO_ERROR && !gl.isContextLost()) return canvas;
-  // The next picture tries with a new one.
-  card = undefined;
-  return null;
-}
 
 /** Without a graphics card: the same, pixel by pixel. */
 function byHand(from: OffscreenCanvasRenderingContext2D, measure: Measure): OffscreenCanvas {
@@ -183,7 +106,8 @@ export function keyed(picture: Picture, key: Key): Picture {
   if (canvas.height !== height) canvas.height = height;
   picture.draw(source, 0, 0, width, height);
   const measure = measureOf(key);
-  const left = onCard(canvas, measure) ?? byHand(source, measure);
+  const { key: colour, light, low, high } = measure;
+  const left = take(canvas, { key: colour, light, reach: [low, high] }) ?? byHand(source, measure);
   return {
     width,
     height,

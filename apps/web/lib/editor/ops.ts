@@ -14,6 +14,7 @@ import {
   type Doc,
   type Effect,
   type FigureLook,
+  type Look,
   type Fx,
   type Heard,
   type Level,
@@ -67,7 +68,7 @@ export function setPlace(doc: Doc, id: string, to: Place): Doc {
     x: round(within(to.x, 0, 1), 10_000),
     y: round(within(to.y, 0, 1), 10_000),
     w: round(within(to.w, 1, MAX_WIDTH), 10),
-    ...(clip.figure && to.h !== undefined && { h: round(within(to.h, 1, MAX_WIDTH), 10) }),
+    ...(to.h !== undefined && { h: round(within(to.h, 1, MAX_WIDTH), 10) }),
     turn: round(turn, 10),
   };
   const was = clip.place;
@@ -93,6 +94,39 @@ export function setFigure(
   });
   return clips.some((clip, i) => clip !== doc.clips[i]) ? { ...doc, clips } : doc;
 }
+
+/** Whether something can be seen of this kind of thing, and so can get another look. */
+const isSeen = (clip: Clip) => clip.line === 'video' || canPlace(clip);
+const patched = (doc: Doc, ids: readonly string[], change: (clip: Clip) => Clip): Doc => {
+  const clips = doc.clips.map((clip) => {
+    if (!ids.includes(clip.id) || !isSeen(clip)) return clip;
+    const to = change(clip);
+    return sameDoc(to, clip) ? clip : to;
+  });
+  return clips.some((clip, i) => clip !== doc.clips[i]) ? { ...doc, clips } : doc;
+};
+/** Changes how they look; `undefined` or 0 takes something away. */
+export const setLook = (doc: Doc, ids: readonly string[], patch: Partial<Look>): Doc =>
+  patched(doc, ids, (clip) => {
+    const { look, ...rest } = clip;
+    const next = { ...look, ...patch };
+    const left = Object.entries(next).filter(
+      ([name, value]) =>
+        value !== undefined && (name === 'by' ? next.filter && value !== 1 : value !== 0),
+    );
+    return left.length ? { ...rest, look: Object.fromEntries(left) as Look } : rest;
+  });
+/** How solid they are, from 0 to 1. */
+export const setSee = (doc: Doc, ids: readonly string[], see: number): Doc =>
+  patched(doc, ids, (clip) => {
+    const to = round(within(see, 0, 1), 100);
+    if (clip.figure) {
+      const { see: _, ...figure } = clip.figure;
+      return { ...clip, figure: to < 1 ? { ...figure, see: to } : figure };
+    }
+    const { see: _, ...rest } = clip;
+    return to < 1 ? { ...rest, see: to } : rest;
+  });
 
 /** Locked, they stay where they are on the picture until they are unlocked. */
 export function setLocked(doc: Doc, ids: readonly string[], on: boolean): Doc {
@@ -172,9 +206,6 @@ export function patchLevel(doc: Doc, line: Heard, patch: Partial<Level>): Doc {
   if (next.volume === was.volume && next.muted === was.muted) return doc;
   return { ...doc, levels: { ...doc.levels, [line]: next } };
 }
-
-export const setShape = (doc: Doc, shape: Doc['shape']): Doc =>
-  doc.shape === shape ? doc : { ...doc, shape };
 
 export const setQuality = (doc: Doc, quality: Quality): Doc => {
   const was = doc.quality ?? USUAL;

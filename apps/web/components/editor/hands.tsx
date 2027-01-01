@@ -18,7 +18,8 @@ import {
   MAX_WIDTH as MOST,
   MIN_WIDTH,
   newId,
-  SIZE,
+  canvasOf,
+  frameOf,
   type Clip,
 } from '../../lib/editor/model';
 import { setPlace } from '../../lib/editor/ops';
@@ -75,7 +76,7 @@ export function Hands({
 }) {
   const { session, state } = useEditor();
   const doc = state.history.now;
-  const box = SIZE[doc.shape];
+  const box = canvasOf(doc);
   const layer = useRef<HTMLDivElement>(null);
   const grip = useRef<HTMLDivElement>(null);
   /** Which of them show at the playhead, and how far they have moved. Text, so it only redraws when that changes. */
@@ -92,7 +93,7 @@ export function Hands({
       (clip) => canPlace(clip) && sizeOf(clip, state.assets.get(clip.asset)?.meta) !== null,
     );
   /** How far its effects have taken it by now. Not a shake: nobody could grab that. */
-  const drift = (clip: Clip) => driftAt(clip, drawn(session.tick), session.doc.shape);
+  const drift = (clip: Clip) => driftAt(clip, drawn(session.tick), frameOf(session.doc));
   const seenNow = useRef(seen);
   seenNow.current = seen;
   const driftNow = useRef(drift);
@@ -112,12 +113,16 @@ export function Hands({
 
   const spot = (clip: Clip): Spot =>
     drifted(
-      spotOf(clip, sizeOf(clip, state.assets.get(clip.asset)?.meta)!, session.doc.shape),
+      spotOf(clip, sizeOf(clip, state.assets.get(clip.asset)?.meta)!, frameOf(session.doc)),
       drift(clip),
     );
   /** How a spot is written down: where it would be without its effects. */
   const placed = (clip: Clip, to: Spot) =>
-    placeOf(undrifted(to, drift(clip)), session.doc.shape, Boolean(clip.figure));
+    placeOf(
+      undrifted(to, drift(clip)),
+      frameOf(session.doc),
+      Boolean(clip.figure) || clip.place?.h !== undefined,
+    );
   /** What is under the mouse, the front one first. */
   const under = (at: { x: number; y: number; each: number }): Clip[] =>
     seen(session.tick)

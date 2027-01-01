@@ -34,6 +34,7 @@ import {
   LAYOUT_NAME_MAX,
   newId,
   PARTS,
+  canvasOf,
   SIZE,
   type Area,
   type Clip,
@@ -42,13 +43,17 @@ import {
   type Part,
   type Rect,
   type SavedLayout,
+  type VideoShape,
 } from '../../lib/editor/model';
-import { setShape } from '../../lib/editor/ops';
 import { Background } from './background';
 import { Boxes, type Box } from './boxes';
+import { Sizes } from './sizes';
 import { Confirm, Pop } from './parts';
 import { Chips, DraftTop, NewCollection, Showing, useShelf } from './shelf';
 import { useEditor } from './use-editor';
+
+/** Only a video has layouts. */
+const videoShape = (shape: Doc['shape']): VideoShape => (shape === 'picture' ? 'wide' : shape);
 
 /**
  * The Layout tab: which way up the video is, which part of the recording goes
@@ -91,7 +96,7 @@ function Shapes({
 }: {
   label: string;
   now: Doc['shape'];
-  onPick: (shape: Doc['shape']) => void;
+  onPick: (shape: VideoShape) => void;
 }) {
   return (
     <fieldset className="ed-choices ed-live">
@@ -202,8 +207,8 @@ function Recording({
 const videosOf = (doc: Doc) => doc.clips.filter((clip) => clip.line === 'video');
 
 /** A layout to start from, for one of your own. */
-const START: Record<Doc['shape'], string> = { tall: 'Facecam on top', wide: 'Corner facecam' };
-const startOf = (shape: Doc['shape']): Area[] => [
+const START: Record<VideoShape, string> = { tall: 'Facecam on top', wide: 'Corner facecam' };
+const startOf = (shape: VideoShape): Area[] => [
   ...PREMADE.find((each) => each.shape === shape && each.name === START[shape])!.areas,
 ];
 
@@ -228,18 +233,20 @@ export function LayoutTop() {
   const { draft, showing } = useShelf('layout');
   const { piece, pieces, waits } = useFor();
   if (state.making) return <MakingTop key={state.making.id} />;
+  if (session.inSizes) return null;
   if (draft) return <DraftTop key={draft.id} tab="layout" draft={draft} />;
   const begin = () => {
     const { doc } = session;
+    const shape = videoShape(doc.shape);
     const now = layoutOf(doc, piece);
-    const areas = now?.areas.length ? now.areas : startOf(doc.shape);
+    const areas = now?.areas.length ? now.areas : startOf(shape);
     const names = new Set(state.layouts.map((each) => each.name));
     let n = 1;
     while (names.has(`My layout ${n}`)) n++;
     session.make({
       id: newId(),
       name: `My layout ${n}`,
-      shape: doc.shape,
+      shape,
       areas: [...areas],
       isNew: true,
       use: pieces ? { pieces } : 'all',
@@ -328,7 +335,8 @@ function MakingContent() {
   const { session, state } = useEditor();
   const now = useNow();
   const making = state.making!;
-  const { shape, layout, at } = making;
+  const { layout, at } = making;
+  const shape = videoShape(making.shape);
   const { areas } = layout;
   const names = areaNames(areas);
   const change = (to: readonly Area[], selected: number | null) =>
@@ -482,7 +490,7 @@ export function LayoutBoxes() {
   const now = useNow();
   const [at, setAt] = useState<number | null>(null);
   const doc = state.history.now;
-  const { w, h } = SIZE[doc.shape];
+  const { w, h } = canvasOf(doc);
   const empty = !videosOf(doc).length;
   const areas = now || empty ? (layoutOf(doc, now)?.areas ?? []) : [];
   if (!areas.length) return null;
@@ -526,8 +534,8 @@ export function LayoutBoxes() {
 export function MakingBoxes({ filled }: { filled: boolean }) {
   const { session, state } = useEditor();
   const making = state.making!;
-  const { layout, shape, at } = making;
-  const { w, h } = SIZE[shape];
+  const { layout, at } = making;
+  const { w, h } = SIZE[videoShape(making.shape)];
   const put = (areas: Area[], key: string) =>
     session.changeMaking({ layout: { ...layout, areas } }, key);
   return (
@@ -575,11 +583,38 @@ export function LayoutContent() {
   const places = Boolean((now || !videosOf(doc).length) && layoutOf(doc, now)?.areas.length);
 
   if (state.making) return <MakingContent />;
+  const kinds = (
+    <div className="ed-halves" role="group" aria-label="What to make">
+      {(
+        [
+          [false, 'Video layouts'],
+          [true, 'Picture sizes'],
+        ] as const
+      ).map(([sizes, name]) => (
+        <button
+          key={name}
+          type="button"
+          aria-pressed={session.inSizes === sizes}
+          onClick={() => session.showSizes(sizes)}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+  if (session.inSizes && !draft) {
+    return (
+      <>
+        {kinds}
+        <Sizes />
+      </>
+    );
+  }
 
   const behind = backOf(chosen);
   const isOn = (shape: Doc['shape'], areas: readonly Area[], back = behind) =>
     !waits && doc.shape === shape && sameAreas(areas, current) && back === behind;
-  const premade = (shape: Doc['shape']) => (
+  const premade = (shape: VideoShape) => (
     <ul className="ed-grid" data-wide={shape === 'wide' ? '' : undefined}>
       {PREMADE.filter((each) => each.shape === shape).map(({ name, areas, back }) => (
         <li key={name}>
@@ -597,21 +632,22 @@ export function LayoutContent() {
       ))}
     </ul>
   );
+  const all = state.layouts.filter((each) => each.shape !== 'picture');
   const mine =
     showing && !draft
-      ? showing.items.flatMap((id) => state.layouts.find((each) => each.id === id) ?? [])
-      : state.layouts;
+      ? showing.items.flatMap((id) => all.find((each) => each.id === id) ?? [])
+      : all;
   const saved = (
     <section className="ed-sec">
       <h3>My layouts</h3>
-      {!draft && <Chips tab="layout" count={state.layouts.length} />}
+      {!draft && <Chips tab="layout" count={all.length} />}
       {!draft && showing && <Showing tab="layout" collection={showing} />}
-      {!state.layouts.length && (
+      {!all.length && (
         <p className="n-hint">
           Press Create a layout to place everything yourself. New projects can start with it.
         </p>
       )}
-      {state.layouts.length > 0 && !mine.length && (
+      {all.length > 0 && !mine.length && (
         <p className="n-hint">
           Nothing in here yet. Press Create a layout, or the three dots to choose from what you
           have.
@@ -626,7 +662,11 @@ export function LayoutContent() {
               on={isOn(each.shape, each.layout.areas)}
               disabled={waits}
               onUse={() =>
-                session.useLayout(each.shape, { ...each.layout, back: undefined }, pieces)
+                session.useLayout(
+                  videoShape(each.shape),
+                  { ...each.layout, back: undefined },
+                  pieces,
+                )
               }
               picking={
                 draft && {
@@ -656,11 +696,8 @@ export function LayoutContent() {
 
   return (
     <>
-      <Shapes
-        label="Video shape"
-        now={doc.shape}
-        onPick={(shape) => session.apply(setShape(doc, shape))}
-      />
+      {kinds}
+      <Shapes label="Video shape" now={doc.shape} onPick={(shape) => session.useFrame(shape)} />
       <Recording
         layout={layoutOf(doc, now)}
         clip={now}
@@ -764,7 +801,7 @@ function Mine({
         disabled={disabled && !picking}
         onClick={picking ? picking.toggle : onUse}
       >
-        <LayoutPicture shape={shape} areas={layout.areas} />
+        <LayoutPicture shape={videoShape(shape)} areas={layout.areas} />
       </button>
       <span className="ed-about">
         <b className="cut" title={name}>

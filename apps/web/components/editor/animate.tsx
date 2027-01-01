@@ -23,7 +23,7 @@ import {
   MAX_POINTS,
   newId,
   PINS,
-  SIZE,
+  canvasOf,
   TICKS,
   type Clip,
   type Fx,
@@ -500,13 +500,13 @@ export function PathLine({ clip }: { clip: Clip }) {
   const path = clip.fx?.path;
   const home = path && session.homeOf(clip, path.pin);
   if (!path || !home) return null;
-  const { w, h } = SIZE[session.doc.shape];
+  const { w, h } = canvasOf(session.doc);
   const at = path.points.map(([, x, y]) => [home.x + x * path.by * w, home.y + y * path.by * h]);
   return <Line at={at} />;
 }
 function Line({ at }: { at: readonly (readonly number[])[] }) {
   const { session } = useEditor();
-  const { w, h } = SIZE[session.doc.shape];
+  const { w, h } = canvasOf(session.doc);
   const line = at.map((point) => point.map((n) => Math.round(n)).join()).join(' ');
   const [first] = at;
   return (
@@ -527,7 +527,7 @@ export function Trace() {
   const clip = state.history.now.clips.find((each) => each.id === tracing?.id);
   const home = clip && tracing && session.homeOf(clip, tracing.pin);
   if (!clip || !tracing || !home) return null;
-  const { w, h } = SIZE[session.doc.shape];
+  const { w, h } = canvasOf(session.doc);
   const { pin } = tracing;
   const last = drawn[drawn.length - 1] ?? [home.x, home.y];
 

@@ -651,7 +651,7 @@ describe('stickers and sounds', () => {
     session.add(id);
     session.rename('Frogs');
     expect(session.parts.map((part) => part.name)).toEqual(['Frogs']);
-    session.exportApart(true);
+    session.exportApart('cuts');
     // One piece is the whole video.
     expect(session.parts.map((part) => part.name)).toEqual(['Frogs']);
     session.select(null);

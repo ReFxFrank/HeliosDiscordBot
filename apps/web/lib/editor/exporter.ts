@@ -6,7 +6,7 @@ import { saveAll, saveFile } from './save';
 
 /** Runs an export for the page: starts the worker, follows it, and downloads the result. */
 
-/** A video that is finished. */
+/** A video or picture that is finished. */
 export interface Made {
   /** What the file is called. */
   file: string;
@@ -21,7 +21,9 @@ export interface ExportState {
   phase: 'running' | 'done' | 'failed' | 'stopped';
   /** What the one that is being made is called. */
   file: string;
-  /** How many videos there will be. */
+  /** Pictures are made, not videos. */
+  pictures: boolean;
+  /** How many there will be. */
   count: number;
   made: readonly Made[];
   /** From 0 to 1, of all of them together. */
@@ -38,7 +40,7 @@ export interface Saving {
   at: number;
 }
 
-/** One video to make. */
+/** One video or picture to make. */
 export interface ExportPart {
   name: string;
   /** Where it begins in the project, in ticks. */
@@ -46,10 +48,11 @@ export interface ExportPart {
   job: Omit<ExportJob, 'store'>;
 }
 
-const nameOf = ({ name, job }: ExportPart) => fileName(name, kindOf(job.doc));
+const kindFor = (job: ExportPart['job']) => (job.picture === undefined ? kindOf(job.doc) : 'png');
+const nameOf = ({ name, job }: ExportPart) => fileName(name, kindFor(job));
 
 const FAILED =
-  'Something went wrong while making the video. Try again, and close other programs that use the graphics card if it keeps happening.';
+  'Something went wrong while making it. Try again, and close other programs that use the graphics card if it keeps happening.';
 /** This many looks without any progress, 5 seconds apart, and it is stuck. */
 const STUCK = 24;
 
@@ -88,6 +91,24 @@ function hold(name: string): () => void {
   return release;
 }
 
+/** A small picture of a page that isn't open; null when that can't be made. */
+export function smallPicture(job: Omit<ExportJob, 'store'>): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    const worker = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' });
+    const done = (made: Blob | null) => {
+      clearTimeout(late);
+      worker.terminate();
+      resolve(made);
+    };
+    const late = setTimeout(() => done(null), 20_000);
+    worker.onmessage = ({ data }: MessageEvent<ExportNews>) => {
+      if (data.type !== 'progress') done(data.type === 'done' ? data.file : null);
+    };
+    worker.onerror = () => done(null);
+    worker.postMessage({ ...job, store: '' } satisfies ExportJob);
+  });
+}
+
 export class Exporter {
   state: ExportState | null = null;
   private worker: Worker | null = null;
@@ -122,6 +143,7 @@ export class Exporter {
     const state: ExportState = {
       phase: 'running',
       file: nameOf(parts[0]!),
+      pictures: parts[0]!.job.picture !== undefined,
       count: parts.length,
       made: [],
       done: 0,
@@ -160,7 +182,7 @@ export class Exporter {
   ): void {
     const { from, job } = parts[index]!;
     const file = nameOf(parts[index]!);
-    const store = `${newId()}.${kindOf(job.doc)}`;
+    const store = `${newId()}.${kindFor(job)}`;
     this.release = hold(store);
     const worker = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' });
     this.worker = worker;

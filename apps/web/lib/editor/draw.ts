@@ -3,13 +3,17 @@ import { drifted, motionAt, viewAt } from './effects';
 import { figureOf, outlined } from './figures';
 import { keyed } from './key';
 import { covers, isClear, layoutOf } from './layouts';
+import { graded, tinted } from './look';
 import {
   endOf,
-  SIZE,
+  boxIn,
+  canvasOf,
+  frameOf,
   TICKS,
   type Area,
   type Clip,
   type Doc,
+  type Frame,
   type FigureLook,
   type Key,
   type Place,
@@ -29,6 +33,8 @@ export interface Picture {
   height: number;
   /** Its own background was taken away already. */
   cut?: boolean;
+  /** Something that stays the same as long as the picture does. */
+  same?: object;
   /** `part`: only this much of it, in its own pixels. */
   draw(ctx: Ctx, x: number, y: number, w: number, h: number, part?: Rect): void;
 }
@@ -53,10 +59,30 @@ export const asStill = (still: Still, time: number, key?: Key): Picture => ({
   width: still.width,
   height: still.height,
   cut: true,
+  // A moving one has too many pictures to keep each of them twice.
+  ...(!still.moves && { same: still.at(time, key) }),
   draw: (ctx, x, y, w, h) => ctx.drawImage(still.at(time, key), x, y, w, h),
 });
 
 let layer: OffscreenCanvasRenderingContext2D | null = null;
+/** First whole, then see-through as one: or what lies under a part of it would show through that. */
+function asOne(ctx: Ctx, alpha: number, paint: (ctx: Ctx) => void): void {
+  layer ??= new OffscreenCanvas(1, 1).getContext('2d')!;
+  const { canvas } = ctx;
+  layer.canvas.width = canvas.width;
+  layer.canvas.height = canvas.height;
+  layer.imageSmoothingQuality = 'high';
+  layer.setTransform(ctx.getTransform());
+  paint(layer);
+  ctx.save();
+  try {
+    ctx.resetTransform();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(layer.canvas, 0, 0);
+  } finally {
+    ctx.restore();
+  }
+}
 /** A ready-made shape. */
 export const asFigure = (look: FigureLook): Picture => {
   const { w: width, h: height, path } = figureOf(look.kind);
@@ -98,21 +124,8 @@ export const asFigure = (look: FigureLook): Picture => {
         }
         return;
       }
-      // First whole, then see-through as one: or its outline would show under its colour.
-      layer ??= new OffscreenCanvas(1, 1).getContext('2d')!;
-      const { canvas } = ctx;
-      layer.canvas.width = canvas.width;
-      layer.canvas.height = canvas.height;
-      layer.setTransform(ctx.getTransform());
-      paint(layer, x, y, w, h);
-      ctx.save();
-      try {
-        ctx.resetTransform();
-        ctx.globalAlpha = alpha;
-        ctx.drawImage(layer.canvas, 0, 0);
-      } finally {
-        ctx.restore();
-      }
+      // Or its outline would show under its colour.
+      asOne(ctx, alpha, (to) => paint(to, x, y, w, h));
     },
   };
 };
@@ -174,9 +187,9 @@ export function sizeOf(
 export function spotOf(
   clip: Pick<Clip, 'line' | 'place'>,
   picture: Pick<Picture, 'width' | 'height'>,
-  shape: Doc['shape'],
+  frame: Frame,
 ): Spot {
-  const box = SIZE[shape];
+  const box = boxIn(frame);
   const { place } = clip;
   if (place) {
     const h = place.h ?? (place.w * picture.height) / picture.width;
@@ -187,8 +200,8 @@ export function spotOf(
 }
 
 /** The other way round: how a spot is written down. `free`: with a height of its own, for a shape. */
-export function placeOf(spot: Spot, shape: Doc['shape'], free = false): Place {
-  const box = SIZE[shape];
+export function placeOf(spot: Spot, frame: Frame, free = false): Place {
+  const box = boxIn(frame);
   return {
     x: spot.x / box.w,
     y: spot.y / box.h,
@@ -217,8 +230,8 @@ const GRID = 6;
 const snap = (n: number) => Math.round(n / GRID) * GRID;
 
 /** Where an area is, in the sizes of SIZE. */
-export function boxOf(area: Rect, shape: Doc['shape']): Rect {
-  const { w, h } = SIZE[shape];
+export function boxOf(area: Rect, frame: Frame): Rect {
+  const { w, h } = boxIn(frame);
   const x = snap(area.x * w);
   const y = snap(area.y * h);
   return {
@@ -251,10 +264,10 @@ function drawArea(
   picture: Picture,
   area: Area,
   cut: Rect,
-  shape: Doc['shape'],
+  frame: Frame,
   zoomed: boolean,
 ): void {
-  const box = boxOf(area, shape);
+  const box = boxOf(area, frame);
   const part = fill(picture, cut, box);
   if (!area.round && zoomed) {
     drawWhole(ctx, picture, box, part);
@@ -312,10 +325,10 @@ const RIM = 3 * BLUR;
 let tiny: OffscreenCanvasRenderingContext2D[] | null = null;
 
 /** The recording again, big enough to fill everything, blurred and a little darker. */
-function drawBlurred(ctx: Ctx, picture: Picture, shape: Doc['shape']): void {
-  const { w: W, h: H } = SIZE[shape];
-  const w = W / TINY;
-  const h = H / TINY;
+function drawBlurred(ctx: Ctx, picture: Picture, frame: Frame): void {
+  const { w: W, h: H } = boxIn(frame);
+  const w = Math.ceil(W / TINY);
+  const h = Math.ceil(H / TINY);
   const all = { w: w + 2 * RIM, h: h + 2 * RIM };
   tiny ??= [0, 1].map(() => new OffscreenCanvas(1, 1).getContext('2d', { alpha: false })!);
   const [sharp, soft] = tiny as [
@@ -337,7 +350,7 @@ function drawBlurred(ctx: Ctx, picture: Picture, shape: Doc['shape']): void {
 
 /** What is behind a piece of video. `behind`: the colour that is there already, null for see-through. */
 function drawBack(ctx: Ctx, doc: Doc, clip: Clip, recording: Picture, behind: string | null): void {
-  const box = SIZE[doc.shape];
+  const box = canvasOf(doc);
   const key = doc.keys?.[clip.asset];
   const layout = layoutOf(doc, clip);
   const { w, h } = fit(recording, box, 1, true);
@@ -350,8 +363,10 @@ function drawBack(ctx: Ctx, doc: Doc, clip: Clip, recording: Picture, behind: st
   if (layout?.blur) {
     // Not when nothing of it would show.
     const full =
-      !key && (layout.areas.length ? covers(layout.areas) : box.w - w <= 1 && box.h - h <= 1);
-    if (!full) drawBlurred(ctx, recording, doc.shape);
+      !key &&
+      (clip.see ?? 1) >= 1 &&
+      (layout.areas.length ? covers(layout.areas) : box.w - w <= 1 && box.h - h <= 1);
+    if (!full) drawBlurred(ctx, recording, frameOf(doc));
   }
 }
 
@@ -359,15 +374,22 @@ function drawBack(ctx: Ctx, doc: Doc, clip: Clip, recording: Picture, behind: st
 function drawVideo(ctx: Ctx, doc: Doc, clip: Clip, recording: Picture, zoomed: boolean): void {
   const key = doc.keys?.[clip.asset];
   const layout = layoutOf(doc, clip);
-  const picture = key ? keyed(recording, key) : recording;
-  if (layout?.areas.length) {
-    for (const area of layout.areas) {
-      drawArea(ctx, picture, area, layout.cuts[area.of], doc.shape, zoomed);
+  const plain = key ? keyed(recording, key) : recording;
+  const picture = clip.look ? graded(plain, clip.look, !key) : plain;
+  const see = clip.see ?? 1;
+  if (see <= 0) return;
+  const draw = (to: Ctx) => {
+    if (layout?.areas.length) {
+      for (const area of layout.areas) {
+        drawArea(to, picture, area, layout.cuts[area.of], frameOf(doc), zoomed);
+      }
+      return;
     }
-    return;
-  }
-  const { x, y, w, h } = fit(recording, SIZE[doc.shape], 1, true);
-  picture.draw(ctx, x, y, w, h);
+    const { x, y, w, h } = fit(recording, canvasOf(doc), 1, true);
+    picture.draw(to, x, y, w, h);
+  };
+  if (see < 1) asOne(ctx, see, draw);
+  else draw(ctx);
 }
 
 /**
@@ -381,7 +403,7 @@ export function drawFrame(
   get: GetPicture,
   plain = false,
 ): boolean {
-  const box = SIZE[doc.shape];
+  const box = canvasOf(doc);
   ctx.imageSmoothingQuality = 'high';
   const behind = isClear(doc) ? null : (doc.layouts?.[doc.shape]?.colour ?? '#000');
   if (behind === null) ctx.clearRect(0, 0, box.w, box.h);
@@ -415,7 +437,8 @@ export function drawFrame(
     }
   }
   for (const clip of seen) {
-    const found = clip.figure ? asFigure(clip.figure) : get(clip);
+    const { figure, look } = clip;
+    const found = figure ? asFigure(look ? tinted(figure, look) : figure) : get(clip);
     if (!found) {
       whole = false;
       continue;
@@ -427,11 +450,12 @@ export function drawFrame(
     }
     const key = doc.keys?.[clip.asset];
     // An alert that is a video, in front of a green screen for example.
-    const picture = key && !found.cut ? keyed(found, key) : found;
-    const motion = motionAt(clip, tick, doc.shape);
-    const spot = spotOf(clip, picture, doc.shape);
+    const own = key && !found.cut ? keyed(found, key) : found;
+    const picture = look && !figure ? graded(own, look, false) : own;
+    const motion = motionAt(clip, tick, frameOf(doc));
+    const spot = spotOf(clip, picture, frameOf(doc));
     const { x, y, w, h, turn } = motion ? drifted(spot, motion) : spot;
-    const see = motion?.see ?? 1;
+    const see = (motion?.see ?? 1) * (clip.see ?? 1);
     if (see <= 0 || w < 0.5 || h < 0.5) continue;
     if (!turn && see === 1) {
       picture.draw(ctx, x - w / 2, y - h / 2, w, h);

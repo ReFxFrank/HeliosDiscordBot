@@ -1,20 +1,49 @@
 import { boxOf, fill, fit } from './draw';
 import { isClear, layoutOf } from './layouts';
-import { docEnd, SIDES, SIZE, TICKS, USUAL, type Asset, type Doc, type Quality } from './model';
+import {
+  boxIn,
+  canvasOf,
+  docEnd,
+  frameOf,
+  SIDES,
+  TICKS,
+  USUAL,
+  type Asset,
+  type Canvas,
+  type Doc,
+  type Frame,
+  type Quality,
+} from './model';
 
 /** What the finished video is made like: its size in pixels, its data rate, its length. */
 
 /** The folder in the browser's own storage where finished videos wait to be downloaded. */
 export const EXPORTS = 'video-editor-exports';
 
-export const qualityOf = (doc: Doc): Quality => doc.quality ?? USUAL;
+/** A picture has its own size, so as a video it is made as well as one of about that size. */
+export function qualityOf(doc: Doc): Quality {
+  const quality = doc.quality ?? USUAL;
+  if (doc.shape !== 'picture') return quality;
+  const { w, h } = canvasOf(doc);
+  const fits = (side: number) => w * h <= (side * side * 16) / 9 && Math.max(w, h) <= 2 * side;
+  return { ...quality, side: SIDES.find(fits) ?? SIDES.at(-1)! };
+}
 
 export const sideName = (side: number): string => (side === 2160 ? '4K' : `${side}p`);
 
-export function pixels(shape: Doc['shape'], side: number): { w: number; h: number; scale: number } {
-  const { w, h } = SIZE[shape];
+/** How many pixels a video has. Of a picture that is its own size, in even numbers: a video can't be odd. */
+export function pixels(frame: Frame, side: number): { w: number; h: number; scale: number } {
+  const { w, h } = boxIn(frame);
+  if (typeof frame !== 'string') return { w: w + (w % 2), h: h + (h % 2), scale: 1 };
   const scale = side / Math.min(w, h);
   return { w: Math.round(w * scale), h: Math.round(h * scale), scale };
+}
+
+/** And how many a picture of it has. */
+export function pictureSize(doc: Doc): Canvas {
+  if (doc.shape === 'picture') return canvasOf(doc);
+  const { w, h } = pixels(frameOf(doc), qualityOf(doc).side);
+  return { w, h };
 }
 
 /**
@@ -34,13 +63,13 @@ export function originalOf(
     const drawn = layout?.areas.length
       ? Math.max(
           ...layout.areas.map((area) => {
-            const box = boxOf(area, doc.shape);
+            const box = boxOf(area, frameOf(doc));
             return box.w / fill(meta, layout.cuts[area.of], box).w;
           }),
         )
-      : fit(meta, SIZE[doc.shape], 1, true).w / meta.width;
+      : fit(meta, canvasOf(doc), 1, true).w / meta.width;
     const enough =
-      SIDES.find((side) => drawn * pixels(doc.shape, side).scale > 0.99) ?? SIDES.at(-1)!;
+      SIDES.find((side) => drawn * pixels(frameOf(doc), side).scale > 0.99) ?? SIDES.at(-1)!;
     best.side = Math.max(best.side, Math.min(meta.width, meta.height));
     best.enough = Math.max(best.enough, enough);
   }
@@ -78,7 +107,7 @@ const CLEAR: Record<Quality['side'], Record<Quality['fps'], string>> = {
 };
 export const madeWith = ({ side, fps }: Quality, clear = false) =>
   clear ? { bits: MADE[side][fps].bits, codec: CLEAR[side][fps] } : MADE[side][fps];
-export type FileKind = 'mp4' | 'webm';
+export type FileKind = 'mp4' | 'webm' | 'png';
 export const kindOf = (doc: Doc): FileKind => (isClear(doc) ? 'webm' : 'mp4');
 export const SOUND_BITS = 192_000;
 
@@ -92,12 +121,12 @@ export const bytesOf = (doc: Doc): number =>
 
 /** Whether this browser can make it, and if so, whether the graphics card can. */
 export async function canMake(
-  shape: Doc['shape'],
+  frame: Frame,
   quality: Quality,
   clear = false,
 ): Promise<'hardware' | 'software' | null> {
   if (typeof VideoEncoder === 'undefined') return null;
-  const { w, h } = pixels(shape, quality.side);
+  const { w, h } = pixels(frame, quality.side);
   const { bits, codec } = madeWith(quality, clear);
   for (const how of ['hardware', 'software'] as const) {
     const answer = await VideoEncoder.isConfigSupported({
@@ -123,5 +152,5 @@ export function fileName(name: string, kind: FileKind = 'mp4'): string {
     .replace(/\s+/g, ' ')
     .replace(/^[~. ]+|[~. ]+$/g, '');
   const safe = /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(clean) ? `${clean} video` : clean;
-  return `${safe || 'Video'}.${kind}`;
+  return `${safe || (kind === 'png' ? 'Picture' : 'Video')}.${kind}`;
 }

@@ -54,7 +54,7 @@ const placeSchema = z
     x: z.number().min(0).max(1),
     y: z.number().min(0).max(1),
     w: z.number().min(1).max(MAX_WIDTH),
-    /** Only for a shape: everything else keeps its proportions. */
+    /** For a shape, and for what was stretched: everything else keeps its proportions. */
     h: z.number().min(1).max(MAX_WIDTH).optional(),
     turn: z.number().min(-180).max(180),
   })
@@ -80,6 +80,12 @@ export const AREAS_MAX = 8;
 export const cutsSchema = z
   .object({ game: rectSchema, cam: rectSchema, other: rectSchema })
   .strict();
+/** The smallest and biggest side a picture can be made with, in pixels. */
+export const CANVAS_MIN = 16;
+export const CANVAS_MAX = 4096;
+const canvasSide = z.number().int().min(CANVAS_MIN).max(CANVAS_MAX);
+const canvasSchema = z.object({ w: canvasSide, h: canvasSide }).strict();
+export type Canvas = z.infer<typeof canvasSchema>;
 /** See layouts.ts. Without areas, the whole recording shows. */
 export const layoutSchema = z
   .object({
@@ -92,13 +98,19 @@ export const layoutSchema = z
     /** Behind them this, instead of black. */
     colour: colour.optional(),
     cuts: cutsSchema,
+    /** Only in a saved size for pictures. */
+    size: canvasSchema.optional(),
   })
   .strict();
 export type Layout = z.infer<typeof layoutSchema>;
 export type Cuts = Layout['cuts'];
 /** One for each shape, so trying the other shape loses nothing. */
 const layoutsSchema = z
-  .object({ tall: layoutSchema.optional(), wide: layoutSchema.optional() })
+  .object({
+    tall: layoutSchema.optional(),
+    wide: layoutSchema.optional(),
+    picture: layoutSchema.optional(),
+  })
   .strict();
 
 /** A colour to take out of a recording, and how much around it. See key.ts. */
@@ -125,7 +137,7 @@ const figureSchema = z
       .strict()
       .optional(),
     /** How solid it is, when it isn't quite. */
-    see: z.number().min(0.05).max(1).optional(),
+    see: share.optional(),
   })
   .strict();
 export type FigureLook = z.infer<typeof figureSchema>;
@@ -213,6 +225,39 @@ const fxSchema = z
   .strict();
 export type Fx = z.infer<typeof fxSchema>;
 
+/** The filters in look.ts. */
+const filterSchema = z.enum([
+  'bw',
+  'noir',
+  'sepia',
+  'vintage',
+  'faded',
+  'vivid',
+  'warm',
+  'cool',
+  'swamp',
+  'night',
+  'pink',
+  'negative',
+]);
+const shift = z.number().min(-1).max(1);
+/** How something looks. What is left out is as it was. */
+const lookSchema = z
+  .object({
+    filter: filterSchema.optional(),
+    /** How much of the filter; left out is all of it. */
+    by: share.optional(),
+    light: shift.optional(),
+    contrast: shift.optional(),
+    colour: shift.optional(),
+    warm: shift.optional(),
+    blur: share.optional(),
+    /** How dark its edges get. */
+    edges: share.optional(),
+  })
+  .strict();
+export type Look = z.infer<typeof lookSchema>;
+
 /**
  * For a piece that was cut off something with effects: how much of them came
  * before it, and how long they take in all. So a cut changes nothing.
@@ -251,6 +296,9 @@ const clipSchema = z
     /** For a sticker or alert that has effects of its own. */
     fx: fxSchema.optional(),
     span: spanSchema.optional(),
+    look: lookSchema.optional(),
+    /** How solid it is, 1 when left out. A shape has this in its own looks. */
+    see: share.optional(),
   })
   .strict()
   .refine(
@@ -273,28 +321,70 @@ const qualitySchema = z
 export type Quality = z.infer<typeof qualitySchema>;
 export const USUAL: Quality = { side: 1080, fps: 60 };
 
+export const SHAPES = ['tall', 'wide', 'picture'] as const;
+const pageFields = {
+  /** Of a video, or a picture with a size of its own. */
+  shape: z.enum(SHAPES),
+  /** Of the picture. Stays when it becomes a video, for when it is a picture again. */
+  size: canvasSchema.optional(),
+  /** Left out until something else than the usual is chosen. */
+  quality: qualitySchema.optional(),
+  /** Where the videos show. Left out until one is chosen: the whole picture. */
+  layouts: layoutsSchema.optional(),
+  /** For files whose own background is taken away, by asset: every piece of one has the same. */
+  keys: z
+    .record(idSchema, keySchema)
+    .refine((keys) => Object.keys(keys).length <= MAX_CLIPS)
+    .optional(),
+  clips: z.array(clipSchema).max(MAX_CLIPS),
+  levels: z
+    .object({ video: levelSchema, alert: levelSchema, audio: levelSchema, sound: levelSchema })
+    .strict(),
+};
+const pageSchema = z.object(pageFields).strict();
+/** A canvas with its own timeline. The open one is the project itself. */
+export type Page = z.infer<typeof pageSchema>;
+export const MAX_PAGES = 50;
 export const docSchema = z
   .object({
     v: z.literal(1),
-    shape: z.enum(['tall', 'wide']),
-    /** Left out until something else than the usual is chosen. */
-    quality: qualitySchema.optional(),
-    /** Where the videos show. Left out until one is chosen: the whole picture. */
-    layouts: layoutsSchema.optional(),
-    /** For files whose own background is taken away, by asset: every piece of one has the same. */
-    keys: z
-      .record(idSchema, keySchema)
-      .refine((keys) => Object.keys(keys).length <= MAX_CLIPS)
+    ...pageFields,
+    /** The other pages, in their order. See pages.ts. */
+    pages: z
+      .array(pageSchema)
+      .min(1)
+      .max(MAX_PAGES - 1)
       .optional(),
-    clips: z.array(clipSchema).max(MAX_CLIPS),
-    levels: z
-      .object({ video: levelSchema, alert: levelSchema, audio: levelSchema, sound: levelSchema })
-      .strict(),
+    /** How many of them come before the open one. */
+    page: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_PAGES - 1)
+      .optional(),
   })
   .strict()
-  .refine((doc) => new Set(doc.clips.map((clip) => clip.id)).size === doc.clips.length, {
-    message: 'Two clips have the same id.',
-  });
+  .refine(
+    (doc) =>
+      [doc, ...(doc.pages ?? [])].every(
+        ({ clips }) => new Set(clips.map((clip) => clip.id)).size === clips.length,
+      ),
+    { message: 'Two clips have the same id.' },
+  )
+  .refine(
+    (doc) => [doc, ...(doc.pages ?? [])].every(({ shape, size }) => shape !== 'picture' || size),
+    { message: 'A picture needs a size.' },
+  )
+  .refine(
+    (doc) =>
+      (doc.pages ?? []).reduce((sum, { clips }) => sum + clips.length, doc.clips.length) <=
+      MAX_CLIPS,
+    { message: 'Too many pieces.' },
+  );
+
+/** What is on all pages together. */
+export const everyClip = (doc: Pick<Doc, 'clips' | 'pages'>): Clip[] =>
+  doc.pages ? [...doc.clips, ...doc.pages.flatMap((page) => page.clips)] : doc.clips;
 
 export type Clip = z.infer<typeof clipSchema>;
 export type Level = z.infer<typeof levelSchema>;
@@ -310,6 +400,18 @@ export const blankDoc = (): Doc => ({
 });
 
 export const SIZE = { tall: { w: 1080, h: 1920 }, wide: { w: 1920, h: 1080 } } as const;
+/** What everything is placed on: a video, or a picture of that size. */
+export type VideoShape = keyof typeof SIZE;
+export type Frame = VideoShape | Canvas;
+export const boxIn = (frame: Frame): Canvas => (typeof frame === 'string' ? SIZE[frame] : frame);
+export const frameOf = (doc: Pick<Doc, 'shape' | 'size'>): Frame =>
+  doc.shape === 'picture' ? (doc.size ?? SIZE.wide) : doc.shape;
+export const canvasOf = (doc: Pick<Doc, 'shape' | 'size'>): Canvas => boxIn(frameOf(doc));
+/** What is made for a video is this much smaller or bigger on it. */
+export const unitOf = (frame: Frame): number => {
+  const { w, h } = boxIn(frame);
+  return Math.min(w, h) / 1080;
+};
 
 /** What the browser found out about a file when it was imported. */
 export const ASSET_NAME_MAX = 160;
@@ -507,7 +609,7 @@ export const sameDoc = (a: unknown, b: unknown): boolean => plain(a) === plain(b
 export function markOf(name: string, doc: Doc): string {
   const box = ({ x, y, w, h }: Rect) => [x, y, w, h];
   const layouts = (of: Doc['layouts']) =>
-    (['tall', 'wide'] as const).map((shape) => {
+    (['tall', 'wide', ...(of?.picture ? (['picture'] as const) : [])] as const).map((shape) => {
       const layout = of?.[shape];
       return layout
         ? [
@@ -532,7 +634,14 @@ export function markOf(name: string, doc: Doc): string {
       ...(c.effect || c.fx ? [plain([c.effect, c.fx, c.span])] : []),
       ...(c.figure ? [plain([c.figure, c.place?.h])] : []),
       ...(c.z !== undefined || c.locked ? [plain([c.z, c.locked])] : []),
+      ...(c.look || c.see !== undefined || (c.place?.h !== undefined && !c.figure)
+        ? [plain([c.look, c.see, c.place?.h])]
+        : []),
     ]),
+    ...(doc.size ? [[doc.size.w, doc.size.h]] : []),
+    ...(doc.pages
+      ? [[doc.page ?? 0, ...doc.pages.map((page) => markOf('', { v: 1, ...page }))]]
+      : []),
     ...(doc.keys ? [plain(doc.keys)] : []),
   ]);
   let a = 0xdeadbeef;
@@ -553,10 +662,10 @@ export const lengthOf = (asset: Pick<Asset, 'kind' | 'meta'>): number =>
 
 export const endOf = (clip: Pick<Clip, 'start' | 'len'>): number => clip.start + clip.len;
 /** Where everything on the timeline ends. */
-export const lastEnd = (doc: Doc): number =>
+export const lastEnd = (doc: Pick<Doc, 'clips'>): number =>
   doc.clips.reduce((end, clip) => Math.max(end, endOf(clip)), 0);
 /** Where the finished video ends. An effect that goes on after everything else doesn't make it longer. */
-export const docEnd = (doc: Doc): number =>
+export const docEnd = (doc: Pick<Doc, 'clips'>): number =>
   doc.clips.reduce((end, clip) => (clip.line === 'effect' ? end : Math.max(end, endOf(clip))), 0);
 export const lineClips = (doc: Doc, line: Line): Clip[] =>
   doc.clips.filter((clip) => clip.line === line).sort((a, b) => a.start - b.start);

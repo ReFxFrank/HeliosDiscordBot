@@ -8,6 +8,7 @@ import {
   COLLECTION_NAME_MAX,
   COLLECTIONS_MAX,
   docSchema,
+  everyClip,
   idSchema,
   isComplete,
   metaSchema,
@@ -18,6 +19,7 @@ import {
   LAYOUTS_MAX,
   layoutSchema,
   SHELF_KIND,
+  SHAPES,
   SHELVES,
   WHOLE,
   WHOLE_MAX_BYTES,
@@ -201,7 +203,7 @@ async function noteUses(
   projectId: string,
   doc: Doc,
 ): Promise<void> {
-  const wanted = [...new Set(doc.clips.map((clip) => clip.asset))];
+  const wanted = [...new Set(everyClip(doc).map((clip) => clip.asset))];
   const there = await db.editorAsset.findMany({
     where: { guildId, id: { in: wanted } },
     select: { id: true },
@@ -574,8 +576,9 @@ export async function deleteCollection(guildId: string, id: string): Promise<voi
 // ── Layouts ─────────────────────────────────────────────────────────────────
 
 const savedLayoutSchema = z
-  .object({ name: text(LAYOUT_NAME_MAX), shape: z.enum(['tall', 'wide']), layout: layoutSchema })
-  .strict();
+  .object({ name: text(LAYOUT_NAME_MAX), shape: z.enum(SHAPES), layout: layoutSchema })
+  .strict()
+  .refine(({ shape, layout }) => (shape === 'picture') === (layout.size !== undefined));
 const mainSchema = z.object({ main: z.boolean() }).strict();
 
 const asLayout = (row: Prisma.EditorLayoutGetPayload<object>): SavedLayout => ({

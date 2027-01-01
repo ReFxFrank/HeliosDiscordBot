@@ -8,6 +8,7 @@ import { ExportPanel, QualityPanel } from './export-panel';
 import { LayoutContent, LayoutTop } from './layouts';
 import { ShelfContent, ShelfTop } from './shelf';
 import type { EditorTabId } from './tabs';
+import { ToolContent } from './tools';
 import { useEditor } from './use-editor';
 import { Videos } from './videos';
 
@@ -184,6 +185,10 @@ export function PanelContent({ id }: { id: EditorTabId }) {
       return <VfxContent />;
     case 'captions':
       return <CaptionsPanel />;
+    case 'edit':
+    case 'back':
+    case 'position':
+      return <ToolContent id={id} />;
     case 'quality':
       return <QualityPanel />;
     case 'export':
