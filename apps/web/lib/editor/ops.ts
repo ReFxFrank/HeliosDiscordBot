@@ -1,5 +1,6 @@
 import { canPlace, hasTurn, stacked } from './draw';
 import { spanOf } from './effects';
+import { inAt, once, pieceOf, withSpan } from './loop';
 import {
   endOf,
   isMain,
@@ -207,7 +208,7 @@ export function arrange(
   };
 }
 
-/** The same for videos over the main ones: they go to another line, and never under the main one. */
+/** The same for videos on lines of their own: they go to another line, also past the main one. */
 function arrangeRows(doc: Doc, clips: readonly Clip[], way: Way): Doc {
   const up = way === 'front' || way === 'forward';
   const { rows: first } = rowsOf(doc, 'video');
@@ -216,29 +217,38 @@ function arrangeRows(doc: Doc, clips: readonly Clip[], way: Way): Doc {
   const order = [...clips].sort((a, b) => first.get(a.id)! - first.get(b.id)!);
   if (way === 'forward' || way === 'behind') order.reverse();
   const ids = new Set(clips.map((clip) => clip.id));
+  const gone: Clip[] = [];
   return order.reduce((next, clip) => {
-    const { rows, count } = rowsOf(next, 'video');
+    const { rows, count, below } = rowsOf(next, 'video');
     const row = rows.get(clip.id)!;
     const past = next.clips.filter(
       (each) =>
-        each.over !== undefined &&
+        each.line === 'video' &&
         !ids.has(each.id) &&
         meets(each, clip) &&
         (up ? rows.get(each.id)! > row : rows.get(each.id)! < row),
     );
-    if (!past.length) return next;
+    // All the way, those that go stay in their order.
+    const first = way === 'front' || way === 'behind';
+    if (!past.length && !(first && gone.some((each) => meets(each, clip)))) return next;
+    gone.push(clip);
     const near = past.map((each) => rows.get(each.id)!);
+    const [over, under] = [Math.min(...near), Math.max(...near)];
     const to = {
       front: count,
-      forward: Math.min(...near) + 1,
-      back: Math.max(...near),
-      behind: 1,
+      // Lines are pushed away from the main one, so a new one takes the place of the nearest.
+      forward: over >= 0 ? over + 1 : over,
+      back: under > 0 ? under : under - 1,
+      behind: -below - 1,
     }[way];
     return withRows(next, clip, rows, to, true);
   }, doc);
 }
 
-/** Puts a video on a line over the main one. `fresh`: on a new one there, those from there on go up. */
+/**
+ * Puts a video on another line than the main one. `fresh`: on a new one there,
+ * and those from there on go a line further from the main one.
+ */
 function withRows(
   doc: Doc,
   clip: Clip,
@@ -252,7 +262,8 @@ function withRows(
       if (each.id === clip.id) return { ...clip, over: row };
       if (each.over === undefined) return each;
       const now = rows.get(each.id)!;
-      const over = fresh && now >= row ? now + 1 : now;
+      const pushed = fresh && (row > 0 ? now >= row : now <= row);
+      const over = pushed ? now + Math.sign(row) : now;
       return over === each.over ? each : { ...each, over };
     }),
   };
@@ -320,21 +331,6 @@ export function setFx(doc: Doc, ids: readonly string[], patch: Partial<Fx>, chos
   return clips.some((clip, i) => clip !== doc.clips[i]) ? { ...doc, clips } : doc;
 }
 
-/** Its effects take this stretch from now on. Written down only when that isn't simply its own length. */
-function withSpan(clip: Clip, from: number, len: number): Clip {
-  if (!clip.effect && !clip.fx) return clip;
-  const { span: _, ...rest } = clip;
-  return from === 0 && len === clip.len ? rest : { ...rest, span: { from, len } };
-}
-/** A piece of a clip, from `by` ticks into it: its effects go on as if nothing was cut. */
-const pieceOf = (clip: Clip, by: number, len: number): Clip => {
-  const span = spanOf(clip);
-  return withSpan(
-    { ...clip, start: clip.start + by, in: clip.in + by, len },
-    span.from + by,
-    span.len,
-  );
-};
 /** After an end was dragged. An end where its effects begin or end takes that along. */
 function stretched(was: Clip, now: Clip): Clip {
   const span = spanOf(was);
@@ -379,7 +375,8 @@ function besides(doc: Doc, clip: Clip): Clip[] {
 
 /**
  * Drags one end of a clip to `at`. It stops at the video beside it, at the end
- * of what the file has (`fileLen`), and before it gets too short to grab.
+ * of what the file has (`fileLen`), and before it gets too short to grab. With
+ * `loops` the file starts over at its end instead, from where the clip began.
  */
 export function trim(
   doc: Doc,
@@ -387,22 +384,26 @@ export function trim(
   edge: 'start' | 'end',
   at: number,
   fileLen: number,
+  loops = false,
 ): Doc {
   const clip = byId(doc, id);
   if (!clip) return doc;
+  const left = fileLen - clip.in;
+  const loop = clip.loop ?? (loops && left >= MIN_LEN ? { from: clip.in, len: left } : null);
   const line = besides(doc, clip);
   const index = line.indexOf(clip);
   const end = endOf(clip);
   let next: Clip;
   if (edge === 'end') {
     const wall = line[index + 1]?.start ?? MAX_TICKS;
-    const last = Math.min(wall, clip.start + Math.max(1, fileLen - clip.in));
+    const last = loop ? wall : Math.min(wall, clip.start + Math.max(1, left));
     const to = Math.max(Math.min(clip.start + MIN_LEN, last), Math.min(at, last));
-    next = { ...clip, len: to - clip.start };
+    next = { ...clip, len: to - clip.start, ...(loop && { loop }) };
   } else {
     const before = line[index - 1];
     // A picture has no beginning to run out of.
-    const room = fileLen >= MAX_TICKS ? clip.start : clip.in;
+    const endless = fileLen >= MAX_TICKS || clip.loop !== undefined;
+    const room = endless ? clip.start : clip.in;
     const first = Math.max(before ? endOf(before) : 0, clip.start - room);
     const to = Math.min(Math.max(first, end - MIN_LEN), Math.max(at, first));
     const by = to - clip.start;
@@ -410,11 +411,11 @@ export function trim(
       ...clip,
       start: to,
       len: end - to,
-      in: fileLen >= MAX_TICKS ? clip.in : clip.in + by,
+      in: fileLen >= MAX_TICKS ? clip.in : inAt(clip, by),
     };
   }
   if (next.start === clip.start && next.len === clip.len) return doc;
-  const to = stretched(clip, next);
+  const to = once(stretched(clip, next));
   return { ...doc, clips: doc.clips.map((each) => (each === clip ? to : each)) };
 }
 
@@ -542,44 +543,61 @@ export function insert(doc: Doc, clip: Clip, at: number, cutId: string): Doc {
 /**
  * Which row of its line each clip is shown on, 0 being the lowest. Clips that
  * play at the same time are on different rows, and the higher one is in front.
- * Of the videos, 0 is the main line. The others stay on the line they were put
- * on, unless something is in the way there; empty lines are left out.
+ * Of the videos, 0 is the main line, and `below` of them are under that, at -1
+ * and further. They stay on the line they were put on, unless something is in
+ * the way there; empty lines are left out.
  */
-export function rowsOf(doc: Doc, line: Line): { rows: Map<string, number>; count: number } {
+export function rowsOf(
+  doc: Doc,
+  line: Line,
+): { rows: Map<string, number>; count: number; below: number } {
   const rows = new Map<string, number>();
-  const placed: Clip[] = [];
-  let count = 1;
   const all = doc.clips.filter((clip) => clip.line === line);
-  const clips = all.filter((clip) => !isMain(clip));
-  for (const clip of all) if (isMain(clip)) rows.set(clip.id, 0);
   const isSeenThere = line === 'element' || line === 'alert' || line === 'video';
-  for (const clip of isSeenThere ? stacked(clips) : clips) {
-    let row = clip.over ?? 0;
-    for (const each of placed) {
-      if (each.start < endOf(clip) && endOf(each) > clip.start) {
-        row = Math.max(row, rows.get(each.id)! + 1);
+  const clips = isSeenThere ? stacked(all) : all;
+  /** From the main line on, so what is in the way pushes the next one further. */
+  const place = (list: readonly Clip[], way: 1 | -1) => {
+    const placed: Clip[] = [];
+    for (const clip of list) {
+      let row = Math.abs(clip.over ?? 0);
+      for (const each of placed) {
+        if (meets(each, clip)) row = Math.max(row, Math.abs(rows.get(each.id)!) + 1);
+      }
+      rows.set(clip.id, way * row);
+      placed.push(clip);
+    }
+    if (line === 'video') {
+      const used = [...new Set(placed.map((clip) => Math.abs(rows.get(clip.id)!)))];
+      used.sort((a, b) => a - b);
+      for (const { id } of placed) {
+        rows.set(id, way * (used.indexOf(Math.abs(rows.get(id)!)) + 1));
       }
     }
-    rows.set(clip.id, row);
-    placed.push(clip);
-    count = Math.max(count, row + 1);
-  }
-  if (line !== 'video') return { rows, count };
-  const used = [...new Set([0, ...rows.values()])].sort((a, b) => a - b);
-  for (const [id, row] of rows) rows.set(id, used.indexOf(row));
-  return { rows, count: used.length };
+  };
+  for (const clip of clips) if (isMain(clip)) rows.set(clip.id, 0);
+  const rest = clips.filter((clip) => !isMain(clip));
+  place(
+    rest.filter((clip) => (clip.over ?? 0) >= 0),
+    1,
+  );
+  place(rest.filter((clip) => (clip.over ?? 0) < 0).reverse(), -1);
+  return {
+    rows,
+    count: Math.max(0, ...rows.values()) + 1,
+    below: Math.max(0, -Math.min(0, ...rows.values())),
+  };
 }
 
 /**
- * Puts a video on one of the video lines, `row` counted from the main one: a
- * row over the highest is a new line. When another video is in the way there,
- * it gets a new line right over that one. On the main line it goes in between,
- * as `insert` does.
+ * Puts a video on one of the video lines, `row` counted from the main one and
+ * below 0 under it: one past the last is a new line. When another video is in
+ * the way there, it gets a new line right past that one. On the main line it
+ * goes in between, as `insert` does.
  */
 export function toRow(doc: Doc, id: string, row: number, at: number, cutId: string): Doc {
   const clip = byId(doc, id);
   if (!clip) return doc;
-  if (row <= 0) {
+  if (row === 0) {
     if (isMain(clip)) return move(doc, id, at);
     // There its layout says where it is, and effects go on their own line.
     const { over: _, z: _z, place: _p, fx: _f, span: _s, locked: _l, ...rest } = clip;
@@ -590,15 +608,15 @@ export function toRow(doc: Doc, id: string, row: number, at: number, cutId: stri
       cutId,
     );
   }
-  const { rows, count } = rowsOf(doc, 'video');
+  const { rows, count, below } = rowsOf(doc, 'video');
   const start = within(Math.round(at), 0, MAX_TICKS - clip.len);
-  const to = Math.min(row, count);
+  const to = within(row, -below - 1, count);
   const { z: _, ...rest } = clip;
   const next: Clip = { ...rest, line: 'video', start };
   const taken = doc.clips.some(
     (each) => each !== clip && rows.get(each.id) === to && meets(each, next),
   );
-  const moved = withRows(doc, next, rows, taken ? to + 1 : to, taken);
+  const moved = withRows(doc, next, rows, taken ? to + Math.sign(to) : to, taken);
   return sameDoc(moved.clips, doc.clips) ? doc : moved;
 }
 

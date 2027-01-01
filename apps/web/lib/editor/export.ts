@@ -14,12 +14,14 @@ import {
 import { ClearEncoder } from './clear';
 import { asPicture, asStill, drawFrame, fileTime, seenAt, type Picture } from './draw';
 import { isClear } from './layouts';
+import { unrolled } from './loop';
 import { MediaError, type Frame } from './media';
 import { mix, TOO_LOUD } from './mix';
 import {
   canvasOf,
   clock,
   docEnd,
+  isMain,
   endOf,
   frameOf,
   gainOf,
@@ -68,6 +70,8 @@ export interface ExportJob {
 
 export interface Exported {
   file: Blob;
+  /** It was to be see-through, but nothing of it is. */
+  solid: boolean;
   /** The first place (in ticks) that is so loud that it distorts. */
   loud: number | null;
 }
@@ -261,6 +265,22 @@ function reading(job: ExportJob) {
   };
 }
 
+/** Whether it is to be see-through, and a recording in it may not be. */
+const mayBeSolid = (doc: Doc): boolean =>
+  isClear(doc) && doc.clips.some((clip) => isMain(clip) && !doc.keys?.[clip.asset]);
+
+/** Whether anything of a picture is see-through, looked at from afar. */
+function seesThrough(canvas: OffscreenCanvas): boolean {
+  glance ??= new OffscreenCanvas(64, 64).getContext('2d', { willReadFrequently: true });
+  if (!glance) return true;
+  glance.clearRect(0, 0, 64, 64);
+  glance.drawImage(canvas, 0, 0, 64, 64);
+  const { data } = glance.getImageData(0, 0, 64, 64);
+  for (let i = 3; i < data.length; i += 4) if (data[i]! < 250) return true;
+  return false;
+}
+let glance: OffscreenCanvasRenderingContext2D | null = null;
+
 /** What the project looks like at one moment, as a PNG. */
 async function makePicture(job: ExportJob, tick: number): Promise<Exported> {
   const { doc } = job;
@@ -279,7 +299,9 @@ async function makePicture(job: ExportJob, tick: number): Promise<Exported> {
     ctx.scale(w / box.w, h / box.h);
     const pictures = await from.pictures(tick);
     drawFrame(ctx, doc, tick, (clip) => pictures.get(clip.id) ?? null);
-    return { file: await canvas.convertToBlob({ type: 'image/png' }), loud: null };
+    // A picture is see-through unless told otherwise, so one that is full is fine.
+    const solid = false;
+    return { file: await canvas.convertToBlob({ type: 'image/png' }), solid, loud: null };
   } finally {
     await from.close();
   }
@@ -343,6 +365,7 @@ async function make(
   }
   let through: ClearEncoder | null = null;
   let loud: number | null = null;
+  let solid = mayBeSolid(doc);
   try {
     await output.start();
     if (video instanceof EncodedVideoPacketSource) {
@@ -384,6 +407,8 @@ async function make(
 
       const pictures = await from.pictures(tick);
       drawFrame(ctx, doc, tick, (clip) => pictures.get(clip.id) ?? null);
+      // Twice a second is enough to know.
+      if (solid && n % (quality.fps / 2) === 0) solid = !seesThrough(canvas);
       const time = [n / quality.fps, 1 / quality.fps] as const;
       if (video instanceof EncodedVideoPacketSource) {
         await through!.add(yuv!.halves(canvas, ...time), n);
@@ -397,7 +422,7 @@ async function make(
     }
     await through?.finish();
     await output.finalize();
-    return { file: await store.file(), loud };
+    return { file: await store.file(), solid, loud };
   } catch (err) {
     await output.cancel().catch(() => undefined);
     throw err;
@@ -411,9 +436,10 @@ async function make(
 
 /** Makes the video, or the picture when the job is for one. */
 export async function exportVideo(
-  job: ExportJob,
+  asked: ExportJob,
   progress: (done: number) => void,
 ): Promise<Exported> {
+  const job = { ...asked, doc: unrolled(asked.doc) };
   if (job.picture !== undefined) return makePicture(job, job.picture);
   const how = await canMake(frameOf(job.doc), qualityOf(job.doc), kindOf(job.doc) === 'webm');
   if (!how) {

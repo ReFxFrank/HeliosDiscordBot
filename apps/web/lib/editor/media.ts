@@ -61,6 +61,8 @@ export class Media {
     readonly audio: InputAudioTrack | null,
     /** Add this to a timestamp of the file to get file time. */
     readonly shift: number,
+    /** When its first picture comes a little after the file begins: that one shows until then. */
+    private readonly lead: number,
   ) {}
 
   /** `from`: where in the recording a saved piece begins; leave it out for a whole file. */
@@ -84,7 +86,8 @@ export class Media {
         // A few milliseconds are normal and part of how picture and sound line up.
         if (Math.abs(first) > 0.5) shift = -first;
       }
-      return new Media(input, video, audio, shift);
+      const lead = ((await video?.getFirstTimestamp()) ?? 0) + shift;
+      return new Media(input, video, audio, shift, lead > 0 && lead <= 0.5 ? lead : 0);
     } catch (err) {
       input.dispose();
       throw err;
@@ -108,7 +111,7 @@ export class Media {
   /** The picture that is showing at a file time. */
   async frameAt(time: number): Promise<VideoSample | null> {
     if (!this.video) return null;
-    return new VideoSampleSink(this.video).getSample(time - this.shift);
+    return new VideoSampleSink(this.video).getSample(Math.max(time, this.lead) - this.shift);
   }
 
   /** The pictures from a file time on, in order. Close each when done with it. */
@@ -116,8 +119,11 @@ export class Media {
     if (!this.video) return;
     const end = until === Infinity ? undefined : until - this.shift;
     const sink = new VideoSampleSink(this.video);
-    for await (const sample of sink.samples(time - this.shift, end)) {
-      yield { time: sample.timestamp + this.shift, sample };
+    let early = time < this.lead;
+    for await (const sample of sink.samples(Math.max(time, this.lead) - this.shift, end)) {
+      const at = sample.timestamp + this.shift;
+      yield { time: early ? Math.min(time, at) : at, sample };
+      early = false;
     }
   }
 

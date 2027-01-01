@@ -175,7 +175,9 @@ export function VfxContent() {
   return (
     <>
       {selected?.effect && <EffectSettings key={selected.id} clip={selected} />}
-      {elements.length > 0 && <Animate clips={elements} />}
+      {elements.length > 0 && (
+        <Animate key={elements.map((each) => each.id).join()} clips={elements} />
+      )}
       <section className="ed-sec">
         <h3>Add to the video</h3>
         <p className="n-hint">

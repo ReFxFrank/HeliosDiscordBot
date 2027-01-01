@@ -15,7 +15,7 @@ import {
   type Quality,
 } from '../../lib/editor/model';
 import type { Made } from '../../lib/editor/exporter';
-import { isClear } from '../../lib/editor/layouts';
+import { filledBack, isClear, type Back } from '../../lib/editor/layouts';
 import { canPickFile, canPickFolder } from '../../lib/editor/save';
 import { setQuality } from '../../lib/editor/ops';
 import {
@@ -163,6 +163,8 @@ const ABOUT = (picture: boolean, many: boolean) => ({
     : 'Every cut on the Video line becomes its own file, with the layout, stickers and sounds that are on it.',
   pages: `Every page becomes its own file${picture ? ', at the place where its playhead was' : ''}. Empty pages are left out.`,
 });
+const BACK_NAMES = (back: Back): string =>
+  back === 'black' ? 'Black' : back === 'blur' ? 'Blurred' : 'Colour';
 const thing = (pictures: boolean, many = false) =>
   `${pictures ? 'picture' : 'video'}${many ? 's' : ''}`;
 
@@ -284,6 +286,9 @@ function Result() {
         </p>
         <Refused />
         <Files made={now.made} />
+        {now.made.some((each) => each.solid) && (
+          <Solid files={now.made.filter((each) => each.solid).map((each) => each.file)} />
+        )}
         {loud.length > 0 && (
           <p className="ed-warn">
             The sound distorts at {loud.map((each) => clock(each.loud!)).join(', ')} on the
@@ -293,7 +298,7 @@ function Result() {
       </div>
     );
   }
-  const { file, size, loud } = now.made[0]!;
+  const { file, size, loud, solid } = now.made[0]!;
   return (
     <div className="ed-export" role="status" aria-atomic={false}>
       <PutAway />
@@ -305,6 +310,7 @@ function Result() {
         {file} ({readable(size)}) was sent to your downloads. Isn’t it there? Save it here.
       </p>
       <Refused />
+      {solid && <Solid />}
       {loud !== null && (
         <p className="ed-warn">
           The sound distorts at {clock(loud)}, because it is too loud there. Turn something down and
@@ -321,6 +327,16 @@ function Result() {
         {state.copying === null ? 'Save it' : 'Saving…'}
       </button>
     </div>
+  );
+}
+
+/** Made to be see-through, while the recording still has a background of its own. */
+function Solid({ files }: { files?: readonly string[] }) {
+  return (
+    <p className="ed-warn">
+      Nothing is see-through in {files ? files.join(', ') : 'it'}, because the recording’s own
+      background is still there. Select the video, switch on Remove background, and export again.
+    </p>
   );
 }
 
@@ -492,6 +508,28 @@ export function ExportPanel() {
           <p className="n-hint">{ABOUT(picture, Boolean(doc.pages))[each ?? 'whole']}</p>
         </fieldset>
       )}
+      {!running && end > 0 && (
+        <fieldset className="ed-choices ed-live">
+          <legend>Background</legend>
+          <div>
+            {[false, true].map((clear) => {
+              // Pages can differ: then neither is on yet.
+              const on = parts.every((part) => isClear(part.doc) === clear);
+              return (
+                <button
+                  key={String(clear)}
+                  type="button"
+                  className="n-pick"
+                  aria-pressed={on}
+                  onClick={() => !on && session.exportBack(clear)}
+                >
+                  {clear ? 'Transparent' : BACK_NAMES(filledBack(doc.layouts?.[doc.shape]))}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
       <dl className="ed-facts">
         {!picture && (
           <>
@@ -549,8 +587,8 @@ export function ExportPanel() {
           {webm && end > 0 && can && !picture && (
             <p className="n-hint">
               With the transparent background it’s a WebM file, and takes longer to make. OBS and
-              this editor show it see-through. For TikTok or YouTube, choose another background
-              under Layout.
+              this editor show it see-through. Many video players and other editors show black
+              there, though it is transparent. For TikTok or YouTube, choose another background.
             </p>
           )}
           {apart && end > 0 && able && <Allow />}

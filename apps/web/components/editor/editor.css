@@ -651,6 +651,18 @@
     font-weight: 500;
     color: var(--text-3);
   }
+  .ed-slide > span {
+    align-items: center;
+  }
+  .ed-number {
+    width: calc(var(--chars) * 1ch + 20px);
+    min-width: 56px;
+    min-height: 0;
+    height: 28px;
+    padding: 0 8px;
+    font-size: 14px;
+    text-align: right;
+  }
   .ed-choices {
     min-width: 0;
   }
@@ -950,11 +962,11 @@
   .ed-knob::after {
     content: '';
     position: absolute;
-    inset: -8px;
+    inset: -4px;
   }
   .ed-knob {
-    width: 24px;
-    height: 24px;
+    width: 30px;
+    height: 30px;
     cursor: grab;
   }
   .ed-knob:active {
@@ -2659,6 +2671,18 @@
       transparent 0 6px,
       rgba(0, 0, 0, 0.38) 6px 12px
     );
+  }
+  /* A line wherever it starts over. */
+  .ed-item[data-loop]::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 calc(var(--first) - 1px);
+    background: repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.55) 0 2px,
+      transparent 2px var(--each)
+    );
+    pointer-events: none;
   }
   /* The ends, to make it shorter or longer. */
   .ed-item > i {

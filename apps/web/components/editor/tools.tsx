@@ -27,6 +27,7 @@ import {
 import { canPlace, seenAt, sizeOf, type Spot } from '../../lib/editor/draw';
 import { FILTERS, isPlain, matrixOf, type Filter } from '../../lib/editor/look';
 import { canvasOf, docEnd, isMain, MAX_WIDTH, type Clip, type Look } from '../../lib/editor/model';
+import { isBlack, layoutOf } from '../../lib/editor/layouts';
 import type { Way } from '../../lib/editor/ops';
 import { reachOf } from '../../lib/editor/sizing';
 import { nameOf } from './effects';
@@ -34,7 +35,7 @@ import { ColourButton } from './element';
 import { Thumb } from './files';
 import { canCutOut } from './menu';
 import { AddPage } from './pages';
-import { Choices, Pop, Slider, Switched } from './parts';
+import { Choices, NumberBox, Pop, Slider, Switched } from './parts';
 import type { EditorTabId, ToolId } from './tabs';
 import { useEditor } from './use-editor';
 
@@ -148,7 +149,8 @@ export function ToolContent({ id }: { id: ToolId }) {
   if (!clip) {
     return <Nothing>Click something on the preview or the timeline to change it here.</Nothing>;
   }
-  if (id === 'edit') return <EditLook clips={clips} clip={clip} />;
+  if (id === 'edit')
+    return <EditLook key={clips.map((each) => each.id).join()} clips={clips} clip={clip} />;
   if (id === 'back') return <RemoveBack key={clip.id} clip={clip} />;
   return <Position key={clip.id} clip={clip} />;
 }
@@ -303,16 +305,12 @@ function RemoveBack({ clip }: { clip: Clip }) {
   const doc = state.history.now;
   const key = doc.keys?.[asset.id];
   const isPicture = asset.kind === 'image';
-  const layouts = clip.layouts ?? doc.layouts;
-  const back = layouts?.[doc.shape];
   /** Black went, and black is what shows there now. */
   const unseen =
     key &&
     isMain(clip) &&
-    !back?.clear &&
-    !back?.blur &&
-    (back?.colour ?? '#000000') === '#000000' &&
-    !doc.clips.some(({ z = 0 }) => z < 0);
+    isBlack(layoutOf(doc, clip)) &&
+    !doc.clips.some(({ z, over }) => (z ?? over ?? 0) < 0);
   return (
     <section className="ed-sec">
       <Title clip={clip} />
@@ -329,10 +327,20 @@ function RemoveBack({ clip }: { clip: Clip }) {
         {key && (
           <>
             {unseen && (
-              <p className="n-hint">
-                It’s gone, but what is behind it is black too. Choose another background in Layout,
-                or push a picture behind the video, to see it.
-              </p>
+              <>
+                <p className="n-hint">
+                  It’s gone, but what is behind it is black too, also in your export. Make that
+                  transparent, or choose another background in Layout.
+                </p>
+                <button
+                  type="button"
+                  className="n-btn n-btn-sm"
+                  onClick={() => session.openBehind(asset.id)}
+                >
+                  <Blend aria-hidden className="i" size={16} />
+                  Make it transparent
+                </button>
+              </>
             )}
             {isPicture && (
               <Choices
@@ -382,15 +390,11 @@ const WAYS: readonly { way: Way; label: string; icon: LucideIcon }[] = [
   { way: 'behind', label: 'To back', icon: ArrowDownToLine },
 ];
 
-/** A number that counts once it is typed in full; the up and down keys go at once. */
 function NumberField({
   label,
   value,
   unit,
-  min,
-  max,
-  disabled,
-  onChange,
+  ...more
 }: {
   label: string;
   value: number;
@@ -400,46 +404,14 @@ function NumberField({
   disabled: boolean;
   onChange: (value: number) => void;
 }) {
-  const { session } = useEditor();
-  const [typed, setTyped] = useState<string | null>(null);
-  const put = (to: number) => {
-    setTyped(null);
-    if (Number.isFinite(to) && Math.round(to) !== Math.round(value)) {
-      onChange(Math.min(max, Math.max(min, to)));
-    }
-  };
-  const done = () => {
-    if (typed !== null && typed.trim() !== '') put(parseFloat(typed.replace(',', '.')));
-    setTyped(null);
-    session.settle();
-  };
   return (
     <label className="ed-field">
       {label}
-      <input
+      <NumberBox
         className="n-input num"
-        inputMode="numeric"
-        value={typed ?? `${Math.round(value)}${unit}`}
-        disabled={disabled}
-        onFocus={({ target }) => {
-          setTyped(String(Math.round(value)));
-          setTimeout(() => target.select());
-        }}
-        onChange={(event) => setTyped(event.target.value)}
-        onBlur={done}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') event.currentTarget.blur();
-          if (event.key === 'Escape') {
-            event.stopPropagation();
-            setTyped(null);
-          }
-          const step = { ArrowUp: 1, ArrowDown: -1 }[event.key];
-          if (!step) return;
-          event.preventDefault();
-          const to = Math.round(value) + step * (event.shiftKey ? 10 : 1);
-          put(to);
-          setTyped(String(Math.min(max, Math.max(min, to))));
-        }}
+        value={value}
+        shown={`${Math.round(value)}${unit}`}
+        {...more}
       />
     </label>
   );

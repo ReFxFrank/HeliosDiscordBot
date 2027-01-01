@@ -28,7 +28,6 @@ import {
   PART_SECONDS,
   PROJECT_NAME_MAX,
   sameDoc,
-  boxIn,
   MAX_PAGES,
   everyClip,
   canvasOf,
@@ -64,6 +63,7 @@ import {
   type Stored,
   type Vod,
 } from './model';
+import { stretches } from './loop';
 import { TOO_LOUD } from './mix';
 import { canPlace, placeOf, seenAt, sizeOf, spotOf, type Spot } from './draw';
 import { FIGURE_COLOUR, FIGURES, figureOf, type FigureKind } from './figures';
@@ -81,6 +81,8 @@ import {
   setCut,
   setLayout,
   USUAL_CUTS,
+  fillBack,
+  isBlack,
   withBack,
   type Back,
 } from './layouts';
@@ -197,10 +199,10 @@ export const FIGURE_DRAG = 'figure:';
 /** A loading circle stays at least this long (in ms): shorter is only a flicker. */
 const SEEN = 450;
 const BEHIND = 'It’s behind the video now. It shows where the video is see-through or leaves room.';
+const CLEARED =
+  'The background is transparent now, also in your export. You can choose another one under Layout.';
 /** How much of a picture's background goes at first. */
 const EDGES_BY = 0.35;
-/** A copy on the picture lies this far from what it is a copy of. */
-const BESIDE = 40;
 /** Showing how something begins takes at most this long. */
 const TRY = 6 * TICKS;
 /** Of a recording too big to save whole, at most this much of it. */
@@ -231,7 +233,7 @@ const DEFAULT_LINE = (kind: Kind, seconds: number): Line =>
 /** The recording is bigger than what is saved whole and this project still uses a lot of it. */
 export function wantedCells(doc: Doc, asset: Asset): { cells: number[]; tooMuch: boolean } {
   const cells = new Set<number>();
-  for (const clip of everyClip(doc)) {
+  for (const clip of everyClip(doc).flatMap(stretches)) {
     if (clip.asset !== asset.id) continue;
     const from = clip.in / TICKS;
     for (const cell of cellsFor(from, from + clip.len / TICKS, asset.meta.duration))
@@ -1058,7 +1060,7 @@ export class Session {
     this.listening = stop;
     this.set({ loud: null });
     const { doc } = this;
-    const up = doc.clips.filter((clip) => gainOf(doc, clip) > 1);
+    const up = doc.clips.filter((clip) => gainOf(doc, clip) > 1).flatMap(stretches);
     if (!up.length) return;
     setTimeout(() => {
       void (async () => {
@@ -1204,30 +1206,21 @@ export class Session {
     };
   }
 
-  /** A copy of stickers or alerts at the same moment, a little beside them on the picture. */
+  /** A copy of what sits on the videos, at the same moment, in the same place and size. */
   twin(ids: readonly string[]): void {
     const clips = this.doc.clips.filter((clip) => ids.includes(clip.id) && canPlace(clip));
     if (!clips.length) return;
     const from = Math.min(...clips.map((clip) => clip.start));
     const copies = ops.insertAll(this.doc, clips, from, newId);
-    const frame = frameOf(copies.doc);
-    const box = boxIn(frame);
-    const doc = copies.ids.reduce(
-      (next, id) => {
-        const clip = next.clips.find((each) => each.id === id)!;
-        const size = sizeOf(clip, this.state.assets.get(clip.asset)?.meta);
-        if (!size) return next;
-        const spot = spotOf(clip, size, frame);
-        // The other way when there is no more room on this side.
-        const x = spot.x + (spot.x + BESIDE > box.w ? -BESIDE : BESIDE);
-        const y = spot.y + (spot.y + BESIDE > box.h ? -BESIDE : BESIDE);
-        const to = placeOf({ ...spot, x, y }, frame, clip.place?.h !== undefined);
-        return ops.setPlace(next, id, to);
-      },
-      ops.setLocked(copies.doc, copies.ids, false),
-    );
+    const doc = ops.setLocked(copies.doc, copies.ids, false);
     this.apply(doc);
-    if (this.doc === doc) this.selectAll(copies.ids);
+    if (this.doc !== doc) return;
+    this.selectAll(copies.ids);
+    this.say(
+      copies.ids.length > 1
+        ? 'The copies are right on top of the originals. Drag them to move them.'
+        : 'The copy is right on top of the original. Drag it to move it.',
+    );
   }
 
   /** Puts a ready-made shape in the video at the playhead. */
@@ -1295,7 +1288,7 @@ export class Session {
   /** To the front or the back, one step or all the way. */
   arrange(ids: readonly string[], way: ops.Way): void {
     const isBehind = (doc: Doc) =>
-      doc.clips.some((clip) => ids.includes(clip.id) && (clip.z ?? 0) < 0);
+      doc.clips.some((clip) => ids.includes(clip.id) && (clip.z ?? clip.over ?? 0) < 0);
     const was = isBehind(this.doc);
     this.apply(this.arranged(ids, way));
     const is = isBehind(this.doc);
@@ -1346,6 +1339,12 @@ export class Session {
       doc = ops.setPlace(doc, clip.id, { ...spot, ...where.spot });
     }
     this.putIn(doc, clip);
+    this.isUnder(clip.id);
+  }
+  /** Says why there may be nothing to see of a video that was just put under the others. */
+  isUnder(id: string): void {
+    const clip = this.doc.clips.find((each) => each.id === id);
+    if (clip?.over !== undefined && clip.over < 0 && mainClips(this.doc).length) this.say(BEHIND);
   }
 
   /** Moves, resizes or turns a sticker on the picture. The same `key` is one step to undo. */
@@ -1810,8 +1809,8 @@ export class Session {
     const clips = pieces ? doc.clips.filter((clip) => pieces.includes(clip.id)) : [null];
     return clips.reduce((next, clip) => {
       const to = typeof layout === 'function' ? layout(clip) : layout;
-      const behind = back ?? backOf(layoutOf(doc, clip));
-      return setLayout(next, shape, withBack(to, behind), clip?.id ?? null);
+      const from = layoutOf(doc, clip);
+      return setLayout(next, shape, withBack(to, back ?? backOf(from), from), clip?.id ?? null);
     }, start);
   }
   /** A video that way up, or a picture of that size. */
@@ -1874,8 +1873,47 @@ export class Session {
   takeAway(asset: string, on: boolean): void {
     if (on) this.pause();
     const colour = (on && this.player?.edgeOf(asset)?.colour) || '#000000';
-    this.apply(setKey(this.doc, asset, on ? { colour, by: usualBy(colour) } : null));
+    const doc = setKey(this.doc, asset, on ? { colour, by: usualBy(colour) } : null);
+    this.apply(this.opened(doc, on));
     if (on) void this.work('Removing the background…');
+  }
+  /**
+   * Black behind what just became see-through would look as if nothing went, also
+   * in the export. So where nothing else was chosen it becomes transparent, and
+   * black again when the recording gets its own background back.
+   */
+  private opened(doc: Doc, on: boolean): Doc {
+    const videos = mainClips(doc);
+    if (!on) {
+      const isLast = !videos.some((clip) => doc.keys?.[clip.asset]);
+      const own = doc.layouts && this.cleared.has(doc.layouts);
+      return isLast && own && videos.every((c) => layoutOf(doc, c)?.clear) ? fillBack(doc) : doc;
+    }
+    const isCovered = doc.clips.some(({ z, over }) => (z ?? over ?? 0) < 0);
+    if (!videos.length || isCovered || !videos.every((c) => isBlack(layoutOf(doc, c)))) return doc;
+    this.say(CLEARED);
+    const next = setBack(doc, null, 'clear', this.cutsFor(null));
+    if (next.layouts && next.layouts !== doc.layouts) this.cleared.add(next.layouts);
+    return next;
+  }
+  /** The layouts as they were when they became transparent by themselves: anything chosen since is another one. */
+  private readonly cleared = new WeakSet<NonNullable<Doc['layouts']>>();
+  /** Makes the black behind a recording transparent; other pieces keep the background they have. */
+  openBehind(asset: string): void {
+    const black = mainClips(this.doc).filter((c) => isBlack(layoutOf(this.doc, c)));
+    const all = black.length === mainClips(this.doc).length;
+    const ids = black.filter((clip) => clip.asset === asset).map((clip) => clip.id);
+    this.useBack('clear', all ? null : ids);
+  }
+
+  /** What an export has behind it: transparent, or what was there before that. Of every page when those are exported. */
+  exportBack(clear: boolean): void {
+    const { doc } = this;
+    const edit = (page: Doc): Doc =>
+      clear ? setBack(page, null, 'clear', this.cutsFor(null)) : fillBack(page);
+    this.pause();
+    this.apply(this.state.apart === 'pages' ? onPages(doc, edit) : edit(doc));
+    void this.work(clear ? 'Removing the background…' : 'Changing the background…');
   }
   /** Whatever it is: looked at where it is on the timeline, for its colour has to be seen. */
   async removeBack(clip: Clip, on: boolean): Promise<void> {

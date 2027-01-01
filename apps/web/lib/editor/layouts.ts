@@ -49,13 +49,28 @@ export const backOf = (layout: Pick<Layout, 'blur' | 'clear' | 'colour'> | null)
     : layout?.blur
       ? 'blur'
       : ((layout?.colour as Hex | undefined) ?? 'black');
-export const withBack = ({ areas, cuts }: Layout, back: Back): Layout => ({
-  areas,
-  cuts,
-  ...(back === 'blur' && { blur: true }),
-  ...(back === 'clear' && { clear: true }),
-  ...(isHex(back) && { colour: back }),
-});
+export const isBlack = (layout: Pick<Layout, 'blur' | 'clear' | 'colour'> | null): boolean =>
+  ['black', '#000000'].includes(backOf(layout));
+/** What was behind a layout before it became transparent. Only known until the page is closed. */
+const before = new WeakMap<Layout, Back>();
+const filled = (layout: Layout | null | undefined): Back | undefined =>
+  layout?.clear ? before.get(layout) : backOf(layout ?? null);
+/** What it goes back to when it isn't transparent any more. */
+export const filledBack = (layout: Layout | null | undefined): Back => filled(layout) ?? 'black';
+/** `from`: the layout it comes instead of. */
+export function withBack(layout: Layout, back: Back, from: Layout | null = layout): Layout {
+  const { areas, cuts } = layout;
+  const next: Layout = {
+    areas,
+    cuts,
+    ...(back === 'blur' && { blur: true }),
+    ...(back === 'clear' && { clear: true }),
+    ...(isHex(back) && { colour: back }),
+  };
+  const was = filled(from);
+  if (next.clear && was) before.set(next, was);
+  return next;
+}
 
 export interface Premade {
   name: string;
@@ -151,11 +166,19 @@ const without = (clip: Clip, shape: Doc['shape']): Clip => {
 
 type Layouts = NonNullable<Doc['layouts']>;
 /** Where the facecam is doesn't depend on the shape of the video, so both have the same. */
-const withCuts = (layouts: Layouts, cuts: Cuts): Layouts => ({
-  ...(layouts.tall && { tall: { ...layouts.tall, cuts } }),
-  ...(layouts.wide && { wide: { ...layouts.wide, cuts } }),
-  ...(layouts.picture && { picture: { ...layouts.picture, cuts } }),
-});
+function withCuts(layouts: Layouts, cuts: Cuts): Layouts {
+  const cut = (layout: Layout): Layout => {
+    const next = { ...layout, cuts };
+    const was = before.get(layout);
+    if (was) before.set(next, was);
+    return next;
+  };
+  return {
+    ...(layouts.tall && { tall: cut(layouts.tall) }),
+    ...(layouts.wide && { wide: cut(layouts.wide) }),
+    ...(layouts.picture && { picture: cut(layouts.picture) }),
+  };
+}
 
 /** Where the parts of the recordings are, when that is known in this project. */
 export function cutsIn(doc: Doc, clip: Clip | null): Cuts | null {
@@ -184,6 +207,23 @@ export function setBack(doc: Doc, ids: readonly string[] | null, back: Back, cut
   const next =
     backOf(all ?? null) === back ? doc : { ...doc, layouts: { ...doc.layouts, [shape]: to(all) } };
   return clips.some((clip, i) => clip !== doc.clips[i]) ? { ...next, clips } : next;
+}
+
+/** What is transparent gets back what was there before that. */
+export function fillBack(doc: Doc): Doc {
+  const { shape } = doc;
+  const all = doc.layouts?.[shape];
+  const fill = (layouts: Layouts | undefined) => {
+    const layout = layouts?.[shape];
+    if (!layout?.clear) return layouts;
+    return { ...layouts, [shape]: withBack(layout, filled(layout) ?? filledBack(all)) };
+  };
+  const clips = doc.clips.map((clip) => {
+    const layouts = fill(clip.layouts);
+    return layouts === clip.layouts ? clip : { ...clip, layouts };
+  });
+  const layouts = fill(doc.layouts);
+  return { ...doc, ...(layouts && { layouts }), clips };
 }
 
 /** Takes a colour out of a recording, wherever a piece of it is; null leaves it as it was filmed. */

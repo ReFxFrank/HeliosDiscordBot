@@ -9,7 +9,7 @@ import {
   type PointerEvent as PointerDown,
   type ReactNode,
 } from 'react';
-import { LockKeyhole, RotateCw, WandSparkles } from 'lucide-react';
+import { LockKeyhole, Move, RotateCw, WandSparkles } from 'lucide-react';
 import { canPlace, isOn, placeOf, seenAt, sizeOf, spotOf, type Spot } from '../../lib/editor/draw';
 import { driftAt, drifted, undrifted } from '../../lib/editor/effects';
 import { figureOf } from '../../lib/editor/figures';
@@ -123,10 +123,14 @@ export function Hands({
       frameOf(session.doc),
       Boolean(clip.figure) || clip.place?.h !== undefined,
     );
-  /** What is under the mouse, the front one first. */
+  /**
+   * What is under the mouse, the front one first. A video under the others may
+   * not show at all, so that one only counts when it is selected.
+   */
   const under = (at: { x: number; y: number; each: number }): Clip[] =>
     seen(session.tick)
       .reverse()
+      .filter((clip) => (clip.over ?? 0) >= 0 || clip.id === state.selected)
       .filter((clip) => {
         const to = spot(clip);
         const least = THIN * at.each;
@@ -193,7 +197,10 @@ export function Hands({
     // The selected one can be moved from under another.
     const clip = there.find((each) => each.id === state.selected && !each.locked) ?? there[0];
     session.select(clip?.id ?? null);
-    if (!clip) return;
+    if (clip) carry(clip, start, event);
+  };
+  /** It goes where the mouse goes. */
+  const carry = (clip: Clip, start: { x: number; y: number }, event: PointerDown) => {
     event.preventDefault();
     setTimeout(() => grip.current?.focus({ preventScroll: true }));
     const was = spot(clip);
@@ -283,14 +290,18 @@ export function Hands({
   const letGo = () => session.settle();
 
   /** A handle's place: beside a corner or side, but always where it can be reached. */
-  const handle = (dx: number, dy: number, more: string): CSSProperties => {
+  const handle = (dx: number, dy: number, more: string, aside = 0): CSSProperties => {
     const a = rad(now!.turn);
     const x = now!.x + dx * Math.cos(a) - dy * Math.sin(a);
     const y = now!.y + dx * Math.sin(a) + dy * Math.cos(a);
-    // As far as the handle sticks out, away from the middle.
+    // As far as the handle sticks out, away from the middle. Two that are
+    // beside each other go along its side, and stay on the picture together.
+    const room = Math.abs(aside);
+    const at = (share: number, out: number, along: number) =>
+      `calc(clamp(${room}px, calc(${share * 100}% + ${out} * ${more}), calc(100% - ${room}px)) + ${along * aside}px)`;
     return {
-      left: `clamp(0px, calc(${(x / box.w) * 100}% + ${Math.sin(a) * -Math.sign(dy)} * ${more}), 100%)`,
-      top: `clamp(0px, calc(${(y / box.h) * 100}% + ${Math.cos(a) * Math.sign(dy)} * ${more}), 100%)`,
+      left: at(x / box.w, Math.sin(a) * -Math.sign(dy), Math.cos(a)),
+      top: at(y / box.h, Math.cos(a) * Math.sign(dy), Math.sin(a)),
     };
   };
   const name = (selected && nameOf(selected, state.assets)) ?? '';
@@ -452,7 +463,7 @@ export function Hands({
               aria-valuenow={Math.round(now.turn)}
               aria-valuetext={`${Math.round(now.turn)} degrees`}
               title="Drag to turn"
-              style={handle(0, (knob * now.h) / 2, '26px')}
+              style={handle(0, (knob * now.h) / 2, '28px', 19)}
               onPointerDown={turn}
               onKeyDown={keys((step, big) => ({
                 turn: now.turn + (step.x - step.y) * (big ? 15 : 1),
@@ -460,7 +471,25 @@ export function Hands({
               onKeyUp={letGo}
               onBlur={letGo}
             >
-              <RotateCw aria-hidden className="i" size={13} />
+              <RotateCw aria-hidden className="i" size={16} />
+            </button>
+          )}
+          {!locked && (
+            <button
+              type="button"
+              className="ed-knob"
+              // With the keyboard its frame does the same.
+              tabIndex={-1}
+              aria-hidden
+              title="Drag to move"
+              style={handle(0, (knob * now.h) / 2, '28px', -19)}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                event.stopPropagation();
+                carry(selected, point(event), event);
+              }}
+            >
+              <Move aria-hidden className="i" size={16} />
             </button>
           )}
         </>

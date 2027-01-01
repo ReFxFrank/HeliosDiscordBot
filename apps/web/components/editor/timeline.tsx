@@ -17,6 +17,7 @@ import {
   Drum,
   LockKeyhole,
   Plus,
+  Repeat,
   Shapes,
   Sparkles,
   Sticker,
@@ -34,6 +35,7 @@ import {
   isHeard,
   lastEnd,
   lineClips,
+  MIN_LEN,
   newId,
   TAKES,
   TICKS,
@@ -51,6 +53,7 @@ import {
   toRow,
   trim,
 } from '../../lib/editor/ops';
+import { inAt } from '../../lib/editor/loop';
 import type { Session } from '../../lib/editor/session';
 import { volumeOf } from './control-row';
 import { follow } from './drag';
@@ -191,16 +194,30 @@ export function Timeline({
     const start = el.getBoundingClientRect().left + (names.current?.offsetWidth ?? 208);
     return Math.max(0, Math.round((x - start + el.scrollLeft) / px));
   };
-  const spotAt = (y: number): Spot => {
+  /** `lines`: of the videos as they were, for during a drag they change under the mouse. */
+  const spotAt = (y: number, lines = videoLines()): Spot => {
     for (const lane of box.current?.querySelectorAll<HTMLElement>('.ed-lane[data-line]') ?? []) {
       const { top, bottom } = lane.getBoundingClientRect();
       if (y < top || y >= bottom) continue;
       const line = lane.dataset.line as Line;
-      const rows = Number(lane.dataset.rows);
-      if (!rows) return { line };
-      return { line, row: rows - 1 - Math.floor(((y - top) / (bottom - top)) * rows) };
+      if (line !== 'video') return { line };
+      // On their sound, which is right under them: a new line there.
+      if (lane.dataset.sound !== undefined) return { line, row: lines.none ? 0 : -lines.below - 1 };
+      const from = Math.floor(((y - top) / (bottom - top)) * lines.rows);
+      return { line, row: lines.rows - 1 - from - lines.below };
     }
     return { line: null };
+  };
+
+  const videoLines = () => {
+    const { rows, below, none } =
+      box.current?.querySelector<HTMLElement>('.ed-lane[data-rows]')?.dataset ?? {};
+    return { rows: Number(rows ?? 1), below: Number(below ?? 0), none: none !== undefined };
+  };
+  /** Above or below the videos: how far a video is from the line it is on. */
+  const isAbove = (y: number): boolean => {
+    const lane = box.current?.querySelector<HTMLElement>('.ed-lane[data-rows]');
+    return lane ? y < lane.getBoundingClientRect().top : false;
   };
 
   const scrub = (event: PointerDown) => {
@@ -236,6 +253,9 @@ export function Timeline({
     const fileLen = session.fileLength(clip);
     const ownRow = clip.line === 'video' ? rowsOf(base, 'video').rows.get(clip.id) : undefined;
     const lone = lineClips(base, 'video').every((each) => each.id === clip.id);
+    const were = videoLines();
+    // By its sound: as long as the mouse stays on those it only moves in time.
+    const sounds = (event.currentTarget as Element).closest('.ed-lane[data-sound]');
     let moving = false;
     follow(
       (at) => {
@@ -257,23 +277,39 @@ export function Timeline({
         if (mode === 'move') {
           let to = clip.start + by;
           to += snap(still, clip.id, [to, to + clip.len], session.tick, reach);
-          const { line, row } = spotAt(at.clientY);
+          let { line, row } = spotAt(at.clientY, were);
+          const beside = sounds?.getBoundingClientRect();
+          if (beside && at.clientY >= beside.top && at.clientY < beside.bottom) row = ownRow;
+          if (clip.line === 'video' && line && line !== 'video') {
+            // A video stays one: past the videos it gets a new line there.
+            row = isAbove(at.clientY) ? were.rows : -were.below - 1;
+            line = 'video';
+          }
           const fits = picked.size < 2 && line && kind && TAKES[line].includes(kind);
-          // The only video has nothing to be over.
+          // The only video has nothing to be over or under.
           const toOther =
             line === 'video' && row !== undefined && row !== ownRow && !(lone && ownRow === 0);
           session.apply(
             fits && toOther
-              ? toRow(base, clip.id, row, to, cutId)
-              : fits && line !== clip.line
+              ? toRow(base, clip.id, row!, to, cutId)
+              : fits && line && line !== clip.line
                 ? toLine(base, clip.id, line, to, cutId)
                 : moveAll(base, picked, clip.id, to),
             key,
           );
         } else {
           let to = (mode === 'start' ? clip.start : endOf(clip)) + by;
-          to += snap(base, clip.id, [to], session.tick, reach);
-          session.apply(trim(base, clip.id, mode, to, fileLen), key);
+          const loops = kind === 'video' && fileLen - clip.in >= MIN_LEN;
+          // Where the file ends, or starts over, it holds on for a moment.
+          const { from: begins, len: each } = clip.loop ?? {
+            from: clip.in,
+            len: Math.max(1, fileLen - clip.in),
+          };
+          const first = clip.start - (clip.in - begins);
+          const seam = first + Math.max(1, Math.round((to - first) / each)) * each;
+          if (mode === 'end' && loops && Math.abs(seam - to) <= reach) to = seam;
+          else to += snap(base, clip.id, [to], session.tick, reach);
+          session.apply(trim(base, clip.id, mode, to, fileLen, loops), key);
         }
       },
       (cancelled) => {
@@ -281,6 +317,11 @@ export function Timeline({
         session.settle();
         session.letGo();
         setHeld(null);
+        const now = session.doc.clips.find((each) => each.id === clip.id);
+        const [was, is] = [clip, now].map((each) => (each?.over ?? 0) < 0);
+        if (moving && is && !was) session.isUnder(clip.id);
+        // What it said about that isn't true any more.
+        if (moving && was && !is) session.hush();
       },
     );
   };
@@ -322,18 +363,30 @@ export function Timeline({
   const lanes = LANES.map((lane) => {
     const placed = lane.line ? rowsOf(doc, lane.line) : null;
     const rowOf = (id: string) => placed?.rows.get(id) ?? 0;
+    const heardRows = lane.sound ? doc.clips.filter(hasSound).map((clip) => rowOf(clip.id)) : [];
+    /** How many of its rows are under the main one. */
+    const lowest = lane.sound ? Math.max(0, -Math.min(0, ...heardRows)) : (placed?.below ?? 0);
     const count = lane.sound
-      ? 1 + Math.max(0, ...doc.clips.filter(hasSound).map((clip) => rowOf(clip.id)))
-      : (placed?.count ?? 1);
-    // Over the videos there is always an empty line, to drag one to. It is the
-    // one that fills up during a drag, so nothing moves away under the mouse.
+      ? 1 + Math.max(0, ...heardRows) + lowest
+      : (placed?.count ?? 1) + lowest;
+    // Over the videos there is always an empty line, to drag one to. During a
+    // drag its room is used, also for a line under them, so no line changes
+    // height and moves away under the mouse.
     const spare = lane.kind === 'video' && held === null && doc.clips.some(isVideo) ? 1 : 0;
     const had = most.current.get(lane.kind) ?? 1;
     // The timeline grows upwards, so a line that got higher under the videos
     // would push them away from the mouse: that waits until it lets go.
     const rows = lane.sound && held !== null ? had : Math.max(count + spare, had);
     most.current.set(lane.kind, rows);
-    return { ...lane, rows, rowOf, free: lane.kind === 'video' && rows > count };
+    return {
+      ...lane,
+      rows,
+      lowest,
+      /** From the top; the front one is on top. */
+      at: (row: number) => Math.min(rows - 1, Math.max(0, rows - 1 - row - lowest)),
+      rowOf,
+      free: lane.kind === 'video' && rows > count,
+    };
   });
   const allRows = lanes.reduce((sum, lane) => sum + lane.rows, 0);
 
@@ -471,7 +524,10 @@ export function Timeline({
                 data-line={line}
                 // Only there can the lines be told apart.
                 data-rows={lane.kind === 'video' ? lane.rows : undefined}
-                data-over={takes && lane.kind !== 'video' ? '' : undefined}
+                data-below={lane.kind === 'video' ? lane.lowest : undefined}
+                data-none={lane.kind === 'video' && !doc.clips.some(isVideo) ? '' : undefined}
+                data-sound={lane.sound ? '' : undefined}
+                data-over={takes && line !== 'video' ? '' : undefined}
                 onPointerDown={(event) => {
                   if (event.button === 0 && !isMore(event)) session.select(null);
                   scrub(event);
@@ -481,12 +537,14 @@ export function Timeline({
                   <li
                     className="ed-row-over"
                     aria-hidden
-                    style={{ '--at': lane.rows - 1 - (over?.row ?? 0) } as CSSProperties}
+                    style={
+                      { '--at': lane.rows - 1 - (over?.row ?? 0) - lane.lowest } as CSSProperties
+                    }
                   />
                 )}
                 {lane.free && (
                   <li className="ed-row-free" aria-hidden>
-                    <span>Drag a video up here to put it over the others</span>
+                    <span>Drag a video up here, or under the others, for a line of its own</span>
                   </li>
                 )}
                 {lineClips(doc, line).map((clip) => {
@@ -500,6 +558,7 @@ export function Timeline({
                       : clip.figure
                         ? Shapes
                         : null;
+                  const seams = clip.loop && !lane.sound ? clip.loop : null;
                   const quiet = clip.muted || Boolean(level?.muted);
                   const shows = line !== 'video' || lane.sound;
                   const changed = shows && isHeard(line) && clip.volume !== 1 && !clip.muted;
@@ -511,10 +570,14 @@ export function Timeline({
                         {
                           left: clip.start * px,
                           width: Math.max(3, clip.len * px),
-                          // The front one is on top.
-                          '--at': Math.max(0, lane.rows - 1 - lane.rowOf(clip.id)),
+                          '--at': lane.at(lane.rowOf(clip.id)),
+                          ...(seams && {
+                            '--each': `${seams.len * px}px`,
+                            '--first': `${(seams.len - (inAt(clip, 0) - seams.from)) * px}px`,
+                          }),
                         } as CSSProperties
                       }
+                      data-loop={seams ? '' : undefined}
                       data-on={state.picked.includes(clip.id) ? '' : undefined}
                       data-gone={session.sources.has(clip) ? undefined : ''}
                       data-mute={shows && quiet ? '' : undefined}
@@ -546,6 +609,7 @@ export function Timeline({
                           {shows && clip.muted && <VolumeX aria-hidden className="i" size={13} />}
                           {Mark && <Mark aria-hidden className="i" size={13} />}
                           {clip.locked && <LockKeyhole aria-hidden className="i" size={12} />}
+                          {seams && <Repeat aria-label="Starts over" className="i" size={13} />}
                           <span className="cut">{name}</span>
                           {changed && <small>{Math.round(clip.volume * 100)}%</small>}
                         </span>
@@ -564,7 +628,7 @@ export function Timeline({
                         {
                           left: gap.start * px,
                           width: (gap.end - gap.start) * px,
-                          '--at': lane.rows - 1,
+                          '--at': lane.at(0),
                         } as CSSProperties
                       }
                     >

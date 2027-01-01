@@ -165,6 +165,108 @@ export function NameField({
 }
 
 /** A slider with what it is set to. All of one drag is one step to undo. */
+/** A number to type over: it counts once it is typed in full; the up and down keys go at once. */
+export function NumberBox({
+  id,
+  label,
+  value,
+  shown,
+  min,
+  max,
+  disabled,
+  className,
+  onChange,
+}: {
+  id?: string;
+  label?: string;
+  value: number;
+  /** The number with what belongs to it, such as a percent sign. */
+  shown: string;
+  min: number;
+  max: number;
+  disabled?: boolean;
+  className: string;
+  onChange: (value: number) => void;
+}) {
+  const { session } = useEditor();
+  const [typed, setTyped] = useState<string | null>(null);
+  /**
+   * What it was for when it was clicked, and what was typed since. Something
+   * else can be selected before it loses the focus, or it can be gone then.
+   */
+  const mine = useRef<{ value: number; change: typeof onChange; text: string | null } | null>(null);
+  const put = (to: number) => {
+    const at = mine.current;
+    if (!at || !Number.isFinite(to)) return;
+    const next = Math.min(max, Math.max(min, to));
+    if (Math.round(next) === Math.round(at.value)) return;
+    at.value = next;
+    at.change(next);
+  };
+  const done = () => {
+    const text = mine.current?.text;
+    if (text) put(parseFloat(text.replace(',', '.')));
+    mine.current = null;
+    session.settle();
+  };
+  const last = useRef(done);
+  useEffect(() => {
+    last.current = done;
+  });
+  useEffect(() => () => void (mine.current && last.current()), []);
+  // What was typed counts before anything that is pressed next starts from the project as it is.
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const press = ({ target }: PointerEvent) => {
+      if (mine.current && target !== box.current) box.current?.blur();
+    };
+    document.addEventListener('pointerdown', press, true);
+    return () => document.removeEventListener('pointerdown', press, true);
+  }, []);
+  return (
+    <input
+      ref={box}
+      id={id}
+      className={className}
+      inputMode="numeric"
+      aria-label={label}
+      style={{ '--chars': (typed ?? shown).length } as CSSProperties}
+      value={typed ?? shown}
+      disabled={disabled}
+      onFocus={({ target }) => {
+        mine.current = { value, change: onChange, text: null };
+        setTyped(String(Math.round(value)));
+        setTimeout(() => target.select());
+      }}
+      onChange={(event) => {
+        setTyped(event.target.value);
+        if (mine.current) mine.current.text = event.target.value;
+      }}
+      onBlur={() => {
+        done();
+        setTyped(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur();
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          if (mine.current) mine.current.text = null;
+          setTyped(null);
+        }
+        const step = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+        if (!step || !mine.current) return;
+        event.preventDefault();
+        const typedNow = parseFloat((mine.current.text ?? '').replace(',', '.'));
+        const from = Number.isFinite(typedNow) ? typedNow : mine.current.value;
+        mine.current.text = null;
+        put(Math.round(from) + step * (event.shiftKey ? 10 : 1));
+        setTyped(String(Math.round(mine.current.value)));
+      }}
+    />
+  );
+}
+
+/** With a number beside it that can be typed over, when what it shows is that number. */
 export function Slider({
   label,
   value,
@@ -183,13 +285,28 @@ export function Slider({
   onChange: (value: number) => void;
 }) {
   const { session } = useEditor();
+  const id = useId();
   const at = Math.min(max, Math.max(min, value));
   return (
-    <label className="ed-slide">
+    <div className="ed-slide">
       <span>
-        {label} <b className="num">{shown}</b>
+        <label htmlFor={id}>{label}</label>{' '}
+        {parseFloat(shown) === Math.round(value) ? (
+          <NumberBox
+            className="n-input num ed-number"
+            label={`${label}, as a number`}
+            value={value}
+            shown={shown}
+            min={min}
+            max={max}
+            onChange={onChange}
+          />
+        ) : (
+          <b className="num">{shown}</b>
+        )}
       </span>
       <input
+        id={id}
         type="range"
         className="n-range"
         min={min}
@@ -202,7 +319,7 @@ export function Slider({
         onPointerUp={() => session.settle()}
         onBlur={() => session.settle()}
       />
-    </label>
+    </div>
   );
 }
 

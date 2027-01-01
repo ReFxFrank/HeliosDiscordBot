@@ -14,6 +14,8 @@ export interface Made {
   size: number;
   /** The first place in the project (in ticks) that distorts. */
   loud: number | null;
+  /** It was to be see-through, but nothing of it is. */
+  solid: boolean;
 }
 
 export interface ExportState {
@@ -196,7 +198,7 @@ export class Exporter {
         this.results.push({ file, store, blob: data.file, release: this.release! });
         this.release = null;
         const loud = data.loud === null ? null : from + data.loud;
-        const made = [...this.state.made, { file, size: data.file.size, loud }];
+        const made = [...this.state.made, { file, size: data.file.size, loud, solid: data.solid }];
         const more = parts[index + 1];
         if (more) {
           this.set({ ...this.state, made, file: nameOf(more) });

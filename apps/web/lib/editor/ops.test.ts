@@ -16,6 +16,7 @@ import {
   type Doc,
 } from './model';
 import { seenAt } from './draw';
+import { unrolled } from './loop';
 import * as ops from './ops';
 
 const FILE = 6000;
@@ -557,13 +558,18 @@ describe('videos over each other', () => {
     expect(ops.trim(two, 'b', 'end', 400, FILE).clips.find((c) => c.id === 'b')!.len).toBe(70);
     expect(ops.trim(two, 'a', 'end', 400, FILE).clips.find((c) => c.id === 'a')!.len).toBe(400);
   });
-  it('goes forward and back among the videos, and never under the main one', () => {
+  it('goes forward and back among the videos, also past the main one', () => {
     const both = ops.toRow(lifted, 'c', 1, 50, '');
     expect(seen(ops.arrange(both, ['b'], 'forward'), 60)).toEqual(['a', 'c', 'b']);
     expect(seen(ops.arrange(both, ['c'], 'back'), 60)).toEqual(['a', 'c', 'b']);
     expect(seen(ops.arrange(both, ['b'], 'front'), 60)).toEqual(['a', 'c', 'b']);
-    expect(seen(ops.arrange(both, ['c'], 'behind'), 60)).toEqual(['a', 'c', 'b']);
-    expect(ops.arrange(both, ['b'], 'back')).toBe(both);
+    expect(seen(ops.arrange(both, ['c'], 'behind'), 60)).toEqual(['c', 'a', 'b']);
+    const down = ops.arrange(both, ['b'], 'back');
+    expect(seen(down, 60)).toEqual(['b', 'a', 'c']);
+    expect(lines(down)).toEqual({ a: 0, b: -1, c: 1 });
+    expect(seen(ops.arrange(down, ['b'], 'forward'), 60)).toEqual(['a', 'b', 'c']);
+    expect(seen(ops.arrange(down, ['c'], 'behind'), 60)).toEqual(['c', 'b', 'a']);
+    expect(ops.arrange(down, ['b'], 'behind')).toBe(down);
     expect(ops.arrange(both, ['c'], 'front')).toBe(both);
   });
   it('keeps stickers in front of all of them, or behind all of them', () => {
@@ -577,8 +583,88 @@ describe('videos over each other', () => {
     expect(row(copy.doc)).toHaveLength(4);
     expect(valid(ops.toLine(lifted, 'b', 'alert', 0, 'z'))).toBe(true);
   });
+  it('keeps several in their order all the way to the front or the back', () => {
+    const three = ops.toRow(ops.toRow(ABC, 'b', -1, 20, ''), 'c', 1, 20, '');
+    expect(seen(three, 45)).toEqual(['b', 'a', 'c']);
+    expect(seen(ops.arrange(three, ['b', 'c'], 'front'), 45)).toEqual(['a', 'b', 'c']);
+    expect(seen(ops.arrange(three, ['b', 'c'], 'behind'), 45)).toEqual(['b', 'c', 'a']);
+  });
+  it('goes on lines under the main one too, each new one behind the last', () => {
+    const low = ops.toRow(ABC, 'b', -1, 20, '');
+    expect(lines(low)).toEqual({ a: 0, c: 0, b: -1 });
+    expect(seen(low, 50)).toEqual(['b', 'a']);
+    const two = ops.toRow(low, 'c', -1, 50, '');
+    expect(lines(two)).toEqual({ a: 0, b: -1, c: -2 });
+    expect(seen(two, 60)).toEqual(['c', 'b', 'a']);
+    expect(lines(ops.toRow(two, 'c', -9, 200, ''))).toEqual({ a: 0, b: -1, c: -2 });
+    expect(lines(ops.toRow(two, 'c', -1, 200, ''))).toEqual({ a: 0, b: -1, c: -1 });
+    expect(lines(ops.toRow(two, 'b', 1, 0, ''))).toEqual({ a: 0, b: 1, c: -1 });
+    expect(valid(two)).toBe(true);
+  });
   it('changes the mark of the project', () => {
     const at = ops.move(ABC, 'b', 100);
     expect(markOf('x', ops.toRow(at, 'b', 1, 100, ''))).not.toBe(markOf('x', at));
+  });
+});
+
+describe('a video that starts over', () => {
+  const one = doc(clip('a', 'video', 10, 50, { in: 20 }));
+  const a = (d: Doc) => d.clips[0]!;
+  /** Which tick of the file plays at each tick. */
+  const plays = (d: Doc) =>
+    unrolled(d).clips.flatMap((c) =>
+      Array.from({ length: c.len }, (_, i) => [c.start + i, c.in + i] as const),
+    );
+  const long = ops.trim(one, 'a', 'end', 260, 100, true);
+
+  it('repeats from where it began when its end is dragged past the file', () => {
+    expect(a(long)).toMatchObject({ start: 10, len: 250, in: 20, loop: { from: 20, len: 80 } });
+    expect(unrolled(long).clips.map((c) => [c.start, c.len, c.in])).toEqual([
+      [10, 80, 20],
+      [90, 80, 20],
+      [170, 80, 20],
+      [250, 10, 20],
+    ]);
+    expect(new Set(unrolled(long).clips.map((c) => c.id)).size).toBe(4);
+    expect(unrolled(one)).toBe(one);
+    expect(docSchema.safeParse({ ...long, clips: [{ ...a(long), id: 'clip01' }] }).success).toBe(
+      true,
+    );
+    expect(markOf('x', long)).not.toBe(markOf('x', ops.trim(one, 'a', 'end', 260, 300)));
+  });
+  it('only does that when asked, and stops at the next video on its line', () => {
+    expect(a(ops.trim(one, 'a', 'end', 260, 100))).toMatchObject({ len: 80 });
+    expect(a(ops.trim(one, 'a', 'end', 260, 100)).loop).toBeUndefined();
+    const two = doc(...one.clips, clip('b', 'video', 200, 50));
+    expect(endOf(a(ops.trim(two, 'a', 'end', 900, 100, true)))).toBe(200);
+  });
+  it('is an ordinary one again when it gets shorter than that', () => {
+    const back = ops.trim(long, 'a', 'end', 60, 100, true);
+    expect(a(back)).toEqual(a(one));
+  });
+  it('plays the same after a cut, a trim at the start and a part taken out', () => {
+    expect(plays(ops.split(long, 'a', 133, 'z'))).toEqual(plays(long));
+    for (const at of [37, 90, 133]) {
+      expect(plays(ops.trim(long, 'a', 'start', at, 100, true))).toEqual(
+        plays(long).filter(([t]) => t >= at),
+      );
+    }
+    expect(plays(ops.partOf(long, 75, 200))).toEqual(
+      plays(long).flatMap(([t, f]) => (t >= 75 && t < 200 ? [[t - 75, f] as const] : [])),
+    );
+    const earlier = ops.trim(long, 'a', 'start', 0, 100, true);
+    expect(plays(earlier).slice(10)).toEqual(plays(long));
+    expect(plays(earlier)[9]).toEqual([9, 99]);
+  });
+  it('keeps its effects going over all of it', () => {
+    const moving = ops.setFx(ops.toRow(long, 'a', 1, 10, ''), ['a'], {
+      enter: { how: 'fade', len: 30 },
+    });
+    expect(unrolled(moving).clips.map((c) => c.span)).toEqual([
+      { from: 0, len: 250 },
+      { from: 80, len: 250 },
+      { from: 160, len: 250 },
+      { from: 240, len: 250 },
+    ]);
   });
 });

@@ -2,6 +2,7 @@ import type { VideoSample } from 'mediabunny';
 import { isBare } from './cutout';
 import { edgeOf, type Edge } from './key';
 import { asPicture, asStill, drawFrame, fileTime, seenAt, type Picture } from './draw';
+import { unrolled } from './loop';
 import { mix, TOO_LOUD } from './mix';
 import {
   docEnd,
@@ -165,15 +166,18 @@ export class Player {
   private stillWanted = false;
   private stillBusy = false;
   private disposed = false;
+  /** What was given, with everything that repeats in pieces. */
+  private doc: Doc;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly sources: Sources,
-    private doc: Doc,
+    private given: Doc,
     /** Called with every step of the playhead; it must be cheap. */
     private readonly onTick: (tick: number) => void,
     private readonly onState: (state: PlayerState) => void,
   ) {
+    this.doc = unrolled(given);
     this.sound = new Sound(sources);
     // See-through where the project is.
     this.ctx = canvas.getContext('2d');
@@ -264,8 +268,9 @@ export class Player {
 
   /** The project changed. While playing, the sound that wasn't heard yet is mixed again. */
   setDoc(doc: Doc): void {
-    if (doc === this.doc) return;
-    this.doc = doc;
+    if (doc === this.given) return;
+    this.given = doc;
+    this.doc = unrolled(doc);
     this.size();
     this.set({ loud: null });
     if (!this.state.playing) {
@@ -273,7 +278,7 @@ export class Player {
       return;
     }
     for (const [id, reader] of this.readers) {
-      const clip = doc.clips.find((each) => each.id === id);
+      const clip = this.doc.clips.find((each) => each.id === id);
       if (clip?.asset === reader.asset && clip.start - clip.in === reader.offset) continue;
       reader.stop();
       this.readers.delete(id);

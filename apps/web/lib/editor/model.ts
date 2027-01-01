@@ -265,6 +265,8 @@ export type Look = z.infer<typeof lookSchema>;
 const spanSchema = z.object({ from: ticks, len: ticks.refine((n) => n >= 1) }).strict();
 export type Span = z.infer<typeof spanSchema>;
 
+const loopSchema = z.object({ from: ticks, len: ticks.refine((n) => n >= MIN_LEN) }).strict();
+
 const clipSchema = z
   .object({
     id: idSchema,
@@ -288,10 +290,19 @@ const clipSchema = z
      */
     z: z.number().int().min(-MAX_CLIPS).max(MAX_CLIPS).optional(),
     /**
-     * For a video on a line of its own over the others: which one, from the
-     * bottom up. It sits on the picture like a sticker. Left out on the main line.
+     * For a video on a line of its own: which one, counted up from the main
+     * line, and below 0 under it. It sits on the picture like a sticker. Left
+     * out on the main line.
      */
-    over: z.number().int().min(1).max(MAX_CLIPS).optional(),
+    over: z
+      .number()
+      .int()
+      .min(-MAX_CLIPS)
+      .max(MAX_CLIPS)
+      .refine((n) => n !== 0)
+      .optional(),
+    /** For a video that starts over: the stretch of the file that it repeats. See loop.ts. */
+    loop: loopSchema.optional(),
     /** It can't be moved, resized or turned on the picture. */
     locked: z.boolean().optional(),
     /** For a piece of video that has a layout of its own. */
@@ -641,6 +652,7 @@ export function markOf(name: string, doc: Doc): string {
       ...(c.figure ? [plain([c.figure, c.place?.h])] : []),
       ...(c.z !== undefined || c.locked ? [plain([c.z, c.locked])] : []),
       ...(c.over !== undefined ? [`over ${c.over}`] : []),
+      ...(c.loop ? [`loop ${c.loop.from} ${c.loop.len}`] : []),
       ...(c.look || c.see !== undefined || (c.place?.h !== undefined && !c.figure)
         ? [plain([c.look, c.see, c.place?.h])]
         : []),

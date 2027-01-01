@@ -1,4 +1,5 @@
 import type { Pcm, ReadPcm } from './mix';
+import { stretches } from './loop';
 import { Media } from './media';
 import { Still } from './still';
 import { isComplete, PART_SECONDS, RATE, TICKS, WHOLE, type Asset, type Clip } from './model';
@@ -58,12 +59,14 @@ export class Sources {
     if (!asset) return false;
     if (this.files.has(asset.id)) return true;
     if (asset.stored === 'whole') return asset.files.some(isComplete);
-    const first = Math.floor(clip.in / TICKS / PART_SECONDS);
-    const last = Math.floor((clip.in + clip.len - 1) / TICKS / PART_SECONDS);
-    for (let cell = first; cell <= last; cell++) {
-      if (!asset.files.some((file) => file.cell === cell && isComplete(file))) return false;
-    }
-    return true;
+    return stretches(clip).every((piece) => {
+      const first = Math.floor(piece.in / TICKS / PART_SECONDS);
+      const last = Math.floor((piece.in + piece.len - 1) / TICKS / PART_SECONDS);
+      for (let cell = first; cell <= last; cell++) {
+        if (!asset.files.some((file) => file.cell === cell && isComplete(file))) return false;
+      }
+      return true;
+    });
   }
 
   /** Still being read: so it isn't closed as the one used longest ago. */

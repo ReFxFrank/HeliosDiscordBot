@@ -10,6 +10,9 @@ import {
   putArea,
   setAreas,
   setBack,
+  fillBack,
+  filledBack,
+  withBack,
   setCut,
   setLayout,
   sizeArea,
@@ -417,4 +420,31 @@ it('asks for no more quality than the recording has once parts of it are bigger'
   const close = originalOf(setLayout(doc(clip('one')), 'tall', layout('Gameplay only')), assets);
   expect(whole).toBe(2160);
   expect(close.enough).toBe(720);
+});
+
+describe('going back from transparent', () => {
+  const clear = (project: Doc) => setBack(project, null, 'clear', USUAL_CUTS);
+  const own = (id: string, colour: string) => ({
+    ...clip(id),
+    layouts: { tall: { areas: [], cuts: USUAL_CUTS, colour } },
+  });
+  it('gives every piece back what it had, also one that was cut off it', () => {
+    const project = setBack(doc(clip('pieceone')), null, 'blur', USUAL_CUTS);
+    const through = clear({ ...project, clips: [own('pieceone', '#2e8b57')] });
+    const cut = { ...through, clips: [...through.clips, { ...through.clips[0]!, id: 'piecetwo' }] };
+    const back = fillBack(cut);
+    expect(back.layouts!.tall!.blur).toBe(true);
+    expect(back.clips.map((c) => c.layouts!.tall!.colour)).toEqual(['#2e8b57', '#2e8b57']);
+  });
+  it('is what was there last, and black when that is not known', () => {
+    const blur = setBack(doc(clip('pieceone')), null, 'blur', USUAL_CUTS);
+    const red = setBack(clear(blur), null, '#ff0000', USUAL_CUTS);
+    expect(filledBack(clear(red).layouts!.tall)).toBe('#ff0000');
+    const saved = JSON.parse(JSON.stringify(clear(red))) as Doc;
+    expect(filledBack(saved.layouts!.tall)).toBe('black');
+  });
+  it('outlives another layout', () => {
+    const now = clear(setBack(doc(clip('pieceone')), null, 'blur', USUAL_CUTS)).layouts!.tall!;
+    expect(filledBack(withBack({ areas: [], cuts: USUAL_CUTS }, 'clear', now))).toBe('blur');
+  });
 });
