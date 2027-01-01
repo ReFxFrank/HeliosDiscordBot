@@ -9,6 +9,8 @@ import {
   boxIn,
   canvasOf,
   frameOf,
+  isMain,
+  MAX_CLIPS,
   TICKS,
   type Area,
   type Clip,
@@ -132,9 +134,14 @@ export const asFigure = (look: FigureLook): Picture => {
 
 /** In front of everything whose order was never changed: alerts, and under them stickers. */
 const NEW = { element: 1e6, alert: 2e6 } as const;
-/** Its turn from the back to the front; the videos are 0. */
+/** Whether it has a turn of its own. Videos don't: each line of them is over the one below it. */
+export const hasTurn = (clip: Pick<Clip, 'line'>): boolean =>
+  clip.line === 'element' || clip.line === 'alert';
+/** Its turn from the back to the front; the videos are from 0 to 1, by their line. */
 const turnOf = (clip: Clip): number =>
-  clip.line === 'element' || clip.line === 'alert' ? (clip.z ?? NEW[clip.line]) : 0;
+  clip.line === 'element' || clip.line === 'alert'
+    ? (clip.z ?? NEW[clip.line])
+    : (clip.over ?? 0) / (MAX_CLIPS + 1);
 /** What can be seen of these, from the back to the front. With the same turn, the newest is in front. */
 export const stacked = (clips: readonly Clip[]): Clip[] =>
   clips
@@ -168,8 +175,9 @@ export interface Spot {
   turn: number;
 }
 
-/** Whether it sits on the videos, so it can be moved, resized and turned. */
-export const canPlace = (clip: Clip): boolean => clip.line === 'element' || clip.line === 'alert';
+/** Whether it sits on the videos, so it can be moved, resized and turned. So does a video over others. */
+export const canPlace = (clip: Pick<Clip, 'line' | 'over'>): boolean =>
+  hasTurn(clip) || clip.over !== undefined;
 
 /** How big it is by itself; null for what can't be seen, such as an alert that is only a sound. */
 export function sizeOf(
@@ -183,9 +191,12 @@ export function sizeOf(
   return meta && meta.width > 0 && meta.height > 0 ? meta : null;
 }
 
-/** Where a sticker or alert goes. Until it is moved: in the middle, at its own size or smaller. */
+/**
+ * Where a sticker or alert goes. Until it is moved: in the middle, at its own
+ * size or smaller. A video over others is as big as fits, like those are.
+ */
 export function spotOf(
-  clip: Pick<Clip, 'line' | 'place'>,
+  clip: Pick<Clip, 'line' | 'place' | 'over'>,
   picture: Pick<Picture, 'width' | 'height'>,
   frame: Frame,
 ): Spot {
@@ -195,7 +206,10 @@ export function spotOf(
     const h = place.h ?? (place.w * picture.height) / picture.width;
     return { x: place.x * box.w, y: place.y * box.h, w: place.w, h, turn: place.turn };
   }
-  const { w, h } = fit(picture, box, clip.line === 'alert' ? 0.7 : 0.45, false);
+  const { w, h } =
+    clip.over !== undefined
+      ? fit(picture, box, 1, true)
+      : fit(picture, box, clip.line === 'alert' ? 0.7 : 0.45, false);
   return { x: box.w / 2, y: box.h / 2, w, h, turn: 0 };
 }
 
@@ -431,7 +445,7 @@ export function drawFrame(
   const seen = seenAt(doc, tick);
   // Under everything: a sticker can be between the video and its background.
   for (const clip of seen) {
-    const picture = clip.line === 'video' ? get(clip) : null;
+    const picture = isMain(clip) ? get(clip) : null;
     if (picture?.width && picture.height) {
       zoomed(() => drawBack(ctx, doc, clip, picture, behind));
     }

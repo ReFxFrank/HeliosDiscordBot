@@ -310,7 +310,9 @@ export function Hands({
         // A sticker lies over the boxes of the layout, but not over their handles.
         if (!(event.target as Element).closest('.ed-box-in')) return;
         const at = point(event);
-        if (!under(at).length) return;
+        // A video over the others can cover all of them, so that only counts when it is selected.
+        const there = under(at).filter((clip) => !clip.over || clip.id === state.selected);
+        if (!there.length) return;
         event.stopPropagation();
         pickUp(event);
       }}

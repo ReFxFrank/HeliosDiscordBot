@@ -7,7 +7,7 @@ import {
   clock,
   docEnd,
   frameOf,
-  lineClips,
+  mainClips,
   SIDES,
   SPEEDS,
   type Asset,
@@ -397,7 +397,7 @@ export function ExportPanel() {
   const doc = state.history.now;
   const quality = qualityOf(doc);
   const can = useMakeable(doc)(quality);
-  const cuts = lineClips(doc, 'video').length;
+  const cuts = mainClips(doc).length;
   const pages = pagesOf(doc).filter((page) => docEnd(page) > 0).length;
   const each =
     (state.apart === 'cuts' && cuts > 1) || (state.apart === 'pages' && doc.pages)

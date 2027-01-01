@@ -31,6 +31,7 @@ import {
 import {
   AREAS_MAX,
   docEnd,
+  isMain,
   LAYOUT_NAME_MAX,
   newId,
   PARTS,
@@ -127,7 +128,7 @@ function useNow(): Clip | null {
     () =>
       session.onTick((tick) => {
         const at = Math.min(tick, Math.max(0, docEnd(doc) - 1));
-        setId(seenAt(doc, at).find((clip) => clip.line === 'video')?.id ?? null);
+        setId(seenAt(doc, at).find(isMain)?.id ?? null);
       }),
     [session, doc],
   );
@@ -204,7 +205,7 @@ function Recording({
   );
 }
 
-const videosOf = (doc: Doc) => doc.clips.filter((clip) => clip.line === 'video');
+const videosOf = (doc: Doc) => doc.clips.filter(isMain);
 
 /** A layout to start from, for one of your own. */
 const START: Record<VideoShape, string> = { tall: 'Facecam on top', wide: 'Corner facecam' };
@@ -217,7 +218,7 @@ function useFor() {
   const { session, state } = useEditor();
   const many = videosOf(state.history.now).length > 1;
   const one = many && state.onePiece;
-  const videos = one ? session.picked.filter((clip) => clip.line === 'video') : [];
+  const videos = one ? session.picked.filter(isMain) : [];
   const piece = videos[0] ?? null;
   return {
     many,
@@ -494,13 +495,14 @@ export function LayoutBoxes() {
   const empty = !videosOf(doc).length;
   const areas = now || empty ? (layoutOf(doc, now)?.areas ?? []) : [];
   if (!areas.length) return null;
-  const line = session.selected?.line;
+  /** Something else than what the layout is for is selected. */
+  const other = session.selected !== null && !isMain(session.selected);
   const put = (to: Area[], key: string) => session.placeAreas(now?.id ?? null, to, key);
   /** What was selected on the timeline isn't what the keys are for now. */
   const pick = () => {
     if (now && session.choosingOne) {
       if (!state.picked.includes(now.id)) session.select(now.id);
-    } else if (line && line !== 'video') session.select(null);
+    } else if (other) session.select(null);
   };
   return (
     <Boxes
@@ -508,7 +510,7 @@ export function LayoutBoxes() {
       filled={empty}
       ratio={w / h}
       boxes={boxesOf(areas)}
-      selected={at === null || (line && line !== 'video') ? null : String(at)}
+      selected={at === null || other ? null : String(at)}
       onSelect={(id) => {
         setAt(Number(id));
         pick();

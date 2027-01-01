@@ -7,6 +7,7 @@ import {
   docEnd,
   endOf,
   gainOf,
+  isMain,
   RATE,
   SAMPLES_PER_TICK,
   canvasOf,
@@ -211,7 +212,7 @@ export class Player {
     const canvas = this.mirrored;
     const ctx = canvas?.getContext('2d', { alpha: false });
     if (!canvas || !ctx) return;
-    const clip = seenAt(doc, tick).find((each) => each.line === 'video');
+    const clip = seenAt(doc, tick).find(isMain);
     const picture = clip && pictures.get(clip.id);
     this.mirroredAsset = null;
     if (!picture?.width || !picture.height) {

@@ -19,7 +19,9 @@ import {
   endOf,
   lastEnd,
   lengthOf,
+  isMain,
   lineClips,
+  mainClips,
   MIN_LEN,
   markOf,
   newId,
@@ -211,6 +213,8 @@ const SHORT_SOUND = 10;
 export interface Where {
   line: Line | null;
   at: number | null;
+  /** Of the video lines: 0 is the main one, and one over the highest is a new one. */
+  row?: number;
   /** The middle, as a share of the picture. */
   spot?: Pick<Place, 'x' | 'y'>;
 }
@@ -1165,7 +1169,7 @@ export class Session {
   again(): void {
     const { picked } = this;
     if (!picked.length) return;
-    const videos = picked.filter((clip) => clip.line === 'video');
+    const videos = picked.filter(isMain);
     this.putCopies(picked, Math.max(...(videos.length ? videos : picked).map(endOf)));
   }
   cut(): void {
@@ -1326,7 +1330,16 @@ export class Session {
     const end = docEnd(this.doc);
     // With the playhead at the very end it goes on the last bit, not after the video.
     const place = at ?? (this.at < end ? this.at : Math.max(0, end - clip.len));
-    let doc = ops.insert(this.doc, clip, place, newId());
+    let doc =
+      line === 'video' && where?.row && mainClips(this.doc).length
+        ? ops.toRow(
+            { ...this.doc, clips: [...this.doc.clips, clip] },
+            clip.id,
+            where.row,
+            place,
+            '',
+          )
+        : ops.insert(this.doc, clip, place, newId());
     if (where?.spot && canPlace(clip) && asset.meta.width) {
       const frame = frameOf(doc);
       const spot = placeOf(spotOf(clip, asset.meta, frame), frame);
@@ -1646,7 +1659,7 @@ export class Session {
       });
     }
     const doc = alone(this.doc);
-    const videos = lineClips(doc, 'video');
+    const videos = mainClips(doc);
     const whole = apart !== 'cuts' || videos.length < 2;
     if (this.asPicture) {
       if (whole) return [{ name, from: 0, doc, picture: now }];
@@ -1853,8 +1866,7 @@ export class Session {
     const edge = this.player?.edge();
     if (!edge?.plain || doc.keys?.[edge.asset]) return doc;
     const used = doc.clips.some(
-      (clip) =>
-        clip.line === 'video' && clip.asset === edge.asset && (!pieces || pieces.includes(clip.id)),
+      (clip) => isMain(clip) && clip.asset === edge.asset && (!pieces || pieces.includes(clip.id)),
     );
     return used ? setKey(doc, edge.asset, { colour: edge.colour, by: usualBy(edge.colour) }) : doc;
   }
@@ -1867,7 +1879,7 @@ export class Session {
   }
   /** Whatever it is: looked at where it is on the timeline, for its colour has to be seen. */
   async removeBack(clip: Clip, on: boolean): Promise<void> {
-    if (clip.line !== 'video') return this.cutOut(clip, on);
+    if (!isMain(clip)) return this.cutOut(clip, on);
     if (on) {
       this.pause();
       const { id } = this.state;
@@ -1954,7 +1966,7 @@ export class Session {
   }
   /** Whether a layout is for one piece of video; only a question when there are more. */
   get choosingOne(): boolean {
-    return this.state.onePiece && this.doc.clips.filter((c) => c.line === 'video').length > 1;
+    return this.state.onePiece && mainClips(this.doc).length > 1;
   }
   /** Dragged back, or called off: as if nothing happened. */
   private dragged(next: Doc, step: string): void {

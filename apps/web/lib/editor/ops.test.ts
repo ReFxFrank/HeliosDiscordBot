@@ -15,6 +15,7 @@ import {
   type Clip,
   type Doc,
 } from './model';
+import { seenAt } from './draw';
 import * as ops from './ops';
 
 const FILE = 6000;
@@ -496,4 +497,88 @@ it('clock', () => {
   expect(clock(0)).toBe('0:00');
   expect(clock(384, true)).toBe('0:06.4');
   expect(clock(3725 * 60)).toBe('1:02:05');
+});
+
+describe('videos over each other', () => {
+  const seen = (d: Doc, at: number) => seenAt(d, at).map((c) => c.id);
+  const lines = (d: Doc) => Object.fromEntries(ops.rowsOf(d, 'video').rows);
+  const lifted = ops.toRow(ABC, 'b', 1, 20, 'z');
+  const valid = (d: Doc) =>
+    docSchema.safeParse({ ...d, clips: d.clips.map((c) => ({ ...c, id: `clip0${c.id}` })) })
+      .success;
+
+  it('puts one on a new line, in front, and leaves the rest where it was', () => {
+    expect(lines(lifted)).toEqual({ a: 0, c: 0, b: 1 });
+    expect(row(lifted)).toEqual([
+      ['a', 0, 100, 0],
+      ['b', 20, 60, 0],
+      ['c', 160, 40, 0],
+    ]);
+    expect(seen(lifted, 50)).toEqual(['a', 'b']);
+    expect(ops.problems(lifted)).toEqual([]);
+    expect(valid(lifted)).toBe(true);
+  });
+  it('shares a line when there is room, and gets a new one when there is not', () => {
+    expect(lines(ops.toRow(lifted, 'c', 1, 90, 'z'))).toEqual({ a: 0, b: 1, c: 1 });
+    const both = ops.toRow(lifted, 'c', 1, 50, 'z');
+    expect(lines(both)).toEqual({ a: 0, b: 1, c: 2 });
+    expect(seen(both, 60)).toEqual(['a', 'b', 'c']);
+    expect(lines(ops.move(both, 'c', 200))).toEqual({ a: 0, b: 1, c: 2 });
+  });
+  it('makes a line in between without mixing up the others', () => {
+    const three = ops.toRow(
+      ops.toRow(doc(...ABC.clips, clip('d', 'video', 200, 50)), 'b', 1, 0, ''),
+      'c',
+      2,
+      0,
+      '',
+    );
+    expect(lines(ops.toRow(three, 'd', 1, 10, ''))).toEqual({ a: 0, b: 1, d: 2, c: 3 });
+  });
+  it('goes back to the main line in between, without its own place', () => {
+    const placed = ops.setPlace(lifted, 'b', { x: 0.2, y: 0.2, w: 300, turn: 10 });
+    const back = ops.toRow(placed, 'b', 0, 100, 'z');
+    expect(lines(back)).toEqual({ a: 0, b: 0, c: 0 });
+    expect(back.clips.find((c) => c.id === 'b')).toEqual(clip('b', 'video', 100, 60));
+  });
+  it('does not move the others when it goes, but goes along when a main one does', () => {
+    expect(row(ops.remove(lifted, 'b'))).toEqual([
+      ['a', 0, 100, 0],
+      ['c', 160, 40, 0],
+    ]);
+    const late = ops.move(lifted, 'b', 170);
+    expect(row(ops.remove(late, 'a'))).toEqual([
+      ['c', 60, 40, 0],
+      ['b', 70, 60, 0],
+    ]);
+  });
+  it('stops at its neighbour on the same line only', () => {
+    const two = ops.toRow(lifted, 'c', 1, 90, '');
+    expect(ops.trim(two, 'b', 'end', 400, FILE).clips.find((c) => c.id === 'b')!.len).toBe(70);
+    expect(ops.trim(two, 'a', 'end', 400, FILE).clips.find((c) => c.id === 'a')!.len).toBe(400);
+  });
+  it('goes forward and back among the videos, and never under the main one', () => {
+    const both = ops.toRow(lifted, 'c', 1, 50, '');
+    expect(seen(ops.arrange(both, ['b'], 'forward'), 60)).toEqual(['a', 'c', 'b']);
+    expect(seen(ops.arrange(both, ['c'], 'back'), 60)).toEqual(['a', 'c', 'b']);
+    expect(seen(ops.arrange(both, ['b'], 'front'), 60)).toEqual(['a', 'c', 'b']);
+    expect(seen(ops.arrange(both, ['c'], 'behind'), 60)).toEqual(['a', 'c', 'b']);
+    expect(ops.arrange(both, ['b'], 'back')).toBe(both);
+    expect(ops.arrange(both, ['c'], 'front')).toBe(both);
+  });
+  it('keeps stickers in front of all of them, or behind all of them', () => {
+    const all = doc(...lifted.clips, clip('s', 'element', 0, 90));
+    expect(seen(all, 50)).toEqual(['a', 'b', 's']);
+    expect(seen(ops.arrange(all, ['s'], 'behind'), 50)).toEqual(['s', 'a', 'b']);
+  });
+  it('copies go over what is there, and a video on another line loses its line', () => {
+    const copy = ops.insertAll(lifted, [lifted.clips.find((c) => c.id === 'b')!], 30, () => 'copy');
+    expect(lines(copy.doc).copy).toBe(2);
+    expect(row(copy.doc)).toHaveLength(4);
+    expect(valid(ops.toLine(lifted, 'b', 'alert', 0, 'z'))).toBe(true);
+  });
+  it('changes the mark of the project', () => {
+    const at = ops.move(ABC, 'b', 100);
+    expect(markOf('x', ops.toRow(at, 'b', 1, 100, ''))).not.toBe(markOf('x', at));
+  });
 });

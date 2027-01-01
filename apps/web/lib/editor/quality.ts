@@ -1,10 +1,11 @@
-import { boxOf, fill, fit } from './draw';
+import { boxOf, fill, fit, spotOf } from './draw';
 import { isClear, layoutOf } from './layouts';
 import {
   boxIn,
   canvasOf,
   docEnd,
   frameOf,
+  isMain,
   SIDES,
   TICKS,
   USUAL,
@@ -59,15 +60,17 @@ export function originalOf(
   for (const clip of doc.clips) {
     const meta = clip.line === 'video' ? assets.get(clip.asset)?.meta : null;
     if (!meta?.width || !meta.height) continue;
-    const layout = layoutOf(doc, clip);
-    const drawn = layout?.areas.length
-      ? Math.max(
-          ...layout.areas.map((area) => {
-            const box = boxOf(area, frameOf(doc));
-            return box.w / fill(meta, layout.cuts[area.of], box).w;
-          }),
-        )
-      : fit(meta, canvasOf(doc), 1, true).w / meta.width;
+    const layout = isMain(clip) ? layoutOf(doc, clip) : null;
+    const drawn = clip.over
+      ? spotOf(clip, meta, frameOf(doc)).w / meta.width
+      : layout?.areas.length
+        ? Math.max(
+            ...layout.areas.map((area) => {
+              const box = boxOf(area, frameOf(doc));
+              return box.w / fill(meta, layout.cuts[area.of], box).w;
+            }),
+          )
+        : fit(meta, canvasOf(doc), 1, true).w / meta.width;
     const enough =
       SIDES.find((side) => drawn * pixels(frameOf(doc), side).scale > 0.99) ?? SIDES.at(-1)!;
     best.side = Math.max(best.side, Math.min(meta.width, meta.height));

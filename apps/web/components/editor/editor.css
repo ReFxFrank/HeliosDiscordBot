@@ -2677,9 +2677,36 @@
   .ed-item:is(:hover, [data-on]) > i {
     background: rgba(255, 255, 255, 0.5);
   }
+  /* One of the video lines: where something is dropped, and the empty one on top. */
+  .ed-row-over {
+    position: absolute;
+    top: calc(var(--at, 0) * var(--row));
+    width: 100%;
+    height: var(--row);
+    background: #1b2a21;
+    pointer-events: none;
+  }
+  .ed-row-free {
+    position: absolute;
+    top: 0;
+    width: 100%;
+    height: var(--row);
+    display: flex;
+    align-items: center;
+    border-bottom: 1px dashed var(--line-soft);
+    pointer-events: none;
+  }
+  .ed-row-free > span {
+    position: sticky;
+    left: calc(var(--names) + 8px);
+    color: var(--text-4);
+    font-size: 12px;
+    white-space: nowrap;
+  }
   .ed-gap {
     position: absolute;
-    inset-block: 3px;
+    top: calc(var(--at, 0) * var(--row) + 3px);
+    height: calc(var(--row) - 7px);
     overflow: hidden;
   }
   .ed-gap > button {
@@ -2801,6 +2828,14 @@
     }
   }
   /* A short window: the lines get slimmer before the preview gets small. */
+  @container editor (max-height: 860px) {
+    .ed-time {
+      --row: 24px;
+    }
+    .ed-item {
+      --off: 2px;
+    }
+  }
   @container editor (max-height: 760px) {
     .ed-tab {
       gap: 3px;

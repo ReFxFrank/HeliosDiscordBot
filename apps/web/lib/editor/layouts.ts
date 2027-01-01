@@ -3,6 +3,7 @@ import {
   sameDoc,
   boxIn,
   canvasOf,
+  isMain,
   MAX_OUTLINE,
   MAX_WIDTH,
   type Area,
@@ -116,8 +117,8 @@ export function layoutOf(doc: Doc, clip: Pick<Clip, 'layouts'> | null): Layout |
 
 /** Whether any of it is see-through: then it is made into a file that can be. */
 export const isClear = (doc: Doc): boolean =>
-  doc.clips.some((clip) => clip.line === 'video')
-    ? doc.clips.some((clip) => clip.line === 'video' && layoutOf(doc, clip)?.clear)
+  doc.clips.some(isMain)
+    ? doc.clips.some((clip) => isMain(clip) && layoutOf(doc, clip)?.clear)
     : Boolean(doc.layouts?.[doc.shape]?.clear);
 
 /** Whether the areas leave nothing of what is behind them. */

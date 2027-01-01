@@ -287,6 +287,11 @@ const clipSchema = z
      * until somebody changes the order: then it is in front, the newest first.
      */
     z: z.number().int().min(-MAX_CLIPS).max(MAX_CLIPS).optional(),
+    /**
+     * For a video on a line of its own over the others: which one, from the
+     * bottom up. It sits on the picture like a sticker. Left out on the main line.
+     */
+    over: z.number().int().min(1).max(MAX_CLIPS).optional(),
     /** It can't be moved, resized or turned on the picture. */
     locked: z.boolean().optional(),
     /** For a piece of video that has a layout of its own. */
@@ -302,8 +307,9 @@ const clipSchema = z
   })
   .strict()
   .refine(
-    ({ line, asset, effect, figure }) =>
+    ({ line, asset, effect, figure, over }) =>
       (line === 'effect') === (effect !== undefined) &&
+      (over === undefined || line === 'video') &&
       (figure === undefined || line === 'element') &&
       (asset === '') === (effect !== undefined || figure !== undefined),
     { message: 'Only an effect or a shape has no file.' },
@@ -634,6 +640,7 @@ export function markOf(name: string, doc: Doc): string {
       ...(c.effect || c.fx ? [plain([c.effect, c.fx, c.span])] : []),
       ...(c.figure ? [plain([c.figure, c.place?.h])] : []),
       ...(c.z !== undefined || c.locked ? [plain([c.z, c.locked])] : []),
+      ...(c.over !== undefined ? [`over ${c.over}`] : []),
       ...(c.look || c.see !== undefined || (c.place?.h !== undefined && !c.figure)
         ? [plain([c.look, c.see, c.place?.h])]
         : []),
@@ -669,6 +676,10 @@ export const docEnd = (doc: Pick<Doc, 'clips'>): number =>
   doc.clips.reduce((end, clip) => (clip.line === 'effect' ? end : Math.max(end, endOf(clip))), 0);
 export const lineClips = (doc: Doc, line: Line): Clip[] =>
   doc.clips.filter((clip) => clip.line === line).sort((a, b) => a.start - b.start);
+/** Whether it is on the main video line: those follow each other, and the layout is for them. */
+export const isMain = (clip: Pick<Clip, 'line' | 'over'>): boolean =>
+  clip.line === 'video' && clip.over === undefined;
+export const mainClips = (doc: Doc): Clip[] => lineClips(doc, 'video').filter(isMain);
 
 /** How loud a clip ends up in the video: its own volume times its line's. */
 export function gainOf(doc: Doc, clip: Clip): number {

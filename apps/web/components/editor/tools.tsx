@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { canPlace, seenAt, sizeOf, type Spot } from '../../lib/editor/draw';
 import { FILTERS, isPlain, matrixOf, type Filter } from '../../lib/editor/look';
-import { canvasOf, docEnd, MAX_WIDTH, type Clip, type Look } from '../../lib/editor/model';
+import { canvasOf, docEnd, isMain, MAX_WIDTH, type Clip, type Look } from '../../lib/editor/model';
 import type { Way } from '../../lib/editor/ops';
 import { reachOf } from '../../lib/editor/sizing';
 import { nameOf } from './effects';
@@ -308,7 +308,7 @@ function RemoveBack({ clip }: { clip: Clip }) {
   /** Black went, and black is what shows there now. */
   const unseen =
     key &&
-    clip.line === 'video' &&
+    isMain(clip) &&
     !back?.clear &&
     !back?.blur &&
     (back?.colour ?? '#000000') === '#000000' &&
